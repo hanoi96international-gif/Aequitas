@@ -14,7 +14,11 @@ Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 Antworten: **BC337-40 statt BS170** (3,3 V reichen für BS170 nicht sicher), **Camera Module 3 NoIR Wide** (Gehäuse ist
 eine umgebaute Handy-VR-Brille, 7–9 cm Abstand, Standard-Kamera fokussiert erst ab 10 cm), IR-LEDs mit 2 × 220 Ω
 parallel (~30 mA, ~17 W/m², ~6-fache Reserve zu IEC 62471). **Bauanleitung: `forschung/iris-station/BAUANLEITUNG.md`.**
-Nächster Schritt, wenn der Betreiber will: Stations-Software in `forschung/iris-station/` (Abschnitt 12 der Anleitung).
+**Stations-Software geschrieben** (`forschung/iris-station/station/`, README daneben): Qualität, Glanz-Test (LED
+links/rechts), Pupillenreflex, open-iris-Mantel (API an 1.11.2 nachgeprüft), Anteile additiv mod 2^16 je Betreiber mit
+X25519+ChaCha20-Poly1305 an die Sitzungs-Nonce gebunden, TPM-Signatur über tpm2-tools, LED-Notaus. 93 Tests ohne
+Hardware inkl. Missbrauch, in `ci.yml` (Job workflows). Offen: open-iris braucht Python ≤ 3.11 (gepinnte Pakete) –
+auf dem Pi noch nicht ausprobiert; alle Schwellen vorläufig bis zur Messung; Kontaktlinsen-Erkennung fehlt.
 Noch offen beim Betreiber: Iris-Marke befristet?, Registrierungen bis dahin?, die vier Lohnfragen.
 
 ## Früherer Stand (28.11.2026 ~10:15 UTC)

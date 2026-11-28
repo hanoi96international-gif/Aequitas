@@ -111,6 +111,9 @@ jobs:
       - run: python3 -I forschung/quantengeld/s3_versuch.py --schnell
       - run: python3 -I forschung/quantengeld/s3_geraet.py --selbsttest
       - run: python3 -I forschung/einmaligkeit/simulation.py --selbsttest
+      # Iris-Station (Forschung): Tests ohne Hardware, inkl. Missbrauchsfaelle (Ausdruck, Wiederholung, Manipulation).
+      - run: pip install -r forschung/iris-station/requirements-test.txt
+      - run: cd forschung/iris-station && python3 -I -m unittest discover -s tests -t .
       - run: python3 -I forschung/quantengeld/zhandry_spielzeug.py --selbsttest
       - run: python3 -I forschung/quantengeld/bruecke.py --selbsttest
       - run: python3 -I forschung/quantengeld/rauschen.py --selbsttest

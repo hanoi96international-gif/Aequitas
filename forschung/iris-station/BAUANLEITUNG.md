@@ -292,9 +292,9 @@ auch für den Pi 4.
 
 ---
 
-## 12. Was danach kommt (nicht Teil dieses Baus)
+## 12. Software
 
-Die **Stations-Software** in diesem Ordner: Aufnahme mehrerer Bilder und Auswahl des schärfsten, Kalibrierung des
+Die **Stations-Software** liegt in diesem Ordner, Bedienung in [README.md](README.md): Aufnahme mehrerer Bilder und Auswahl des schärfsten, Kalibrierung des
 Sensor-Gittermusters, Qualitätsmaße (Schärfe, Iris-Durchmesser, Verdeckung), Lebendtest (Links/rechts-Vergleich,
 Pupillenreflex) als eigene Umsetzung, Iris-Merkmal mit `open-iris` (MIT), Signatur mit dem TPM, Löschen des Bildes,
 Aufteilen des Merkmals für die MPC-Betreiber, und ein Messprotokoll (Fehlerraten mit Testpersonen).
