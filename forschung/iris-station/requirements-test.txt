@@ -1,0 +1,5 @@
+# Nur fuer die Tests ohne Hardware (CI). Begruendung:
+#   numpy        - Bildverarbeitung (auch auf der Station, apt: python3-numpy)
+#   cryptography - X25519/ChaCha20-Poly1305 fuer die Anteile, ECDSA-Pruefung (apt: python3-cryptography)
+numpy==2.5.3
+cryptography==50.0.1

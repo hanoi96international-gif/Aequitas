@@ -2,12 +2,53 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 28.11.2026 ~10:15 UTC (Sitzung „Weiter mit Übergabe / zweiter Validator“, Zweig
+Stand: 28.11.2026 ~19:05 UTC (Sitzung „Weiter mit Übergabe / zweiter Validator“, Zweig
 `claude/handover-second-validator-8uibye` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (28.11.2026 ~10:15 UTC)
+## HIER WEITERMACHEN (28.11.2026 ~19:05 UTC)
+
+**Offen: PR #704** (Iris-Station, nur `forschung/iris-station/`, `.github/workflows/iris-station.yml`, Doku).
+**CI am Head `e554b83` komplett grün** (alle ci.yml-Jobs, Workflow iris-station: `tests` und `open-iris`). Im Job
+`open-iris` lief mit `--modell` das **echte Segmentierungsmodell** (von Hugging Face geladen) über den Hilfsprozess und
+lieferte ein Merkmal (2,16,256,2), 73 % gültig (künstliches Auge – sagt nichts über echte Augen, zeigt aber, dass Modell,
+Hilfsprozess und Mantel zusammen laufen). `execstack_entfernen.py` hat dort 1 onnxruntime-Bibliothek korrigiert.
+Sicherheitsprüfung des Diffs als PR-Kommentar: keine Befunde ≥ 8; der verworfene Punkt (kein Vertrauensanker ohne
+`--station-pem`) ist trotzdem behoben (`anteil-pruefen` verlangt `--station-pem`, Missbrauchstest).
+**Wartet auf das Ja des Betreibers zum Merge** (gefragt, noch keine Antwort). Dann: Squash-Merge mit vollem Head-SHA,
+Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt keine Deploy-Pfade. Die Sitzung beobachtet #704
+(PR-Abo) und hat eine Kontrolle um 19:35 UTC geplant (trig_01Kqu9e7UReHffF8YCxoXFhp).
+
+**Iris-Eigenbau – Stand:**
+- Betreiber lehnt E1/E2/E4 ab, Richtung **E3 Iris** mit Eigenbau-Station (`docs/ENTSCHEIDUNG_EINMALIGKEIT.md`).
+- Hardware: Pi 5 (vielerorts ausverkauft → Geizhals „lagernd“, Notlösung Pi 4), Camera Module 3 **NoIR Wide**, 2× Vishay
+  TSHG6200 mit je 2×220 Ω parallel (~30 mA, ~17 W/m², ~6-fache Reserve IEC 62471), **BC337-40** (nicht BS170),
+  LetsTrust TPM, Gehäuse = umgebaute Handy-VR-Brille (7–9 cm). Anleitung `forschung/iris-station/BAUANLEITUNG.md`.
+  Der Betreiber bestellt gerade; **nichts lief bisher auf echter Hardware.**
+- Software `forschung/iris-station/` (README): Qualität, Glanz-Test L/R, Pupillenreflex, open-iris, Anteile additiv
+  mod 2^16 je Betreiber (X25519+ChaCha20-Poly1305, an Nonce/Betreiber/Index gebunden), TPM-Signatur, LED-Notaus.
+  109 Tests ohne Hardware (inkl. Missbrauch), eigener Workflow `iris-station.yml` (bewusst nicht in ci.yml = Deploy-Pforte).
+- open-iris 1.11.2 pinnt Pakete nur bis **Python 3.11** → Station im System-Python, open-iris als Hilfsprozess
+  `merkmal_dienst.py` in `~/iris-venv` (Pipe). `einrichten.sh` (Bookworm: System-3.11; Trixie: uv) – shellcheck-sauber,
+  auf dem Pi noch nicht gelaufen. aarch64-Pakete für 3.11 vorhanden (nachgeprüft).
+- **CI-Fund:** onnxruntime 1.16.3 **x86_64** hat GNU_STACK=RWE → neue glibc lädt es nicht. `execstack_entfernen.py`
+  löscht das Flag (sicherer als GLIBC_TUNABLES). Die **aarch64**-Datei für den Pi ist schon RW (nachgeprüft).
+- `pruefe_open_iris.py`: Mantel gegen echtes open-iris (Segmentierung als Attrappe, Hugging Face ist in der Cloud-
+  Sitzung gesperrt): Form (2,16,256,2), gleiches Auge 0,017, anderes 0,481. `--modell` (echtes Modell) läuft nur in der CI.
+- Messung: `MESSPROTOKOLL.md` (20 Personen × 2 Augen × 5 Aufnahmen × 2 Tage; Fälschungen B1–B7), Einwilligung
+  `EINWILLIGUNG_TESTPERSON.md` (**Vorlage, rechtlich prüfen lassen**).
+- Ehrlich offen: Kontaktlinsen-Erkennung fehlt; Schwellen vorläufig (nur verschärfen); Nonce-Einmaligkeit und MPC auf
+  der Gegenseite nicht gebaut; Anteile n-aus-n; Root auf dem Pi kann Bilder einschleusen.
+
+**Nächste Schritte:** (1) #704 mergen (nach Ja des Betreibers). (2) Wenn Teile da sind: Bauanleitung Schritt 2–8 mit dem Betreiber, `einrichten.sh`
+auf dem Pi, Kalibrierung, erste eigene Aufnahme. (3) Messprotokoll. (4) Danach Schwellen aus Messwerten (PR).
+
+**Noch offen beim Betreiber:** Iris-Marke nach Austritt befristet oder unbefristet? Registrierungen bis zur Iris pausieren
+oder Gesichtsprüfung weiterlaufen lassen? Die vier Lohnfragen (Service-Topf %, Präparatorinnen-Lohn, Koordinator/
+Verifier je Registrierung, Gründerliste). **PQ Stufe 1** wartet weiter auf eine echte Registrierung seit 28.11. 08:39 UTC.
+
+## Früherer Stand (28.11.2026 ~10:15 UTC)
 
 **Grundsatz des Betreibers (28.11., „das darfst du nie vergessen“):** Aequitas ist **Geld von einem Menschen für
 Menschen**. Einmaligkeit („ein Mensch, eine Registrierung, die er lebenslang behält“) muss **dezentral** und
