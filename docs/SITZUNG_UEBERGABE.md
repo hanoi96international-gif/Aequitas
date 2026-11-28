@@ -7,7 +7,17 @@ Stand: 28.11.2026 ~10:15 UTC (Sitzung „Weiter mit Übergabe / zweiter Validato
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (28.11.2026 ~10:15 UTC)
+## HIER WEITERMACHEN (28.11.2026 später)
+
+**Iris-Eigenbau:** Betreiber lehnt E1/E2/E4 ab, Richtung Iris (E3) mit Eigenbau-Station. Einkauf geklärt
+(BerryBase + eBay/RS; Pi 5 vielerorts ausverkauft → Geizhals „lagernd“ oder Pi 4). Korrekturen gegenüber früheren
+Antworten: **BC337-40 statt BS170** (3,3 V reichen für BS170 nicht sicher), **Camera Module 3 NoIR Wide** (Gehäuse ist
+eine umgebaute Handy-VR-Brille, 7–9 cm Abstand, Standard-Kamera fokussiert erst ab 10 cm), IR-LEDs mit 2 × 220 Ω
+parallel (~30 mA, ~17 W/m², ~6-fache Reserve zu IEC 62471). **Bauanleitung: `forschung/iris-station/BAUANLEITUNG.md`.**
+Nächster Schritt, wenn der Betreiber will: Stations-Software in `forschung/iris-station/` (Abschnitt 12 der Anleitung).
+Noch offen beim Betreiber: Iris-Marke befristet?, Registrierungen bis dahin?, die vier Lohnfragen.
+
+## Früherer Stand (28.11.2026 ~10:15 UTC)
 
 **Grundsatz des Betreibers (28.11., „das darfst du nie vergessen“):** Aequitas ist **Geld von einem Menschen für
 Menschen**. Einmaligkeit („ein Mensch, eine Registrierung, die er lebenslang behält“) muss **dezentral** und
