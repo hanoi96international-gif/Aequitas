@@ -33,9 +33,10 @@ Ausweis-Check machen“).
 - Heutige Gesichtsprüfung am Handy = schwächster Anker (Injektion/Deepfake, BioBind: 1,8 % Umgehung). Iris ist der
   stärkste Körper-Anker, braucht aber NIR-Gerät (z. B. IriShield ~180–190 $), Rechtsträger und MPC.
 - **Neu und nirgends gebaut:** Duplikat-Anfechtung durch **gleichzeitiges Erscheinen** beider verdächtiger Konten.
-- Betreiber war zuletzt unzufrieden mit dem Hin und Her (Gesicht → ohne Biometrie → Iris). Nächster sinnvoller
-  Schritt: **ein einseitiges Entscheidungsdokument** (Grundsatz / gelöst / offen / Plan) und eine Angriffs-Simulation
-  für „Treffen + Bürgen + Pfand + Semaphore“, erst danach Code. Nicht wieder von vorn anfangen.
+- Betreiber war zuletzt unzufrieden mit dem Hin und Her (Gesicht → ohne Biometrie → Iris). **Fester Bezugspunkt jetzt:
+  `docs/ENTSCHEIDUNG_EINMALIGKEIT.md`** (Grundsatz / gelöst / offen / Entscheidungen E1–E4 / Plan) und die Simulation
+  `forschung/einmaligkeit/simulation.py` (Selbsttest in der CI). Nächster Schritt: Betreiber entscheidet E1–E4; erst
+  nach E1 Code (schlafend, mit Missbrauchstests). Nicht wieder von vorn anfangen.
 
 **Lohn für Aufgaben (offen, Entscheidung des Betreibers nötig):** Analyse im Gespräch: Knoten/Verifier/Coordinator
 bekommen heute praktisch nichts (Validator-Topf nur aus 40 % der Swap-Gebühr). Vorschlag: Dienste-Topf aus ~10 % der
