@@ -2,17 +2,23 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 28.11.2026 ~10:15 UTC (Sitzung „Weiter mit Übergabe / zweiter Validator“, Zweig
+Stand: 28.11.2026 ~19:05 UTC (Sitzung „Weiter mit Übergabe / zweiter Validator“, Zweig
 `claude/handover-second-validator-8uibye` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (28.11.2026 abends)
+## HIER WEITERMACHEN (28.11.2026 ~19:05 UTC)
 
-**Offen: PR #704** (Iris-Station, nur `forschung/iris-station/`, `.github/workflows/iris-station.yml`, Doku). Sicherheits-
-prüfung des Diffs als PR-Kommentar: keine Befunde ≥ 8; der verworfene Punkt (kein Vertrauensanker ohne `--station-pem`)
-ist trotzdem behoben (`anteil-pruefen` verlangt `--station-pem`, Missbrauchstest). Nach grüner CI: Squash-Merge mit
-vollem Head-SHA, Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt keine Deploy-Pfade.
+**Offen: PR #704** (Iris-Station, nur `forschung/iris-station/`, `.github/workflows/iris-station.yml`, Doku).
+**CI am Head `e554b83` komplett grün** (alle ci.yml-Jobs, Workflow iris-station: `tests` und `open-iris`). Im Job
+`open-iris` lief mit `--modell` das **echte Segmentierungsmodell** (von Hugging Face geladen) über den Hilfsprozess und
+lieferte ein Merkmal (2,16,256,2), 73 % gültig (künstliches Auge – sagt nichts über echte Augen, zeigt aber, dass Modell,
+Hilfsprozess und Mantel zusammen laufen). `execstack_entfernen.py` hat dort 1 onnxruntime-Bibliothek korrigiert.
+Sicherheitsprüfung des Diffs als PR-Kommentar: keine Befunde ≥ 8; der verworfene Punkt (kein Vertrauensanker ohne
+`--station-pem`) ist trotzdem behoben (`anteil-pruefen` verlangt `--station-pem`, Missbrauchstest).
+**Wartet auf das Ja des Betreibers zum Merge** (gefragt, noch keine Antwort). Dann: Squash-Merge mit vollem Head-SHA,
+Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt keine Deploy-Pfade. Die Sitzung beobachtet #704
+(PR-Abo) und hat eine Kontrolle um 19:35 UTC geplant (trig_01Kqu9e7UReHffF8YCxoXFhp).
 
 **Iris-Eigenbau – Stand:**
 - Betreiber lehnt E1/E2/E4 ab, Richtung **E3 Iris** mit Eigenbau-Station (`docs/ENTSCHEIDUNG_EINMALIGKEIT.md`).
@@ -35,7 +41,7 @@ vollem Head-SHA, Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt ke
 - Ehrlich offen: Kontaktlinsen-Erkennung fehlt; Schwellen vorläufig (nur verschärfen); Nonce-Einmaligkeit und MPC auf
   der Gegenseite nicht gebaut; Anteile n-aus-n; Root auf dem Pi kann Bilder einschleusen.
 
-**Nächste Schritte:** (1) #704 mergen. (2) Wenn Teile da sind: Bauanleitung Schritt 2–8 mit dem Betreiber, `einrichten.sh`
+**Nächste Schritte:** (1) #704 mergen (nach Ja des Betreibers). (2) Wenn Teile da sind: Bauanleitung Schritt 2–8 mit dem Betreiber, `einrichten.sh`
 auf dem Pi, Kalibrierung, erste eigene Aufnahme. (3) Messprotokoll. (4) Danach Schwellen aus Messwerten (PR).
 
 **Noch offen beim Betreiber:** Iris-Marke nach Austritt befristet oder unbefristet? Registrierungen bis zur Iris pausieren
