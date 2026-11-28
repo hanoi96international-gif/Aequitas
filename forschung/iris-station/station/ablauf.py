@@ -60,7 +60,7 @@ def erfassen(kamera, leuchten, merkmal_fn: Callable, konfig: Konfig, auge: str):
         with leuchten:
             leuchten.setzen(rot=True)
             # 2. Qualitaet
-            leuchten.setzen(ir_links=True, ir_rechts=True)
+            leuchten.setzen(ir_links=True, ir_mitte=True)
             kandidaten = []
             letzte = None
             for _ in range(min(STANDBILDER, grenzen.MAX_STANDBILDER)):
@@ -78,10 +78,10 @@ def erfassen(kamera, leuchten, merkmal_fn: Callable, konfig: Konfig, auge: str):
             _loeschen(*[k[1] for k in kandidaten[1:]])
             p = q.pupille
 
-            # 3. Glanz-Test
-            leuchten.setzen(ir_links=True, ir_rechts=False)
+            # 3. Glanz-Test (linkes Auge: LED links aussen gegen LED Mitte; zwei Kameras folgen)
+            leuchten.setzen(ir_links=True, ir_mitte=False)
             links = kamera.standbild()
-            leuchten.setzen(ir_links=False, ir_rechts=True)
+            leuchten.setzen(ir_links=False, ir_mitte=True)
             rechts = kamera.standbild()
             glanz = lebend.glanz_test(links, rechts, p.cx, p.cy, konfig.iris_px)
             _loeschen(links, rechts)
@@ -89,7 +89,7 @@ def erfassen(kamera, leuchten, merkmal_fn: Callable, konfig: Konfig, auge: str):
                 raise Abbruch("lebend_glanz", glanz.gruende)
 
             # 4. Reflex-Serie
-            leuchten.setzen(ir_links=True, ir_rechts=True)
+            leuchten.setzen(ir_links=True, ir_mitte=True)
             zeiten, durchmesser, blitz = [], [], {"t": None}
 
             def pro_bild(t: float, b: np.ndarray) -> None:

@@ -70,7 +70,7 @@ def main(argv=None) -> int:
 
     if a.befehl == "licht-test":
         with _leuchten() as led:
-            for name in ("ir_links", "ir_rechts", "weiss", "rot"):
+            for name in ("ir_links", "ir_mitte", "ir_rechts", "weiss", "rot"):
                 print(f"{name}: 5 s an -- Spannung ueber dem Widerstand messen, NICHT hineinschauen")
                 led.setzen(**{name: True})
                 time.sleep(5)
@@ -151,7 +151,7 @@ def main(argv=None) -> int:
         if a.befehl == "kalibrieren-farbe":
             from .kalibrieren import farb_gewinne_neu
             with _leuchten() as led:
-                led.setzen(ir_links=True, ir_rechts=True)
+                led.setzen(ir_links=True, ir_mitte=True, ir_rechts=True)
                 for _ in range(3):   # zweimal nachregeln
                     k.farb_gewinne = list(farb_gewinne_neu(kamera.standbild(), tuple(k.farb_gewinne)))
                     kamera.farb_gewinne_setzen(*k.farb_gewinne)
@@ -163,13 +163,13 @@ def main(argv=None) -> int:
             from .kalibrieren import bester_fokus, schaerfe_mitte
             messungen = []
             with _leuchten() as led:
-                led.setzen(ir_links=True, ir_rechts=True)
+                led.setzen(ir_links=True, ir_mitte=True, ir_rechts=True)
                 pos = 8.0
                 while pos <= 20.0:
                     kamera.fokus_setzen(pos)
                     messungen.append((pos, schaerfe_mitte(kamera.standbild())))
                     print(f"  {pos:5.1f} dpt: Schaerfe {messungen[-1][1]:.1f}")
-                    led.setzen(ir_links=True, ir_rechts=True)   # Notaus-Zeitgeber erneuern
+                    led.setzen(ir_links=True, ir_mitte=True, ir_rechts=True)   # Notaus-Zeitgeber erneuern
                     pos += 0.5
             best, rand = bester_fokus(messungen)
             k.fokus_dioptrien = best

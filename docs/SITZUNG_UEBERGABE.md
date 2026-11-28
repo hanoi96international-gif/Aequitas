@@ -14,7 +14,17 @@ Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % 
 Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
 **Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
 
-**Iris-Eigenbau – Stand:**
+**Iris-Eigenbau – Stand 29.11.:** Einkauf geklärt, Bauanleitung auf **2 Kameras** umgestellt (je Auge eine Camera
+Module 3 Wide NoIR, CAM/DISP 0 = links, 1 = rechts), **3 IR-LEDs Vishay TSHG6400** (TSHG6200 ausverkauft; links außen,
+Mitte für beide Augen, rechts außen; je 2 × 100 Ω parallel ≈ 65 mA; Augensicherheit ≤ ca. 19 W/m², ≥ 5-fache
+Reserve), IR-Filter 720 nm **34 mm** (weiße LEDs außerhalb, rote Blickpunkt-LED vor dem Filterrand, ca. 13° neben der
+Achse – beobachten), Pins: IR 17/27/22, weiß GPIO5 (Pin 29), rot 23; TPM erst später. Einkauf gemischt: DigiKey
+(Elektronik über Teilenummern), Amazon nur Prime (SD, Jumper, Steckbrett, VR-Brille DESTEK V5, Multimeter), eBay
+(Filter). Amazon-Verfügbarkeit ist aus der Cloud-Sitzung nicht prüfbar (Bot-Abruf vom Rechte-System gesperrt; eigene
+Umgebung „Aequitas mit Amazon-Prüfung“ existiert, kann gelöscht werden). **Offen:** Software auf zwei Kameras und drei
+Glanz-Bilder erweitern (heute: eine Kamera, linkes Auge, LEDs links/Mitte).
+
+**Iris-Eigenbau – früherer Stand:**
 - Betreiber lehnt E1/E2/E4 ab, Richtung **E3 Iris** mit Eigenbau-Station (`docs/ENTSCHEIDUNG_EINMALIGKEIT.md`).
 - Hardware: Pi 5 (vielerorts ausverkauft → Geizhals „lagernd“, Notlösung Pi 4), Camera Module 3 **NoIR Wide**, 2× Vishay
   TSHG6200 mit je 2×220 Ω parallel (~30 mA, ~17 W/m², ~6-fache Reserve IEC 62471), **BC337-40** (nicht BS170),
