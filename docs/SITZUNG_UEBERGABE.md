@@ -7,27 +7,40 @@ Stand: 28.11.2026 ~10:15 UTC (Sitzung „Weiter mit Übergabe / zweiter Validato
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (28.11.2026 später)
+## HIER WEITERMACHEN (28.11.2026 abends)
 
-**Iris-Eigenbau:** Betreiber lehnt E1/E2/E4 ab, Richtung Iris (E3) mit Eigenbau-Station. Einkauf geklärt
-(BerryBase + eBay/RS; Pi 5 vielerorts ausverkauft → Geizhals „lagernd“ oder Pi 4). Korrekturen gegenüber früheren
-Antworten: **BC337-40 statt BS170** (3,3 V reichen für BS170 nicht sicher), **Camera Module 3 NoIR Wide** (Gehäuse ist
-eine umgebaute Handy-VR-Brille, 7–9 cm Abstand, Standard-Kamera fokussiert erst ab 10 cm), IR-LEDs mit 2 × 220 Ω
-parallel (~30 mA, ~17 W/m², ~6-fache Reserve zu IEC 62471). **Bauanleitung: `forschung/iris-station/BAUANLEITUNG.md`.**
-**Stations-Software geschrieben** (`forschung/iris-station/station/`, README daneben): Qualität, Glanz-Test (LED
-links/rechts), Pupillenreflex, open-iris-Mantel (API an 1.11.2 nachgeprüft), Anteile additiv mod 2^16 je Betreiber mit
-X25519+ChaCha20-Poly1305 an die Sitzungs-Nonce gebunden, TPM-Signatur über tpm2-tools, LED-Notaus. Tests ohne
-Hardware inkl. Missbrauch, im eigenen Workflow `iris-station.yml`. Offen: open-iris braucht Python ≤ 3.11 (gepinnte Pakete) –
-auf dem Pi noch nicht ausprobiert; alle Schwellen vorläufig bis zur Messung; Kontaktlinsen-Erkennung fehlt.
-**Vorbereitung abgeschlossen (28.11. abends):** open-iris 1.11.2 läuft nur mit Python 3.11 (gepinnte Pakete; aarch64-
-Pakete für 3.11 alle vorhanden, nachgeprüft). Lösung: Station im System-Python, open-iris als Hilfsprozess
-`merkmal_dienst.py` in `~/iris-venv` (Pipe, keine Datei). `pruefe_open_iris.py` prüft den Mantel gegen das ECHTE
-open-iris (nur Segmentierung als Attrappe, weil Hugging Face hier gesperrt ist): Form (2,16,256,2), gleiches Auge 0,017,
-anderes 0,481. Eigener Workflow `.github/workflows/iris-station.yml` (bewusst NICHT in ci.yml = Deploy-Pforte), Job
-open-iris lädt dort mit `--modell` das echte Modell. Dazu `einrichten.sh` (Pi, wiederholbar, shellcheck-sauber),
-`installation-pruefen`, `betreiber-schluessel`, `anteil-pruefen`, `MESSPROTOKOLL.md`, `EINWILLIGUNG_TESTPERSON.md`
-(Vorlage, rechtlich prüfen lassen). Auf echter Hardware ist NICHTS davon gelaufen.
-Noch offen beim Betreiber: Iris-Marke befristet?, Registrierungen bis dahin?, die vier Lohnfragen.
+**Offen: PR #704** (Iris-Station, nur `forschung/iris-station/`, `.github/workflows/iris-station.yml`, Doku). Sicherheits-
+prüfung des Diffs als PR-Kommentar: keine Befunde ≥ 8; der verworfene Punkt (kein Vertrauensanker ohne `--station-pem`)
+ist trotzdem behoben (`anteil-pruefen` verlangt `--station-pem`, Missbrauchstest). Nach grüner CI: Squash-Merge mit
+vollem Head-SHA, Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt keine Deploy-Pfade.
+
+**Iris-Eigenbau – Stand:**
+- Betreiber lehnt E1/E2/E4 ab, Richtung **E3 Iris** mit Eigenbau-Station (`docs/ENTSCHEIDUNG_EINMALIGKEIT.md`).
+- Hardware: Pi 5 (vielerorts ausverkauft → Geizhals „lagernd“, Notlösung Pi 4), Camera Module 3 **NoIR Wide**, 2× Vishay
+  TSHG6200 mit je 2×220 Ω parallel (~30 mA, ~17 W/m², ~6-fache Reserve IEC 62471), **BC337-40** (nicht BS170),
+  LetsTrust TPM, Gehäuse = umgebaute Handy-VR-Brille (7–9 cm). Anleitung `forschung/iris-station/BAUANLEITUNG.md`.
+  Der Betreiber bestellt gerade; **nichts lief bisher auf echter Hardware.**
+- Software `forschung/iris-station/` (README): Qualität, Glanz-Test L/R, Pupillenreflex, open-iris, Anteile additiv
+  mod 2^16 je Betreiber (X25519+ChaCha20-Poly1305, an Nonce/Betreiber/Index gebunden), TPM-Signatur, LED-Notaus.
+  111 Tests ohne Hardware (inkl. Missbrauch), eigener Workflow `iris-station.yml` (bewusst nicht in ci.yml = Deploy-Pforte).
+- open-iris 1.11.2 pinnt Pakete nur bis **Python 3.11** → Station im System-Python, open-iris als Hilfsprozess
+  `merkmal_dienst.py` in `~/iris-venv` (Pipe). `einrichten.sh` (Bookworm: System-3.11; Trixie: uv) – shellcheck-sauber,
+  auf dem Pi noch nicht gelaufen. aarch64-Pakete für 3.11 vorhanden (nachgeprüft).
+- **CI-Fund:** onnxruntime 1.16.3 **x86_64** hat GNU_STACK=RWE → neue glibc lädt es nicht. `execstack_entfernen.py`
+  löscht das Flag (sicherer als GLIBC_TUNABLES). Die **aarch64**-Datei für den Pi ist schon RW (nachgeprüft).
+- `pruefe_open_iris.py`: Mantel gegen echtes open-iris (Segmentierung als Attrappe, Hugging Face ist in der Cloud-
+  Sitzung gesperrt): Form (2,16,256,2), gleiches Auge 0,017, anderes 0,481. `--modell` (echtes Modell) läuft nur in der CI.
+- Messung: `MESSPROTOKOLL.md` (20 Personen × 2 Augen × 5 Aufnahmen × 2 Tage; Fälschungen B1–B7), Einwilligung
+  `EINWILLIGUNG_TESTPERSON.md` (**Vorlage, rechtlich prüfen lassen**).
+- Ehrlich offen: Kontaktlinsen-Erkennung fehlt; Schwellen vorläufig (nur verschärfen); Nonce-Einmaligkeit und MPC auf
+  der Gegenseite nicht gebaut; Anteile n-aus-n; Root auf dem Pi kann Bilder einschleusen.
+
+**Nächste Schritte:** (1) #704 mergen. (2) Wenn Teile da sind: Bauanleitung Schritt 2–8 mit dem Betreiber, `einrichten.sh`
+auf dem Pi, Kalibrierung, erste eigene Aufnahme. (3) Messprotokoll. (4) Danach Schwellen aus Messwerten (PR).
+
+**Noch offen beim Betreiber:** Iris-Marke nach Austritt befristet oder unbefristet? Registrierungen bis zur Iris pausieren
+oder Gesichtsprüfung weiterlaufen lassen? Die vier Lohnfragen (Service-Topf %, Präparatorinnen-Lohn, Koordinator/
+Verifier je Registrierung, Gründerliste). **PQ Stufe 1** wartet weiter auf eine echte Registrierung seit 28.11. 08:39 UTC.
 
 ## Früherer Stand (28.11.2026 ~10:15 UTC)
 

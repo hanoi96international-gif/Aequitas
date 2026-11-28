@@ -11,7 +11,7 @@
     python3 -m station auswerten --ordner mess/
     python3 -m station installation-pruefen [--konfig station.json]
     python3 -m station betreiber-schluessel --geheim betreiber.geheim   (beim BETREIBER, nicht auf der Station)
-    python3 -m station anteil-pruefen --datei aufnahme.json --geheim betreiber.geheim  (beim Betreiber)
+    python3 -m station anteil-pruefen --datei aufnahme.json --geheim betreiber.geheim --station-pem station.pem
 """
 from __future__ import annotations
 
@@ -64,6 +64,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("anteil-pruefen", help="Betreiber: eigenen Anteil einer Aufnahme pruefen")
     s.add_argument("--datei", required=True)
     s.add_argument("--geheim", required=True)
+    s.add_argument("--station-pem", required=True, help="oeffentlicher Schluessel der Station (Vertrauensanker)")
     a = ap.parse_args(argv)
     signal.signal(signal.SIGTERM, _beenden)   # with-Bloecke schalten die LEDs dann aus
 
@@ -97,8 +98,10 @@ def main(argv=None) -> int:
         from .ablauf import aufnahme_pruefen
         with open(a.datei, "rb") as f:
             aufnahme = json.loads(f.read(4 * 1024 * 1024))
-        if not aufnahme_pruefen(aufnahme):
-            print("Signatur der Aufnahme UNGUELTIG")
+        with open(a.station_pem, encoding="ascii") as f:
+            station_pem = f.read(4096)
+        if not aufnahme_pruefen(aufnahme, station_pem):
+            print("Signatur UNGUELTIG oder nicht von dieser Station")
             return 1
         geheim = einrichtung.geheim_laden(a.geheim)
         inhalt = aufnahme["inhalt"]
@@ -129,7 +132,10 @@ def main(argv=None) -> int:
             with open(a.station_pem, encoding="ascii") as f:
                 pem = f.read(4096)
         ok = aufnahme_pruefen(aufnahme, pem)
-        print("Signatur gueltig" if ok else "Signatur UNGUELTIG")
+        if ok and pem is None:
+            print("Signatur gueltig -- ACHTUNG: ohne --station-pem nur in sich stimmig, nicht von einer bekannten Station")
+        else:
+            print("Signatur gueltig" if ok else "Signatur UNGUELTIG")
         return 0 if ok else 1
 
     if a.befehl == "auswerten":

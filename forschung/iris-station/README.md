@@ -45,6 +45,7 @@ Anteile, den öffentlichen Stationsschlüssel und die Signatur.
 | `merkmal_dienst.py` | open-iris als Hilfsprozess (Python 3.11) |
 | `pruefe_open_iris.py` | Mantel gegen das echte open-iris (CI: `.github/workflows/iris-station.yml`) |
 | `einrichten.sh` | Einrichtung auf dem Pi |
+| `execstack_entfernen.py` | löscht das Flag „ausführbarer Stack“ aus onnxruntime 1.16.3 (x86_64; neue glibc lädt es sonst nicht) |
 | `MESSPROTOKOLL.md`, `EINWILLIGUNG_TESTPERSON.md` | Messung mit Testpersonen |
 
 ## Einrichten auf dem Pi
@@ -85,7 +86,9 @@ python3 -m station betreiber-schluessel --geheim ~/aequitas-betreiber.geheim
 
 und gibt nur die ausgegebene **öffentliche** Zeile (64 Hex) weiter; sie kommt als `{"name": ..., "pub_hex": ...}` in
 `betreiber` von `station.json`. Die geheime Datei bleibt beim Betreiber und gehört nie auf die Station. Mit
-`anteil-pruefen --datei aufnahme.json --geheim ...` prüft ein Betreiber, dass er seinen Anteil lesen kann.
+`anteil-pruefen --datei aufnahme.json --geheim ... --station-pem station.pem` prüft ein Betreiber, dass die Aufnahme
+von **dieser** Station signiert ist und er seinen Anteil lesen kann. Der Stationsschlüssel ist Pflicht: Sonst könnte
+jeder eine selbst signierte Aufnahme mit Anteilen an echte Betreiber bauen (Befund der Sicherheitsprüfung in PR #704).
 
 ## Aufnehmen und prüfen
 

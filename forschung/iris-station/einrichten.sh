@@ -60,6 +60,9 @@ echo "== 4/6 Umgebung $VENV mit open-iris"
 [ -x "$VENV/bin/python" ] || "$PY311" -m venv "$VENV"
 "$VENV/bin/python" -m pip install --upgrade pip
 "$VENV/bin/python" -m pip install -r requirements-open-iris.txt
+# onnxruntime mit ausfuehrbarem Stack laedt mit neuer glibc nicht; Flag loeschen (aarch64 ist meist schon sauber)
+ORT_DIR="$("$VENV/bin/python" -c 'import importlib.util, os; print(os.path.dirname(importlib.util.find_spec("onnxruntime").origin))')"
+python3 execstack_entfernen.py "$ORT_DIR"
 echo "   Segmentierungsmodell laden (einmalig, Netz noetig) ..."
 "$VENV/bin/python" -I -c "import iris; iris.IRISPipeline()"
 

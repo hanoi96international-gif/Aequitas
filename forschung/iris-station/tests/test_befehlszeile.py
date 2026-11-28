@@ -67,13 +67,28 @@ class BetreiberTest(unittest.TestCase):
             p = os.path.join(d, "a.json")
             with open(p, "w") as f:
                 json.dump(a.lauf(), f)
+            pem = os.path.join(d, "station.pem")
+            with open(pem, "w") as f:
+                f.write(a.signierer.oeffentlich_pem())
             with redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(main(["anteil-pruefen", "--datei", p, "--geheim", geheim[1]]), 0)
+                self.assertEqual(main(["anteil-pruefen", "--datei", p, "--geheim", geheim[1], "--station-pem", pem]), 0)
             self.assertIn("Anteil 1 fuer b1", out.getvalue())
             fremd = os.path.join(d, "fremd.geheim")
             with redirect_stdout(io.StringIO()):
                 einrichtung.betreiber_schluessel(fremd)
-                self.assertEqual(main(["anteil-pruefen", "--datei", p, "--geheim", fremd]), 1)
+                self.assertEqual(main(["anteil-pruefen", "--datei", p, "--geheim", fremd, "--station-pem", pem]), 1)
+            # Missbrauch: Aufnahme einer FREMDEN Station (selbst signiert) mit Anteilen an echte Betreiber
+            falsch = Aufbau()
+            falsch.konfig.betreiber = a.konfig.betreiber
+            pf = os.path.join(d, "falsch.json")
+            with open(pf, "w") as f:
+                json.dump(falsch.lauf(), f)
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(["anteil-pruefen", "--datei", pf, "--geheim", geheim[1], "--station-pem", pem]), 1)
+            self.assertIn("nicht von dieser Station", out.getvalue())
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(["pruefen", "--datei", pf]), 0)
+            self.assertIn("ACHTUNG", out.getvalue())
 
 
 class InstallationTest(unittest.TestCase):

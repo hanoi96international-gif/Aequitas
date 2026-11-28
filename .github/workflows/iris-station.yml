@@ -48,5 +48,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements-open-iris.txt
+      # onnxruntime 1.16.3 (x86_64) ist mit ausfuehrbarem Stack gebaut; neue glibc laedt das nicht.
+      # Flag in der Datei loeschen statt die Sperre der glibc zu lockern (aarch64 fuer den Pi ist schon sauber).
+      - run: python3 execstack_entfernen.py "$(python3 -c 'import importlib.util, os; print(os.path.dirname(importlib.util.find_spec("onnxruntime").origin))')"
       # --modell laedt das Segmentierungsmodell von Hugging Face (nur in diesem Forschungs-Workflow).
       - run: python3 pruefe_open_iris.py --modell
