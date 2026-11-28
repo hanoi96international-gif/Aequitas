@@ -33,24 +33,29 @@ Infrarot-LEDs (links/rechts), eine weiße LED (Pupillenreflex) und eine rote Bli
 | ☐ | 1 | Stacking Header 2×20 | damit TPM und Kabel neben dem Kühler Platz haben |
 | ☐ | 1 | microSD 32 GB | |
 | ☐ | 1 | **Camera Module 3 NoIR _Wide_** | nicht „Standard“: die Wide stellt ab 5 cm scharf |
-| ☐ | 1 | Pi-5-Kamerakabel „Standard–Mini“, 200 mm | Pi 5 hat die schmale 22-Pin-Buchse |
-| ☐ | 1 | LetsTrust TPM | sitzt auf den Pins 17–26 |
+| ☐ | 1 | Pi-5-Kamerakabel „Standard–Mini“, **300 mm** | Pi 5 hat die schmale 22-Pin-Buchse; 200 mm reicht nicht bis zum Pi neben der Brille |
+| ☐ | 1 | LetsTrust TPM | sitzt auf den Pins 17–26. Andere TPM-Module (z. B. Joy-IT RB-TPM) können unsere LED-Pins verdecken |
 | ☐ | 1 | Infrarot-Filter **720 nm, 25 mm** (Langpass) | sperrt sichtbares Licht |
 | ☐ | 1 | **Handy-VR-Brille** („VR Box“) | Linsen herausnehmbar, Frontklappe, abwischbares Polster |
-| ☐ | 2 | **Vishay TSHG6200** (850 nm, 5 mm) | Infrarot links/rechts |
+| ☐ | 3 | **Vishay TSHG6200** (850 nm, 5 mm) | Infrarot links/rechts + 1 Ersatz; keine No-Name-LED ohne Datenblatt |
 | ☐ | 1 | weiße LED 5 mm, **diffus** | aus dem LED-Sortiment |
 | ☐ | 1 | rote LED 3 oder 5 mm | aus dem LED-Sortiment |
-| ☐ | 3 | **BC337-40** (NPN-Transistor) | **nicht** BS170: schaltet mit 3,3 V nicht sicher |
+| ☐ | 5 | **BC337-40** (NPN-Transistor) | 3 + 2 Ersatz; **nicht** BS170: schaltet mit 3,3 V nicht sicher |
 | ☐ | 4 | Widerstand **220 Ω** | je 2 parallel pro IR-LED |
 | ☐ | 1 | Widerstand 220 Ω | weiße LED |
 | ☐ | 4 | Widerstand **1 kΩ** | 3 × Basis, 1 × rote LED |
 | ☐ | 1 | Steckbrett 400 | |
-| ☐ | 1 | Dupont-Kabel-Set (F-F, M-M, F-M) | |
+| ☐ | 1 | Dupont-Kabel-Set (F-F, M-M, F-M), **30 cm** | von den LEDs in der Brille zum Steckbrett |
+| ☐ | 1 | schwarzer Moosgummi oder schwarzer Fotokarton | Ring als Filterhalter, Abschirmung |
+| ☐ | 1 | Alkohol-Reinigungstücher | Polster zwischen Personen abwischen |
 | ☐ | 1 | **Multimeter** (einfach) | Strom prüfen, Pflicht vor dem ersten Blick |
 | ☐ | 1 | farbige Musterlinse ohne Stärke | erst für den Fälschungstest |
 
-**Werkzeug:** Heißklebepistole, Cutter, kleiner Kreuzschraubendreher, schwarzer matter Lack oder schwarzes
-Gewebeband (Gaffer), Schrumpfschlauch oder schwarzes Isolierband, Laptop mit SD-Kartenleser.
+**Werkzeug:** Heißklebepistole mit Sticks, Cutter, Kabelbinder, kleiner Kreuzschraubendreher, schwarzer matter Lack oder schwarzes
+Gewebeband (Gaffer), Schrumpfschlauch oder schwarzes Isolierband, Laptop mit SD-Kartenleser (sonst USB-Kartenleser).
+**Aus dem Haushalt:** weißes Blatt und ein Blatt mit kleinem Text (Kalibrierung), Bücher oder Karton als Ständer.
+**Aufstellung:** Die Brille steht in Augenhöhe auf dem Tisch (Bücher, Karton) und die Person beugt sich hinein; Pi und
+Steckbrett liegen daneben. Das ist ruhiger und hygienischer als die Brille aufzusetzen.
 **Nicht nötig:** Monitor, Tastatur, Micro-HDMI-Kabel, Bohrer, Lötkolben.
 
 ---
