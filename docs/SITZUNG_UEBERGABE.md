@@ -22,7 +22,7 @@ vollem Head-SHA, Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt ke
   Der Betreiber bestellt gerade; **nichts lief bisher auf echter Hardware.**
 - Software `forschung/iris-station/` (README): Qualität, Glanz-Test L/R, Pupillenreflex, open-iris, Anteile additiv
   mod 2^16 je Betreiber (X25519+ChaCha20-Poly1305, an Nonce/Betreiber/Index gebunden), TPM-Signatur, LED-Notaus.
-  111 Tests ohne Hardware (inkl. Missbrauch), eigener Workflow `iris-station.yml` (bewusst nicht in ci.yml = Deploy-Pforte).
+  109 Tests ohne Hardware (inkl. Missbrauch), eigener Workflow `iris-station.yml` (bewusst nicht in ci.yml = Deploy-Pforte).
 - open-iris 1.11.2 pinnt Pakete nur bis **Python 3.11** → Station im System-Python, open-iris als Hilfsprozess
   `merkmal_dienst.py` in `~/iris-venv` (Pipe). `einrichten.sh` (Bookworm: System-3.11; Trixie: uv) – shellcheck-sauber,
   auf dem Pi noch nicht gelaufen. aarch64-Pakete für 3.11 vorhanden (nachgeprüft).
