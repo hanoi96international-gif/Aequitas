@@ -2,11 +2,21 @@
   "fokus_dioptrien": 12.5,
   "belichtung_us": 5000,
   "verstaerkung": 4.0,
-  "farb_gewinne": [1.0, 1.0],
+  "farb_gewinne": [
+    1.0,
+    1.0
+  ],
   "iris_px": 305.0,
   "min_schaerfe": 5.0,
-  "still_groesse": [4608, 2592],
-  "video_groesse": [1536, 864],
+  "still_groesse": [
+    4608,
+    2592
+  ],
+  "video_groesse": [
+    1536,
+    864
+  ],
   "video_fps": 50.0,
-  "betreiber": []
+  "betreiber": [],
+  "merkmal_python": "/home/pi/iris-venv/bin/python"
 }

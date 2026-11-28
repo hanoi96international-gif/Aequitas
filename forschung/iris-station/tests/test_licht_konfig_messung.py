@@ -89,6 +89,19 @@ class KonfigTest(unittest.TestCase):
             with self.assertRaises(Exception, msg=falsch):
                 konfig.aus_dict({"betreiber": falsch})
 
+    def test_merkmal_python(self):
+        self.assertEqual(konfig.aus_dict({"merkmal_python": "/home/a/iris-venv/bin/python"}).merkmal_python,
+                         "/home/a/iris-venv/bin/python")
+        self.assertEqual(konfig.aus_dict({"merkmal_python": ""}).merkmal_python, "")
+        for falsch in ("python3", "~/venv/bin/python", "/a\nb", 3, "/" + "a" * 300):
+            with self.assertRaises(konfig.KonfigFehler, msg=falsch):
+                konfig.aus_dict({"merkmal_python": falsch})
+
+    def test_beispiel_datei_gueltig(self):
+        import pathlib
+        p = pathlib.Path(__file__).resolve().parent.parent / "station.beispiel.json"
+        self.assertTrue(konfig.laden(str(p)).merkmal_python.startswith("/"))
+
     def test_datei_zu_gross(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "k.json")

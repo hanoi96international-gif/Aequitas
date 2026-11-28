@@ -40,33 +40,52 @@ Anteile, den öffentlichen Stationsschlüssel und die Signatur.
 | `station/kalibrieren.py` | Farbgewinne und Fokus mit Papier-Ziel |
 | `station/ablauf.py` | der Ablauf oben |
 | `station/messung.py` | Messprotokoll: Fehlerraten mit Testpersonen |
+| `station/einrichtung.py` | Installationsprüfung, Betreiber-Schlüssel |
 | `station/__main__.py` | Befehlszeile |
+| `merkmal_dienst.py` | open-iris als Hilfsprozess (Python 3.11) |
+| `pruefe_open_iris.py` | Mantel gegen das echte open-iris (CI: `.github/workflows/iris-station.yml`) |
+| `einrichten.sh` | Einrichtung auf dem Pi |
+| `MESSPROTOKOLL.md`, `EINWILLIGUNG_TESTPERSON.md` | Messung mit Testpersonen |
 
 ## Einrichten auf dem Pi
 
-Nach Schritt 2 der Bauanleitung (Raspberry Pi OS, TPM und Kamera laufen):
+Nach Schritt 2 der Bauanleitung (Raspberry Pi OS 64-bit, Bookworm oder Trixie, Kamera und TPM gesteckt):
 
 ```bash
-sudo apt install -y python3-picamera2 python3-gpiozero python3-numpy python3-cryptography tpm2-tools
-git clone https://github.com/hanoi96international-gif/aequitas.git
-cd aequitas/forschung/iris-station
+git clone https://github.com/hanoi96international-gif/Aequitas.git
+cd Aequitas/forschung/iris-station
+bash einrichten.sh
 ```
 
-**open-iris** (1.11.2) hängt an alten, fest gepinnten Paketen (u. a. numpy 1.24.4, pydantic 1.10, onnxruntime
-1.16.3). Diese gibt es nur bis **Python 3.11**. Auf Raspberry Pi OS mit neuerem Python braucht open-iris eine eigene
-Umgebung mit Python 3.11 (z. B. über `uv python install 3.11`), die die Systempakete für Kamera und GPIO mit
-einbindet (`--system-site-packages`). **Das ist auf dem Pi noch nicht ausprobiert** und der erste Prüfpunkt beim
-Einrichten. Beim ersten Lauf lädt open-iris sein Segmentierungsmodell von Hugging Face (Netz nötig).
+`einrichten.sh` ist wiederholbar und macht: Systempakete, TPM-Eintrag in `config.txt` (mit Sicherung), Gruppe `tss`,
+**Python 3.11 nur für open-iris** (Bookworm hat es; auf Trixie über `uv`), eine eigene Umgebung `~/iris-venv` mit
+open-iris 1.11.2, einmaliges Laden des Segmentierungsmodells (Netz nötig), `station.json` aus dem Beispiel, dann
+Tests, open-iris-Prüfung und Installationsprüfung. Danach meist **ein Neustart** (TPM, Gruppe).
+
+**Warum zwei Pythons?** open-iris pinnt alte Pakete (numpy 1.24.4, onnxruntime 1.16.3 ...), die es nur bis Python 3.11
+gibt. Kamera (picamera2) und GPIO kommen aber als Systempakete für das System-Python (Trixie: 3.13). Deshalb läuft die
+Station mit dem System-Python und ruft open-iris als **Hilfsprozess** (`merkmal_dienst.py`) in `~/iris-venv` auf. Das
+Bild geht über eine Pipe, nie über die Platte. Für aarch64 gibt es alle Pakete fertig (nachgeprüft 28.11.2026).
 
 ```bash
-cp station.beispiel.json station.json      # dann Betreiber-Schlüssel eintragen
-python3 -m station licht-test              # Schritt 4 der Bauanleitung, mit Multimeter
-python3 -m station kalibrieren-farbe --konfig station.json   # weißes Blatt in die Brille, KEIN Auge
-python3 -m station kalibrieren-fokus --konfig station.json   # Blatt mit Text, KEIN Auge
-python3 -m station schluessel > station.pem                  # TPM-Schlüssel einrichten
+python3 -m station installation-pruefen --konfig station.json   # nur lesend: was läuft, was fehlt
+python3 -m station licht-test                                   # Schritt 4 der Bauanleitung, mit Multimeter
+python3 -m station kalibrieren-farbe --konfig station.json      # weißes Blatt in die Brille, KEIN Auge
+python3 -m station kalibrieren-fokus --konfig station.json      # Blatt mit Text, KEIN Auge
+python3 -m station schluessel > station.pem                     # TPM-Schlüssel einrichten
 ```
 
 Danach `iris_px` in `station.json` auf den gemessenen Iris-Durchmesser setzen (Abnahme in der Bauanleitung).
+
+**Betreiber (mindestens 3, möglichst verschiedene Menschen):** Jeder erzeugt bei sich
+
+```bash
+python3 -m station betreiber-schluessel --geheim ~/aequitas-betreiber.geheim
+```
+
+und gibt nur die ausgegebene **öffentliche** Zeile (64 Hex) weiter; sie kommt als `{"name": ..., "pub_hex": ...}` in
+`betreiber` von `station.json`. Die geheime Datei bleibt beim Betreiber und gehört nie auf die Station. Mit
+`anteil-pruefen --datei aufnahme.json --geheim ...` prüft ein Betreiber, dass er seinen Anteil lesen kann.
 
 ## Aufnehmen und prüfen
 
@@ -83,7 +102,8 @@ Teil (64 Hex-Zeichen) weiter. Der geheime Teil bleibt beim Betreiber und gehört
 
 ## Messprotokoll (Fehlerraten)
 
-Nur mit **schriftlicher Einwilligung** jeder Testperson. Gespeichert werden Merkmale (keine Bilder) unter einem
+Ablauf und Tabellen: [MESSPROTOKOLL.md](MESSPROTOKOLL.md). Nur mit **schriftlicher Einwilligung** jeder Testperson
+([Vorlage](EINWILLIGUNG_TESTPERSON.md)). Gespeichert werden Merkmale (keine Bilder) unter einem
 Pseudonym, Dateirechte 600, im angegebenen Ordner.
 
 ```bash
@@ -122,7 +142,13 @@ der echten Station gemessen und dann **nur verschärft**, nie gelockert, damit B
 ```bash
 pip install -r requirements-test.txt
 python3 -I -m unittest discover -s tests -t .
+# gegen das echte open-iris (Python 3.11):
+pip install -r requirements-open-iris.txt && python3 pruefe_open_iris.py [--modell]
 ```
+
+`pruefe_open_iris.py` ersetzt nur die Segmentierung (deren Modell aus dem Netz kommt) und prüft den Rest gegen das
+echte open-iris: Form (2, 16, 256, 2), gleiches Auge Abstand ≈ 0, anderes Auge ≈ 0,48, Fehler von open-iris werden
+zum Abbruch. Mit `--modell` zusätzlich das echte Modell über den Hilfsprozess.
 
 Kamera, LEDs, TPM und open-iris sind in den Tests durch Attrappen ersetzt (`tests/synth.py`: künstliche Augen,
 Ausdruck mit aufgedruckten Glanzpunkten, Attrappe ohne Reflex). Neben den Gutfällen prüfen die Tests die Angriffe:

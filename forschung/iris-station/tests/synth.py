@@ -19,7 +19,7 @@ _CACHE: dict = {}
 
 
 def _auge(breite=1280, hoehe=960, iris=300.0, pupille=120.0, glanz=("links", "rechts"), glanz_versatz=15.0,
-         unschaerfe=1, seed=1, mitte=None, hell=1.0, druck_glanz=False):
+         unschaerfe=1, seed=1, mitte=None, hell=1.0, druck_glanz=False, zufallsstruktur=False):
     """Infrarot-Auge: Haut hell, Iris mittelgrau mit Struktur, Pupille fast schwarz, Glanzpunkte weiss."""
     rnd = np.random.default_rng(seed)
     cx, cy = mitte if mitte else (breite / 2, hoehe / 2)
@@ -28,6 +28,14 @@ def _auge(breite=1280, hoehe=960, iris=300.0, pupille=120.0, glanz=("links", "re
     b = np.full((hoehe, breite), 150.0, np.float32) + rnd.normal(0, 3, (hoehe, breite)).astype(np.float32)
     struktur = 100 + 25 * np.sin(np.arctan2(yy - cy, xx - cx) * 37) * np.cos(np.sqrt(r2) / 6.0)
     struktur += rnd.normal(0, 10, (hoehe, breite)).astype(np.float32)
+    if zufallsstruktur:   # je seed eigene Muster (Frequenzen, Phasen), wie echte Iris verschieden
+        f1, f2, f3 = rnd.uniform(25, 45), rnd.uniform(4, 8), rnd.uniform(10, 20)
+        q1, q2, q3 = rnd.uniform(0, 2 * np.pi, 3)
+        w = np.arctan2(yy - cy, xx - cx)
+        rr = np.sqrt(r2)
+        struktur = (100 + 18 * np.sin(w * f1 + q1) * np.cos(rr / f2 + q2)
+                    + 12 * np.sin(w * f3 + rr / 9.0 + q3)
+                    + rnd.normal(0, 10, (hoehe, breite))).astype(np.float32)
     b = np.where(r2 <= (iris / 2) ** 2, struktur, b)
     b = np.where(r2 <= (pupille / 2) ** 2, 15.0, b)
     punkte = []

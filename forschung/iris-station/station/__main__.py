@@ -9,6 +9,9 @@
     python3 -m station messen    --konfig station.json --ordner mess/ --pseudonym p01 --auge rechts --nr 0 \\
                                  --einwilligung-liegt-vor
     python3 -m station auswerten --ordner mess/
+    python3 -m station installation-pruefen [--konfig station.json]
+    python3 -m station betreiber-schluessel --geheim betreiber.geheim   (beim BETREIBER, nicht auf der Station)
+    python3 -m station anteil-pruefen --datei aufnahme.json --geheim betreiber.geheim  (beim Betreiber)
 """
 from __future__ import annotations
 
@@ -54,6 +57,13 @@ def main(argv=None) -> int:
     s.add_argument("--einwilligung-liegt-vor", action="store_true")
     s = sub.add_parser("auswerten")
     s.add_argument("--ordner", required=True)
+    s = sub.add_parser("installation-pruefen", help="liest nur: was laeuft, was fehlt")
+    s.add_argument("--konfig")
+    s = sub.add_parser("betreiber-schluessel", help="Schluesselpaar fuer einen Betreiber erzeugen")
+    s.add_argument("--geheim", required=True)
+    s = sub.add_parser("anteil-pruefen", help="Betreiber: eigenen Anteil einer Aufnahme pruefen")
+    s.add_argument("--datei", required=True)
+    s.add_argument("--geheim", required=True)
     a = ap.parse_args(argv)
     signal.signal(signal.SIGTERM, _beenden)   # with-Bloecke schalten die LEDs dann aus
 
@@ -65,6 +75,43 @@ def main(argv=None) -> int:
                 time.sleep(5)
                 led.setzen(**{name: False})
         return 0
+
+    if a.befehl == "installation-pruefen":
+        from . import einrichtung
+        from . import konfig as kf
+        mp = kf.laden(a.konfig).merkmal_python if a.konfig else ""
+        ergebnis = einrichtung.installation_pruefen(mp)
+        for name, ok, text in ergebnis:
+            print(f"  {'ok    ' if ok else 'FEHLER'}  {name}: {text}")
+        return 0 if all(ok for _, ok, _ in ergebnis) else 1
+
+    if a.befehl == "betreiber-schluessel":
+        from . import einrichtung
+        pub = einrichtung.betreiber_schluessel(a.geheim)
+        print(f"Geheimer Teil: {a.geheim} (bleibt bei dir, nie weitergeben, nie auf die Station)")
+        print(f"Oeffentlicher Teil fuer station.json: {pub}")
+        return 0
+
+    if a.befehl == "anteil-pruefen":
+        from . import einrichtung, teilen
+        from .ablauf import aufnahme_pruefen
+        with open(a.datei, "rb") as f:
+            aufnahme = json.loads(f.read(4 * 1024 * 1024))
+        if not aufnahme_pruefen(aufnahme):
+            print("Signatur der Aufnahme UNGUELTIG")
+            return 1
+        geheim = einrichtung.geheim_laden(a.geheim)
+        inhalt = aufnahme["inhalt"]
+        for e in inhalt["anteile"]:
+            try:
+                anteil = teilen.entschluesseln(e, geheim, inhalt["nonce"])
+            except teilen.TeilFehler:
+                continue
+            print(f"Anteil {e['index']} fuer {e['betreiber']}: entschluesselt, {anteil.size} Werte")
+            anteil.fill(0)
+            return 0
+        print("Kein Anteil fuer diesen Schluessel in der Aufnahme")
+        return 1
 
     if a.befehl == "schluessel":
         from .signatur import TpmSignierer
@@ -125,8 +172,8 @@ def main(argv=None) -> int:
             return 0
 
         from .ablauf import Abbruch, aufnehmen, erfassen
-        from .merkmal import OpenIris
-        merkmal_fn = OpenIris()
+        from .merkmal import OpenIris, OpenIrisProzess
+        merkmal_fn = OpenIrisProzess(k.merkmal_python) if k.merkmal_python else OpenIris()
 
         if a.befehl == "aufnehmen":
             from .signatur import TpmSignierer

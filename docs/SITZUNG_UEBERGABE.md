@@ -16,9 +16,17 @@ eine umgebaute Handy-VR-Brille, 7–9 cm Abstand, Standard-Kamera fokussiert ers
 parallel (~30 mA, ~17 W/m², ~6-fache Reserve zu IEC 62471). **Bauanleitung: `forschung/iris-station/BAUANLEITUNG.md`.**
 **Stations-Software geschrieben** (`forschung/iris-station/station/`, README daneben): Qualität, Glanz-Test (LED
 links/rechts), Pupillenreflex, open-iris-Mantel (API an 1.11.2 nachgeprüft), Anteile additiv mod 2^16 je Betreiber mit
-X25519+ChaCha20-Poly1305 an die Sitzungs-Nonce gebunden, TPM-Signatur über tpm2-tools, LED-Notaus. 92 Tests ohne
-Hardware inkl. Missbrauch, in `ci.yml` (Job workflows). Offen: open-iris braucht Python ≤ 3.11 (gepinnte Pakete) –
+X25519+ChaCha20-Poly1305 an die Sitzungs-Nonce gebunden, TPM-Signatur über tpm2-tools, LED-Notaus. Tests ohne
+Hardware inkl. Missbrauch, im eigenen Workflow `iris-station.yml`. Offen: open-iris braucht Python ≤ 3.11 (gepinnte Pakete) –
 auf dem Pi noch nicht ausprobiert; alle Schwellen vorläufig bis zur Messung; Kontaktlinsen-Erkennung fehlt.
+**Vorbereitung abgeschlossen (28.11. abends):** open-iris 1.11.2 läuft nur mit Python 3.11 (gepinnte Pakete; aarch64-
+Pakete für 3.11 alle vorhanden, nachgeprüft). Lösung: Station im System-Python, open-iris als Hilfsprozess
+`merkmal_dienst.py` in `~/iris-venv` (Pipe, keine Datei). `pruefe_open_iris.py` prüft den Mantel gegen das ECHTE
+open-iris (nur Segmentierung als Attrappe, weil Hugging Face hier gesperrt ist): Form (2,16,256,2), gleiches Auge 0,017,
+anderes 0,481. Eigener Workflow `.github/workflows/iris-station.yml` (bewusst NICHT in ci.yml = Deploy-Pforte), Job
+open-iris lädt dort mit `--modell` das echte Modell. Dazu `einrichten.sh` (Pi, wiederholbar, shellcheck-sauber),
+`installation-pruefen`, `betreiber-schluessel`, `anteil-pruefen`, `MESSPROTOKOLL.md`, `EINWILLIGUNG_TESTPERSON.md`
+(Vorlage, rechtlich prüfen lassen). Auf echter Hardware ist NICHTS davon gelaufen.
 Noch offen beim Betreiber: Iris-Marke befristet?, Registrierungen bis dahin?, die vier Lohnfragen.
 
 ## Früherer Stand (28.11.2026 ~10:15 UTC)

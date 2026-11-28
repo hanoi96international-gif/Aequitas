@@ -1,0 +1,52 @@
+name: Iris-Station (Forschung)
+
+# Eigener Workflow, NICHT in ci.yml: ci.yml ist die Pforte vor jedem Deploy,
+# und die Forschungs-Station soll Deploys weder bremsen noch von PyPI abhaengig
+# machen. Laeuft nur, wenn sich die Station oder dieser Workflow aendert.
+on:
+  push:
+    branches-ignore: [master, main]
+    paths:
+      - "forschung/iris-station/**"
+      - ".github/workflows/iris-station.yml"
+  pull_request:
+    paths:
+      - "forschung/iris-station/**"
+      - ".github/workflows/iris-station.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  # Tests ohne Hardware: Gutfaelle und Missbrauch (Ausdruck, fehlender Reflex,
+  # Wiederholung, Manipulation, TPM-Ausfall, Licht aus nach Absturz).
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: forschung/iris-station
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-test.txt
+      - run: python3 -I -m unittest discover -s tests -t .
+
+  # Der Mantel station/merkmal.py gegen das ECHTE open-iris 1.11.2 (braucht
+  # Python 3.11). Nur die Segmentierung ist ersetzt (Modell kommt aus dem Netz).
+  open-iris:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: forschung/iris-station
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-open-iris.txt
+      # --modell laedt das Segmentierungsmodell von Hugging Face (nur in diesem Forschungs-Workflow).
+      - run: python3 pruefe_open_iris.py --modell

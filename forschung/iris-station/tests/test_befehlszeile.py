@@ -47,3 +47,51 @@ class BefehlszeileTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BetreiberTest(unittest.TestCase):
+    def test_schluessel_und_anteil(self):
+        from station import einrichtung
+        from station.konfig import Betreiber
+        with tempfile.TemporaryDirectory() as d:
+            geheim = [os.path.join(d, f"b{i}.geheim") for i in range(3)]
+            with redirect_stdout(io.StringIO()) as out:
+                for g in geheim:
+                    self.assertEqual(main(["betreiber-schluessel", "--geheim", g]), 0)
+            pubs = [z.split(": ")[1] for z in out.getvalue().splitlines() if z.startswith("Oeffentlicher")]
+            self.assertEqual(os.stat(geheim[0]).st_mode & 0o777, 0o600)
+            with self.assertRaises(FileExistsError):      # nie ueberschreiben
+                einrichtung.betreiber_schluessel(geheim[0])
+            a = Aufbau()
+            a.konfig.betreiber = [Betreiber(f"b{i}", p) for i, p in enumerate(pubs)]
+            p = os.path.join(d, "a.json")
+            with open(p, "w") as f:
+                json.dump(a.lauf(), f)
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(["anteil-pruefen", "--datei", p, "--geheim", geheim[1]]), 0)
+            self.assertIn("Anteil 1 fuer b1", out.getvalue())
+            fremd = os.path.join(d, "fremd.geheim")
+            with redirect_stdout(io.StringIO()):
+                einrichtung.betreiber_schluessel(fremd)
+                self.assertEqual(main(["anteil-pruefen", "--datei", p, "--geheim", fremd]), 1)
+
+
+class InstallationTest(unittest.TestCase):
+    def test_kaputte_pruefung_zaehlt_als_fehler(self):
+        from station import einrichtung
+
+        def kaputt():
+            raise RuntimeError("x")
+        aus = einrichtung.installation_pruefen(pruefungen={"gut": lambda: (True, "da"), "kaputt": kaputt})
+        self.assertEqual([(n, ok) for n, ok, _ in aus], [("gut", True), ("kaputt", False)])
+
+    def test_merkmal_python_fehlt(self):
+        from station import einrichtung
+        ok, text = einrichtung._merkmal("/gibt/es/nicht/python")
+        self.assertFalse(ok)
+
+    def test_merkmal_python_ohne_open_iris(self):
+        import sys
+        from station import einrichtung
+        ok, _ = einrichtung._merkmal(sys.executable)   # dieses Python hat kein open-iris
+        self.assertFalse(ok)

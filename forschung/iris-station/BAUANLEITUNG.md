@@ -57,7 +57,8 @@ Gewebeband (Gaffer), Schrumpfschlauch oder schwarzes Isolierband, Laptop mit SD-
 
 ## 2. Pi vorbereiten
 
-1. **Betriebssystem:** Mit dem *Raspberry Pi Imager* „Raspberry Pi OS (64-bit)“ auf die microSD schreiben. Im Imager
+1. **Betriebssystem:** Mit dem *Raspberry Pi Imager* „Raspberry Pi OS (64-bit)“ auf die microSD schreiben
+   (Bookworm oder das aktuelle Trixie, beides geht; `einrichten.sh` kümmert sich um das passende Python). Im Imager
    unter „Einstellungen“ Benutzer, **WLAN** und **SSH** einstellen. Dann braucht der Pi keinen Bildschirm.
 2. **Kühler** auf den Pi 5 setzen (Klebepads auf die Chips, Federstifte einrasten, Lüfterkabel in die Buchse „FAN“).
 3. **Stacking Header** auf die 40-Pin-Leiste stecken.
@@ -69,18 +70,16 @@ Gewebeband (Gaffer), Schrumpfschlauch oder schwarzes Isolierband, Laptop mit SD-
 6. Netzteil an, per SSH einloggen, dann:
 
 ```bash
-sudo apt update && sudo apt full-upgrade -y
-sudo apt install -y tpm2-tools python3-picamera2
+sudo apt update && sudo apt full-upgrade -y && sudo apt install -y git
+git clone https://github.com/hanoi96international-gif/Aequitas.git
+cd Aequitas/forschung/iris-station && bash einrichten.sh
+sudo reboot
 ```
 
-7. **TPM einschalten:** in `/boot/firmware/config.txt` ans Ende schreiben (laut pi3g-Doku):
-
-```
-dtparam=spi=on
-dtoverlay=tpm-slb9670
-```
-
-   Neu starten. Prüfen: `ls /dev/tpmrm0` muss existieren, `tpm2_getrandom --hex 16` muss 16 Zufallsbytes zeigen.
+7. `einrichten.sh` trägt das **TPM** in `/boot/firmware/config.txt` ein (`dtparam=spi=on`, `dtoverlay=tpm-slb9670`,
+   laut pi3g-Doku; Sicherung als `config.txt.vor-iris`) und richtet open-iris ein (README). Nach dem Neustart:
+   `cd Aequitas/forschung/iris-station && python3 -m station installation-pruefen --konfig station.json`
+   muss bei TPM und Kamera „ok“ zeigen.
 8. **Kamera prüfen:** `rpicam-hello --list-cameras` muss eine **imx708_wide_noir** zeigen. Die Liste der
    Sensormodi (Auflösung, Bilder je Sekunde) bitte notieren, wir brauchen sie in Schritt 6.
 
@@ -241,7 +240,7 @@ Das wertet später die Software aus.
 
 | ☐ | Prüfung | Soll |
 |---|---|---|
-| ☐ | `/dev/tpmrm0` da, `tpm2_getrandom` liefert Bytes | ja |
+| ☐ | `python3 -m station installation-pruefen --konfig station.json` | alles ok |
 | ☐ | Kamera als `imx708_wide_noir` erkannt | ja |
 | ☐ | Spannung über 110 Ω je IR-LED | 2,8–3,6 V |
 | ☐ | Brille dicht (Bild bei LEDs aus fast schwarz) | ja |

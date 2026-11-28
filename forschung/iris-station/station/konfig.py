@@ -33,6 +33,7 @@ class Konfig:
     video_groesse: list = field(default_factory=lambda: [1536, 864])
     video_fps: float = 50.0
     betreiber: list = field(default_factory=list)
+    merkmal_python: str = ""             # leer: open-iris im selben Prozess; sonst Python der 3.11-Umgebung
 
 
 _BEREICHE = {
@@ -81,6 +82,12 @@ def aus_dict(d: dict) -> Konfig:
                     and 64 <= g[0] <= wmax and 64 <= g[1] <= hmax):
                 raise KonfigFehler(f"{name}: [Breite, Hoehe] in Grenzen")
             setattr(k, name, list(g))
+    if "merkmal_python" in d:
+        mp = d["merkmal_python"]
+        if not (isinstance(mp, str) and len(mp) <= 256 and mp.isprintable()
+                and (mp == "" or mp.startswith("/"))):
+            raise KonfigFehler("merkmal_python: leer oder absoluter Pfad")
+        k.merkmal_python = mp
     if "betreiber" in d:
         bs = d["betreiber"]
         if not isinstance(bs, list) or len(bs) > grenzen.MAX_BETREIBER:

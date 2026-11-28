@@ -1,0 +1,5 @@
+# Fuer die Station und pruefe_open_iris.py. open-iris pinnt seine Abhaengigkeiten
+# selbst fest (numpy 1.24.4, onnxruntime 1.16.3, opencv 4.7.0.68 ...) und braucht
+# deshalb Python 3.11. Fuer aarch64 (Pi) gibt es alle als fertige Pakete
+# (nachgeprueft 28.11.2026 mit pip download --platform manylinux2014_aarch64).
+open-iris==1.11.2
