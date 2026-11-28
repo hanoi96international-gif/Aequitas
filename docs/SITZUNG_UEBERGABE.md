@@ -36,7 +36,7 @@ Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad ber�
   der Gegenseite nicht gebaut; Anteile n-aus-n; Root auf dem Pi kann Bilder einschleusen.
 
 **Nächste Schritte:** (1) Wenn Teile da sind: Bauanleitung Schritt 2–8 mit dem Betreiber, `einrichten.sh`
-auf dem Pi, Kalibrierung, erste eigene Aufnahme. (3) Messprotokoll. (4) Danach Schwellen aus Messwerten (PR).
+auf dem Pi, Kalibrierung, erste eigene Aufnahme. (2) Messprotokoll. (3) Danach Schwellen aus Messwerten (PR).
 
 **Noch offen beim Betreiber:** Iris-Marke nach Austritt befristet oder unbefristet? Registrierungen bis zur Iris pausieren
 oder Gesichtsprüfung weiterlaufen lassen? Die vier Lohnfragen (Service-Topf %, Präparatorinnen-Lohn, Koordinator/
