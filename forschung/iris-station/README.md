@@ -33,6 +33,7 @@ Anteile, den öffentlichen Stationsschlüssel und die Signatur.
 | `station/lebend.py` | Glanz-Test (3D) und Pupillenreflex, eigene Umsetzung |
 | `station/merkmal.py` | Ausschnitt, open-iris-Mantel, Hamming-Abstand |
 | `station/teilen.py` | Anteile und Verschlüsselung je Betreiber |
+| `station/abgleich.py` | MPC-Abgleich gegen Doppel-Identitäten (3 Betreiber, nur Treffer-Bit aufgedeckt), siehe [ABGLEICH.md](ABGLEICH.md) |
 | `station/signatur.py` | TPM über tpm2-tools, Prüfung der Signatur |
 | `station/licht.py` | LEDs mit Notaus (höchstens 10 s an) |
 | `station/kamera.py` | picamera2, feste Belichtung, Fokus, Farbgewinne |

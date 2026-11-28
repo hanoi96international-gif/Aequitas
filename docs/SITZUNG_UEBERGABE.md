@@ -7,12 +7,26 @@ Stand: 28.11.2026 ~19:45 UTC (Sitzung „Weiter mit Übergabe / zweiter Validato
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (28.11.2026 ~19:05 UTC)
+## HIER WEITERMACHEN (28.11.2026 ~22:00 UTC)
 
 **Gemergt: PR #704** (Iris-Station) am 28.11. ~19:40 UTC als `ec9f758` (Squash). CI vorher komplett grün, auch der
 Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % gültig, künstliches Auge).
 Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
 **Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
+
+**Strategie und MPC-Abgleich – Stand 28.11. abends (Zweig `claude/handover-second-validator-8uibye`, kein PR):**
+- Traum des Betreibers: nicht nur Aequitas, sondern **Behörden** (Einreise, Jobcenter, Prüfungen) eine Software-Lösung
+  verkaufen, bei der **niemand ein ganzes Merkmal sieht**. Weg **A** (gekaufter zertifizierter Scanner + eigene
+  Software, z. B. IriShield MK2120U ~200 € oder BK2121U binokular, MOSIP-zertifiziert) oder **B** (eigene V2-Station
+  ~420–460 €, 2× OV9281 Global Shutter) – **noch unentschieden**; DigiKey-Bestellung bis dahin zurückhalten.
+- **Gebaut:** `forschung/iris-station/station/abgleich.py` – 3 Betreiber, replizierte Anteile in Z_2^32, Skalarprodukt
+  z = 4·d − v (> 0 ⇔ HD < 0,375), 31 Drehungen, maskiertes Öffnen + Subtraktions-Schaltkreis mit Beaver-Tripel, ODER-Baum,
+  nur 1 Bit je Eintrag aufgedeckt. Modell ehrlich: semi-honest, ehrliche Mehrheit, Dealer. 17 Tests (gleich Klartext auch
+  an der Schwelle, Gleichverteilung, Absprache zweier Betreiber dokumentiert), Mutationsprobe 4/4 erkannt.
+  Messung `bench_abgleich.py` (4 Kerne): 1 000 Einträge 1,3 s je Betreiber, 5 000 → 9,1 s; Netz 2,2 KB/Eintrag, 38 Runden;
+  256 KiB/Eintrag. Doku und nächste Schritte (16 Bit, GPU, Netz, ohne Dealer, malicious, ABIS-Schnittstelle):
+  `forschung/iris-station/ABGLEICH.md`. Außerdem `DSFA_ENTWURF.md` (Entwurf, prüfen lassen).
+- Rechtlich offen: Widerruf (Art. 7 Abs. 3/17) gegen dauerhafte Einmaligkeit → Fachanwalt.
 
 **Iris-Eigenbau – Stand 29.11.:** Einkauf geklärt, Bauanleitung auf **2 Kameras** umgestellt (je Auge eine Camera
 Module 3 Wide NoIR, CAM/DISP 0 = links, 1 = rechts), **3 IR-LEDs Vishay TSHG6400** (TSHG6200 ausverkauft; links außen,
