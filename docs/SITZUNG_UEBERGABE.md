@@ -16,7 +16,7 @@ eine umgebaute Handy-VR-Brille, 7–9 cm Abstand, Standard-Kamera fokussiert ers
 parallel (~30 mA, ~17 W/m², ~6-fache Reserve zu IEC 62471). **Bauanleitung: `forschung/iris-station/BAUANLEITUNG.md`.**
 **Stations-Software geschrieben** (`forschung/iris-station/station/`, README daneben): Qualität, Glanz-Test (LED
 links/rechts), Pupillenreflex, open-iris-Mantel (API an 1.11.2 nachgeprüft), Anteile additiv mod 2^16 je Betreiber mit
-X25519+ChaCha20-Poly1305 an die Sitzungs-Nonce gebunden, TPM-Signatur über tpm2-tools, LED-Notaus. 93 Tests ohne
+X25519+ChaCha20-Poly1305 an die Sitzungs-Nonce gebunden, TPM-Signatur über tpm2-tools, LED-Notaus. 92 Tests ohne
 Hardware inkl. Missbrauch, in `ci.yml` (Job workflows). Offen: open-iris braucht Python ≤ 3.11 (gepinnte Pakete) –
 auf dem Pi noch nicht ausprobiert; alle Schwellen vorläufig bis zur Messung; Kontaktlinsen-Erkennung fehlt.
 Noch offen beim Betreiber: Iris-Marke befristet?, Registrierungen bis dahin?, die vier Lohnfragen.
