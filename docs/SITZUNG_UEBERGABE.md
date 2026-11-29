@@ -7,12 +7,20 @@ Stand: 28.11.2026 ~19:45 UTC (Sitzung „Weiter mit Übergabe / zweiter Validato
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (28.11.2026 ~22:00 UTC)
+## HIER WEITERMACHEN (29.11.2026 ~09:40 UTC)
 
 **Gemergt: PR #704** (Iris-Station) am 28.11. ~19:40 UTC als `ec9f758` (Squash). CI vorher komplett grün, auch der
 Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % gültig, künstliches Auge).
 Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
 **Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
+
+**Iris-Brille – Stand 29.11. vormittags:** Betreiber will tragbar, klein, gut aussehend, ohne Station; **kein
+Förderantrag** (würde als Nebentätigkeit zählen). Pi 5 kostet inzwischen ~134–160 € → Test ohne Pi: USB-Kamera
+Arducam **B0332** (OV9281, ohne IR-Filter) am Laptop, LED-Steuerung **Waveshare RP2040-Zero** (Pico ist zu lang fürs
+Gehäuse). Entwurf `forschung/iris-brille/` (README mit Teileliste/Links, `gehaeuse.scad`, STL + Vorschau in `druck/`):
+150 × 64 × 72 mm, Hornhaut–Objektiv 45 mm → Iris ~260 px mit dem mitgelieferten Objektiv, 2 IR + rot + weiß je Auge,
+IR 19–45 W/m² je Auge (< 100). **Offen:** Laptop-Testprogramm (UVC) + RP2040-Firmware mit Notaus, Druckangebot,
+LINSEN_HOEHE an echter Kamera messen. Weg A (IriShield ~199 € bei biometricsupply.com) bleibt Rückfall.
 
 **Strategie und MPC-Abgleich – Stand 28.11. abends (Zweig `claude/handover-second-validator-8uibye`, kein PR):**
 - Traum des Betreibers: nicht nur Aequitas, sondern **Behörden** (Einreise, Jobcenter, Prüfungen) eine Software-Lösung
