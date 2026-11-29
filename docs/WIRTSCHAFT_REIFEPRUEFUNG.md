@@ -227,7 +227,7 @@ Dazu funktionieren sie nach den heutigen Regeln **gar nicht**:
 |---|---|---|---|
 | **1 Zahlungsziel** | Rechnung mit Frist auf der Kette: Lieferung jetzt, Zahlung in 30 Tagen, für beide sichtbar. Kein neues Geld, kein Zins | Unternehmen untereinander | im Pilot, wenn gewünscht |
 | **2 Darlehen zwischen Menschen** | zinsfrei oder mit fester, kleiner Gebühr (geht ans Grundeinkommen, nicht an den Verleiher); Rückzahlung automatisch aus künftigen Eingängen | Menschen und Kleinbetriebe | nach dem Pilot, nach Rechtsprüfung |
-| **3 Gegenseitiger Kredit** | Unternehmen dürfen bis zu einer Grenze ins Minus, gedeckt durch ihre echte Kundschaft (Schicht 2), zinsfrei, wie WIR und Sardex | Unternehmen mit Geschichte | erst nach Abstimmung der Menschen |
+| ~~**3 Gegenseitiger Kredit**~~ | **Gestrichen (Betreiber, 29.11.2026):** kein Konto geht je ins Minus, durch Kredit entsteht nie neues Geld | – | – |
 
 **Schutzregeln für Stufe 2**, damit aus Kredit keine Schuldfalle wird:
 - Höchstbetrag je Mensch: ein fairer Anteil (1.000 AEQ) an offenen Schulden.
@@ -241,10 +241,9 @@ Dazu funktionieren sie nach den heutigen Regeln **gar nicht**:
 - Verliehenes zählt für die Vermögensgrenze des Verleihers mit, sonst wäre
   Verleihen ein Versteck (dieselbe Lehre wie bei der Liquidität).
 
-**Stufe 3 ist eine Grundsatzfrage**, weil sie vorübergehend Guthaben ohne
-Startguthaben dahinter erlaubt (das Minus des einen ist das Plus des anderen;
-die Summe bleibt gleich). Sie berührt das Versprechen „Geld entsteht nur durch
-Menschen“ und gehört deshalb zur Abstimmung, nicht in einen Code-Beschluss.
+**Stufe 3 ist gestrichen.** Sie hätte Konten ins Minus gehen lassen. Der
+Betreiber hat am 29.11.2026 entschieden: kein Minus-Guthaben und kein neues Geld
+durch Kredit, niemals. Entwurf für Stufe 1: `docs/KREDIT_STUFE1_ZAHLUNGSZIEL.md`.
 
 **Recht:** Gewerbsmäßig Kredite zu geben oder zu vermitteln ist in Deutschland
 ein Bankgeschäft beziehungsweise erlaubnispflichtig. Ob das für ein Protokoll

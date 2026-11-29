@@ -14,6 +14,18 @@ Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % 
 Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
 **Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
 
+### Kredit / „Bank“ auf Aequitas (29.11.2026)
+
+- Betreiber will ein Lending-Protokoll. Empfehlung (angenommen): **kein Aave-artiger Pool** (nur gegen Sicherheit,
+  Banklizenz, Vertrags-Grenze 250 AEQ, Versteck vor Haltegebühr), sondern der Stufenplan aus
+  `WIRTSCHAFT_REIFEPRUEFUNG.md` 4.3.
+- **Grundsatz des Betreibers: kein Minus-Guthaben, kein neues Geld durch Kredit – niemals.** → Stufe 3
+  (gegenseitiger Kredit) gestrichen, in GRUNDPFEILER und REIFEPRUEFUNG vermerkt.
+- **Entwurf Stufe 1 Zahlungsziel:** `docs/KREDIT_STUFE1_ZAHLUNGSZIEL.md` (Ablauf, Grenzen, Missbrauch, 5 Fragen,
+  Recht, Bauplan). Kein Code. Offen beim Betreiber: Mensch als Lieferant? Grenzen ok? Bauen jetzt oder mit dem Pilot
+  (Beschluss 02.10.: kein Unternehmens-Code vor dem Pilot)?
+- Stufe 2 (Darlehen zwischen Menschen) erst nach Iris und Rechtsprüfung. Nebentätigkeit: Betreiber klärt selbst.
+
 ### ⏸ WARTET AUF HARDWARE – Iris-Brille (festgehalten 29.11.2026 auf Wunsch des Betreibers)
 
 **Bis die Teile da sind, nichts weiter bauen.** Entwurf liegt in `forschung/iris-brille/` (Commit `884029f`):
