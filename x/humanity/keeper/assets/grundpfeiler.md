@@ -245,18 +245,23 @@ halten (freie Adresse, 250 AEQ).
 **Grundsatz**
 > Kredit ist zinsfrei, begrenzt durch nachgewiesene Geschichte, und niemand
 > verliert sein Grundeinkommen oder seinen fairen Anteil an eine Schuld.
+>
+> **Entscheidung des Betreibers (29.11.2026):** Kein Konto hat jemals ein
+> Minus-Guthaben, durch Kredit entsteht niemals neues Geld. Der gegenseitige
+> Kredit (Minus bis zu einer Grenze) ist damit gestrichen. Entwurf Stufe 1:
+> `docs/KREDIT_STUFE1_ZAHLUNGSZIEL.md`.
 
 **Entwurf (zur Abstimmung und Rechtsprüfung)**
 
 | Stufe | Für wen | Grenze | Kosten | Bei Ausfall |
 |---|---|---|---|---|
 | Zahlungsziel | Firma an Firma | Rechnungsbetrag | keine | öffentlich sichtbar |
-| Gegenseitiger Kredit | Unternehmen | **1 % bis 10 % des Jahresumsatzes aus verifizierter Kundschaft** (Sardex-Spanne), Start niedrig | kleine feste Gebühr ans Grundeinkommen | Rückzahlung aus künftigen Eingängen; Ausfall trägt ein Ausfalltopf aus den Gebühren |
+| ~~Gegenseitiger Kredit~~ | **gestrichen 29.11.2026** (kein Minus, kein neues Geld) | – | – | – |
 | Darlehen zwischen Menschen | Menschen | höchstens 1 × fairer Anteil offen | zinsfrei | höchstens 20 % je Eingang; nie Grundeinkommen; Verjährung nach 3 Jahren |
 
-Der gegenseitige Kredit lässt vorübergehend Guthaben ohne Startguthaben
-dahinter entstehen (Summe aller Konten bleibt gleich). Das berührt Pfeiler 2
-und braucht deshalb die Abstimmung der Menschen.
+Der gegenseitige Kredit hätte vorübergehend Guthaben ohne Startguthaben
+dahinter entstehen lassen. Der Betreiber hat ihn am 29.11.2026 ausgeschlossen:
+kein Minus-Guthaben, kein neues Geld durch Kredit, niemals.
 
 **Messen (wenn eingeführt):** Ausfallquote, Auslastung der Linien, Umsatz in
 Krisenzeiten.

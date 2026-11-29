@@ -14,6 +14,13 @@ Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % 
 Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
 **Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
 
+### ⚠ CI rot auf dem Arbeitszweig (29.11., behoben)
+
+Drei Doku-Commits (`5d082df`, `0c33b06`, `9cb32b0`) waren rot: `docs/GRUNDPFEILER.md` geändert, aber die Kopie, die
+der Knoten als Seite ausliefert (`x/humanity/keeper/assets/grundpfeiler.md`), nicht → `TestGrundpfeiler_KopieGleichDemDokument`.
+Behoben durch Kopieren. **Lehre: auch vor reinen Doku-Commits `go test ./x/humanity/...` laufen lassen und nach jedem
+Push den CI-Lauf prüfen.** Gemergt war nichts davon.
+
 ### Aufbau „Alles umsetzen“ (29.11.2026)
 
 Betreiber will alle Ideen umsetzen. Reihenfolge und Grundsätze: **`docs/AUFBAU_FAHRPLAN.md`** (16 Punkte).
