@@ -7,26 +7,65 @@ Stand: 28.11.2026 ~19:45 UTC (Sitzung „Weiter mit Übergabe / zweiter Validato
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (29.11.2026 ~09:40 UTC)
+## HIER WEITERMACHEN (29.11.2026 ~10:00 UTC)
 
 **Gemergt: PR #704** (Iris-Station) am 28.11. ~19:40 UTC als `ec9f758` (Squash). CI vorher komplett grün, auch der
 Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % gültig, künstliches Auge).
 Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
 **Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
 
-**Iris-Brille – Stand 29.11. vormittags:** Betreiber will tragbar, klein, gut aussehend, ohne Station; **kein
-Förderantrag** (würde als Nebentätigkeit zählen). Pi 5 kostet inzwischen ~134–160 € → Test ohne Pi: USB-Kamera
-Arducam **B0332** (OV9281, ohne IR-Filter) am Laptop, LED-Steuerung **Waveshare RP2040-Zero** (Pico ist zu lang fürs
-Gehäuse). Entwurf `forschung/iris-brille/` (README mit Teileliste/Links, `gehaeuse.scad`, STL + Vorschau in `druck/`):
-150 × 64 × 72 mm, Hornhaut–Objektiv 45 mm → Iris ~260 px mit dem mitgelieferten Objektiv, 2 IR + rot + weiß je Auge,
-IR 19–45 W/m² je Auge (< 100). **Offen:** Laptop-Testprogramm (UVC) + RP2040-Firmware mit Notaus, Druckangebot,
-LINSEN_HOEHE an echter Kamera messen. Weg A (IriShield ~199 € bei biometricsupply.com) bleibt Rückfall.
+### ⏸ WARTET AUF HARDWARE – Iris-Brille (festgehalten 29.11.2026 auf Wunsch des Betreibers)
+
+**Bis die Teile da sind, nichts weiter bauen.** Entwurf liegt in `forschung/iris-brille/` (Commit `884029f`):
+README mit Teileliste, Links, Schaltung, Augensicherheit; `gehaeuse.scad` (OpenSCAD, Parameter oben); `druck/`
+mit `koerper.stl`, `deckel.stl` und Vorschaubildern. Nichts gedruckt, nichts anprobiert.
+
+**Entscheidungen des Betreibers (29.11.):**
+- Tragbar, so klein wie möglich, soll **gut aussehen** (kein „Fernglas“), **keine Station** nötig – nur USB am Laptop,
+  später am Handy.
+- Lieber Eigenbau (alle Rechte), aber erst ein Test, ob er taugt. Endgültige A/B-Entscheidung **nach** den Messwerten.
+- **Kein Förderantrag** (Prototype Fund o. ä.) – würde als Nebentätigkeit zählen. Nicht wieder vorschlagen.
+- Test mit Freunden/Kollegen privat (nicht in Arbeitszeit/Betrieb), nur Freiwillige, Einwilligung
+  (`iris-station/EINWILLIGUNG_TESTPERSON.md`), keine Bilder, kein Geld für den Scan.
+
+**Technik (Entwurf 1):** USB-Kamera Arducam **B0332** (OV9281 Global Shutter, ohne IR-Filter, mitgeliefertes
+~2,8-mm-Objektiv) je Auge, LED-Steuerung **Waveshare RP2040-Zero** (Pico 51 mm passt nicht zwischen die Kameras),
+je Auge 2 × TSHG6400 (GP0–GP3, je 2 × 100 Ω ≈ 65 mA), rote Blickpunkt-LED (GP4, 560 Ω), weiße LED (GP5, 100 Ω),
+alle über BC337-40. Gehäuse 150 × 64 × 72 mm, Hornhaut–Objektiv 45 mm → Iris ~260 px (gerechnet, nicht gemessen),
+IR 19–45 W/m² je Auge (Grenzwert dauerhaft 100), Trennwand zwischen den Augen.
+
+**Bestellung (Betreiber, Stufe 1 = eine Kamera):** B0332 bei Welectron 56,90 € (~5 Wochen) oder Antratek 59,49 €
+(2–3 Wochen); RP2040-Zero Welectron 4,90 €; 5 × TSHG6400 DigiKey 751-1213-ND (Lager prüfen); Kleinteile aus dem
+bisherigen DigiKey-Korb; Schrauben M2 × 6 / M3 × 10 Senkkopf, Moosgummi, Klebeband. Ohne Druck ~85 €.
+Aus dem DigiKey-Korb **streichen**: Pi 5, Camera Module 3, IR-Filter, TPM, Netzteil, SD-Karte.
+Druck: erst PLA-Probedruck (Bekannter), dann PA12 (SLS/MJF) über JLC3DP/Craftcloud – **Angebot fehlt**.
+
+**Wenn die Hardware da ist – in dieser Reihenfolge:**
+1. `LINSEN_HOEHE` (Objektivfront über Platine) und Lochbild an der echten B0332 messen → `gehaeuse.scad`, STL neu.
+2. Testprogramm für den Laptop schreiben: UVC-Kamera (OpenCV kommt schon mit open-iris, keine neue Abhängigkeit),
+   Ablauf wie `station/ablauf.py` (Qualität, Glanz L/R, Pupillenreflex, open-iris), Python 3.11-Umgebung,
+   Windows/Mac/Linux. Ergebnis: Tabelle gleiches/fremdes Auge.
+3. Firmware RP2040-Zero (MicroPython): LEDs per USB-Seriell schalten, **Notaus nach 10 s im Gerät selbst**,
+   alles aus bei Verbindungsabbruch; Missbrauchstests (unbekannter Befehl, Dauer-an, Abbruch).
+4. Strom je LED messen (Augensicherheit), dann erst ans Auge.
+5. Machbarkeitstest (vorher festgelegt): 5 Personen × beide Augen × 5 Aufnahmen. **Bestanden**, wenn gleiches Auge
+   HD < 0,30 in ≥ 9/10 Vergleichen, fremde Augen immer > 0,40, Iris ≥ 200 px und scharf.
+6. Bestanden → zweite Kamera, PA12-Druck, später Signatur-Chip (ATECC608) in der Brille + Merkmal in der App
+   (Handy-Betrieb). Nicht bestanden → nachbessern oder Weg A (IriShield MK2120U 199 € bei biometricsupply.com).
+
+**Korrekturen früherer Angaben:** Pi 5 (4 GB) kostet jetzt ~134–160 € (nicht 65 €) → frühere V2-Summen
+(420–460 €) um ~70–100 € zu niedrig. BK2121U neu ~480 $/499 € (190 $ nur gebraucht). Zertifizierung (z. B. iBeta
+PAD) grob 20–50 k$ – erst nötig, wenn ein Kunde sie verlangt.
+
+**Leute zum Scannen bewegen (besprochen 29.11.):** Test: Neugier + Live-Vorführung (Code zerfällt in 3 Zufallsteile).
+Betrieb: Nutzen = gleicher Anteil (Grundeinkommen), Vertrauen vor Werbung, Scan nur mit Prüfer vor Ort; kein Geld für
+den Scan (Worldcoin-Lehre, Freiwilligkeit Art. 7 DSGVO) – Fachanwalt: ob ein zweiter Weg ohne Iris nötig ist.
 
 **Strategie und MPC-Abgleich – Stand 28.11. abends (Zweig `claude/handover-second-validator-8uibye`, kein PR):**
 - Traum des Betreibers: nicht nur Aequitas, sondern **Behörden** (Einreise, Jobcenter, Prüfungen) eine Software-Lösung
   verkaufen, bei der **niemand ein ganzes Merkmal sieht**. Weg **A** (gekaufter zertifizierter Scanner + eigene
   Software, z. B. IriShield MK2120U ~200 € oder BK2121U binokular, MOSIP-zertifiziert) oder **B** (eigene V2-Station
-  ~420–460 €, 2× OV9281 Global Shutter) – **noch unentschieden**; DigiKey-Bestellung bis dahin zurückhalten.
+  ~420–460 €, 2× OV9281 Global Shutter) – **noch unentschieden**, entscheidet der Machbarkeitstest der Iris-Brille (oben).
 - **Gebaut:** `forschung/iris-station/station/abgleich.py` – 3 Betreiber, replizierte Anteile in Z_2^32, Skalarprodukt
   z = 4·d − v (> 0 ⇔ HD < 0,375), 31 Drehungen, maskiertes Öffnen + Subtraktions-Schaltkreis mit Beaver-Tripel, ODER-Baum,
   nur 1 Bit je Eintrag aufgedeckt. Modell ehrlich: semi-honest, ehrliche Mehrheit, Dealer. 17 Tests (gleich Klartext auch
