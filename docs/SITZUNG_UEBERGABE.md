@@ -21,8 +21,9 @@ Betreiber will alle Ideen umsetzen. Reihenfolge und Grundsätze: **`docs/AUFBAU_
   `components/Kasse.tsx`, im Wallet unter „Empfangen“ für jede Adresse (Pilotladen auf Menschenkonto). Tests
   `lib/__tests__/kasse_komponente.test.tsx` (7, inkl. Missbrauch); ganze Suite 1737 grün. docs.expo.dev war nicht
   erreichbar; keine neue Expo-API benutzt. Kommt mit dem nächsten App-Release (Freigabe Betreiber).
-- **Als Nächstes:** #2 Mitbestimmung Stufe 1 (Meinungsbild auf der Kette): erst Entwurf mit 5 Sicherheitsfragen,
-  dann Code mit eigener Sicherheitsprüfung. Danach #3 „Mit Aequitas anmelden“ v1.
+- **#2 Entwurf fertig:** `docs/MITBESTIMMUNG_STUFE1.md` (Fragen stellen/unterstützen/abstimmen, Median bei Zahlen,
+  Grenzen, 11 Missbrauchsfälle, 5 Fragen). **Wartet auf drei Entscheidungen** (Abschnitt 7: öffentliche Stimmen in
+  Stufe 1 ok? jeder Mensch darf fragen? in den StateRoot?), dann Code. Danach #3 „Mit Aequitas anmelden“ v1.
 
 ### Kredit / „Bank“ auf Aequitas (29.11.2026)
 
