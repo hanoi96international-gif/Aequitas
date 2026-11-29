@@ -14,6 +14,16 @@ Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % 
 Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
 **Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
 
+### Aufbau „Alles umsetzen“ (29.11.2026)
+
+Betreiber will alle Ideen umsetzen. Reihenfolge und Grundsätze: **`docs/AUFBAU_FAHRPLAN.md`** (16 Punkte).
+- **#1 erledigt (App, Zweig `claude/handover-second-validator-8uibye`, kein PR):** Kasse als Komponente
+  `components/Kasse.tsx`, im Wallet unter „Empfangen“ für jede Adresse (Pilotladen auf Menschenkonto). Tests
+  `lib/__tests__/kasse_komponente.test.tsx` (7, inkl. Missbrauch); ganze Suite 1737 grün. docs.expo.dev war nicht
+  erreichbar; keine neue Expo-API benutzt. Kommt mit dem nächsten App-Release (Freigabe Betreiber).
+- **Als Nächstes:** #2 Mitbestimmung Stufe 1 (Meinungsbild auf der Kette): erst Entwurf mit 5 Sicherheitsfragen,
+  dann Code mit eigener Sicherheitsprüfung. Danach #3 „Mit Aequitas anmelden“ v1.
+
 ### Kredit / „Bank“ auf Aequitas (29.11.2026)
 
 - Betreiber will ein Lending-Protokoll. Empfehlung (angenommen): **kein Aave-artiger Pool** (nur gegen Sicherheit,
