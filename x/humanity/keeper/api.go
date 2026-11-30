@@ -1253,6 +1253,10 @@ func (a *APIServer) buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/umzug/antrag", a.zumLeiter(a.handleUmzugAntrag))
 	mux.HandleFunc("/api/umzug/widerruf", a.zumLeiter(a.handleUmzugWiderruf))
 	mux.HandleFunc("/api/umzug", a.handleUmzugStand)
+	mux.HandleFunc("/api/mitbestimmung/frage", a.zumLeiter(a.handleFrageStellen))
+	mux.HandleFunc("/api/mitbestimmung/unterstuetzen", a.zumLeiter(a.handleFrageUnterstuetzen))
+	mux.HandleFunc("/api/mitbestimmung/stimme", a.zumLeiter(a.handleStimme))
+	mux.HandleFunc("/api/mitbestimmung", a.handleMitbestimmungStand)
 	// PQ-Zusage (pq_zusage.go): beim Leiter; der Stand steht in /api/umzug.
 	mux.HandleFunc("/api/pq/zusage", a.zumLeiter(a.handlePQZusage))
 	// PQ-Ueberweisung (pq_ueberweisung.go): beim Leiter wie jede Ueberweisung;

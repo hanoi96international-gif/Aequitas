@@ -28,9 +28,13 @@ Betreiber will alle Ideen umsetzen. Reihenfolge und Grundsätze: **`docs/AUFBAU_
   `components/Kasse.tsx`, im Wallet unter „Empfangen“ für jede Adresse (Pilotladen auf Menschenkonto). Tests
   `lib/__tests__/kasse_komponente.test.tsx` (7, inkl. Missbrauch); ganze Suite 1737 grün. docs.expo.dev war nicht
   erreichbar; keine neue Expo-API benutzt. Kommt mit dem nächsten App-Release (Freigabe Betreiber).
-- **#2 Entwurf fertig:** `docs/MITBESTIMMUNG_STUFE1.md` (Fragen stellen/unterstützen/abstimmen, Median bei Zahlen,
-  Grenzen, 11 Missbrauchsfälle, 5 Fragen). **Wartet auf drei Entscheidungen** (Abschnitt 7: öffentliche Stimmen in
-  Stufe 1 ok? jeder Mensch darf fragen? in den StateRoot?), dann Code. Danach #3 „Mit Aequitas anmelden“ v1.
+- **#2 Kette gebaut, schlafend (30.11.):** `x/humanity/keeper/mitbestimmung.go` + `mitbestimmung_test.go` (12 Tests,
+  Mutationsprobe 8/8). Arten `frage_stellen`, `frage_unterstuetzen`, `stimme` (EIP-191 vom Menschen), Register in
+  chain_config `mitbestimmung` (StateRoot nur nicht leer, Snapshot, Checkpoint, Rückroll, registerSicherung),
+  block_tauglich, bekannteTxArt, API `/api/mitbestimmung[/frage|/unterstuetzen|/stimme]`. `kein_entzug_test`:
+  alle drei geldNurGutschrift. Ganze Suite + `-race` grün. Stichtag `mitbestimmungAbUnix` = MaxInt64.
+  **Offen:** App-Seite (12 Sprachen), eigene Sicherheitsprüfung des Diffs, PR nur auf Wunsch, Stichtag erst nach
+  Ausrollen. Danach #3 „Mit Aequitas anmelden“ v1.
 
 ### Kredit / „Bank“ auf Aequitas (29.11.2026)
 

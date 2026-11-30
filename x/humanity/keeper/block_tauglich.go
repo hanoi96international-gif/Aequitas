@@ -257,6 +257,14 @@ func auftragsFenster(tx *Transaction, jetzt int64) zeitFenster {
 		}
 	case umzugWiderrufTxArt:
 		f.eng(umzugAb(), math.MaxInt64)
+	case frageStellenTxArt, frageUnterstuetzenTxArt, stimmeTxArt:
+		// mitbestimmung.go: erst ab dem Stichtag; unterschrieben hoechstens
+		// 5 min nach und eine Stunde vor dem Block (mitbestimmung_zeit).
+		f.eng(mitbestimmungAb(), math.MaxInt64)
+		if tx.Frage == nil || tx.Frage.Zeit <= 0 {
+			return zeitFenster{1, 0}
+		}
+		f.eng(sattAdd(tx.Frage.Zeit, -mitbestimmungVoraus), sattAdd(tx.Frage.Zeit, mitbestimmungAlt))
 	case pqZusageTxArt:
 		// pq_zusage.go: wie das Urteil (pq_zeit).
 		g := pqZusageFenster(*tx)
@@ -482,6 +490,13 @@ func blockTauglich(tx *Transaction, blockZeit int64) error {
 		}
 		if tx.Type == umzugAnkuendigenTxArt && tx.Umzug != nil && tx.Umzug.Code != "" && !umzugNurLetzterCode(tx.DistributionAt) && umzugNurLetzterCode(blockZeit) {
 			return fmt.Errorf("umzug_ankuendigen mit Code bescheinigt %d vor dem Stichtag \"nur der letzte Code\", Block %d danach", tx.DistributionAt, blockZeit)
+		}
+	case frageStellenTxArt, frageUnterstuetzenTxArt, stimmeTxArt:
+		if !mitbestimmungAktiv(blockZeit) {
+			return fmt.Errorf("%s vor dem Stichtag (Block %d)", tx.Type, blockZeit)
+		}
+		if tx.Frage == nil || tx.Frage.Zeit <= 0 || tx.Frage.Zeit > sattAdd(blockZeit, mitbestimmungVoraus) || blockZeit-tx.Frage.Zeit > mitbestimmungAlt {
+			return fmt.Errorf("%s ausserhalb des Zeitfensters (Block %d)", tx.Type, blockZeit)
 		}
 	case pqZusageTxArt:
 		if !pqZusageAktiv(blockZeit) {

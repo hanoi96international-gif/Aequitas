@@ -77,8 +77,12 @@ var replayArten = map[string]geldArt{
 	"staffel_einspruch": geldNurGutschrift, // staffel_einspruch.go: bewegt kein Geld, setzt nur StaffelEinspruchAm
 	// umzug.go: bewegen kein Guthaben -- der Umzug nimmt nur Menschsein,
 	// Nullifier und Staffelrest mit, das Geld bleibt bei der alten Wallet.
-	"umzug_code":            geldNurGutschrift,
-	"pq_zusage":             geldNurGutschrift, // pq_zusage.go: bewegt kein Geld und kein Menschsein, nur das Register
+	"umzug_code": geldNurGutschrift,
+	"pq_zusage":  geldNurGutschrift, // pq_zusage.go: bewegt kein Geld und kein Menschsein, nur das Register
+	// mitbestimmung.go: bewegen kein Geld und nehmen kein Menschsein, nur das Register
+	"frage_stellen":         geldNurGutschrift,
+	"frage_unterstuetzen":   geldNurGutschrift,
+	"stimme":                geldNurGutschrift,
 	"umzug_ankuendigen":     geldNurGutschrift,
 	"umzug_widerruf":        geldNurGutschrift,
 	"umzug_vollzug":         geldNurGutschrift,
@@ -186,6 +190,10 @@ var ersetzbareKonstanten = map[string]string{
 	"umzugVollzugTxArt":     umzugVollzugTxArt,
 	// pq_zusage.go
 	"pqZusageTxArt": pqZusageTxArt,
+	// mitbestimmung.go
+	"frageStellenTxArt":       frageStellenTxArt,
+	"frageUnterstuetzenTxArt": frageUnterstuetzenTxArt,
+	"stimmeTxArt":             stimmeTxArt,
 	// quanten_geld.go
 	"quantenFreischaltungTxArt": quantenFreischaltungTxArt,
 	"quantenEinloesenTxArt":     quantenEinloesenTxArt,

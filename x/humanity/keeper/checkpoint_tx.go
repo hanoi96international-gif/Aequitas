@@ -293,6 +293,11 @@ func pruefeSnapshotKonfig(key, wert string) error {
 			return err
 		}
 	}
+	if key == mitbestimmungKonfigSchluessel {
+		if _, err := mitbestimmungRegisterLesen(wert); err != nil {
+			return err
+		}
+	}
 	if key == quantenGeldKonfigSchluessel {
 		r, err := quantenGeldRegisterLesen(wert)
 		if err != nil {

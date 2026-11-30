@@ -1,6 +1,6 @@
-# Mitbestimmung Stufe 1: Meinungsbild (Entwurf, noch kein Code)
+# Mitbestimmung Stufe 1: Meinungsbild
 
-Stand 29.11.2026. Fahrplan #2 (`docs/AUFBAU_FAHRPLAN.md`), Grundsatz aus `docs/GRUNDPFEILER.md` Pfeiler 8:
+Stand 30.11.2026: **Code gebaut, schlafend** (`x/humanity/keeper/mitbestimmung.go`, Stichtag `mitbestimmungAbUnix` = nie). Fahrplan #2 (`docs/AUFBAU_FAHRPLAN.md`), Grundsatz aus `docs/GRUNDPFEILER.md` Pfeiler 8:
 > Regeln ändern die Menschen, die das Geld nutzen, mit einer Stimme je Mensch, innerhalb fester Grenzen, die nur
 > eine große Mehrheit verschieben kann.
 
@@ -14,7 +14,7 @@ Bindend wird erst Stufe 2 (Fahrplan #5), mit geheimer Wahl und verlässlichem Pe
 |---|---|---|---|
 | 1 | `frage_stellen` | jeder verifizierte Mensch | Frage „vorgeschlagen“: Titel ≤ 120 Zeichen, Text ≤ 1.000 Zeichen, Art (Ja/Nein **oder** Zahl in einer Spanne), Dauer 7–30 Tage. Text danach unveränderlich (Hash im Eintrag). |
 | 2 | `frage_unterstuetzen` | verifizierte Menschen | Ab **max(10, 2 % aller Menschen)** Unterstützern wird die Frage zur Abstimmung, Beginn mit dem nächsten Block. Nicht erreicht nach 30 Tagen → verfallen. |
-| 3 | `stimme` | verifizierte Menschen, die **vor Beginn** registriert waren | Ja / Nein / Enthaltung, bzw. eine Zahl in der Spanne. **Bis zum Ende änderbar**, es zählt die letzte. |
+| 3 | `stimme` | verifizierte Menschen (siehe Abschnitt 7, Nr. 4) | Ja / Nein / Enthaltung, bzw. eine Zahl in der Spanne. **Bis zum Ende änderbar**, es zählt die letzte. |
 | 4 | (Ende, Blockzeit) | jeder Knoten | Ergebnis: Ja/Nein/Enthaltung mit Anteilen und Beteiligung; bei Zahlen der **Median** (ein Ausreißer kann ihn nicht verschieben). |
 
 Fragen des Teams laufen genauso (kein Vorrecht, kein Abkürzen der Unterstützung). Sie sind nur als „vom Team“
@@ -41,7 +41,8 @@ MACI (Stimmen per Schlüsselwechsel nachträglich entwertbar). Entscheidung mit 
 | Stimmänderungen | höchstens 10 je Mensch und Frage |
 | Titel / Text | 120 / 1.000 Zeichen, Steuerzeichen entfernt (wie `normText`) |
 | Zahlenfragen | ganze Zahlen, Spanne höchstens 0 bis 1.000.000, Schrittweite fest |
-| Aufbewahrung | Einzelstimmen 400 Tage nach Ende, danach nur noch das Ergebnis |
+| Aufbewahrung | Frage samt Stimmen 400 Tage nach Ende, dann aus dem Zustand entfernt (Ergebnis bleibt in den Blöcken nachlesbar) |
+| Register gesamt | höchstens 50.000 Stimmen und 50.000 Unterstützungen (ein Wert in chain_config, je Änderung ganz geschrieben); darüber eigene Tabelle wie bei Quantengeld W |
 | API | `GET /api/fragen` und `/api/frage?id=…` seitenweise, ≤ 100 Einträge |
 
 ## 4. Missbrauch und Antwort (je ein Test)
@@ -50,7 +51,7 @@ MACI (Stimmen per Schlüsselwechsel nachträglich entwertbar). Entscheidung mit 
 |---|---|
 | Zweimal abstimmen | eine Stimme je Mensch und Frage; jede neue ersetzt die alte |
 | Nicht-Mensch stimmt (Unternehmen, freie Adresse, Topf) | nur Adressen, die beim Nachspielen Mensch sind und vor Beginn registriert waren |
-| Viele Konten kurz vor Schluss registrieren | Stimmrecht nur für Menschen, die vor Beginn registriert waren |
+| Viele Konten kurz vor Schluss registrieren | Nur so stark wie der Personennachweis: jeder Mensch hat genau ein Konto. Die Registrierungszeit steht nicht im Zustand der Kette; für Stufe 2 nötig (Abschnitt 7, Nr. 4) |
 | Unterschrift für Frage A bei Frage B verwenden | die unterschriebene Nachricht enthält Fragen-ID, Wahl und Zeit; Zeit höchstens eine Stunde alt (wie `auftrag_nachweis.go`) |
 | Alte Stimme nachträglich einspielen, um eine neuere zu überschreiben | unterschriebene Zeit muss neuer sein als die gespeicherte Stimme dieses Menschen |
 | Stimme nach dem Ende | Ende nach Blockzeit; spätere Stimmen abgelehnt |
@@ -81,9 +82,13 @@ ausgerollt sein. Vor dem Merge eigene Sicherheitsprüfung des Diffs (Konsens, Un
 - API `GET /api/fragen`, `GET /api/frage`.
 - App: Seite „Mitbestimmen“ (Fragen, Unterstützen, Abstimmen, Hinweis „öffentlich“), 12 Sprachen.
 
-## 7. Zu entscheiden
+## 7. Entscheidungen
 
-1. **Öffentliche Stimmen in Stufe 1** (nicht bindend) so hinnehmen? Vorschlag: ja, mit deutlichem Hinweis.
-2. **Wer darf Fragen stellen?** Vorschlag: jeder Mensch, mit Unterstützerschwelle max(10, 2 %).
-3. **Fragen- und Stimmstand in den StateRoot?** Vorschlag: ja, schon in Stufe 1, weil Stufe 2 darauf aufbaut.
-   Das Verzeichnis der Unternehmen liegt heute nicht im StateRoot.
+Vom Betreiber am 29./30.11.2026 mit „Weiter“ angenommen:
+1. **Öffentliche Stimmen in Stufe 1**, mit deutlichem Hinweis (die unterschriebene Nachricht sagt „oeffentlich“).
+2. **Jeder Mensch darf Fragen stellen**; Schwelle max(10, 2 %), bei weniger als 10 Menschen alle.
+3. **Im StateRoot**, nur wenn das Register nicht leer ist (sonst bleibt jede Wurzel byte-gleich).
+4. **Ohne „vor Beginn registriert“**: der Knoten führt keine Registrierungszeit im Zustand. Für die bindende Stufe 2
+   muss sie in den Konsenszustand (eigener Schritt).
+
+Vor dem Freischalten: alle Knoten ausgerollt, eigene Sicherheitsprüfung des Diffs, App-Seite.
