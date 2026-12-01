@@ -2,7 +2,7 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 01.12.2026 ~11:40 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+Stand: 01.12.2026 ~15:15 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
 `claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
@@ -13,11 +13,14 @@ Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 (`sdk/anmelden`). Zweige zurückgesetzt. **Offen: keine Funktions-PRs** (nur ggf. der Übergabe-PR mit diesem Stand).
 
 **Wartet nur auf den Betreiber:**
-- **Deploy-Lauf 46626221497** (aus #705) wartet auf die Freigabe `produktion`. Rollt `grundpfeiler.md` aus (Kredit-
-  Entscheidung), Mitbestimmung bleibt schlafend. **Startet C1 neu → PQ-Zähler `pq_beobachtet` wieder 0.** #706 hat
-  keinen Deploy ausgelöst (keine Deploy-Pfade).
-- **App-Release:** Kasse, Mitbestimmen (zeigt bis zum Stichtag nur „noch nicht freigeschaltet“), Anmelden. Ablauf wie
-  immer (`build-apk.yml` mit Freigabe `app-signatur`, dann `release-apk.yml`; versionCode/iOS-Buildnummer zählen).
+- ~~Deploy-Lauf 46626221497~~ **erledigt:** vom Betreiber auf GitHub freigegeben, C1 ausgerollt **01.12. 15:11 UTC**
+  (`7bbb98c`; lebt, Höhe steigt, keine Rücknahme). Mitbestimmung schläft weiter. **PQ Stufe 1: der Zähler
+  `pq_beobachtet` zählt jetzt ab 01.12. 15:11 UTC** – nächste echte Registrierung abwarten, kein Deploy dazwischen.
+  Hinweis für den Betreiber: Freigaben (Deploy `produktion`, App-Signatur `app-signatur`) gibt es nur auf GitHub
+  (Actions → Lauf → „Review deployments“), nicht in der Aequitas-App.
+- **App-Release:** Kasse, Mitbestimmen (zeigt bis zum Stichtag nur „noch nicht freigeschaltet“), Anmelden. Vorher
+  Versions-PR 1.34.0/72 → 1.35.0/73 (app.json version, versionCode, iOS-buildNumber gleich). Dann `build-apk.yml`
+  (Freigabe `app-signatur` auf GitHub), dann `release-apk.yml`.
 - **Was danach:** Fahrplan #4 (Pseudonym je Seite, ZK) oder #6 (faire Verlosung) – gefragt, noch keine Antwort.
 
 **Nächste Code-Schritte (wenn der Betreiber nichts anderes sagt):**
