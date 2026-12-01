@@ -2,12 +2,31 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 01.12.2026 ~11:30 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+Stand: 01.12.2026 ~11:40 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
 `claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (01.12.2026 ~11:30 UTC)
+## HIER WEITERMACHEN (01.12.2026 ~11:40 UTC)
+
+**Gemergt (Betreiber: „Ja mergen“):** App **#157** → `d8af11c` (Anmelden-Seite), Aequitas **#706** → `dfed2e1`
+(`sdk/anmelden`). Zweige zurückgesetzt. **Offen: keine Funktions-PRs** (nur ggf. der Übergabe-PR mit diesem Stand).
+
+**Wartet nur auf den Betreiber:**
+- **Deploy-Lauf 46626221497** (aus #705) wartet auf die Freigabe `produktion`. Rollt `grundpfeiler.md` aus (Kredit-
+  Entscheidung), Mitbestimmung bleibt schlafend. **Startet C1 neu → PQ-Zähler `pq_beobachtet` wieder 0.** #706 hat
+  keinen Deploy ausgelöst (keine Deploy-Pfade).
+- **App-Release:** Kasse, Mitbestimmen (zeigt bis zum Stichtag nur „noch nicht freigeschaltet“), Anmelden. Ablauf wie
+  immer (`build-apk.yml` mit Freigabe `app-signatur`, dann `release-apk.yml`; versionCode/iOS-Buildnummer zählen).
+- **Was danach:** Fahrplan #4 (Pseudonym je Seite, ZK) oder #6 (faire Verlosung) – gefragt, noch keine Antwort.
+
+**Nächste Code-Schritte (wenn der Betreiber nichts anderes sagt):**
+1. Nach dem Deploy: Stichtag `mitbestimmungAbUnix` (eigener PR, ≥ Ausrollen + Puffer, eigene Sicherheitsprüfung,
+   Deploy-Wächter wie bei den anderen Stichtagen).
+2. Anmelden: Beispielseite für `sdk/anmelden` (zum Ausprobieren mit der App) und später Validator-Bescheinigung statt
+   eines Knotens (Entscheidung B, Schritt 2).
+
+## Stand 01.12.2026 ~11:30 UTC (überholt)
 
 **Gemergt (Betreiber: „Mergen und weitermachen“):** App **#156** → `5dde8a3` (Kasse, Mitbestimmen, cross-spawn),
 Aequitas **#705** → `7bbb98c` (Mitbestimmung schlafend + Forschung/Doku + Entwurf Anmelden). Beide Zweige danach
