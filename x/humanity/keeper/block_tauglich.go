@@ -258,13 +258,14 @@ func auftragsFenster(tx *Transaction, jetzt int64) zeitFenster {
 	case umzugWiderrufTxArt:
 		f.eng(umzugAb(), math.MaxInt64)
 	case frageStellenTxArt, frageUnterstuetzenTxArt, stimmeTxArt:
-		// mitbestimmung.go: erst ab dem Stichtag; unterschrieben hoechstens
-		// 5 min nach und eine Stunde vor dem Block (mitbestimmung_zeit).
+		// mitbestimmung.go: erst ab dem Stichtag; die Bezugszeit
+		// (DistributionAt, vom Leiter bei der Annahme) hoechstens 5 min nach
+		// und eine Stunde vor dem Block (mitbestimmung_zeit).
 		f.eng(mitbestimmungAb(), math.MaxInt64)
-		if tx.Frage == nil || tx.Frage.Zeit <= 0 {
+		if !mitbestimmungZeitGueltig(tx, tx.DistributionAt) {
 			return zeitFenster{1, 0}
 		}
-		f.eng(sattAdd(tx.Frage.Zeit, -mitbestimmungVoraus), sattAdd(tx.Frage.Zeit, mitbestimmungAlt))
+		f.eng(sattAdd(tx.DistributionAt, -mitbestimmungVoraus), sattAdd(tx.DistributionAt, mitbestimmungAlt))
 	case pqZusageTxArt:
 		// pq_zusage.go: wie das Urteil (pq_zeit).
 		g := pqZusageFenster(*tx)
@@ -495,7 +496,7 @@ func blockTauglich(tx *Transaction, blockZeit int64) error {
 		if !mitbestimmungAktiv(blockZeit) {
 			return fmt.Errorf("%s vor dem Stichtag (Block %d)", tx.Type, blockZeit)
 		}
-		if tx.Frage == nil || tx.Frage.Zeit <= 0 || tx.Frage.Zeit > sattAdd(blockZeit, mitbestimmungVoraus) || blockZeit-tx.Frage.Zeit > mitbestimmungAlt {
+		if !mitbestimmungZeitGueltig(tx, blockZeit) {
 			return fmt.Errorf("%s ausserhalb des Zeitfensters (Block %d)", tx.Type, blockZeit)
 		}
 	case pqZusageTxArt:

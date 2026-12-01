@@ -18,6 +18,18 @@ package keeper
 // Das Team hat keine Sonderrechte. Stimmen sind OEFFENTLICH (Stufe 1); die
 // geheime Wahl kommt mit Stufe 2.
 //
+// BEZUGSZEIT (Sicherheitspruefung 01.12.2026): Der Leiter nimmt eine
+// Transaktion mit SEINER Uhr an und wendet sie sofort an; die anderen Knoten
+// spielen sie spaeter mit der Blockzeit nach. Haengt der Zustand an der Zeit
+// (gestellt am, Beginn, Verfall, Ende der Abstimmung), muessen beide dieselbe
+// Zeit benutzen -- sonst weicht die StateRoot ab, und eine Stimme kurz vor
+// dem Ende waere beim Leiter gueltig und beim Nachspielen nicht (der ganze
+// Block fiele). Deshalb traegt jede Transaktion ihre Bezugszeit in
+// DistributionAt (vom Leiter bei der Annahme gesetzt, wie bei der
+// Grundeinkommens-Runde), und JEDE zeitabhaengige Entscheidung rechnet mit
+// ihr. Die Blockzeit prueft nur, dass die Bezugszeit nah am Block liegt
+// (block_tauglich.go: hoechstens 5 min nach, eine Stunde vor dem Block).
+//
 // ZUSTAND: ein Register als EIN Wert in chain_config (wie umzug.go), in
 // kanonischer Schreibweise; StateRoot nur, wenn es nicht leer ist (dann
 // bleibt jede bisherige Wurzel byte-gleich), Snapshot, Checkpoint und
@@ -73,6 +85,15 @@ const (
 	// (fail-closed), Aenderungen bestehender Stimmen gehen weiter.
 	stimmenGesamtHoechstens       = 50_000
 	unterstuetzerGesamtHoechstens = 50_000
+	// Fragen im Register (offen + beendet in der Aufbewahrung). Aus den
+	// Grenzen oben folgen hoechstens 20 x (407/7 + 1) = 1.180: je einer der
+	// 20 offenen Plaetze 58 beendete Fragen zu je >= 7 Tagen in den letzten
+	// 400 + 7 Tagen plus eine gerade gestellte. Die Grenze wird zusaetzlich
+	// beim Einfuegen erzwungen, damit das Register beim Lesen NIE an ihr
+	// scheitert (sonst hielte der Knoten beim Start an,
+	// Sicherheitspruefung 01.12.2026).
+	fragenRegisterHoechstens = fragenHoechstens * ((frageAufbewahrungTage+frageDauerMinTage)/frageDauerMinTage + 1)
+	gestelltHoechstens       = 100_000
 	// Unterschrift hoechstens 5 min nach und eine Stunde vor dem Block.
 	mitbestimmungVoraus int64 = 300
 	mitbestimmungAlt    int64 = 3600
@@ -308,7 +329,7 @@ func mitbestimmungRegisterLesen(s string) (*mitbestimmungRegister, error) {
 	if err := dec.Decode(r); err != nil {
 		return nil, fmt.Errorf("Mitbestimmungs-Register nicht lesbar: %w", err)
 	}
-	if len(r.Fragen) > fragenHoechstens*(frageAufbewahrungTage/frageDauerMinTage+1) || len(r.Gestellt) > 100_000 {
+	if len(r.Fragen) > fragenRegisterHoechstens || len(r.Gestellt) > gestelltHoechstens {
 		return nil, errors.New("Mitbestimmungs-Register ueber seinen Grenzen")
 	}
 	for i, f := range r.Fragen {
@@ -437,16 +458,22 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 		tx.Umzug != nil || tx.Nachweis != nil {
 		return nil, mbAbw("mitbestimmung_form", "%s nicht in gueltiger Form", tx.Type)
 	}
-	z := f.Zeit
-	if z <= 0 || z > sattAdd(blockZeit, mitbestimmungVoraus) || blockZeit-z > mitbestimmungAlt {
-		return nil, mbAbw("mitbestimmung_zeit", "%s: unterschrieben %d, Block %d", kurzAdresse(w), z, blockZeit)
+	// t: Bezugszeit (oben). Jede Entscheidung unten rechnet mit t, nie mit
+	// blockZeit -- Annahme und Nachspielen kommen so zum selben Register.
+	t := tx.DistributionAt
+	if !mitbestimmungZeitGueltig(tx, blockZeit) {
+		return nil, mbAbw("mitbestimmung_zeit", "%s: unterschrieben %d, Bezugszeit %d, Block %d", kurzAdresse(w), f.Zeit, t, blockZeit)
 	}
+	if !mitbestimmungAktiv(t) {
+		return nil, mbAbw("mitbestimmung_form", "Mitbestimmung vor dem Stichtag (Bezugszeit %d)", t)
+	}
+	z := f.Zeit
 	cs.ensureAccountLoadedCtx(ctx, w)
 	if a, ok := cs.accounts.Get(w); !ok || !a.IsHuman {
 		return nil, mbAbw("mitbestimmung_kein_mensch", "%s ist kein Mensch", kurzAdresse(w))
 	}
 	reg := cs.mitbestimmungJetzt().kopie()
-	reg.aufraeumen(blockZeit)
+	reg.aufraeumen(t)
 	switch tx.Type {
 	case frageStellenTxArt:
 		if f.ID != "" || f.Wahl != "" || f.Titel == "" || f.Titel != normFrageText(f.Titel, frageTitelMax) ||
@@ -458,7 +485,7 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 		}
 		offen, eigene, jahr := 0, 0, 0
 		for i := range reg.Fragen {
-			if s := reg.Fragen[i].status(blockZeit); s == frageVorgeschlagen || s == frageLaufend {
+			if s := reg.Fragen[i].status(t); s == frageVorgeschlagen || s == frageLaufend {
 				offen++
 				if reg.Fragen[i].Von == w {
 					eigene++
@@ -479,7 +506,7 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 			return nil, mbAbw("mitbestimmung_grenze", "%s hat in 365 Tagen schon %d Fragen gestellt", kurzAdresse(w), fragenJeMenschJahr)
 		}
 		_, un := reg.summen()
-		if un >= unterstuetzerGesamtHoechstens {
+		if un >= unterstuetzerGesamtHoechstens || len(reg.Fragen) >= fragenRegisterHoechstens || len(reg.Gestellt) >= gestelltHoechstens {
 			return nil, mbAbw("mitbestimmung_voll", "Register voll")
 		}
 		id := frageID(w, f.Titel, f.Text, f.Art, f.Min, f.Max, f.Tage, z)
@@ -488,11 +515,11 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 			return nil, mbAbw("mitbestimmung_doppelt", "Frage %s gibt es schon", id)
 		}
 		neu := frageEintrag{ID: id, Von: w, Titel: f.Titel, Text: f.Text, Art: f.Art, Min: f.Min, Max: f.Max, Tage: f.Tage,
-			Gestellt: blockZeit, Unterstuetzer: []string{w}}
+			Gestellt: t, Unterstuetzer: []string{w}}
 		reg.Fragen = append(reg.Fragen, frageEintrag{})
 		copy(reg.Fragen[i+1:], reg.Fragen[i:])
 		reg.Fragen[i] = neu
-		g := frageGestellt{Von: w, Am: blockZeit}
+		g := frageGestellt{Von: w, Am: t}
 		j := sort.Search(len(reg.Gestellt), func(j int) bool {
 			e := reg.Gestellt[j]
 			return e.Am > g.Am || (e.Am == g.Am && e.Von >= g.Von)
@@ -500,7 +527,7 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 		reg.Gestellt = append(reg.Gestellt, frageGestellt{})
 		copy(reg.Gestellt[j+1:], reg.Gestellt[j:])
 		reg.Gestellt[j] = g
-		cs.mitbestimmungStarteWennSchwelleLocked(reg, i, blockZeit)
+		cs.mitbestimmungStarteWennSchwelleLocked(reg, i, t)
 		return reg, mbBefund{}
 	case frageUnterstuetzenTxArt:
 		if f.Titel != "" || f.Text != "" || f.Art != "" || f.Min != 0 || f.Max != 0 || f.Tage != 0 || f.Wahl != "" {
@@ -514,15 +541,15 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 			return nil, mbAbw("mitbestimmung_unterschrift", "Unterstuetzung nicht von %s unterschrieben", kurzAdresse(w))
 		}
 		fe := &reg.Fragen[i]
-		if fe.status(blockZeit) != frageVorgeschlagen {
-			return nil, mbAbw("mitbestimmung_status", "Frage %s ist %s", f.ID, fe.status(blockZeit))
+		if fe.status(t) != frageVorgeschlagen {
+			return nil, mbAbw("mitbestimmung_status", "Frage %s ist %s", f.ID, fe.status(t))
 		}
 		if k := sort.SearchStrings(fe.Unterstuetzer, w); k < len(fe.Unterstuetzer) && fe.Unterstuetzer[k] == w {
 			return nil, mbAbw("mitbestimmung_doppelt", "%s unterstuetzt %s schon", kurzAdresse(w), f.ID)
 		}
 		n := 0
 		for k := range reg.Fragen {
-			if reg.Fragen[k].status(blockZeit) == frageVorgeschlagen {
+			if reg.Fragen[k].status(t) == frageVorgeschlagen {
 				if p := sort.SearchStrings(reg.Fragen[k].Unterstuetzer, w); p < len(reg.Fragen[k].Unterstuetzer) && reg.Fragen[k].Unterstuetzer[p] == w {
 					n++
 				}
@@ -535,7 +562,7 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 			return nil, mbAbw("mitbestimmung_voll", "Register voll")
 		}
 		fe.Unterstuetzer = einfuegenSortiert(fe.Unterstuetzer, w)
-		cs.mitbestimmungStarteWennSchwelleLocked(reg, i, blockZeit)
+		cs.mitbestimmungStarteWennSchwelleLocked(reg, i, t)
 		return reg, mbBefund{}
 	case stimmeTxArt:
 		if f.Titel != "" || f.Text != "" || f.Art != "" || f.Min != 0 || f.Max != 0 || f.Tage != 0 {
@@ -552,8 +579,8 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 		if err := pruefePersonalSignGemerkt(stimmeNachricht(f.ID, w, f.Wahl, z), f.Sig, w); err != nil {
 			return nil, mbAbw("mitbestimmung_unterschrift", "Stimme nicht von %s unterschrieben", kurzAdresse(w))
 		}
-		if fe.status(blockZeit) != frageLaufend {
-			return nil, mbAbw("mitbestimmung_status", "Frage %s ist %s", f.ID, fe.status(blockZeit))
+		if fe.status(t) != frageLaufend {
+			return nil, mbAbw("mitbestimmung_status", "Frage %s ist %s", f.ID, fe.status(t))
 		}
 		k := sort.Search(len(fe.Stimmen), func(k int) bool { return fe.Stimmen[k].M >= w })
 		if k < len(fe.Stimmen) && fe.Stimmen[k].M == w {
@@ -579,13 +606,26 @@ func (cs *ChainState) mitbestimmungUrteilLocked(ctx context.Context, tx *Transac
 }
 
 // mitbestimmungStarteWennSchwelleLocked: genug Unterstuetzer -> die
-// Abstimmung beginnt mit diesem Block.
-func (cs *ChainState) mitbestimmungStarteWennSchwelleLocked(reg *mitbestimmungRegister, i int, blockZeit int64) {
+// Abstimmung beginnt zur Bezugszeit t dieser Transaktion.
+func (cs *ChainState) mitbestimmungStarteWennSchwelleLocked(reg *mitbestimmungRegister, i int, t int64) {
 	fe := &reg.Fragen[i]
 	if fe.Beginn == 0 && len(fe.Unterstuetzer) >= schwelle(cs.humanCountLocked()) {
-		fe.Beginn = blockZeit
-		fe.Ende = blockZeit + fe.Tage*tagSek
+		fe.Beginn = t
+		fe.Ende = t + fe.Tage*tagSek
 	}
+}
+
+// mitbestimmungZeitGueltig: Bezugszeit nah am Block, Unterschrift nah an der
+// Bezugszeit. Dieselbe Pruefung in blockTauglich, im Urteil und (als
+// Fenster) bei der Wahl der Blockzeit -- fuer jeden Knoten gleich.
+func mitbestimmungZeitGueltig(tx *Transaction, blockZeit int64) bool {
+	if tx.Frage == nil {
+		return false
+	}
+	t, z := tx.DistributionAt, tx.Frage.Zeit
+	return t > 0 && z > 0 &&
+		t <= sattAdd(blockZeit, mitbestimmungVoraus) && blockZeit-t <= mitbestimmungAlt &&
+		z <= sattAdd(t, mitbestimmungVoraus) && t-z <= mitbestimmungAlt
 }
 
 // applyMitbestimmungLocked: Nachspielen. Befund = nie angewandt, gezaehlt,
@@ -668,6 +708,9 @@ func (a *APIServer) mitbestimmungVorpruefung(w http.ResponseWriter, r *http.Requ
 // Nachspielenden, dann atomar mit dem Ausgang.
 func (a *APIServer) mitbestimmungAnnehmen(w http.ResponseWriter, tx Transaction) {
 	now := time.Now().Unix()
+	// Bezugszeit: die Uhr des Leiters bei der Annahme. Sie reist in der
+	// Transaktion mit, damit jeder Nachspielende mit ihr rechnet.
+	tx.DistributionAt = now
 	if err := a.state.annahmeBeginnen(tx.Wallet); err != nil {
 		jsonError(w, err.Error(), http.StatusServiceUnavailable)
 		return
@@ -808,14 +851,14 @@ func (a *APIServer) handleMitbestimmungStand(w http.ResponseWriter, r *http.Requ
 		}
 		f := &reg.Fragen[i]
 		seite, _ := strconv.Atoi(r.URL.Query().Get("seite"))
-		if seite < 0 {
-			seite = 0
+		if seite < 0 || seite > len(f.Stimmen) {
+			seite = len(f.Stimmen) // auch gegen Ueberlauf bei riesigen Seitenzahlen
 		}
 		von := seite * mitbestimmungSeiteMax
-		bis := von + mitbestimmungSeiteMax
 		if von > len(f.Stimmen) {
 			von = len(f.Stimmen)
 		}
+		bis := von + mitbestimmungSeiteMax
 		if bis > len(f.Stimmen) {
 			bis = len(f.Stimmen)
 		}
@@ -826,12 +869,44 @@ func (a *APIServer) handleMitbestimmungStand(w http.ResponseWriter, r *http.Requ
 		json.NewEncoder(w).Encode(antwort)
 		return
 	}
-	liste := make([]map[string]interface{}, 0, len(reg.Fragen))
+	// Liste seitenweise (hoechstens mitbestimmungSeiteMax je Antwort):
+	// laufende zuerst, dann vorgeschlagene, dann beendete; je die neuesten
+	// zuerst.
+	rang := map[string]int{frageLaufend: 0, frageVorgeschlagen: 1, frageBeendet: 2}
+	sichtbar := make([]*frageEintrag, 0, len(reg.Fragen))
 	for i := range reg.Fragen {
-		if s := reg.Fragen[i].status(now); s != frageVerfallen {
-			liste = append(liste, ansicht(&reg.Fragen[i]))
+		if reg.Fragen[i].status(now) != frageVerfallen {
+			sichtbar = append(sichtbar, &reg.Fragen[i])
 		}
 	}
+	sort.SliceStable(sichtbar, func(a, b int) bool {
+		ra, rb := rang[sichtbar[a].status(now)], rang[sichtbar[b].status(now)]
+		if ra != rb {
+			return ra < rb
+		}
+		if sichtbar[a].Gestellt != sichtbar[b].Gestellt {
+			return sichtbar[a].Gestellt > sichtbar[b].Gestellt
+		}
+		return sichtbar[a].ID < sichtbar[b].ID
+	})
+	seite, _ := strconv.Atoi(r.URL.Query().Get("seite"))
+	if seite < 0 || seite > len(sichtbar) {
+		seite = len(sichtbar) // kein Ueberlauf bei riesigen Seitenzahlen
+	}
+	von := seite * mitbestimmungSeiteMax
+	if von > len(sichtbar) {
+		von = len(sichtbar)
+	}
+	bis := von + mitbestimmungSeiteMax
+	if bis > len(sichtbar) {
+		bis = len(sichtbar)
+	}
+	liste := make([]map[string]interface{}, 0, bis-von)
+	for _, f := range sichtbar[von:bis] {
+		liste = append(liste, ansicht(f))
+	}
 	antwort["fragen"] = liste
+	antwort["seite"] = seite
+	antwort["gesamt"] = len(sichtbar)
 	json.NewEncoder(w).Encode(antwort)
 }

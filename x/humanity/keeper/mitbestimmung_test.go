@@ -1,8 +1,13 @@
 package keeper
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,8 +58,12 @@ func (f *mbFall) stimmeTx(i int, id, wahl string, zeit int64) Transaction {
 }
 
 // urteil: Pruefung wie bei Annahme und Nachspielen; ohne Befund angewandt.
+// Ohne Bezugszeit gilt die Annahme zur Blockzeit bz (wie beim Leiter).
 func (f *mbFall) urteil(tx Transaction, bz int64) string {
 	f.t.Helper()
+	if tx.DistributionAt == 0 {
+		tx.DistributionAt = bz
+	}
 	reg, b := f.cs.mitbestimmungUrteilLocked(f.ctx, &tx, bz)
 	if b.regel != "" {
 		return b.regel
@@ -138,7 +147,7 @@ func TestMitbestimmung_SchlafendVorStichtag(t *testing.T) {
 func TestMitbestimmung_StrengLehntAbBeobachtungZaehlt(t *testing.T) {
 	f := neuerMbFall(t, 2)
 	k, fremd := neuerSchluessel(t) // kein Mensch
-	tx := Transaction{Type: frageStellenTxArt, Wallet: fremd, Frage: &FrageAngaben{Titel: "T", Art: frageArtJaNein, Tage: 7, Zeit: mbT,
+	tx := Transaction{Type: frageStellenTxArt, Wallet: fremd, DistributionAt: mbT, Frage: &FrageAngaben{Titel: "T", Art: frageArtJaNein, Tage: 7, Zeit: mbT,
 		Sig: personalSign(t, k, frageStellenNachricht(fremd, "T", "", frageArtJaNein, 0, 0, 7, mbT))}}
 	nachrechnenModus(t, true)
 	if err := f.cs.applyMitbestimmungLocked(f.ctx, &tx, mbT); err == nil {
@@ -330,6 +339,7 @@ func TestMitbestimmung_Rueckroll(t *testing.T) {
 func TestMitbestimmung_BlockTauglich(t *testing.T) {
 	f := neuerMbFall(t, 1)
 	tx := f.frageTx(0, "T", "", frageArtJaNein, 0, 0, 7, mbT)
+	tx.DistributionAt = mbT
 	if err := blockTauglich(&tx, mbT+10); err != nil {
 		t.Fatalf("passender Block abgelehnt: %v", err)
 	}
@@ -339,5 +349,229 @@ func TestMitbestimmung_BlockTauglich(t *testing.T) {
 	mitbestimmungAbOverride.Store(mbT + 100)
 	if blockTauglich(&tx, mbT+10) == nil {
 		t.Fatal("Block vor dem Stichtag angenommen")
+	}
+}
+
+// ------------------------------------------------------------ Sicherheitspruefung 01.12.2026
+
+// mbZwei: Leiter und Nachspieler mit denselben Menschen (dieselben Schluessel).
+func mbZwei(t *testing.T, menschen int) (leiter *mbFall, nach *ChainState) {
+	t.Helper()
+	leiter = neuerMbFall(t, menschen)
+	nach = newTestState()
+	for _, a := range leiter.adr {
+		addHuman(nach, a, 1000)
+	}
+	return leiter, nach
+}
+
+// Befund 1 der Sicherheitspruefung: der Leiter nimmt mit seiner Uhr an, die
+// anderen spielen spaeter mit der Blockzeit nach. Beide muessen zum selben
+// Register (und damit zur selben StateRoot-Zeile) kommen -- auch, wenn der
+// Block erst nach dem Ende der Abstimmung oder nach dem Verfall entsteht.
+func TestMitbestimmung_AnnahmeGleichNachspielen(t *testing.T) {
+	nachrechnenModus(t, true)
+	l, nach := mbZwei(t, 4)
+	ctx := context.Background()
+	schritt := func(tx Transaction, annahme, block int64) {
+		t.Helper()
+		tx.DistributionAt = annahme
+		l.ok(tx, annahme)
+		nach.mu.Lock()
+		err := nach.applyMitbestimmungLocked(ctx, &tx, block)
+		nach.mu.Unlock()
+		if err != nil {
+			t.Fatalf("%s: Nachspielen zur Blockzeit %d (Annahme %d) abgelehnt: %v", tx.Type, block, annahme, err)
+		}
+		if l.cs.mitbestimmungJetzt().kodiert() != nach.mitbestimmungJetzt().kodiert() || l.cs.mitbestimmungWurzel() != nach.mitbestimmungWurzel() {
+			t.Fatalf("%s: Register von Leiter und Nachspieler weichen ab\nLeiter: %s\nNach:   %s", tx.Type,
+				l.cs.mitbestimmungJetzt().kodiert(), nach.mitbestimmungJetzt().kodiert())
+		}
+	}
+	// Block jeweils 40 s nach der Annahme (Normalfall: Blocktakt, Warteschlange).
+	const spaeter = 40
+	titel, text := "Haltegebuehr senken?", "Von 0,5 auf 0,4 Prozent."
+	schritt(l.frageTx(0, titel, text, frageArtJaNein, 0, 0, 7, mbT), mbT, mbT+spaeter)
+	id := frageID(l.adr[0], titel, text, frageArtJaNein, 0, 0, 7, mbT)
+	if g := nach.mitbestimmungJetzt().Fragen[0].Gestellt; g != mbT {
+		t.Fatalf("gestellt muss die Annahmezeit sein, nicht die Blockzeit: %d", g)
+	}
+	for i := 1; i < len(l.adr) && l.cs.mitbestimmungJetzt().Fragen[0].Beginn == 0; i++ {
+		schritt(l.unterstTx(i, id, mbT+10), mbT+20, mbT+20+spaeter)
+	}
+	fe := nach.mitbestimmungJetzt().Fragen[0]
+	if fe.Beginn != mbT+20 {
+		t.Fatalf("Beginn muss die Annahmezeit sein: %+v", fe)
+	}
+	schritt(l.stimmeTx(1, id, stimmeJa, mbT+100), mbT+100, mbT+100+spaeter)
+	// Stimme in der letzten Sekunde, Block erst nach dem Ende: gilt bei beiden.
+	ende := fe.Ende
+	schritt(l.stimmeTx(2, id, stimmeNein, ende-1), ende-1, ende+spaeter)
+	// Neue Frage kurz vor dem Verfall einer zweiten, Block danach.
+	schritt(l.frageTx(1, "Zweite", "", frageArtJaNein, 0, 0, 7, mbT+200), mbT+200, mbT+200+spaeter)
+	id2 := frageID(l.adr[1], "Zweite", "", frageArtJaNein, 0, 0, 7, mbT+200)
+	knapp := mbT + 200 + frageVorschlagTage*tagSek - 1
+	schritt(l.unterstTx(3, id2, knapp), knapp, knapp+spaeter)
+	if len(nach.mitbestimmungJetzt().Fragen) != 2 {
+		t.Fatal("die zweite Frage muss bei beiden noch stehen")
+	}
+	// Nach dem Ende abgelehnt -- bei beiden gleich, unabhaengig von der Blockzeit.
+	spaet := l.stimmeTx(3, id, stimmeJa, ende)
+	spaet.DistributionAt = ende
+	if r := l.urteil(spaet, ende); r != "mitbestimmung_status" {
+		t.Fatalf("Stimme nach dem Ende: %q", r)
+	}
+}
+
+// Die Annahme ueber den Endpunkt setzt die Bezugszeit; der Nachspieler kommt
+// mit dem Auftrag aus dem Ausgang zum selben Register, auch Sekunden spaeter.
+func TestMitbestimmung_EndpunktSetztBezugszeit(t *testing.T) {
+	l, nach := mbZwei(t, 2)
+	l.cs.annehmendAusdruecklich.Store(true)
+	var ausgang []Transaction
+	l.cs.ausgangOhneDB = func(tx Transaction) { ausgang = append(ausgang, tx) }
+	a := &APIServer{state: l.cs}
+	jetzt := nowUnix()
+	titel := "Mehr Knoten?"
+	sig := personalSign(t, l.key[0], frageStellenNachricht(l.adr[0], titel, "", frageArtJaNein, 0, 0, 7, jetzt))
+	roh, _ := json.Marshal(map[string]interface{}{"wallet": l.adr[0], "titel": titel, "text": "", "art": frageArtJaNein, "tage": 7, "zeit": jetzt, "sig": sig})
+	r := httptest.NewRequest(http.MethodPost, "/api/mitbestimmung/frage", bytes.NewReader(roh))
+	r.RemoteAddr = "198.51.100.7:1"
+	w := httptest.NewRecorder()
+	a.handleFrageStellen(w, r)
+	if w.Code != http.StatusOK || len(ausgang) != 1 {
+		t.Fatalf("Annahme: %d %s, Ausgang %d", w.Code, w.Body.String(), len(ausgang))
+	}
+	tx := ausgang[0]
+	if tx.DistributionAt < jetzt || tx.DistributionAt > nowUnix() {
+		t.Fatalf("Bezugszeit nicht die Annahmezeit: %d", tx.DistributionAt)
+	}
+	block := tx.DistributionAt + 7
+	if err := blockTauglich(&tx, block); err != nil {
+		t.Fatalf("Block 7 s spaeter: %v", err)
+	}
+	nachrechnenModus(t, true)
+	nach.mu.Lock()
+	err := nach.applyMitbestimmungLocked(context.Background(), &tx, block)
+	nach.mu.Unlock()
+	if err != nil || nach.mitbestimmungJetzt().kodiert() != l.cs.mitbestimmungJetzt().kodiert() {
+		t.Fatalf("Nachspielen weicht ab: %v", err)
+	}
+}
+
+// Missbrauch der Bezugszeit: fehlt sie, liegt sie weit vor oder nach dem
+// Block (ein Erzeuger datiert zurueck) oder ist die Unterschrift alt gegen
+// sie, wird der Auftrag abgelehnt -- im Urteil und in blockTauglich.
+func TestMitbestimmung_BezugszeitMissbrauch(t *testing.T) {
+	f := neuerMbFall(t, 1)
+	mk := func(bezug, zeit int64) Transaction {
+		tx := f.frageTx(0, "T", "", frageArtJaNein, 0, 0, 7, zeit)
+		tx.DistributionAt = bezug
+		return tx
+	}
+	for _, fall := range []struct {
+		name               string
+		bezug, zeit, block int64
+	}{
+		{"ohne Bezugszeit", 0, mbT, mbT},
+		{"Bezugszeit ueber eine Stunde vor dem Block", mbT, mbT, mbT + mitbestimmungAlt + 1},
+		{"Bezugszeit ueber 5 min nach dem Block", mbT + mitbestimmungVoraus + 1, mbT, mbT},
+		{"Unterschrift ueber eine Stunde vor der Bezugszeit", mbT + mitbestimmungAlt + 1, mbT, mbT + mitbestimmungAlt + 1},
+		{"Unterschrift ueber 5 min nach der Bezugszeit", mbT, mbT + mitbestimmungVoraus + 1, mbT},
+	} {
+		tx := mk(fall.bezug, fall.zeit)
+		reg, b := f.cs.mitbestimmungUrteilLocked(f.ctx, &tx, fall.block)
+		if b.regel != "mitbestimmung_zeit" || reg != nil {
+			t.Fatalf("%s: Befund %q", fall.name, b.regel)
+		}
+		if blockTauglich(&tx, fall.block) == nil {
+			t.Fatalf("%s: blockTauglich nimmt an", fall.name)
+		}
+	}
+	// Bezugszeit vor dem Stichtag, Block danach: abgelehnt.
+	mitbestimmungAbOverride.Store(mbT + 10)
+	tx := mk(mbT, mbT)
+	if _, b := f.cs.mitbestimmungUrteilLocked(f.ctx, &tx, mbT+20); b.regel != "mitbestimmung_form" {
+		t.Fatalf("Bezugszeit vor dem Stichtag: %q", b.regel)
+	}
+}
+
+// mbBeendet: ein Register mit n beendeten (noch aufbewahrten) Fragen.
+func mbBeendet(n int, von string, t int64) *mitbestimmungRegister {
+	r := &mitbestimmungRegister{}
+	for i := 0; i < n; i++ {
+		id := fmt.Sprintf("%032x", i+1)
+		r.Fragen = append(r.Fragen, frageEintrag{ID: id, Von: von, Titel: "T" + strconv.Itoa(i), Art: frageArtJaNein, Tage: 7,
+			Gestellt: t, Unterstuetzer: []string{von}, Beginn: t, Ende: t + 7*tagSek})
+	}
+	return r.fertig()
+}
+
+// Befund 2: die Lesegrenze war kleiner als das Erreichbare (20 x 59 = 1.180
+// Fragen) -- ein voller, gueltiger Zustand haette den Knoten beim Start
+// angehalten. Jetzt wird dieselbe Grenze beim Einfuegen erzwungen.
+func TestMitbestimmung_RegistergrenzeBeimEinfuegen(t *testing.T) {
+	if fragenRegisterHoechstens < fragenHoechstens*59 {
+		t.Fatalf("Grenze %d kleiner als das Erreichbare %d", fragenRegisterHoechstens, fragenHoechstens*59)
+	}
+	f := neuerMbFall(t, 2)
+	voll := mbBeendet(fragenRegisterHoechstens, f.adr[1], mbT-8*tagSek)
+	if _, err := mitbestimmungRegisterLesen(voll.kodiert()); err != nil {
+		t.Fatalf("volles Register muss lesbar bleiben: %v", err)
+	}
+	if _, err := mitbestimmungRegisterLesen(mbBeendet(fragenRegisterHoechstens+1, f.adr[1], mbT-8*tagSek).kodiert()); err == nil {
+		t.Fatal("Register ueber der Grenze angenommen")
+	}
+	if err := f.cs.mitbestimmungSetzenLocked(f.ctx, voll); err != nil {
+		t.Fatal(err)
+	}
+	f.befund(f.frageTx(0, "Neu", "", frageArtJaNein, 0, 0, 7, mbT), mbT, "mitbestimmung_voll")
+}
+
+// Die Liste kommt seitenweise (hoechstens 100), riesige Seitenzahlen fuehren
+// nicht zu einem Ueberlauf.
+func TestMitbestimmung_ListeSeitenweise(t *testing.T) {
+	f := neuerMbFall(t, 1)
+	jetzt := nowUnix()
+	if err := f.cs.mitbestimmungSetzenLocked(f.ctx, mbBeendet(150, f.adr[0], jetzt-8*tagSek)); err != nil {
+		t.Fatal(err)
+	}
+	a := &APIServer{state: f.cs}
+	ip := 0
+	hole := func(q string) map[string]interface{} {
+		t.Helper()
+		ip++
+		r := httptest.NewRequest(http.MethodGet, "/api/mitbestimmung"+q, nil)
+		r.RemoteAddr = "203.0.113." + strconv.Itoa(ip) + ":1"
+		w := httptest.NewRecorder()
+		a.handleMitbestimmungStand(w, r)
+		var m map[string]interface{}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &m) != nil {
+			t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		return m
+	}
+	anzahl := func(m map[string]interface{}, feld string) int {
+		if l, ok := m[feld].([]interface{}); ok {
+			return len(l)
+		}
+		if f, ok := m["frage"].(map[string]interface{}); ok {
+			l, _ := f[feld].([]interface{})
+			return len(l)
+		}
+		return -1
+	}
+	if m := hole(""); anzahl(m, "fragen") != mitbestimmungSeiteMax || m["gesamt"].(float64) != 150 {
+		t.Fatalf("erste Seite: %d", anzahl(m, "fragen"))
+	}
+	if n := anzahl(hole("?seite=1"), "fragen"); n != 50 {
+		t.Fatalf("zweite Seite: %d", n)
+	}
+	// 92233720368547759 x 100 laeuft in int64 ueber (negativ): ohne Klemme
+	// stuerzte der Abruf beim Schneiden ab.
+	for _, q := range []string{"?seite=92233720368547759", "?seite=-5", "?id=" + fmt.Sprintf("%032x", 1) + "&seite=92233720368547759"} {
+		if m := hole(q); anzahl(m, "fragen") > 0 || anzahl(m, "stimmen") > 0 {
+			t.Fatalf("%s: Seite hinter dem Ende muss leer sein", q)
+		}
 	}
 }
