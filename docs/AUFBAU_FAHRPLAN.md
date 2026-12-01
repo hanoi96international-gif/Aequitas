@@ -17,7 +17,7 @@ Netzwerk-Eingängen bekommen vor dem Merge eine eigene Sicherheitsprüfung (AGEN
 |---|---|---|---|---|---|
 | 1 | **Betrag anfordern auf dem Menschenkonto** (Kasse für den Pilotladen) | App | nein, nutzt die normale Überweisung | – | **erledigt** (App `2982592`) |
 | 2 | **Mitbestimmung Stufe 1: Meinungsbild** – Abstimmung auf der Kette, eine Stimme je Mensch, noch nicht bindend | Kette + App | ja | – | **Kette gebaut und geprüft (3 Befunde behoben), App-Seite gebaut** – schlafend; offen: PR/Merge, Ausrollen, Stichtag, App-Release |
-| 3 | **„Mit Aequitas anmelden“ v1** – Seite schickt Aufgabe, App unterschreibt, Seite prüft „ist Mensch“ (`api_credential.go`). v1 zeigt der Seite die Adresse (ehrlich benennen) | App + Knoten-API + kleine Bibliothek für Seiten | nein | – | **Entwurf** `ANMELDEN_MIT_AEQUITAS.md` (Entscheidungen A–D offen) |
+| 3 | **„Mit Aequitas anmelden“ v1** – Seite schickt Aufgabe, App unterschreibt, Seite prüft „ist Mensch“ (`api_credential.go`). v1 zeigt der Seite die Adresse (ehrlich benennen) | App + kleine Bibliothek für Seiten (`sdk/anmelden`) | nein | – | **gebaut** (01.12.): SIWE, App-Seite, Bibliothek mit Tests |
 | 4 | „Mit Aequitas anmelden“ v2 – je Seite ein eigenes Pseudonym, nicht verknüpfbar (Nullifier wie Semaphore) | ZK-Schaltkreis | nein | 3 | offen |
 | 5 | Mitbestimmung Stufe 2 – bindend für Zahlen in festen Spannen, Grundsätze nur mit großer Mehrheit | Kette | ja | 2, Iris | offen |
 | 6 | Faire Verlosung – ein Los je Mensch; Zufall per Commit-Reveal mehrerer Validatoren (kein einzelner Erzeuger darf ihn steuern) | Kette + App | ja | 2 (gleiche Bausteine) | offen |
