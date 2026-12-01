@@ -243,6 +243,9 @@ type ChainState struct {
 	dateiPfad string
 	// umzugReg: das Umzugs-Register (umzug.go), ohne Sperre lesbar.
 	umzugReg atomic.Pointer[umzugRegister]
+	// mitbestimmungReg: Fragen und Stimmen (mitbestimmung.go), ohne Sperre
+	// lesbar; im Rueckroll-Snapshot und (nur nicht leer) in der StateRoot.
+	mitbestimmungReg atomic.Pointer[mitbestimmungRegister]
 	// quantenGeld: Parametersaetze und angemeldete Quanten-Noten
 	// (quanten_geld.go), ohne Sperre lesbar; im Rueckroll-Snapshot und
 	// (nur nicht leer) in der StateRoot.
@@ -2808,6 +2811,10 @@ func (cs *ChainState) loadFromDB() {
 	// umzug.go: ebenso.
 	if err := cs.umzugRegisterLaden(context.Background()); err != nil {
 		panic(fmt.Sprintf("Umzugs-Register (%s) nicht lesbar: %v", umzugKonfigSchluessel, err))
+	}
+	// mitbestimmung.go: ebenso.
+	if err := cs.mitbestimmungLaden(context.Background()); err != nil {
+		panic(fmt.Sprintf("Mitbestimmungs-Register (%s) nicht lesbar: %v", mitbestimmungKonfigSchluessel, err))
 	}
 	// quanten_geld.go: ebenso.
 	if err := cs.quantenGeldLaden(context.Background()); err != nil {
@@ -8028,6 +8035,8 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 	sb.WriteString(cs.offlineWurzel())
 	// Register der Variante W (quanten_w_kette.go): nur nicht leer, als Hash.
 	sb.WriteString(cs.quantenWWurzel())
+	// Mitbestimmung (mitbestimmung.go): nur nicht leer, als Hash.
+	sb.WriteString(cs.mitbestimmungWurzel())
 	hash := sha256.Sum256([]byte(sb.String()))
 	return hex.EncodeToString(hash[:])
 }
@@ -8659,6 +8668,7 @@ type blockRollbackSnapshot struct {
 	satzPlan       satzPlan
 	verifierReg    *verifierRegister
 	umzugReg       *umzugRegister
+	mitbestimmung  *mitbestimmungRegister
 	quantenGeld    *quantenGeldRegister
 	offlineReg     *offlineStand
 	quantenWReg    *quantenWStand
@@ -8864,6 +8874,7 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 	snap.satzPlan = cs.satzPlan
 	snap.verifierReg = cs.verifierRegisterJetzt()
 	snap.umzugReg = cs.umzugRegisterJetzt()
+	snap.mitbestimmung = cs.mitbestimmungJetzt()
 	snap.quantenGeld = cs.quantenGeldJetzt()
 	snap.offlineReg = cs.offlineStandJetzt()
 	snap.quantenWReg = cs.quantenWStandJetzt()
@@ -8989,6 +9000,9 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 	}
 	if snap.umzugReg != nil {
 		cs.umzugReg.Store(snap.umzugReg)
+	}
+	if snap.mitbestimmung != nil {
+		cs.mitbestimmungReg.Store(snap.mitbestimmung)
 	}
 	if snap.quantenGeld != nil {
 		cs.quantenGeld.Store(snap.quantenGeld)

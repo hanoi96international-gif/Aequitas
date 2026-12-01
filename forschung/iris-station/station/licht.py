@@ -13,7 +13,8 @@ from typing import Callable, Protocol
 
 from . import grenzen
 
-PINS = {"ir_links": 17, "ir_rechts": 27, "weiss": 22, "rot": 23}
+# Belegung laut BAUANLEITUNG Abschnitt 3 (2 Kameras, 3 IR-LEDs; alle ausserhalb der TPM-Pins 17-26)
+PINS = {"ir_links": 17, "ir_mitte": 27, "ir_rechts": 22, "weiss": 5, "rot": 23}
 
 
 class Ausgang(Protocol):

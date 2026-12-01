@@ -95,6 +95,7 @@ type registerSicherung struct {
 	quanten  *quantenGeldRegister
 	offline  *offlineStand
 	quantenW *quantenWStand
+	mitbest  *mitbestimmungRegister
 }
 
 // registerSicherungLocked: Caller haelt cs.mu.
@@ -106,6 +107,7 @@ func (cs *ChainState) registerSicherungLocked() registerSicherung {
 		quanten:  cs.quantenGeld.Load(),
 		offline:  cs.offlineReg.Load(),
 		quantenW: cs.quantenWReg.Load(),
+		mitbest:  cs.mitbestimmungReg.Load(),
 	}
 }
 
@@ -117,4 +119,5 @@ func (cs *ChainState) registerSicherungZurueckLocked(s registerSicherung) {
 	cs.quantenGeld.Store(s.quanten)
 	cs.offlineReg.Store(s.offline)
 	cs.quantenWReg.Store(s.quantenW)
+	cs.mitbestimmungReg.Store(s.mitbest)
 }

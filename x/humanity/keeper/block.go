@@ -70,6 +70,9 @@ type Transaction struct {
 	// Umzug: Code, Antrag oder Widerruf eines Umzugs (umzug.go). omitempty:
 	// aeltere Bloecke behalten ihren Hash.
 	Umzug *UmzugAngaben `json:"umzug,omitempty"`
+	// Frage: Frage, Unterstuetzung oder Stimme der Mitbestimmung
+	// (mitbestimmung.go). omitempty: aeltere Bloecke behalten ihren Hash.
+	Frage *FrageAngaben `json:"frage,omitempty"`
 	// Quanten: Anmeldung einer Quanten-Note (an einer Ueberweisung an den
 	// Quantengeld-Topf) oder Freischaltung eines Parametersatzes
 	// (quanten_geld.go). omitempty: aeltere Bloecke behalten ihren Hash.
@@ -1441,6 +1444,8 @@ func bekannteTxArt(typ string, blockZeit int64) bool {
 		return umzugAktiv(blockZeit)
 	case pqZusageTxArt: // pq_zusage.go, schlafend bis pqZusageAb
 		return pqZusageAktiv(blockZeit)
+	case frageStellenTxArt, frageUnterstuetzenTxArt, stimmeTxArt: // mitbestimmung.go, schlafend bis mitbestimmungAb
+		return mitbestimmungAktiv(blockZeit)
 	case quantenFreischaltungTxArt, quantenEinloesenTxArt: // quanten_geld.go, quanten_einloesen.go, schlafend bis quantenGeldAb
 		return quantenGeldAktiv(blockZeit)
 	case prueferDienstPQTxArt: // pruefer_dienst_pq.go, schlafend bis prueferDienstPQAb
@@ -8333,6 +8338,15 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			// Nullifier und Fristen selbst. Ungueltig: nie angewandt, gezaehlt,
 			// im strengen Modus Fehler. Zustand nicht lesbar: Block zurueck.
 			if err := dag.state.applyUmzugLocked(context.Background(), &tx, block.Timestamp); err != nil {
+				fmt.Printf("[REPLAY] ✗ %s %s: %v (block #%d) — rolling back whole block\n", tx.Type, wallet, err, block.Height)
+				hardFailure = true
+				continue
+			}
+		case frageStellenTxArt, frageUnterstuetzenTxArt, stimmeTxArt:
+			// mitbestimmung.go: jeder Knoten prueft Mensch, Unterschrift, Zeit,
+			// Stand der Frage und Grenzen selbst. Befund: nie angewandt,
+			// gezaehlt, im strengen Modus Fehler -> Block zurueck.
+			if err := dag.state.applyMitbestimmungLocked(context.Background(), &tx, block.Timestamp); err != nil {
 				fmt.Printf("[REPLAY] ✗ %s %s: %v (block #%d) — rolling back whole block\n", tx.Type, wallet, err, block.Height)
 				hardFailure = true
 				continue

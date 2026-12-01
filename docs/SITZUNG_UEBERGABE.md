@@ -2,25 +2,176 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 28.11.2026 ~19:05 UTC (Sitzung „Weiter mit Übergabe / zweiter Validator“, Zweig
-`claude/handover-second-validator-8uibye` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
+Stand: 01.12.2026 ~07:40 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+`claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (28.11.2026 ~19:05 UTC)
+## HIER WEITERMACHEN (01.12.2026 ~07:40 UTC)
 
-**Offen: PR #704** (Iris-Station, nur `forschung/iris-station/`, `.github/workflows/iris-station.yml`, Doku).
-**CI am Head `e554b83` komplett grün** (alle ci.yml-Jobs, Workflow iris-station: `tests` und `open-iris`). Im Job
-`open-iris` lief mit `--modell` das **echte Segmentierungsmodell** (von Hugging Face geladen) über den Hilfsprozess und
-lieferte ein Merkmal (2,16,256,2), 73 % gültig (künstliches Auge – sagt nichts über echte Augen, zeigt aber, dass Modell,
-Hilfsprozess und Mantel zusammen laufen). `execstack_entfernen.py` hat dort 1 onnxruntime-Bibliothek korrigiert.
-Sicherheitsprüfung des Diffs als PR-Kommentar: keine Befunde ≥ 8; der verworfene Punkt (kein Vertrauensanker ohne
-`--station-pem`) ist trotzdem behoben (`anteil-pruefen` verlangt `--station-pem`, Missbrauchstest).
-**Wartet auf das Ja des Betreibers zum Merge** (gefragt, noch keine Antwort). Dann: Squash-Merge mit vollem Head-SHA,
-Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt keine Deploy-Pfade. Die Sitzung beobachtet #704
-(PR-Abo) und hat eine Kontrolle um 19:35 UTC geplant (trig_01Kqu9e7UReHffF8YCxoXFhp).
+**Wo die Arbeit liegt:** Die Sitzung vom 28.–30.11. hat nach dem Merge von #704 auf
+`claude/handover-second-validator-8uibye` weitergearbeitet, **ohne PR** (Iris-Brille, MPC-Abgleich, DSFA-Entwurf,
+Fahrplan, Kredit-Entwurf, Mitbestimmung Kette; App: Kasse im Wallet). Diese Sitzung hat das per Fast-Forward auf
+**`claude/trusting-johnson-ixavz5`** übernommen (Aequitas und App) und dort weitergemacht. Der alte Zweig ist damit
+überholt. **Offen: keine PRs** – der Fahrplan sieht je Punkt einen PR vor; PRs nur, wenn der Betreiber es sagt.
 
-**Iris-Eigenbau – Stand:**
+**Diese Sitzung (01.12.):**
+- **Eigene Sicherheitsprüfung Mitbestimmung (Kette)** – `docs/SICHERHEITSPRUEFUNG_MITBESTIMMUNG_2026-12-01.md`.
+  Drei Befunde, alle behoben in `eb1ed83`:
+  1. **hoch:** Leiter nahm mit `time.Now()` an, Nachspielende mit der Blockzeit → StateRoot-Abweichung bei jeder
+     Frage, und eine Stimme in der letzten Sekunde hätte den ganzen Block ungültig gemacht. Jetzt Bezugszeit in
+     `DistributionAt` (vom Leiter gesetzt), alle Zeitentscheidungen mit ihr; Blockzeit prüft nur das Fenster.
+  2. mittel: Lesegrenze 1.160 < erreichbar 1.180 Fragen → Knoten hätte beim Start angehalten. Grenze 1.180, beim
+     Einfügen erzwungen.
+  3. niedrig: Seitenzahl-Überlauf im GET-Endpunkt (Panik) geklemmt; Fragenliste seitenweise ≤ 100.
+  Tests: Leiter gegen Nachspieler, Endpunkt, Missbrauch der Bezugszeit, Grenze, Seiten; Mutationsprobe 11/11;
+  `go test ./x/humanity/...` und `-race` grün.
+- **App-Seite Mitbestimmen** (App `170f5d7`): `app/mitbestimmung.tsx`, Einstieg im Wallet, `lib/mitbestimmung.ts`
+  (Nachrichten mit Prüfvektoren aus Go, normText wie Go bis zum Fixpunkt, Unterschrift vor dem Senden geprüft),
+  12 Sprachen, Hinweis „Deine Stimme ist öffentlich“ neben jedem Knopf. 16 neue Tests, ganze Suite 1753 grün, tsc
+  und Lint sauber. Kommt mit dem nächsten App-Release (zusammen mit der Kasse `2982592`).
+- **App-CI war rot ohne eigene Schuld:** neue kritische Meldung GHSA-ghv9-86vm-4v8m für `cross-spawn` ≤ 7.0.6 (nur
+  Werkzeuge, nicht in der APK) → `npm audit --omit=dev --audit-level=critical` scheitert. Behoben in App `fd34624`
+  (nur Sperrdatei, 7.1.2; Diff vorher gelesen, Prüfsumme = geprüftes Paket). **Bis das gemergt ist, ist auch die CI
+  von `aequitas-app` beim nächsten Lauf rot.** Weitere (nicht kritische) Meldungen: image-size (hoch), fflate, glob.
+- Notiz: lokal braucht die App `npx -y npm@11 ci` (npm 10 meldet die Sperrdatei als nicht passend; die CI nutzt npm 11).
+
+**PRs offen (01.12. ~08:00 UTC, Betreiber sagte „Weiter“):** App **#156** (Kasse + Mitbestimmen + cross-spawn, CI grün),
+Aequitas **#705** (Mitbestimmung + Forschung/Doku + Entwurf #3; Sicherheitsprüfung als PR-Kommentar). Je Repo ein PR,
+weil nur dieser Zweig gepusht werden darf. **Merge nur nach ausdrücklichem Ja**, #156 zuerst.
+**Fahrplan #3:** Entwurf `docs/ANMELDEN_MIT_AEQUITAS.md` (SIWE empfohlen, keine Kettenänderung; Entscheidungen A–D
+beim Betreiber). Kein Code vor dem Ja.
+
+**Nächste Schritte (in dieser Reihenfolge):**
+1. (erledigt: PRs #156/#705 angelegt) Ursprünglich: Betreiber fragen, ob PRs für das, was auf dem Zweig liegt? Vorschlag: (a) Aequitas-PR „Iris-Brille, MPC-Prototyp,
+   Fahrplan, Kredit-Entwurf“ (nur `forschung/` und `docs/`), (b) Aequitas-PR „Mitbestimmung Stufe 1 (schlafend)“ mit
+   der Sicherheitsprüfung als Kommentar, (c) App-PR „Kasse + Mitbestimmen + cross-spawn“ (zuerst, damit die App-CI wieder grün ist). Merge nur nach Ja, Squash mit voller
+   Kopf-SHA, Zweig danach zurücksetzen.
+2. Nach dem Merge der Kette: Ausrollen (Deploy-Freigabe Betreiber), dann eigener PR für den Stichtag
+   `mitbestimmungAbUnix` (≥ Ausrollen + Puffer, mit eigener Prüfung) und App-Release.
+3. Fahrplan #3 „Mit Aequitas anmelden“ v1: nach den Entscheidungen A–D aus `docs/ANMELDEN_MIT_AEQUITAS.md` bauen
+   (App `lib/anmelden.ts` + Seite, Bibliothek `sdk/anmelden/`, keine Kettenänderung). Am besten nach dem Merge von
+   #705, als eigener PR.
+4. Iris-Brille: wartet auf Hardware (Abschnitt unten), nichts weiter bauen.
+
+**Noch offen beim Betreiber (unverändert):** Iris-Marke nach Austritt befristet/unbefristet; Registrierungen bis zur
+Iris pausieren oder Gesicht weiter; vier Lohnfragen; Kredit Stufe 1 (Mensch als Lieferant? jetzt oder mit dem
+Pilot?). **PQ Stufe 1** wartet auf eine echte Registrierung (seit 28.11. 08:39 UTC kein Deploy; aus der Sitzung ist
+`/api/status` nicht erreichbar – Proxy 403 –, also ungeprüft).
+
+## Stand 29.11.2026 ~10:00 UTC (überholt, Zweig `claude/handover-second-validator-8uibye`)
+
+**Gemergt: PR #704** (Iris-Station) am 28.11. ~19:40 UTC als `ec9f758` (Squash). CI vorher komplett grün, auch der
+Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % gültig, künstliches Auge).
+Sicherheitsprüfung als PR-Kommentar, keine Befunde ≥ 8. Kein Deploy-Pfad berührt (kein Deploy ausgelöst).
+**Offen: keine PRs.** Zweig nach dem Merge zurückgesetzt (wie immer).
+
+### ⚠ CI rot auf dem Arbeitszweig (29.11., behoben)
+
+Drei Doku-Commits (`5d082df`, `0c33b06`, `9cb32b0`) waren rot: `docs/GRUNDPFEILER.md` geändert, aber die Kopie, die
+der Knoten als Seite ausliefert (`x/humanity/keeper/assets/grundpfeiler.md`), nicht → `TestGrundpfeiler_KopieGleichDemDokument`.
+Behoben durch Kopieren. **Lehre: auch vor reinen Doku-Commits `go test ./x/humanity/...` laufen lassen und nach jedem
+Push den CI-Lauf prüfen.** Gemergt war nichts davon.
+
+### Aufbau „Alles umsetzen“ (29.11.2026)
+
+Betreiber will alle Ideen umsetzen. Reihenfolge und Grundsätze: **`docs/AUFBAU_FAHRPLAN.md`** (16 Punkte).
+- **#1 erledigt (App, Zweig `claude/handover-second-validator-8uibye`, kein PR):** Kasse als Komponente
+  `components/Kasse.tsx`, im Wallet unter „Empfangen“ für jede Adresse (Pilotladen auf Menschenkonto). Tests
+  `lib/__tests__/kasse_komponente.test.tsx` (7, inkl. Missbrauch); ganze Suite 1737 grün. docs.expo.dev war nicht
+  erreichbar; keine neue Expo-API benutzt. Kommt mit dem nächsten App-Release (Freigabe Betreiber).
+- **#2 Kette gebaut, schlafend (30.11.):** `x/humanity/keeper/mitbestimmung.go` + `mitbestimmung_test.go` (12 Tests,
+  Mutationsprobe 8/8). Arten `frage_stellen`, `frage_unterstuetzen`, `stimme` (EIP-191 vom Menschen), Register in
+  chain_config `mitbestimmung` (StateRoot nur nicht leer, Snapshot, Checkpoint, Rückroll, registerSicherung),
+  block_tauglich, bekannteTxArt, API `/api/mitbestimmung[/frage|/unterstuetzen|/stimme]`. `kein_entzug_test`:
+  alle drei geldNurGutschrift. Ganze Suite + `-race` grün. Stichtag `mitbestimmungAbUnix` = MaxInt64.
+  **Offen:** App-Seite (12 Sprachen), eigene Sicherheitsprüfung des Diffs, PR nur auf Wunsch, Stichtag erst nach
+  Ausrollen. Danach #3 „Mit Aequitas anmelden“ v1.
+
+### Kredit / „Bank“ auf Aequitas (29.11.2026)
+
+- Betreiber will ein Lending-Protokoll. Empfehlung (angenommen): **kein Aave-artiger Pool** (nur gegen Sicherheit,
+  Banklizenz, Vertrags-Grenze 250 AEQ, Versteck vor Haltegebühr), sondern der Stufenplan aus
+  `WIRTSCHAFT_REIFEPRUEFUNG.md` 4.3.
+- **Grundsatz des Betreibers: kein Minus-Guthaben, kein neues Geld durch Kredit – niemals.** → Stufe 3
+  (gegenseitiger Kredit) gestrichen, in GRUNDPFEILER und REIFEPRUEFUNG vermerkt.
+- **Entwurf Stufe 1 Zahlungsziel:** `docs/KREDIT_STUFE1_ZAHLUNGSZIEL.md` (Ablauf, Grenzen, Missbrauch, 5 Fragen,
+  Recht, Bauplan). Kein Code. Offen beim Betreiber: Mensch als Lieferant? Grenzen ok? Bauen jetzt oder mit dem Pilot
+  (Beschluss 02.10.: kein Unternehmens-Code vor dem Pilot)?
+- Stufe 2 (Darlehen zwischen Menschen) erst nach Iris und Rechtsprüfung. Nebentätigkeit: Betreiber klärt selbst.
+
+### ⏸ WARTET AUF HARDWARE – Iris-Brille (festgehalten 29.11.2026 auf Wunsch des Betreibers)
+
+**Bis die Teile da sind, nichts weiter bauen.** Entwurf liegt in `forschung/iris-brille/` (Commit `884029f`):
+README mit Teileliste, Links, Schaltung, Augensicherheit; `gehaeuse.scad` (OpenSCAD, Parameter oben); `druck/`
+mit `koerper.stl`, `deckel.stl` und Vorschaubildern. Nichts gedruckt, nichts anprobiert.
+
+**Entscheidungen des Betreibers (29.11.):**
+- Tragbar, so klein wie möglich, soll **gut aussehen** (kein „Fernglas“), **keine Station** nötig – nur USB am Laptop,
+  später am Handy.
+- Lieber Eigenbau (alle Rechte), aber erst ein Test, ob er taugt. Endgültige A/B-Entscheidung **nach** den Messwerten.
+- **Kein Förderantrag** (Prototype Fund o. ä.) – würde als Nebentätigkeit zählen. Nicht wieder vorschlagen.
+- Test mit Freunden/Kollegen privat (nicht in Arbeitszeit/Betrieb), nur Freiwillige, Einwilligung
+  (`iris-station/EINWILLIGUNG_TESTPERSON.md`), keine Bilder, kein Geld für den Scan.
+
+**Technik (Entwurf 1):** USB-Kamera Arducam **B0332** (OV9281 Global Shutter, ohne IR-Filter, mitgeliefertes
+~2,8-mm-Objektiv) je Auge, LED-Steuerung **Waveshare RP2040-Zero** (Pico 51 mm passt nicht zwischen die Kameras),
+je Auge 2 × TSHG6400 (GP0–GP3, je 2 × 100 Ω ≈ 65 mA), rote Blickpunkt-LED (GP4, 560 Ω), weiße LED (GP5, 100 Ω),
+alle über BC337-40. Gehäuse 150 × 64 × 72 mm, Hornhaut–Objektiv 45 mm → Iris ~260 px (gerechnet, nicht gemessen),
+IR 19–45 W/m² je Auge (Grenzwert dauerhaft 100), Trennwand zwischen den Augen.
+
+**Bestellung (Betreiber, Stufe 1 = eine Kamera):** B0332 bei Welectron 56,90 € (~5 Wochen) oder Antratek 59,49 €
+(2–3 Wochen); RP2040-Zero Welectron 4,90 €; 5 × TSHG6400 DigiKey 751-1213-ND (Lager prüfen); Kleinteile aus dem
+bisherigen DigiKey-Korb; Schrauben M2 × 6 / M3 × 10 Senkkopf, Moosgummi, Klebeband. Ohne Druck ~85 €.
+Aus dem DigiKey-Korb **streichen**: Pi 5, Camera Module 3, IR-Filter, TPM, Netzteil, SD-Karte.
+Druck: erst PLA-Probedruck (Bekannter), dann PA12 (SLS/MJF) über JLC3DP/Craftcloud – **Angebot fehlt**.
+
+**Wenn die Hardware da ist – in dieser Reihenfolge:**
+1. `LINSEN_HOEHE` (Objektivfront über Platine) und Lochbild an der echten B0332 messen → `gehaeuse.scad`, STL neu.
+2. Testprogramm für den Laptop schreiben: UVC-Kamera (OpenCV kommt schon mit open-iris, keine neue Abhängigkeit),
+   Ablauf wie `station/ablauf.py` (Qualität, Glanz L/R, Pupillenreflex, open-iris), Python 3.11-Umgebung,
+   Windows/Mac/Linux. Ergebnis: Tabelle gleiches/fremdes Auge.
+3. Firmware RP2040-Zero (MicroPython): LEDs per USB-Seriell schalten, **Notaus nach 10 s im Gerät selbst**,
+   alles aus bei Verbindungsabbruch; Missbrauchstests (unbekannter Befehl, Dauer-an, Abbruch).
+4. Strom je LED messen (Augensicherheit), dann erst ans Auge.
+5. Machbarkeitstest (vorher festgelegt): 5 Personen × beide Augen × 5 Aufnahmen. **Bestanden**, wenn gleiches Auge
+   HD < 0,30 in ≥ 9/10 Vergleichen, fremde Augen immer > 0,40, Iris ≥ 200 px und scharf.
+6. Bestanden → zweite Kamera, PA12-Druck, später Signatur-Chip (ATECC608) in der Brille + Merkmal in der App
+   (Handy-Betrieb). Nicht bestanden → nachbessern oder Weg A (IriShield MK2120U 199 € bei biometricsupply.com).
+
+**Korrekturen früherer Angaben:** Pi 5 (4 GB) kostet jetzt ~134–160 € (nicht 65 €) → frühere V2-Summen
+(420–460 €) um ~70–100 € zu niedrig. BK2121U neu ~480 $/499 € (190 $ nur gebraucht). Zertifizierung (z. B. iBeta
+PAD) grob 20–50 k$ – erst nötig, wenn ein Kunde sie verlangt.
+
+**Leute zum Scannen bewegen (besprochen 29.11.):** Test: Neugier + Live-Vorführung (Code zerfällt in 3 Zufallsteile).
+Betrieb: Nutzen = gleicher Anteil (Grundeinkommen), Vertrauen vor Werbung, Scan nur mit Prüfer vor Ort; kein Geld für
+den Scan (Worldcoin-Lehre, Freiwilligkeit Art. 7 DSGVO) – Fachanwalt: ob ein zweiter Weg ohne Iris nötig ist.
+
+**Strategie und MPC-Abgleich – Stand 28.11. abends (Zweig `claude/handover-second-validator-8uibye`, kein PR):**
+- Traum des Betreibers: nicht nur Aequitas, sondern **Behörden** (Einreise, Jobcenter, Prüfungen) eine Software-Lösung
+  verkaufen, bei der **niemand ein ganzes Merkmal sieht**. Weg **A** (gekaufter zertifizierter Scanner + eigene
+  Software, z. B. IriShield MK2120U ~200 € oder BK2121U binokular, MOSIP-zertifiziert) oder **B** (eigene V2-Station
+  ~420–460 €, 2× OV9281 Global Shutter) – **noch unentschieden**, entscheidet der Machbarkeitstest der Iris-Brille (oben).
+- **Gebaut:** `forschung/iris-station/station/abgleich.py` – 3 Betreiber, replizierte Anteile in Z_2^32, Skalarprodukt
+  z = 4·d − v (> 0 ⇔ HD < 0,375), 31 Drehungen, maskiertes Öffnen + Subtraktions-Schaltkreis mit Beaver-Tripel, ODER-Baum,
+  nur 1 Bit je Eintrag aufgedeckt. Modell ehrlich: semi-honest, ehrliche Mehrheit, Dealer. 17 Tests (gleich Klartext auch
+  an der Schwelle, Gleichverteilung, Absprache zweier Betreiber dokumentiert), Mutationsprobe 4/4 erkannt.
+  Messung `bench_abgleich.py` (4 Kerne): 1 000 Einträge 1,3 s je Betreiber, 5 000 → 9,1 s; Netz 2,2 KB/Eintrag, 38 Runden;
+  256 KiB/Eintrag. Doku und nächste Schritte (16 Bit, GPU, Netz, ohne Dealer, malicious, ABIS-Schnittstelle):
+  `forschung/iris-station/ABGLEICH.md`. Außerdem `DSFA_ENTWURF.md` (Entwurf, prüfen lassen).
+- Rechtlich offen: Widerruf (Art. 7 Abs. 3/17) gegen dauerhafte Einmaligkeit → Fachanwalt.
+
+**Iris-Eigenbau – Stand 29.11.:** Einkauf geklärt, Bauanleitung auf **2 Kameras** umgestellt (je Auge eine Camera
+Module 3 Wide NoIR, CAM/DISP 0 = links, 1 = rechts), **3 IR-LEDs Vishay TSHG6400** (TSHG6200 ausverkauft; links außen,
+Mitte für beide Augen, rechts außen; je 2 × 100 Ω parallel ≈ 65 mA; Augensicherheit ≤ ca. 19 W/m², ≥ 5-fache
+Reserve), IR-Filter 720 nm **34 mm** (weiße LEDs außerhalb, rote Blickpunkt-LED vor dem Filterrand, ca. 13° neben der
+Achse – beobachten), Pins: IR 17/27/22, weiß GPIO5 (Pin 29), rot 23; TPM erst später. Einkauf gemischt: DigiKey
+(Elektronik über Teilenummern), Amazon nur Prime (SD, Jumper, Steckbrett, VR-Brille DESTEK V5, Multimeter), eBay
+(Filter). Amazon-Verfügbarkeit ist aus der Cloud-Sitzung nicht prüfbar (Bot-Abruf vom Rechte-System gesperrt; eigene
+Umgebung „Aequitas mit Amazon-Prüfung“ existiert, kann gelöscht werden). **Offen:** Software auf zwei Kameras und drei
+Glanz-Bilder erweitern (heute: eine Kamera, linkes Auge, LEDs links/Mitte).
+
+**Iris-Eigenbau – früherer Stand:**
 - Betreiber lehnt E1/E2/E4 ab, Richtung **E3 Iris** mit Eigenbau-Station (`docs/ENTSCHEIDUNG_EINMALIGKEIT.md`).
 - Hardware: Pi 5 (vielerorts ausverkauft → Geizhals „lagernd“, Notlösung Pi 4), Camera Module 3 **NoIR Wide**, 2× Vishay
   TSHG6200 mit je 2×220 Ω parallel (~30 mA, ~17 W/m², ~6-fache Reserve IEC 62471), **BC337-40** (nicht BS170),
@@ -41,8 +192,8 @@ Zweig zurücksetzen (Vorgehen wie immer). Der Merge berührt keine Deploy-Pfade.
 - Ehrlich offen: Kontaktlinsen-Erkennung fehlt; Schwellen vorläufig (nur verschärfen); Nonce-Einmaligkeit und MPC auf
   der Gegenseite nicht gebaut; Anteile n-aus-n; Root auf dem Pi kann Bilder einschleusen.
 
-**Nächste Schritte:** (1) #704 mergen (nach Ja des Betreibers). (2) Wenn Teile da sind: Bauanleitung Schritt 2–8 mit dem Betreiber, `einrichten.sh`
-auf dem Pi, Kalibrierung, erste eigene Aufnahme. (3) Messprotokoll. (4) Danach Schwellen aus Messwerten (PR).
+**Nächste Schritte:** (1) Wenn Teile da sind: Bauanleitung Schritt 2–8 mit dem Betreiber, `einrichten.sh`
+auf dem Pi, Kalibrierung, erste eigene Aufnahme. (2) Messprotokoll. (3) Danach Schwellen aus Messwerten (PR).
 
 **Noch offen beim Betreiber:** Iris-Marke nach Austritt befristet oder unbefristet? Registrierungen bis zur Iris pausieren
 oder Gesichtsprüfung weiterlaufen lassen? Die vier Lohnfragen (Service-Topf %, Präparatorinnen-Lohn, Koordinator/

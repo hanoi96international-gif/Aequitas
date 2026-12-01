@@ -36,7 +36,7 @@ class Aufbau:
                                 nonce, auge, jetzt=lambda: 1_800_000_000)
 
     def alles_aus(self):
-        return not any(self.led.ist_an(n) for n in ("ir_links", "ir_rechts", "weiss", "rot"))
+        return not any(self.led.ist_an(n) for n in ("ir_links", "ir_mitte", "ir_rechts", "weiss", "rot"))
 
 
 class AblaufGutfall(unittest.TestCase):

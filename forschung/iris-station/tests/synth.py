@@ -88,7 +88,7 @@ class FakeKamera:
         self.standbilder += 1
         if self.art == "stumm":
             return np.full((960, 1280, 3), 5, np.uint8)
-        glanz = tuple(n for n, l in (("links", "ir_links"), ("rechts", "ir_rechts")) if self.led.ist_an(l))
+        glanz = tuple(n for n, l in (("links", "ir_links"), ("rechts", "ir_mitte")) if self.led.ist_an(l))
         hell = 1.0 if glanz else 0.05
         return auge(glanz=glanz, unschaerfe=7 if self.art == "unscharf" else 1,
                     druck_glanz=self.art == "druck", hell=hell)

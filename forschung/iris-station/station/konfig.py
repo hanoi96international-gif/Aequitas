@@ -24,7 +24,7 @@ class Betreiber:
 @dataclass
 class Konfig:
     fokus_dioptrien: float = 12.5        # 1 / Abstand in m (8 cm)
-    belichtung_us: int = 5000
+    belichtung_us: int = 8000             # 8 ms (TSHG6400 bei ~65 mA, BAUANLEITUNG Abschnitt 9)
     verstaerkung: float = 4.0
     farb_gewinne: list = field(default_factory=lambda: [1.0, 1.0])   # (rot, blau)
     iris_px: float = 305.0               # Iris-Durchmesser im Standbild (gemessen, Abnahme)
