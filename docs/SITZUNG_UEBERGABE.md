@@ -36,15 +36,22 @@ Fahrplan, Kredit-Entwurf, Mitbestimmung Kette; App: Kasse im Wallet). Diese Sitz
   von `aequitas-app` beim nächsten Lauf rot.** Weitere (nicht kritische) Meldungen: image-size (hoch), fflate, glob.
 - Notiz: lokal braucht die App `npx -y npm@11 ci` (npm 10 meldet die Sperrdatei als nicht passend; die CI nutzt npm 11).
 
+**PRs offen (01.12. ~08:00 UTC, Betreiber sagte „Weiter“):** App **#156** (Kasse + Mitbestimmen + cross-spawn, CI grün),
+Aequitas **#705** (Mitbestimmung + Forschung/Doku + Entwurf #3; Sicherheitsprüfung als PR-Kommentar). Je Repo ein PR,
+weil nur dieser Zweig gepusht werden darf. **Merge nur nach ausdrücklichem Ja**, #156 zuerst.
+**Fahrplan #3:** Entwurf `docs/ANMELDEN_MIT_AEQUITAS.md` (SIWE empfohlen, keine Kettenänderung; Entscheidungen A–D
+beim Betreiber). Kein Code vor dem Ja.
+
 **Nächste Schritte (in dieser Reihenfolge):**
-1. Betreiber fragen: PRs für das, was auf dem Zweig liegt? Vorschlag: (a) Aequitas-PR „Iris-Brille, MPC-Prototyp,
+1. (erledigt: PRs #156/#705 angelegt) Ursprünglich: Betreiber fragen, ob PRs für das, was auf dem Zweig liegt? Vorschlag: (a) Aequitas-PR „Iris-Brille, MPC-Prototyp,
    Fahrplan, Kredit-Entwurf“ (nur `forschung/` und `docs/`), (b) Aequitas-PR „Mitbestimmung Stufe 1 (schlafend)“ mit
    der Sicherheitsprüfung als Kommentar, (c) App-PR „Kasse + Mitbestimmen + cross-spawn“ (zuerst, damit die App-CI wieder grün ist). Merge nur nach Ja, Squash mit voller
    Kopf-SHA, Zweig danach zurücksetzen.
 2. Nach dem Merge der Kette: Ausrollen (Deploy-Freigabe Betreiber), dann eigener PR für den Stichtag
    `mitbestimmungAbUnix` (≥ Ausrollen + Puffer, mit eigener Prüfung) und App-Release.
-3. Fahrplan #3 „Mit Aequitas anmelden“ v1 (`docs/AUFBAU_FAHRPLAN.md`): Seite schickt Aufgabe, App unterschreibt,
-   Seite prüft „ist Mensch“ (`api_credential.go`); v1 zeigt der Seite die Adresse (ehrlich benennen).
+3. Fahrplan #3 „Mit Aequitas anmelden“ v1: nach den Entscheidungen A–D aus `docs/ANMELDEN_MIT_AEQUITAS.md` bauen
+   (App `lib/anmelden.ts` + Seite, Bibliothek `sdk/anmelden/`, keine Kettenänderung). Am besten nach dem Merge von
+   #705, als eigener PR.
 4. Iris-Brille: wartet auf Hardware (Abschnitt unten), nichts weiter bauen.
 
 **Noch offen beim Betreiber (unverändert):** Iris-Marke nach Austritt befristet/unbefristet; Registrierungen bis zur
