@@ -30,12 +30,16 @@ Fahrplan, Kredit-Entwurf, Mitbestimmung Kette; App: Kasse im Wallet). Diese Sitz
   (Nachrichten mit Prüfvektoren aus Go, normText wie Go bis zum Fixpunkt, Unterschrift vor dem Senden geprüft),
   12 Sprachen, Hinweis „Deine Stimme ist öffentlich“ neben jedem Knopf. 16 neue Tests, ganze Suite 1753 grün, tsc
   und Lint sauber. Kommt mit dem nächsten App-Release (zusammen mit der Kasse `2982592`).
+- **App-CI war rot ohne eigene Schuld:** neue kritische Meldung GHSA-ghv9-86vm-4v8m für `cross-spawn` ≤ 7.0.6 (nur
+  Werkzeuge, nicht in der APK) → `npm audit --omit=dev --audit-level=critical` scheitert. Behoben in App `fd34624`
+  (nur Sperrdatei, 7.1.2; Diff vorher gelesen, Prüfsumme = geprüftes Paket). **Bis das gemergt ist, ist auch die CI
+  von `aequitas-app` beim nächsten Lauf rot.** Weitere (nicht kritische) Meldungen: image-size (hoch), fflate, glob.
 - Notiz: lokal braucht die App `npx -y npm@11 ci` (npm 10 meldet die Sperrdatei als nicht passend; die CI nutzt npm 11).
 
 **Nächste Schritte (in dieser Reihenfolge):**
 1. Betreiber fragen: PRs für das, was auf dem Zweig liegt? Vorschlag: (a) Aequitas-PR „Iris-Brille, MPC-Prototyp,
    Fahrplan, Kredit-Entwurf“ (nur `forschung/` und `docs/`), (b) Aequitas-PR „Mitbestimmung Stufe 1 (schlafend)“ mit
-   der Sicherheitsprüfung als Kommentar, (c) App-PR „Kasse + Mitbestimmen“. Merge nur nach Ja, Squash mit voller
+   der Sicherheitsprüfung als Kommentar, (c) App-PR „Kasse + Mitbestimmen + cross-spawn“ (zuerst, damit die App-CI wieder grün ist). Merge nur nach Ja, Squash mit voller
    Kopf-SHA, Zweig danach zurücksetzen.
 2. Nach dem Merge der Kette: Ausrollen (Deploy-Freigabe Betreiber), dann eigener PR für den Stichtag
    `mitbestimmungAbUnix` (≥ Ausrollen + Puffer, mit eigener Prüfung) und App-Release.
