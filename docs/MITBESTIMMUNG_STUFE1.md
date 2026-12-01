@@ -1,6 +1,8 @@
 # Mitbestimmung Stufe 1: Meinungsbild
 
-Stand 30.11.2026: **Code gebaut, schlafend** (`x/humanity/keeper/mitbestimmung.go`, Stichtag `mitbestimmungAbUnix` = nie). Fahrplan #2 (`docs/AUFBAU_FAHRPLAN.md`), Grundsatz aus `docs/GRUNDPFEILER.md` Pfeiler 8:
+Stand 01.12.2026: **Kette gebaut und geprüft, schlafend** (`x/humanity/keeper/mitbestimmung.go`, Stichtag `mitbestimmungAbUnix` = nie;
+Sicherheitsprüfung `docs/SICHERHEITSPRUEFUNG_MITBESTIMMUNG_2026-12-01.md`). **App-Seite gebaut** (`app/mitbestimmung.tsx`, App-Zweig
+`claude/trusting-johnson-ixavz5`, noch in keinem Release). Fahrplan #2 (`docs/AUFBAU_FAHRPLAN.md`), Grundsatz aus `docs/GRUNDPFEILER.md` Pfeiler 8:
 > Regeln ändern die Menschen, die das Geld nutzen, mit einer Stimme je Mensch, innerhalb fester Grenzen, die nur
 > eine große Mehrheit verschieben kann.
 
@@ -15,7 +17,7 @@ Bindend wird erst Stufe 2 (Fahrplan #5), mit geheimer Wahl und verlässlichem Pe
 | 1 | `frage_stellen` | jeder verifizierte Mensch | Frage „vorgeschlagen“: Titel ≤ 120 Zeichen, Text ≤ 1.000 Zeichen, Art (Ja/Nein **oder** Zahl in einer Spanne), Dauer 7–30 Tage. Text danach unveränderlich (Hash im Eintrag). |
 | 2 | `frage_unterstuetzen` | verifizierte Menschen | Ab **max(10, 2 % aller Menschen)** Unterstützern wird die Frage zur Abstimmung, Beginn mit dem nächsten Block. Nicht erreicht nach 30 Tagen → verfallen. |
 | 3 | `stimme` | verifizierte Menschen (siehe Abschnitt 7, Nr. 4) | Ja / Nein / Enthaltung, bzw. eine Zahl in der Spanne. **Bis zum Ende änderbar**, es zählt die letzte. |
-| 4 | (Ende, Blockzeit) | jeder Knoten | Ergebnis: Ja/Nein/Enthaltung mit Anteilen und Beteiligung; bei Zahlen der **Median** (ein Ausreißer kann ihn nicht verschieben). |
+| 4 | (Ende, Bezugszeit) | jeder Knoten | Ergebnis: Ja/Nein/Enthaltung mit Anteilen und Beteiligung; bei Zahlen der **Median** (ein Ausreißer kann ihn nicht verschieben). |
 
 Fragen des Teams laufen genauso (kein Vorrecht, kein Abkürzen der Unterstützung). Sie sind nur als „vom Team“
 gekennzeichnet.
@@ -42,8 +44,9 @@ MACI (Stimmen per Schlüsselwechsel nachträglich entwertbar). Entscheidung mit 
 | Titel / Text | 120 / 1.000 Zeichen, Steuerzeichen entfernt (wie `normText`) |
 | Zahlenfragen | ganze Zahlen, Spanne höchstens 0 bis 1.000.000, Schrittweite fest |
 | Aufbewahrung | Frage samt Stimmen 400 Tage nach Ende, dann aus dem Zustand entfernt (Ergebnis bleibt in den Blöcken nachlesbar) |
+| Fragen im Register | höchstens 1.180 (= 20 × 59, das Erreichbare), beim Einfügen erzwungen |
 | Register gesamt | höchstens 50.000 Stimmen und 50.000 Unterstützungen (ein Wert in chain_config, je Änderung ganz geschrieben); darüber eigene Tabelle wie bei Quantengeld W |
-| API | `GET /api/fragen` und `/api/frage?id=…` seitenweise, ≤ 100 Einträge |
+| API | `GET /api/mitbestimmung?seite=n` und `?id=…&seite=n`, je ≤ 100 Einträge |
 
 ## 4. Missbrauch und Antwort (je ein Test)
 
@@ -54,11 +57,11 @@ MACI (Stimmen per Schlüsselwechsel nachträglich entwertbar). Entscheidung mit 
 | Viele Konten kurz vor Schluss registrieren | Nur so stark wie der Personennachweis: jeder Mensch hat genau ein Konto. Die Registrierungszeit steht nicht im Zustand der Kette; für Stufe 2 nötig (Abschnitt 7, Nr. 4) |
 | Unterschrift für Frage A bei Frage B verwenden | die unterschriebene Nachricht enthält Fragen-ID, Wahl und Zeit; Zeit höchstens eine Stunde alt (wie `auftrag_nachweis.go`) |
 | Alte Stimme nachträglich einspielen, um eine neuere zu überschreiben | unterschriebene Zeit muss neuer sein als die gespeicherte Stimme dieses Menschen |
-| Stimme nach dem Ende | Ende nach Blockzeit; spätere Stimmen abgelehnt |
+| Stimme nach dem Ende | Ende nach der Bezugszeit (Abschnitt 5a); spätere Stimmen abgelehnt, bei jedem Knoten gleich |
 | Frage zuschütten | Höchstzahlen in Abschnitt 3, Verfall nach 30 Tagen ohne genug Unterstützung |
 | Text nach Beginn ändern | Text-Hash fest im Eintrag, keine Änderungstransaktion |
 | Zahl außerhalb der Spanne | abgelehnt, nicht gekappt |
-| Knoten zählen verschieden | Fragen, Stimmen und Ergebnis liegen im Zustand und gehen in den StateRoot; Ergebnis nur aus der Blockzeit |
+| Knoten zählen verschieden | Fragen, Stimmen und Ergebnis liegen im Zustand und gehen in den StateRoot; jede Zeitentscheidung aus der Bezugszeit in der Transaktion |
 | Team bevorzugt sich | keine Sonderrechte, nur Kennzeichnung |
 
 ## 5. Sicherheit (die fünf Fragen aus AGENTS.md)
@@ -70,6 +73,15 @@ MACI (Stimmen per Schlüsselwechsel nachträglich entwertbar). Entscheidung mit 
    Abstimmungstransaktion wird wie bei den Unternehmensarten ganz abgelehnt.
 4. **Prüft jeder Knoten selbst?** Ja: Unterschrift, Menschsein zum Beginn, Fristen aus der Blockzeit, Zählung.
 5. **Missbrauchstests:** jede Zeile in Abschnitt 4.
+
+### 5a. Bezugszeit (Sicherheitsprüfung 01.12.2026)
+
+Der Leiter nimmt einen Auftrag mit seiner Uhr an und wendet ihn sofort an; die anderen Knoten spielen ihn später mit
+der Blockzeit nach. Damit beide zum selben Zustand kommen, trägt jede Mitbestimmungs-Transaktion ihre **Bezugszeit**
+(`distribution_at`, vom Leiter bei der Annahme gesetzt). Gestellt, Beginn, Ende, Verfall und Aufräumen rechnen nur mit
+ihr. Die Blockzeit prüft lediglich, dass die Bezugszeit höchstens 5 min nach und eine Stunde vor dem Block liegt, und
+die Unterschrift ebenso nah an der Bezugszeit. Ein böswilliger Leiter könnte damit bis zu eine Stunde zurückdatieren
+(wie bei allen Aufträgen mit Nachweis).
 
 Einführung **schlafend bis Stichtag** (wie `unternehmenVerzeichnisAbUnix`); vor dem Stichtag müssen alle Knoten
 ausgerollt sein. Vor dem Merge eigene Sicherheitsprüfung des Diffs (Konsens, Unterschriften).

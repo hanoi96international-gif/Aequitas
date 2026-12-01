@@ -2,12 +2,53 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 28.11.2026 ~19:45 UTC (Sitzung „Weiter mit Übergabe / zweiter Validator“, Zweig
-`claude/handover-second-validator-8uibye` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
+Stand: 01.12.2026 ~07:40 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+`claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (29.11.2026 ~10:00 UTC)
+## HIER WEITERMACHEN (01.12.2026 ~07:40 UTC)
+
+**Wo die Arbeit liegt:** Die Sitzung vom 28.–30.11. hat nach dem Merge von #704 auf
+`claude/handover-second-validator-8uibye` weitergearbeitet, **ohne PR** (Iris-Brille, MPC-Abgleich, DSFA-Entwurf,
+Fahrplan, Kredit-Entwurf, Mitbestimmung Kette; App: Kasse im Wallet). Diese Sitzung hat das per Fast-Forward auf
+**`claude/trusting-johnson-ixavz5`** übernommen (Aequitas und App) und dort weitergemacht. Der alte Zweig ist damit
+überholt. **Offen: keine PRs** – der Fahrplan sieht je Punkt einen PR vor; PRs nur, wenn der Betreiber es sagt.
+
+**Diese Sitzung (01.12.):**
+- **Eigene Sicherheitsprüfung Mitbestimmung (Kette)** – `docs/SICHERHEITSPRUEFUNG_MITBESTIMMUNG_2026-12-01.md`.
+  Drei Befunde, alle behoben in `eb1ed83`:
+  1. **hoch:** Leiter nahm mit `time.Now()` an, Nachspielende mit der Blockzeit → StateRoot-Abweichung bei jeder
+     Frage, und eine Stimme in der letzten Sekunde hätte den ganzen Block ungültig gemacht. Jetzt Bezugszeit in
+     `DistributionAt` (vom Leiter gesetzt), alle Zeitentscheidungen mit ihr; Blockzeit prüft nur das Fenster.
+  2. mittel: Lesegrenze 1.160 < erreichbar 1.180 Fragen → Knoten hätte beim Start angehalten. Grenze 1.180, beim
+     Einfügen erzwungen.
+  3. niedrig: Seitenzahl-Überlauf im GET-Endpunkt (Panik) geklemmt; Fragenliste seitenweise ≤ 100.
+  Tests: Leiter gegen Nachspieler, Endpunkt, Missbrauch der Bezugszeit, Grenze, Seiten; Mutationsprobe 11/11;
+  `go test ./x/humanity/...` und `-race` grün.
+- **App-Seite Mitbestimmen** (App `170f5d7`): `app/mitbestimmung.tsx`, Einstieg im Wallet, `lib/mitbestimmung.ts`
+  (Nachrichten mit Prüfvektoren aus Go, normText wie Go bis zum Fixpunkt, Unterschrift vor dem Senden geprüft),
+  12 Sprachen, Hinweis „Deine Stimme ist öffentlich“ neben jedem Knopf. 16 neue Tests, ganze Suite 1753 grün, tsc
+  und Lint sauber. Kommt mit dem nächsten App-Release (zusammen mit der Kasse `2982592`).
+- Notiz: lokal braucht die App `npx -y npm@11 ci` (npm 10 meldet die Sperrdatei als nicht passend; die CI nutzt npm 11).
+
+**Nächste Schritte (in dieser Reihenfolge):**
+1. Betreiber fragen: PRs für das, was auf dem Zweig liegt? Vorschlag: (a) Aequitas-PR „Iris-Brille, MPC-Prototyp,
+   Fahrplan, Kredit-Entwurf“ (nur `forschung/` und `docs/`), (b) Aequitas-PR „Mitbestimmung Stufe 1 (schlafend)“ mit
+   der Sicherheitsprüfung als Kommentar, (c) App-PR „Kasse + Mitbestimmen“. Merge nur nach Ja, Squash mit voller
+   Kopf-SHA, Zweig danach zurücksetzen.
+2. Nach dem Merge der Kette: Ausrollen (Deploy-Freigabe Betreiber), dann eigener PR für den Stichtag
+   `mitbestimmungAbUnix` (≥ Ausrollen + Puffer, mit eigener Prüfung) und App-Release.
+3. Fahrplan #3 „Mit Aequitas anmelden“ v1 (`docs/AUFBAU_FAHRPLAN.md`): Seite schickt Aufgabe, App unterschreibt,
+   Seite prüft „ist Mensch“ (`api_credential.go`); v1 zeigt der Seite die Adresse (ehrlich benennen).
+4. Iris-Brille: wartet auf Hardware (Abschnitt unten), nichts weiter bauen.
+
+**Noch offen beim Betreiber (unverändert):** Iris-Marke nach Austritt befristet/unbefristet; Registrierungen bis zur
+Iris pausieren oder Gesicht weiter; vier Lohnfragen; Kredit Stufe 1 (Mensch als Lieferant? jetzt oder mit dem
+Pilot?). **PQ Stufe 1** wartet auf eine echte Registrierung (seit 28.11. 08:39 UTC kein Deploy; aus der Sitzung ist
+`/api/status` nicht erreichbar – Proxy 403 –, also ungeprüft).
+
+## Stand 29.11.2026 ~10:00 UTC (überholt, Zweig `claude/handover-second-validator-8uibye`)
 
 **Gemergt: PR #704** (Iris-Station) am 28.11. ~19:40 UTC als `ec9f758` (Squash). CI vorher komplett grün, auch der
 Job `open-iris` mit dem echten Segmentierungsmodell (Merkmal (2,16,256,2), 73 % gültig, künstliches Auge).

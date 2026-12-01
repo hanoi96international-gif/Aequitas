@@ -16,7 +16,7 @@ Netzwerk-Eingängen bekommen vor dem Merge eine eigene Sicherheitsprüfung (AGEN
 | # | Was | Ort | Kette? | Voraussetzung | Stand |
 |---|---|---|---|---|---|
 | 1 | **Betrag anfordern auf dem Menschenkonto** (Kasse für den Pilotladen) | App | nein, nutzt die normale Überweisung | – | **erledigt** (App `2982592`) |
-| 2 | **Mitbestimmung Stufe 1: Meinungsbild** – Abstimmung auf der Kette, eine Stimme je Mensch, noch nicht bindend | Kette + App | ja | – | **Kette gebaut, schlafend** (App-Seite, Sicherheitsprüfung, Freischalten offen) |
+| 2 | **Mitbestimmung Stufe 1: Meinungsbild** – Abstimmung auf der Kette, eine Stimme je Mensch, noch nicht bindend | Kette + App | ja | – | **Kette gebaut und geprüft (3 Befunde behoben), App-Seite gebaut** – schlafend; offen: PR/Merge, Ausrollen, Stichtag, App-Release |
 | 3 | **„Mit Aequitas anmelden“ v1** – Seite schickt Aufgabe, App unterschreibt, Seite prüft „ist Mensch“ (`api_credential.go`). v1 zeigt der Seite die Adresse (ehrlich benennen) | App + Knoten-API + kleine Bibliothek für Seiten | nein | – | Grundlage vorhanden |
 | 4 | „Mit Aequitas anmelden“ v2 – je Seite ein eigenes Pseudonym, nicht verknüpfbar (Nullifier wie Semaphore) | ZK-Schaltkreis | nein | 3 | offen |
 | 5 | Mitbestimmung Stufe 2 – bindend für Zahlen in festen Spannen, Grundsätze nur mit großer Mehrheit | Kette | ja | 2, Iris | offen |
