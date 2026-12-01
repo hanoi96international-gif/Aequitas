@@ -1,6 +1,7 @@
-# „Mit Aequitas anmelden“ v1 (Entwurf, noch kein Code)
+# „Mit Aequitas anmelden“ v1
 
-Stand 01.12.2026. Fahrplan #3 (`docs/AUFBAU_FAHRPLAN.md`). v2 mit einem eigenen, nicht verknüpfbaren Pseudonym je
+Stand 01.12.2026: **gebaut** – App `lib/anmelden.ts` und `app/anmelden.tsx` (Aequitas-App), Bibliothek für Seiten
+`sdk/anmelden/` mit Tests `test/anmelden_sdk.ts`. Die Kette ist unberührt. Fahrplan #3 (`docs/AUFBAU_FAHRPLAN.md`). v2 mit einem eigenen, nicht verknüpfbaren Pseudonym je
 Seite ist Fahrplan #4.
 
 ## 0. Worum es geht
@@ -79,8 +80,8 @@ Pseudonym, das bleibt, kommt mit v2.
 
 - Link höchstens 1.024 Zeichen, genau diese vier Felder, keins doppelt.
 - `ursprung`: `https://` + Hostname, optional Port; kein Pfad, keine Abfrage, kein Fragment, keine Zugangsdaten.
-  **Keine IP-Adressen, nicht `localhost`, nicht `.local`/`.internal`.** Unicode-Hostnamen werden als Punycode
-  **angezeigt** (gegen Verwechslung wie „аpple“ mit kyrillischem а).
+  **Keine IP-Adressen, nicht `localhost`, nicht `.local`/`.internal`/`.home.arpa`/`.lan`.** Nur ASCII; Unicode-
+  Hostnamen nur als Punycode `xn--…` (gegen Verwechslung wie „аpple“ mit kyrillischem а).
 - `nonce`: 32 Hex. `bis`: ganze Zahl in (jetzt, jetzt + 10 min].
 - `rueckweg`: beginnt mit genau einem `/`, enthält kein `//`, `\`, `@`, Steuerzeichen oder `..`, höchstens 200
   Zeichen. Das Ziel ist immer `ursprung + rueckweg`, also derselbe Ursprung, der angezeigt wird.
@@ -125,6 +126,14 @@ Pseudonym, das bleibt, kommt mit v2.
   teuren Block-Scan auskommt.
 
 ## 8. Entscheidungen des Betreibers
+
+Am 01.12.2026 sagte der Betreiber „Mergen und weitermachen“. Gebaut wurde nach den Empfehlungen: A = SIWE,
+B = v1 mit einem Knoten, C = „Mit Aequitas anmelden“ (Name aus dem Fahrplan), D = v1 jetzt. Jede davon lässt sich noch
+ändern, solange nichts veröffentlicht ist.
+
+Umsetzung abweichend vom Entwurf: Die App zeigt einen Hostnamen nicht als Punycode an, sondern nimmt **nur ASCII** an
+(IDN muss als `xn--…` kommen). Damit ist die Anzeige immer das, was auch im Link steht. Die Chain-ID der Nachricht
+ist die, die der Knoten gerade meldet (1926 oder nach dem Wechsel 19260930); die Bibliothek nimmt beide an.
 
 - **A – Format:** SIWE (EIP-4361, empfohlen) oder ein eigenes Aequitas-Format?
 - **B – Vertrauen der Seite:** v1 mit einem Knoten (einfach, ehrlich benannt) und Validator-Bescheinigung als

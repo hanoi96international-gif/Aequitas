@@ -2,12 +2,40 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 01.12.2026 ~07:40 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+Stand: 01.12.2026 ~11:30 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
 `claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (01.12.2026 ~07:40 UTC)
+## HIER WEITERMACHEN (01.12.2026 ~11:30 UTC)
+
+**Gemergt (Betreiber: „Mergen und weitermachen“):** App **#156** → `5dde8a3` (Kasse, Mitbestimmen, cross-spawn),
+Aequitas **#705** → `7bbb98c` (Mitbestimmung schlafend + Forschung/Doku + Entwurf Anmelden). Beide Zweige danach
+zurückgesetzt. **Deploy-Lauf 46626221497** (durch #705, Kettencode) wartet nach der CI auf die Freigabe
+`produktion` – nur der Betreiber. Er ändert im Betrieb nichts Sichtbares (Mitbestimmung schläft), rollt aber
+`grundpfeiler.md` (Kredit-Entscheidung) aus und **startet C1 neu**: Der Zähler `pq_beobachtet` für PQ Stufe 1
+beginnt dann wieder bei 0.
+
+**Fahrplan #3 „Mit Aequitas anmelden“ v1 – gebaut (01.12.), Entscheidungen nach Empfehlung** (A SIWE, B ein Knoten,
+C Name aus dem Fahrplan, D v1 jetzt; in `docs/ANMELDEN_MIT_AEQUITAS.md` Abschnitt 8 vermerkt, änderbar):
+- App `ee13595`: `lib/anmelden.ts` (Link fail-closed prüfen, EIP-4361-Nachricht, Unterschrift prüfen, POST nur an
+  den angezeigten Ursprung ohne Weiterleitung), `app/anmelden.tsx` (Ziel groß, ehrlich „Seite sieht die Adresse“,
+  nur Menschen), Scanner im Wallet erkennt `aequitasapp://anmelden?`, 12 Sprachen. 11 Tests, Mutationsprobe 8/8,
+  Suite 1765 grün.
+- Aequitas: `sdk/anmelden/anmelden.ts` + README (viem, keine neue Abhängigkeit), Tests `test/anmelden_sdk.ts`
+  (`npx hardhat test nodejs --no-compile test/anmelden_sdk.ts`, 11 grün; viem/siwe liest die Nachricht),
+  Mutationsprobe 5/6 (die sechste ist doppelt abgesichert). Gemeinsamer Prüfvektor (Nachricht + Unterschrift)
+  in App und SDK. Kette unberührt, kein Deploy-Pfad.
+- Hinweis: `hardhat test` ohne `--no-compile` braucht den Solidity-Compiler-Download (in der Sitzung gesperrt); `tsc`
+  im Aequitas-Repo zeigt 256 alte Fehler der Vertragstests ohne erzeugte Typen – nicht von hier.
+
+**Nächste Schritte:**
+1. PRs für #3 (App + Aequitas) prüfen lassen und nach Ja mergen.
+2. Betreiber: Deploy 46626221497 freigeben oder bewusst warten (PQ-Zähler, s. oben).
+3. Danach Stichtag `mitbestimmungAbUnix` (eigener PR mit Prüfung) und App-Release (Kasse, Mitbestimmen, Anmelden).
+4. Fahrplan #4 (Pseudonym je Seite, ZK) oder #6 (faire Verlosung) – Betreiber wählt.
+
+## Stand 01.12.2026 ~07:40 UTC (überholt)
 
 **Wo die Arbeit liegt:** Die Sitzung vom 28.–30.11. hat nach dem Merge von #704 auf
 `claude/handover-second-validator-8uibye` weitergearbeitet, **ohne PR** (Iris-Brille, MPC-Abgleich, DSFA-Entwurf,
