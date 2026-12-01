@@ -2,12 +2,34 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 01.12.2026 ~11:30 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+Stand: 01.12.2026 ~15:15 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
 `claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (01.12.2026 ~11:30 UTC)
+## HIER WEITERMACHEN (01.12.2026 ~11:40 UTC)
+
+**Gemergt (Betreiber: „Ja mergen“):** App **#157** → `d8af11c` (Anmelden-Seite), Aequitas **#706** → `dfed2e1`
+(`sdk/anmelden`). Zweige zurückgesetzt. **Offen: keine Funktions-PRs** (nur ggf. der Übergabe-PR mit diesem Stand).
+
+**Wartet nur auf den Betreiber:**
+- ~~Deploy-Lauf 46626221497~~ **erledigt:** vom Betreiber auf GitHub freigegeben, C1 ausgerollt **01.12. 15:11 UTC**
+  (`7bbb98c`; lebt, Höhe steigt, keine Rücknahme). Mitbestimmung schläft weiter. **PQ Stufe 1: der Zähler
+  `pq_beobachtet` zählt jetzt ab 01.12. 15:11 UTC** – nächste echte Registrierung abwarten, kein Deploy dazwischen.
+  Hinweis für den Betreiber: Freigaben (Deploy `produktion`, App-Signatur `app-signatur`) gibt es nur auf GitHub
+  (Actions → Lauf → „Review deployments“), nicht in der Aequitas-App.
+- **App-Release:** Kasse, Mitbestimmen (zeigt bis zum Stichtag nur „noch nicht freigeschaltet“), Anmelden. Vorher
+  Versions-PR 1.34.0/72 → 1.35.0/73 (app.json version, versionCode, iOS-buildNumber gleich). Dann `build-apk.yml`
+  (Freigabe `app-signatur` auf GitHub), dann `release-apk.yml`.
+- **Was danach:** Fahrplan #4 (Pseudonym je Seite, ZK) oder #6 (faire Verlosung) – gefragt, noch keine Antwort.
+
+**Nächste Code-Schritte (wenn der Betreiber nichts anderes sagt):**
+1. Nach dem Deploy: Stichtag `mitbestimmungAbUnix` (eigener PR, ≥ Ausrollen + Puffer, eigene Sicherheitsprüfung,
+   Deploy-Wächter wie bei den anderen Stichtagen).
+2. Anmelden: Beispielseite für `sdk/anmelden` (zum Ausprobieren mit der App) und später Validator-Bescheinigung statt
+   eines Knotens (Entscheidung B, Schritt 2).
+
+## Stand 01.12.2026 ~11:30 UTC (überholt)
 
 **Gemergt (Betreiber: „Mergen und weitermachen“):** App **#156** → `5dde8a3` (Kasse, Mitbestimmen, cross-spawn),
 Aequitas **#705** → `7bbb98c` (Mitbestimmung schlafend + Forschung/Doku + Entwurf Anmelden). Beide Zweige danach
