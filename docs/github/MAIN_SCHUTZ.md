@@ -1,0 +1,61 @@
+# `main` schützen – nur der Betreiber (etwa 3 Minuten)
+
+Stand 02.12.2026. Warum: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`, Befund H1. Bis
+heute ist `main` in allen vier Repos ungeschützt. Gemergt werden kann auch mit
+roter oder unfertiger CI, und Force-Push und Löschen sind möglich.
+
+Eine KI-Sitzung kann das nicht einstellen. Die Cloud-Umgebung lässt keine
+Schreibzugriffe auf Repo-Einstellungen durch, egal welche Rechte die App hat.
+**Der Claude-App deshalb keine Admin-Rechte geben.** Sie würden nichts
+freischalten und nur die Angriffsfläche vergrößern. Auch kein Token mit
+Admin-Rechten als Secret anlegen: Ein solcher Schlüssel wäre genau der eine
+Angriffspunkt, den diese Regeln beseitigen sollen.
+
+## Was die Regel tut
+
+- Auf `main` kommt nur noch etwas über einen PR.
+- Gemergt werden kann erst, wenn alle Prüfungen der CI grün **und fertig** sind.
+- Force-Push und Löschen von `main` sind gesperrt.
+- Freigaben braucht es keine (0). GitHub lässt dich deine eigenen PRs ohnehin
+  nicht freigeben, und die Sitzungen öffnen sie unter deinem Konto.
+- Es gibt keine Ausnahmeliste. Auch der Inhaber kommt nicht daran vorbei. Fällt
+  die CI wegen einer Störung bei GitHub aus, die Regel kurz auf „Disabled“
+  stellen und danach wieder auf „Active“.
+
+## Einrichten
+
+**Aequitas** (öffentlich, kostenlos):
+
+1. Die Datei `docs/github/ruleset-main-aequitas.json` herunterladen. Auf GitHub
+   öffnen → „Download raw file“.
+2. github.com/hanoi96international-gif/Aequitas → **Settings** → **Rules** →
+   **Rulesets** → **New ruleset** → **Import a ruleset** → die Datei wählen →
+   **Create**.
+3. Prüfen: Name `main-schutz`, Enforcement **Active**, Ziel „Default branch“.
+
+Klappt der Import am Handy nicht, von Hand: **New branch ruleset**, Name
+`main-schutz`, Enforcement **Active**, Target branches → **Add target** →
+**Include default branch**. Dann anhaken:
+
+- **Restrict deletions**
+- **Block force pushes**
+- **Require a pull request before merging** (Required approvals: 0)
+- **Require status checks to pass** → **Add checks**: `workflows`, `test`,
+  `db-tests`, `architektur`, `schwachstellen`, `race`, `zk-forschung`,
+  `docker-image`
+
+Danach **Create**.
+
+**Aequitas-App** (öffentlich, kostenlos): dasselbe mit
+`docs/github/ruleset-main-aequitas-app.json`. Von Hand ist der einzige Check
+`typecheck-lint-test`.
+
+**aequitas-biometric-beta und aequitas-proof-server** (privat): Mit dem
+kostenlosen Plan bietet GitHub dort keine Regeln an. Das geht nur mit einem
+bezahlten Plan (Pro für ein persönliches Konto, Team für eine Organisation).
+Bis dahin gilt dort die Regel aus AGENTS.md: mergen nur mit grüner, fertiger CI.
+
+## Prüfen
+
+Einen PR öffnen lassen und nachsehen, ob der Merge-Knopf grau bleibt, bis alle
+Prüfungen grün sind.
