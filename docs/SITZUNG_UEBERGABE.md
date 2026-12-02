@@ -7,6 +7,34 @@ Stand: 02.12.2026 ~nachmittags (Sitzung „Mach weiter mit der Übergabe“, Zwe
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
+## HIER WEITERMACHEN (02.12.2026, abends – Sitzung „Weiter“, Zweig `claude/weiter-2ttz7w`)
+
+**Der Betreiber hat den Stichtag der Mitbestimmung angehalten** und eine vollständige, sehr kritische
+Analyse zu Punkt 5 verlangt: „Alles hängt an dir … Code, den niemand ganz versteht, ist selbst ein
+Risiko.“ Ergebnis: **`docs/ANALYSE_UEBERBLICK_2026-12-02.md`**. Kernaussagen:
+- 1.002 gemergte PRs, 0 Reviews, Median Öffnen → Merge 7–16 min, bis zu 35 Merges am Tag. `main` ist in
+  allen vier Repos ungeschützt. Von den letzten 200 PRs wurden 5 mit roter Prüfung und 7 vor dem Ende der
+  Prüfungen gemergt (#708).
+- Go ohne Tests: 139.186 Zeilen, seit der Audit-Anfrage (03.11.) +27 %. `replayTransactions` hat 1.819
+  Zeilen bei Komplexität 250.
+- Konsens: Die bekannte Grundursache der Divergenz ist offen (Sperre statt Wurzel, `annahme_tor.go`). Beim
+  Nachspielen wird übersprungen, eine abweichende StateRoot ist nur eine Warnung, und der Kommentar bei
+  `block.go:8895` widerspricht dem Code. **Vor einem zweiten Erzeuger ist eine externe Prüfung Pflicht.**
+- 12 Stichtage liegen vor der Genesis vom 15.11. (vermutlich toter Code). Die „Wache alle 10 Minuten“
+  läuft im Mittel 3,4-mal am Tag. Es gibt keinen Notfallplan und keine GitHub-Organisation.
+- Empfehlungen in Reihenfolge stehen dort in Abschnitt 6. Die wichtigsten: `main` schützen, Abkühlzeit
+  für Kern-PRs, **Feature-Stopp im Kern bis zur externen Prüfung**, Kern verkleinern.
+
+**Angehaltene Arbeit, Stichtag Mitbestimmung (15.12.2026 09:00 UTC):** Der Zwischenstand-Commit `9220d3ab`
+liegt nur auf `origin/claude/trusting-johnson-ixavz5`, nicht auf `main`. Diese Sitzung hatte lokal den
+Wächter `mitbestimmung-nicht-verpasst.sh`, seinen Missbrauchstest (12 Fälle grün) und `mitbestimmungStatus()`
+ergänzt: `aktiv_ab` fehlt im Schlaf, statt `MaxInt64` zu melden. Das ist **nicht gepusht und nicht
+geprüft**, aber nach dem Muster von `pruefer-pq-nicht-verpasst.sh` in wenigen Minuten nachzubauen.
+**Nicht weiterbauen**, bevor der Betreiber über den empfohlenen Feature-Stopp entschieden hat.
+
+**Nächster Schritt:** Antwort des Betreibers auf die Empfehlungen 1–3 abwarten. Ohne Antwort nichts am Kern
+ändern, auch keine Kommentare in `block.go` (Konsens-Datei: eigener PR mit Prüfung).
+
 ## HIER WEITERMACHEN (02.12.2026, nachmittags)
 
 **Iris – Entscheidungshilfe für den Betreiber (Gespräch 02.12.):** Er will investieren, aber nur in etwas, das sicher
