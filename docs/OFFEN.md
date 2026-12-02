@@ -23,6 +23,8 @@ Betrieb: ein Validator, ein Coordinator, ein Vergleichsdienst. Gruppen:
 | Eintrag | Gruppe | Warum |
 |---|---|---|
 | Code 7b: 29 Funktionen mit 41 Sperren ohne `defer` (`sperreOhneDefer`) | **H** | Eine Panik zwischen `Lock` und `Unlock` lässt die Sperre liegen. Der einzige Validator steht dann. Der Wachhund meldet das, heilt es aber nicht. Abbau in kleinen Kern-PRs, Schreibstellen mit eigener Prüfung. |
+| **Neu 02.12.:** Beim Nachspielen überspringt `register_human` bei **jedem** Fehler aus `registerHumanMitZeitenLocked`, auch bei Datenbankfehlern. Das Konto im Speicher ist dann schon geändert. | **H** | Andere Arten setzen bei Datenbankfehlern hardFailure. Nur „already registered“ sollte überspringen. `docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Offen 1. |
+| **Neu 02.12.:** Scheitert `restoreFromRollbackLocked`, steht nur `CRITICAL` im Log (Nachspielen und Annehmen) | **H** | Speicher und Datenbank können abweichen, der Knoten läuft weiter. Fail-closed wäre: Annahme anhalten und Resync. Offen 2 dort. |
 | Ratenbegrenzung: `X-Forwarded-For` von jeder privaten Adresse geglaubt | **H** (niedrig) | Andere Container im Docker-Netz könnten einen Absender vortäuschen. Fix: nur der Adresse des eigenen Proxys glauben. |
 | Code 7: Betreiberweg für „EVM-Speicher belegt, Go nicht“ fehlt (LOW-4), Fehler über Teilstrings erkannt (INFO-8), Hinweis nur bei leerem Feld (INFO-7) | **H** (niedrig) | Heute nur per SQL lösbar. Robustheit, keine Lücke. |
 | Code 2: Zulassung von Coordinatoren ohne Preis (#310 H1) | M | Schläft bis zur Staffel. |
