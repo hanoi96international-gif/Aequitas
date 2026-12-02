@@ -120,34 +120,38 @@ nennen, die es gibt; kein Ergebnis versprechen.
 
 An: Adrian Kent, Damián Pitalúa-García (Cambridge, DAMTP), John Rarity (Bristol). Die
 Adressen stehen in der Arbeit (arXiv:2104.11717). Verschickt wird nur vom Betreiber.
+**Anhang:** das Preprint als PDF (aus `EPRINT_ENTWURF.md`, Stand 02.12.2026; Erzeugen: pandoc mit
+`-f markdown+lists_without_preceding_blankline` nach HTML, dann im Browser als PDF drucken).
 
-> **Subject:** S-money tokens on a public ledger with offline sample-based verifiers –
-> request for feedback
+> **Subject:** Your memoryless quantum tokens on a public ledger – preprint and a request
+> for a joint first token over a real link
 >
 > Dear Professor Kent, Dr Pitalúa-García, Professor Rarity,
 >
-> we build Aequitas, an open-source ledger with a universal basic income. We read your
-> paper “Practical quantum tokens without quantum memories and experimental tests”
-> (npj Quantum Information 8, 28, 2022). It is the most realistic route we found to
-> unforgeable quantum tokens today. We have built an open model of it
-> (`forschung/quantengeld/s_kette.py` in our public repository) and would value your
-> view on three points:
+> we build Aequitas, an open-source ledger with a universal basic income. Your paper
+> “Practical quantum tokens without quantum memories and experimental tests” (npj QI 8, 28,
+> 2022) is the basis of what we consider the most realistic route to quantum tokens today.
+> We replaced the bank by the ledger's validators and implemented the ledger side; the
+> attached preprint describes it (§4.5 for issuance over a channel).
 >
-> 1. **Decentralised issuance (design, not yet in the model).** The issuer's records
->    (bases u, values t) are created by remote state preparation at several validators. They are kept only as Shamir shares
->    and checked against hash commitments on the ledger.
-> 2. **Sample-based acceptance points.** Each of the 2^M acceptance points receives the
->    records for a secret, disjoint random sample of k positions only. It validates
->    offline and instantly. A corrupted acceptance point therefore cannot forge at another
->    point. The user's bases d and choice c are committed once on the ledger, as in your
->    IQT1, and acceptance points synchronise them beforehand.
-> 3. **Parameters.** For a double presentation we use the Breidbart bound of 14.6 % error
->    per position. With 0.7 % measured hardware error (IBM, immediate measurement) we
->    arrive at a 4 % tolerance and k = 840 positions per acceptance point, for a forging
->    probability ≤ 2^-40. Does this match your analysis of IQT1 under noise and losses?
+> - **Senders and sections.** v senders each prepare one section of the pulses from their
+>   own randomness and commit them under one Merkle root, so no single party knows the
+>   token (threshold t of v).
+> - **Your reporting and sampling steps on the ledger.** The holder reports her detected
+>   pulses exactly once; every section must reach γ_det, which closes a skewed report in
+>   league with one sender. The positions are then drawn from a public beacon (drand)
+>   equally per section. Acceptance points check offline against disjoint samples.
+> - **Parameters from your bound.** We use λ(θ, β) of your Lemmas 2–3 and Theorem 1 (our
+>   tool reproduces your Fig. 5), count multi-photon pulses as known to the forger, and
+>   bond aborts after reporting, which bounds repeated tries at 2^-39.6 each.
 >
-> We would also be glad to hear whether a joint test with your QKD setup would be of
-> interest.
+> Everything is implemented, tested and dormant; no real channel has been used. We would
+> value your view on two questions: (1) is equal-per-section reporting and sampling
+> enough against a holder in league with t − 1 senders, and (2) is a per-try bound with an
+> abort bond the right model for adaptive retries? And we would be glad to know whether a
+> first token over your sender and receiver would be of interest: our analysis says an
+> attenuated laser with μ ≤ 0.05 and Si-SPADs would suffice on paper, but only a
+> measurement can tell.
 >
 > Kind regards,
 > [Name], Aequitas

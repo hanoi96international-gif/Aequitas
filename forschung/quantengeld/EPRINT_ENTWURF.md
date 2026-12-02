@@ -1,6 +1,6 @@
 # Decentralised private-key quantum money on a public ledger: distributed Wiesner notes and memoryless S-tokens
 
-*Draft for IACR ePrint — Aequitas project, 16 November 2026, revised 26 November 2026 (§4.1–4.4, §8). Not yet peer reviewed. Comments
+*Draft for IACR ePrint — Aequitas project, 16 November 2026, revised 26 November 2026 (§4.1–4.4, §8) and 2 December 2026 (§4.5, §6, §8). Not yet peer reviewed. Comments
 welcome. Code, specifications and test vectors: this repository
 (`forschung/quantengeld/`, `x/humanity/keeper/quanten_w*.go`, `quanten_s.go`).*
 
@@ -37,6 +37,14 @@ Since the first draft we added three things to Variant S, all running on the led
   holder-signed presentation that passes its own sample, the bond goes to that point. We
   explain why we do *not* slash the preparers: a colluding acceptance point can fabricate the
   same evidence, so the ledger cannot tell a leak from collusion (§4.3).
+
+A fourth addition makes the holder's side physical rather than a matter of secrecy (§4.5):
+- **Issuance over a quantum channel (Way C).** The holder measures weak laser pulses sent by v
+  senders, one section each, and the ledger runs the reporting and sampling steps of Kent et
+  al. (2022): the holder reports which pulses she detected, exactly once, before a public
+  beacon draws the token's positions from every section alike. A bond that is forfeited when
+  the holder aborts after reporting caps repeated tries at 2⁻³⁹·⁶ success each. All of this
+  is implemented and dormant on the ledger; no channel and no device have been used yet.
 
 We report a parameter error we found in our own first design: a tolerance of 15 % wrong
 answers is broken by the optimal phase-covariant cloner (14.64 % error per copy). We derive
@@ -306,6 +314,85 @@ The quantum step makes the preparation physical and auditable after the fact. To
 a security gain over a well-run ledger: a preparer and its cloud provider know its section,
 and a cloud run cannot be proven to third parties.
 
+### 4.5 Issuance over a quantum channel (Way C)
+
+§4.4 is the honest limit of Ways A and B: the holder never holds a quantum state, so what
+protects the token is that she does not know the preparation. Way C changes this. The holder
+measures single photons herself, as in the experiment of Kent et al. (2022), so that copying
+her token is forbidden by physics even if she builds and tampers with her own receiver. The
+ledger replaces their bank.
+
+**Senders and sections.** A token over a channel uses v senders, v = 1…64. Sender x prepares
+the pulses of its section [(x−1)N/v, xN/v) in BB84 states from its own randomness and commits
+them as salted per-pulse hashes; the issuer combines all N leaves into one Merkle root
+(N ≤ 2²⁶). Whoever operates a sender knows its section, so a threshold t-of-v needs v
+senders; with one sender its operator is a single preparer who knows everything (t = 1 of 1).
+Sender x is validator x of the token, exactly as in Way A.
+
+**Ledger flow** (four transaction types, dormant until an activation date):
+1. **Reserve.** A registered person reserves K: holder, channel, N, v, root and the face value
+   D, which moves into a bond pool together with a bond of max(1, ⌈0.1·D⌉). The channel's
+   parameters (misalignment θ, fraction of free pulses, detection rate γ_det) come from a
+   channel register entered by ⅔ of the auditors and are frozen in the reservation. At most
+   one reservation per issuer, 16 at a time.
+2. **Report.** The holder reports the set Λ of pulses she detected, **exactly once**, encoded
+   in one canonical form (gaps as LEB128, ≤ 65,536 pulses). Every section must report at
+   least γ_det of its pulses. This closes a skewed report: the holder knows which pulse came
+   from which sender, and in league with one sender she could otherwise report mostly that
+   sender's pulses, so that the token consisted of positions the forging side knows.
+3. **Draw.** The positions of the token come from the first drand round at least 600 s after
+   the report (the report time may be backdated by at most 120 s). Every node checks the
+   round's BLS signature and draws the same subset itself: equally many pulses from every
+   section, n in total. Position i of the token is pulse teil[i].
+4. **Issue.** The issuer issues K over the drawn subset with exactly v validators. The sample
+   size per acceptance point is k = k_line(tol, t, v, θ, free) from an exact table (§5); a
+   table with k = 0 or 2k > n is rejected. The token remembers the pulses, so every check and
+   every redemption verifies the leaf of pulse teil[i] in the tree over **all** N pulses
+   (paths up to 26 hashes), and every acceptance point's sample must be at least k.
+
+**Deadline and bond.** Without issuance, a deadline returns D after one hour. If the holder
+has not yet reported, the bond returns too. After the report it goes to the basic income,
+even without a draw, because the report fixes the beacon round and its randomness becomes
+public. Without this rule a holder in league with the issuer could reserve, look at the
+drawn subset, abort for free and try again until a subset happened to contain many free
+(multi-photon) pulses. With fluctuations of the free pulses in the subset included, one try
+succeeds with at most 2⁻³⁹·⁶ (θ ∈ {0, 2, 5, 10}°, tol 2–6 %, free fraction up to 25 %), so
+repeating costs on average more than 2³⁹ in bonds (`s3_versuch.py`).
+
+**Acceptance without all leaves.** Over a channel the root covers all N pulses, typically
+0.1–1.1 M (3–35 MB of leaves), too much for a phone. An acceptance point therefore needs only
+the n leaves of the token and one Merkle multiproof that they sit exactly at the pulses
+teil[j] of the root. The proof has one canonical form per (N, indices): level by level, one
+hash per missing sibling, none for the duplicated last leaf of an odd level. Specification,
+node and app compute it identically (test vector), and twelve kinds of tampering are
+rejected. The acceptance point never asks for single paths, so its secret sample stays
+hidden.
+
+**Which device suffices** (`s3_geraet.py`; assumptions, not measurements: detector times
+coupling η = 0.5 for Si-SPADs at 850 nm, transmission 0.9, error 2 %, misalignment 2°,
+1 MHz; all multi-photon pulses counted as known to the forger):
+
+| mean photon number μ | 1 of 1 | 2 of 3 | 3 of 5 | 4 of 7 |
+|---|---|---|---|---|
+| 0.03 | k 1,536 (0.23 M pulses) | k 4,640 (0.69 M) | k 7,320 (1.09 M) | k 7,320 (1.09 M) |
+| 0.05 | k 1,848 (0.17 M) | k 4,640 (0.42 M) | k 7,320 (0.66 M) | k 7,320 (0.66 M) |
+| 0.10 | k 2,288 (0.10 M) | k 7,320 (0.33 M) | no | no |
+| 0.20 | no | no | no | no |
+
+An attenuated laser with μ ≤ 0.05, Si-SPAD detectors and a short link would suffice on
+paper: under one second of pulses per token, and an honest token fails less than 10⁻⁶ of
+the time. From μ ≈ 0.2, or at 5 % overall efficiency, more than 25 % of the reported pulses
+are multi-photon and the ledger refuses the channel. Collusion of t − 1 senders costs light:
+μ must be smaller, so the senders only send longer.
+
+**Status.** Implemented in the specification (`s_kette.py`, `KetteS3`, with an attack
+self-test), in the node (dormant behind two activation dates) and in the app (holder:
+receiver file format, report, draw; multiproof). A trial run with simulated sender and
+receiver passes from reservation to redemption. **No real channel has been used.** Until a
+sender–receiver pair has been measured (error, θ, multi-photon fraction and the side
+channels of Kent et al.'s assumptions), the honest claim stays "no single party can forge"
+(the threshold of §4.2), not "unforgeable by physics".
+
 ## 5 Parameters
 
 **Our initial parameters were broken.**
@@ -364,6 +451,10 @@ hit), tolerance 4 % and k = 840 give an honest failure probability below 10⁻�
 - The rules live in `quanten_w.go`, `quanten_w_register.go` and `quanten_s.go`.
 - They are wired into consensus in `quanten_w_kette.go` and `quanten_w_s_kette.go`: twelve
   transaction types, registers in the state root, snapshot, checkpoint and replay.
+- Way C (§4.5) lives in `quanten_leitung_register.go`, `quanten_s3_vormerkung.go`,
+  `quanten_s3_meldung.go`, `quanten_s3_ausgabe.go` and `quanten_s3_beweis.go`, dormant behind
+  `quantenLeitungAbUnix` and `quantenS3AbUnix`; deploy guards refuse to move an activation
+  date into the past.
 - The validator service is `quanten_w_validator.go`. It keeps an encrypted vault, confirms
   only signed orders from funded humans, releases only after finality, and submits
   reveals in parts with staggering.
@@ -421,6 +512,9 @@ tolerance below 14.6 % meets both targets up to k = 8,192.
     random numbers.
   - The ideal-qubit table is not safe over a link: at 10° misalignment and 3 % error a
     forger would pass 1.4 % of the time.
+  The ledger side of this (channel register, report, draw, issuance, bond, multiproof) is
+  implemented (§4.5); the device side is not. We are looking for groups with a sender and a
+  single-photon receiver to run the first token over a real link.
 - **Liveness.** A note stalls if one validator disappears forever. A unique threshold
   signature (t of v) would be a better randomness source.
 - **Consistent shares.** Verifiable secret sharing (Feldman or Pedersen) would protect
@@ -440,6 +534,9 @@ tolerance below 14.6 % meets both targets up to k = 8,192.
      and the fraud proof (§4.3).
   4. Whether any proof can attribute a leak to specific preparers without making the
      openings point-specific, which would break offline acceptance.
+  5. Way C (§4.5): whether equal-per-section reporting and sampling suffices against a
+     holder in league with t − 1 senders, and whether the per-try bound with the abort bond
+     is the right model for adaptive retries.
 
 ## References
 
