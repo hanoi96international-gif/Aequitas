@@ -8866,22 +8866,27 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		}
 	}
 
-	// FIX (audit recheck 2, P0 #1): StateRoot comparison moved here (from
-	// AddPeerBlock, after this function returned) so a mismatch can use
-	// THIS function's own rollbackSnap to actually undo the replay, not
-	// just log it. This used to be warn-only: the block was accepted into
-	// dag.blocks/dag.tips regardless, meaning a node could build on top of
-	// a block whose state it could not itself reproduce. Sequenced after
-	// the distribution-atomicity and per-human demurrage-replay fixes
-	// (audit recheck 2, P0 #2-#6) specifically because those were the
-	// known, frequent divergence sources that made this check fire on
-	// nearly every block in practice — rejecting on every block would have
-	// halted sync entirely rather than catching genuine divergence.
-	// Known residual divergence sources (non-atomic nullifier persistence,
-	// mirror-path outbox — audit recheck 2, P1 #7/#8) can still trigger
-	// this; a rejected block is retried by a later sync cycle once local
-	// state catches up, the same recovery path hardFailure above already
-	// relies on.
+	// STATEROOT-VERGLEICH: MELDET, WEIST NICHT AB.
+	//
+	// Was hier geschieht (Stand 02.12.2026): Weicht der StateRoot des Blocks
+	// vom selbst gerechneten ab, wird der Block TROTZDEM angenommen. Die
+	// Abweichung wird nur gezaehlt und gemeldet (/api/health/combined; die
+	// Selbstheilung in autoheal.go zaehlt nur stateRootEcht). Ein frueherer Stand (audit
+	// recheck 2, P0 #1) rollte bei einer Abweichung zurueck; das ist wieder
+	// "melden", weil Geschwisterbloecke mehrerer Produzenten immer
+	// abweichen (Begruendung im Zweig unten).
+	//
+	// Folge: Durchgesetzt werden hier nur die Pruefungen der einzelnen
+	// Transaktionen weiter oben. Eine deterministische Ablehnung
+	// (ErrZustandLehntAb, zustand_ablehnung.go) UEBERSPRINGT die Transaktion,
+	// und der Block laeuft weiter -- bei transfer, vorbehalt,
+	// vorbehalt_ausfuehrung, kappung, validator_bindung und
+	// checkpoint_zertifikat. Zwei Knoten, die verschieden ueberspringen,
+	// bleiben verschieden; sichtbar macht das nur dieser Vergleich. Mit
+	// einem einzigen annehmenden Knoten (annahme_tor.go) entsteht das nicht.
+	// Vor einem zweiten annehmenden Knoten muss die Grundursache behoben
+	// sein (zwei_produzenten_realdb_test.go,
+	// docs/ANALYSE_UEBERBLICK_2026-12-02.md, Befund H3).
 	if block.StateRoot != "" {
 		// Computed BEFORE commit/rollback while dbTx is still open, so it
 		// reflects exactly what this replay just wrote within dbTx.
@@ -8909,18 +8914,25 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			// permanently: the rejected block soft-retries (5 min TTL), times out,
 			// and is abandoned — taking every block built on top of it with it.
 			//
-			// The real security layer is individual TX verification, which runs
-			// above and cannot be bypassed:
-			//   - register_human: Groth16 ZK proof verified (line ~1739)
-			//   - transfer/swap/liquidity: sender balance checked (hardFailure on
-			//     insufficient funds)
-			//   - unknown TX types: hardFailure (not silently skipped)
+			// Durchgesetzt wird nur, was weiter oben je Transaktion geprueft wird:
+			//   - register_human: Groth16-Beweis geprueft (Fall register_human
+			//     in dieser Funktion)
+			//   - transfer: Deckung gegen den EIGENEN Zustand; nicht gedeckt =
+			//     uebersprungen (ErrZustandLehntAb), der Block laeuft weiter
+			//     (mit Quantennote stattdessen hardFailure).
+			//     Andere Fehler (etwa Datenbank) = hardFailure, ganzer Block
+			//     zurueck. Ebenso vorbehalt, vorbehalt_ausfuehrung, kappung,
+			//     validator_bindung und checkpoint_zertifikat.
+			//   - swap_aeq_tusd, swap_tusd_aeq, add_liquidity, remove_liquidity,
+			//     faucet: jeder Fehler = hardFailure, ganzer Block zurueck.
+			//   - unbekannte Transaktionsarten: hardFailure (nicht still
+			//     uebersprungen)
 			//
 			// StateRoot is a diagnostic: it detects accumulated-state drift between
-			// nodes (visible in /api/health and the mismatch counter) without
+			// nodes (visible in /api/health/combined and the mismatch counter) without
 			// blocking valid individually-verified transactions from entering the DAG.
-			// For persistent divergence the correct recovery is RESYNC_FROM_SNAPSHOT
-			// from a healthy peer — not silently skipping blocks.
+			// For persistent divergence the recovery is RESYNC_FROM_SNAPSHOT from a
+			// signed snapshot -- not skipping blocks.
 			fmt.Printf("[REPLAY] ⚠ StateRoot mismatch on block #%d from %s (claimed=%s..., local=%s...) — accepted (TXs individually verified)\n",
 				block.Height, block.Proposer, block.StateRoot[:min(16, len(block.StateRoot))], localRoot[:min(16, len(localRoot))])
 			// GESCHWISTER ZAEHLEN NICHT ALS ABWEICHUNG.
