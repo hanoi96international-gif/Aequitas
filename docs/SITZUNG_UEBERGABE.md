@@ -76,18 +76,17 @@ die einzige andere Änderung ist ein umbenannter Name in einer Testmeldung.
 1. **Bekannte Fehler im Code, Gruppe H beheben.** Die Sichtung steht oben in
    `docs/OFFEN.md` (02.12.). Zuerst die 41 Sperren ohne `defer`
    (`sperreOhneDefer`, eine Panik hält sonst den einzigen Validator an), in
-   kleinen Kern-PRs. Dann `X-Forwarded-For` nur vom eigenen Proxy glauben, dann
-   die Robustheit bei der Registrierungs-Wiederholung. Gruppe M kommt in den
-   Prüfauftrag und muss vor Betreiberpunkt E1 erledigt sein.
-2. **Eine Seite „Was beim Anwenden eines Blocks gilt“**
-   (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`): übersprungen oder abgewiesen,
-   hardFailure, StateRoot nur gemeldet, ein einziger annehmender Knoten,
-   Grundursache H3. Das ist der Prüfauftrag für die externe Prüfung.
-3. **`docs/AUDIT_ANFRAGE.md` aktualisieren:** 139.186 Zeilen Go statt „ca.
-   110.000“. Umfang: der Konsens-Kern (Anwenden und Annehmen von Blöcken,
-   Kontostände, Signaturen, Snapshot-Import) und H3. Verweis auf die
-   Invarianten-Seite.
-4. **Nachprüfung der 41 Kern-PRs ohne Sicherheitskommentar** (Befund H2), in
+   kleinen Kern-PRs. Dann die zwei Funde vom 02.12.: `register_human`
+   überspringt beim Nachspielen auch bei Datenbankfehlern, und ein
+   gescheitertes Zurückrollen wird nur protokolliert
+   (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Offen 1 und 2). Dann
+   `X-Forwarded-For` nur vom eigenen Proxy glauben, dann die Robustheit bei
+   der Registrierungs-Wiederholung. Gruppe M kommt in den Prüfauftrag und
+   muss vor Betreiberpunkt E1 erledigt sein.
+2. ~~Invarianten-Seite und Audit-Anfrage~~ erledigt am 02.12.
+   (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`, `docs/AUDIT_ANFRAGE.md`).
+   Abschicken der Anfrage: Betreiberliste D1.
+3. **Nachprüfung der 41 Kern-PRs ohne Sicherheitskommentar** (Befund H2), in
    einer anderen Sitzung als der, die sie geschrieben hat: #213 #216 #218 #219
    #220 #221 #222 #232 #240 #279 #280 #294 #301 #304 #305 #413 #416 #422 #462
    #468 #469 #470 #487 #498 #513 #514 #570 #573 #579 #604 #613 #614 #616 #617
@@ -95,28 +94,28 @@ die einzige andere Änderung ist ein umbenannter Name in einer Testmeldung.
    (`gh api repos/hanoi96international-gif/Aequitas/pulls/<n>/files`), mit dem
    heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR. Ein Fund ist ein
    Fehler, kein Feature.
-5. **App (Aequitas-App):** `ws`-Lücke GHSA-37g9-w4hg-h9qr wie Aequitas #708 per
+4. **App (Aequitas-App):** `ws`-Lücke GHSA-37g9-w4hg-h9qr wie Aequitas #708 per
    `overrides` schließen. Die CI soll schon bei „hoch“ rot werden; eine
    Ausnahme nur begründet und mit Ablaufdatum in einer Datei. Vorher die
    Expo-Doku v54 lesen (App-AGENTS.md). Dazu die Regeln „Pruefbarkeit“ und
    „Sicherheit“ in die AGENTS.md der App.
-6. **Biometrie:** ein CI-Job, der die Sandbox-Tests als root laufen lässt. Der
+5. **Biometrie:** ein CI-Job, der die Sandbox-Tests als root laufen lässt. Der
    Produktionspfad gibt als root seine Rechte ab, das prüft die CI heute
    nicht (N1).
-7. **AGENTS.md und CLAUDE.md (`@AGENTS.md`)** in biometric und proof-server, mit
+6. **AGENTS.md und CLAUDE.md (`@AGENTS.md`)** in biometric und proof-server, mit
    denselben Regeln wie in Aequitas, angepasst an Python.
-8. **Wache:** Die Doku nennt „alle 10 Minuten“, tatsächlich läuft sie im
+7. **Wache:** Die Doku nennt „alle 10 Minuten“, tatsächlich läuft sie im
    Mittel 3,4-mal am Tag (M1). Die Doku richtigstellen. Der externe Dienst ist
    Betreiberpunkt B1.
-9. **Notfallplan** (`docs/NOTFALLPLAN.md`) als Entwurf. Keine Namen oder Orte
+8. **Notfallplan** (`docs/NOTFALLPLAN.md`) als Entwurf. Keine Namen oder Orte
    erfinden: Die Lücken füllt der Betreiber außerhalb des Repos.
-10. **Repo-Größe (N1):** 31 Versionen der APK und ein Binary in der Historie.
+9. **Repo-Größe (N1):** 31 Versionen der APK und ein Binary in der Historie.
    Nur feststellen und dokumentieren, **keine** Historie umschreiben.
-11. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
+10. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
     je Stichtag ein Kern-PR, samt Wächter, dessen Test, `ci.yml`-Zeile und
     `/api/status`-Feld. Nachweis: Nachspielen ab Block 1 auf dem Server mit
     derselben StateRoot. Erst nach den PRs aus dem Abschnitt oben.
-12. **`dbExec()` entfernen** ist ein späterer, rein mechanischer Schritt
+11. **`dbExec()` entfernen** ist ein späterer, rein mechanischer Schritt
     (bewusst stehen gelassen).
 
 **Nicht in einer Sitzung lösbar:** die Grundursache H3 (Annahmeweg neu bauen,
