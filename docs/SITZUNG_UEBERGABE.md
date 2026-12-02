@@ -12,6 +12,11 @@ Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 **Offen: keine PRs.** Zuletzt gemergt: Aequitas **#708** (Preprint mit Weg C §4.5, Anschreiben Vorlage 4, diese
 Übergabe), davor #705–#707 und App #156–#158. Zweige `claude/trusting-johnson-ixavz5` nach jedem Merge zurückgesetzt.
 Läuft auf C1: `7bbb98c` (seit 01.12. 15:11 UTC; spätere Merges ohne Deploy-Pfad). App: v1.35.0.
+**CI-Fund 02.12.:** neue hohe Meldung GHSA-37g9-w4hg-h9qr für `ws` ≤ 8.22.2 (über `ethers` 6.17.0, das `ws` fest auf
+8.21.0 pinnt) → `npm audit --omit=dev --audit-level=high` war rot, auch für `main`. Behoben in #708: `overrides`
+`{"ethers": {"ws": "8.23.0"}}` in `package.json` – dieselbe Version und Prüfsumme wie die vorhandene Kopie über
+hardhat, kein neues Paket; `ws` 7 bei WalletConnect unberührt. Wenn `ethers` selbst ein gepatchtes `ws` pinnt, die
+Überschreibung wieder entfernen.
 
 **Wartet nur auf den Betreiber (wichtigste zuerst):**
 1. Preprint (PDF aus `EPRINT_ENTWURF.md`, ihm am 02.12. geschickt) bei **IACR ePrint** einreichen.

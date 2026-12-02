@@ -14,5 +14,10 @@
     "lightweight-charts": "^4.1.3",
     "typescript": "^5.7.0",
     "viem": "^2.55.0"
+  },
+  "overrides": {
+    "ethers": {
+      "ws": "8.23.0"
+    }
   }
 }
