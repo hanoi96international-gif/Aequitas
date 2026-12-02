@@ -87,7 +87,12 @@ func (l *Leitung) verteiltImTerm() bool {
 }
 
 // DarfAnnehmenFuer: darf dieser Knoten JETZT einen Auftrag annehmen, der
-// konto belastet (annahmeKonto)?
+// konto belastet? Welche Konten ein Auftrag belastet, nennt der Aufrufer
+// (annahmeBeginnen, nimmtAnFuer in annahme_tor.go): Tausch und Liquiditaet
+// das Konto des Auftraggebers UND den Pool (in Stufe 2 ueber einen Vorbehalt,
+// vorbehalt.go), der Faucet kontoFaucet. Die Registrierung fragt ohne Konto
+// (nimmtAnFuer()) und damit DarfAnnehmen -- das gilt nur fuer den Leiter. So
+// nimmt nie mehr als ein Knoten denselben Nullifier gleichzeitig an.
 func (l *Leitung) DarfAnnehmenFuer(konto string, jetzt time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

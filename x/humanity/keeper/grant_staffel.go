@@ -131,11 +131,6 @@ func grantBeiRegistrierung(klasse string, blockUnix int64) (sofort, staffel floa
 	return grantSofortAnteil, grantStaffelAnteil
 }
 
-// hatStaffel sagt, ob ein Konto einen offenen Staffelrest traegt.
-func hatStaffel(acc *AccountState) bool {
-	return acc != nil && acc.GrantStagedRest > 0
-}
-
 // EIN ZEITPUNKT (05.10.2026).
 //
 // GrantStagedUntil und LivenessRenewedAt stehen im Blatt der StateRoot

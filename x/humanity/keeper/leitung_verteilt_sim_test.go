@@ -20,12 +20,11 @@ import (
 // waere keine.
 
 type verteiltPruefung struct {
-	konten     []string
-	verletzt   bool
-	schritte   int
-	versorgt   int // Schritte x Konten mit genau einem Annehmenden
-	jeKnoten   map[string]int
-	maxDoppelt string
+	konten   []string
+	verletzt bool
+	schritte int
+	versorgt int // Schritte x Konten mit genau einem Annehmenden
+	jeKnoten map[string]int
 }
 
 func neueVerteiltPruefung(anzahl int) *verteiltPruefung {

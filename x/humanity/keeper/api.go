@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -29,7 +28,6 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ethereum/go-ethereum/accounts"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 
 	"github.com/hanoi96international-gif/aequitas-chain/x/humanity/mpc"
@@ -268,9 +266,9 @@ func isValidWalletAddr(addr string) bool {
 // specific third party's infrastructure on a misconfiguration is exactly
 // backwards: it should fail loudly and locally, not succeed quietly
 // against someone else's server. proofServerBaseURL now returns "" if
-// unset; every caller below checks that explicitly via
-// requireProofServerConfigured instead of building a request against an
-// empty/wrong base URL.
+// unset; every caller below checks that explicitly (len(proofServerURLs())
+// == 0, or doProofServerRequestFailover's own check) instead of building a
+// request against an empty/wrong base URL.
 func proofServerBaseURL() string {
 	return strings.TrimRight(os.Getenv("PROOF_SERVER_URL"), "/")
 }
@@ -306,23 +304,6 @@ func proofServerURLs() []string {
 		}
 	}
 	return out
-}
-
-// requireProofServerConfigured writes a clear 503 and returns ok=false if no
-// proof-server URL is configured at all, so callers can bail out before
-// constructing a request against an empty base URL (http.NewRequest with a
-// schemeless, hostless URL like "/prove" fails, and the discarded error from
-// that would otherwise nil-panic on the very next line that sets a header on
-// the request). Returns the first configured URL for callers that don't need
-// failover (kept for compatibility with call sites not yet migrated to
-// doProofServerRequestFailover).
-func requireProofServerConfigured(w http.ResponseWriter) (string, bool) {
-	urls := proofServerURLs()
-	if len(urls) == 0 {
-		http.Error(w, `{"error":"no PROOF_SERVER_URL/PROOF_SERVER_URLS configured on this node"}`, 503)
-		return "", false
-	}
-	return urls[0], true
 }
 
 // doProofServerRequestFailover tries every configured proof-server URL in
@@ -2740,53 +2721,6 @@ func (a *APIServer) handleCheckNullifier(w http.ResponseWriter, r *http.Request)
 	json.NewEncoder(w).Encode(map[string]interface{}{"used": wallet != ""})
 }
 
-// queryV7Status reads isHuman(address) and balanceOf(address) directly from
-// the V7 contract via eth_call. Kept available for debugging/comparison
-// against the contract's own bookkeeping, but no longer used by the
-// balance-facing endpoints above — see handleBalance for why.
-func (a *APIServer) queryV7Status(wallet string) (float64, bool) {
-	// P2-AUDIT: Use the shared evmRPC instance instead of creating a new one per
-	// call. Creating a new EVMRPCServer allocates a new EVM engine (including DB
-	// initialization) on every invocation — wasteful and bypasses the shared nonce
-	// map, which could cause nonce desync if this path ever submits transactions.
-	evmRPC := a.evmRPC
-	if evmRPC == nil || evmRPC.evm == nil {
-		return 0, false
-	}
-
-	to := common.HexToAddress(V7_CONTRACT_ADDR)
-	from := common.HexToAddress(wallet)
-
-	// isHuman(address) — selector 0xf72c436f
-	// persist=false: this is a read-only status query (used by the explorer
-	// frontend's balance/status display), not a real registration. Previously
-	// every poll of this endpoint silently wrote isHuman=true to evm_storage
-	// as a side effect, which is part of why "already registered" kept
-	// reappearing even right after a full database reset.
-	isHumanData := append(common.Hex2Bytes("f72c436f"), common.LeftPadBytes(from.Bytes(), 32)...)
-	isHumanRet, err := evmRPC.evm.CallContract(from, to, isHumanData, big.NewInt(0), false)
-	isHuman := false
-	if err == nil && len(isHumanRet) >= 32 {
-		isHuman = isHumanRet[31] == 1
-	}
-
-	if !isHuman {
-		return 0, false
-	}
-
-	// balanceOf(address) — selector 0x70a08231
-	balanceData := append(common.Hex2Bytes("70a08231"), common.LeftPadBytes(from.Bytes(), 32)...)
-	balanceRet, err := evmRPC.evm.CallContract(from, to, balanceData, big.NewInt(0), false)
-	balance := 0.0
-	if err == nil && len(balanceRet) >= 32 {
-		weiInt := new(big.Int).SetBytes(balanceRet)
-		balanceFloat, _ := new(big.Float).Quo(new(big.Float).SetInt(weiInt), new(big.Float).SetInt(weiPerAEQ)).Float64()
-		balance = balanceFloat
-	}
-
-	return balance, isHuman
-}
-
 func (a *APIServer) handleRegistered(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html")
 	// FIX 10: Add Content-Security-Policy to prevent XSS escalation on this HTML page.
@@ -2949,17 +2883,12 @@ func (a *APIServer) handleUI(w http.ResponseWriter, r *http.Request) {
 		` · <a href="/impressum" style="color:inherit">Impressum</a> · <a href="/datenschutz" style="color:inherit">Datenschutz</a>`))
 }
 
-// mitLegalLinks setzt die Verweise auf Impressum und Datenschutz in die
-// Fusszeile -- nur, wenn beide Seiten auch antworten (alle sieben
-// Pflichtangaben gesetzt, legal_felder.go). Ein Verweis auf eine 404-Seite
-// waere schlimmer als keiner; ohne Verweis waeren die Seiten nach dem
-// Freischalten von keiner Seite aus erreichbar (§ 5 DDG: zwei Klicks).
-func mitLegalLinks(html, links string) string {
-	return mitFussLinks(html, "", links)
-}
-
-// mitFussLinks: fest erscheint immer (Grundpfeiler), legal nur, wenn das
-// Impressum vollstaendig ist.
+// mitFussLinks setzt die Verweise in die Fusszeile: fest erscheint immer
+// (Grundpfeiler), legal (Impressum und Datenschutz) nur, wenn beide Seiten
+// auch antworten (alle sieben Pflichtangaben gesetzt, legal_felder.go). Ein
+// Verweis auf eine 404-Seite waere schlimmer als keiner; ohne Verweis waeren
+// die Seiten nach dem Freischalten von keiner Seite aus erreichbar (§ 5 DDG:
+// zwei Klicks).
 func mitFussLinks(html, fest, legal string) string {
 	if len(fehlendeLegalFelder()) > 0 {
 		legal = ""

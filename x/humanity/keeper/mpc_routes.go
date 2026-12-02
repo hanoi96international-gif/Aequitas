@@ -293,12 +293,6 @@ func newDiscoveringMPCNode(discover func() []mpc.Party) (*mpcNode, error) {
 	}, nil
 }
 
-func isLoopbackURL(u string) bool {
-	return strings.HasPrefix(u, "http://127.0.0.1") ||
-		strings.HasPrefix(u, "http://localhost") ||
-		strings.HasPrefix(u, "http://[::1]")
-}
-
 // TransportFor returns this party's transport for one registration.
 //
 // session must be unique per registration and identical on both parties;

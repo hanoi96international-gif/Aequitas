@@ -41,9 +41,10 @@ package keeper
 // AKTIV NUR, WENN NACHWEISE MOEGLICH SIND. Ein Nachweis gilt nur mit der
 // Bescheinigung eines im Konsens zugelassenen Coordinators
 // (bescheinigungPruefen: registerLeserAktiv + Validator-Schluessel im
-// Kettenregister). registerLeserAbUnix steht heute auf MaxInt64 -- es ist
-// also niemand zugelassen, und kein Nachweis koennte gelingen. Eine Pause
-// ohne Moeglichkeit, sie zu beenden, hielte Geld ohne Zeitgrenze zurueck.
+// Kettenregister). Solange registerLeserAb nicht erreicht ist, ist niemand
+// zugelassen, und kein Nachweis koennte gelingen (bis zum 28.10.2026 stand
+// registerLeserAbUnix auf MaxInt64). Eine Pause ohne Moeglichkeit, sie zu
+// beenden, hielte Geld ohne Zeitgrenze zurueck.
 // Darum: aktiv = Stichtag erreicht UND registerLeserAktiv. Vorher wird
 // niemand pausiert, der Endpunkt antwortet 409, eine proof_of_life im Block
 // ist Leerlauf -- fail-closed fuer die Pruefung (kein Nachweis ohne

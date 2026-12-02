@@ -89,7 +89,7 @@ type Transaction struct {
 	// behalten ihren Hash.
 	QuantenW *QuantenWAngaben `json:"quanten_w,omitempty"`
 	// FromDemurrageLost/ToDemurrageLost carry the exact AEQ amount the
-	// primary node decayed off Wallet/To via settleDemurrageLocked while
+	// primary node decayed off Wallet/To via settleDemurrageLockedCtx while
 	// processing this TX. Secondary nodes replay these exact numbers
 	// (ApplyTransferDelta/ApplySwapDelta/AddLiquidityDelta/RemoveLiquidityDelta)
 	// instead of recomputing decay from effectiveBalance() at replay time —
@@ -503,12 +503,10 @@ type BlockDAG struct {
 	// Signierschluessel -> registrierter Mensch, nur aus geprueften Bindungen
 	// (leitung_netz.go: ein Mensch, eine Stimme in der Leitung).
 	validatorMenschen sync.Map
-	// registerMenschen: dasselbe ab registerLeserAb, aus dem Kettenregister
-	// (validator_register_leser.go, menschAusRegister).
-	registerMenschen     sync.Map
-	registerMenschenZahl atomic.Int64
-	currentEpoch         *EpochCommittee // active block-producer committee for the current epoch
-	epochMu              sync.RWMutex    // guards currentEpoch and the register* fields below
+	// Ab registerLeserAb kommt der Mensch hinter einem Signierschluessel aus
+	// dem Kettenregister (validator_register_leser.go, menschAusRegister).
+	currentEpoch *EpochCommittee // active block-producer committee for the current epoch
+	epochMu      sync.RWMutex    // guards currentEpoch and the register* fields below
 	// Ab erzeugerSchnittAb (komitee_register.go): die zuletzt gemeldete
 	// Epoche und die zuletzt selbst berechnete Rangliste (fuer welchen Stand
 	// und welche Epoche).

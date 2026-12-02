@@ -49,7 +49,6 @@ package keeper
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -158,8 +157,6 @@ func (cs *ChainState) DiensteJetzt(now int64) []DienstAnmeldung {
 	})
 	return out
 }
-
-var errDienstAbgelehnt = errors.New("dienst abgelehnt")
 
 // handleVerifierDienst: POST eine Anmeldung.
 func (a *APIServer) handleVerifierDienst(w http.ResponseWriter, r *http.Request) {
