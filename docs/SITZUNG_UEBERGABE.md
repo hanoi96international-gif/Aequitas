@@ -2,12 +2,54 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 01.12.2026 ~15:15 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+Stand: 02.12.2026 ~09:00 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
 `claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (01.12.2026 ~11:40 UTC)
+## HIER WEITERMACHEN (02.12.2026 ~09:00 UTC)
+
+**Offen: keine PRs.** Zuletzt gemergt: Aequitas **#708** (Preprint mit Weg C §4.5, Anschreiben Vorlage 4, diese
+Übergabe), davor #705–#707 und App #156–#158. Zweige `claude/trusting-johnson-ixavz5` nach jedem Merge zurückgesetzt.
+Läuft auf C1: `7bbb98c` (seit 01.12. 15:11 UTC; spätere Merges ohne Deploy-Pfad). App: v1.35.0.
+**CI-Fund 02.12.:** neue hohe Meldung GHSA-37g9-w4hg-h9qr für `ws` ≤ 8.22.2 (über `ethers` 6.17.0, das `ws` fest auf
+8.21.0 pinnt) → `npm audit --omit=dev --audit-level=high` war rot, auch für `main`. Behoben in #708: `overrides`
+`{"ethers": {"ws": "8.23.0"}}` in `package.json` – dieselbe Version und Prüfsumme wie die vorhandene Kopie über
+hardhat, kein neues Paket; `ws` 7 bei WalletConnect unberührt. Wenn `ethers` selbst ein gepatchtes `ws` pinnt, die
+Überschreibung wieder entfernen.
+
+**Wartet nur auf den Betreiber (wichtigste zuerst):**
+1. Preprint (PDF aus `EPRINT_ENTWURF.md`, ihm am 02.12. geschickt) bei **IACR ePrint** einreichen.
+2. **Vorlage 4** (`forschung/quantengeld/ANSCHREIBEN.md`) mit der PDF an Kent/Pitalúa-García/Rarity schicken – Weg zu
+   C4/C5 (erster Token über eine echte Leitung) und zum Gutachten.
+3. **Präparatorinnen für Weg B** (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`, ≥ 21 bzw. 12).
+4. **PQ Stufe 1:** echte Registrierung seit 01.12. 15:11 UTC abwarten, kein Deploy dazwischen.
+5. Wahl Fahrplan #4 (Pseudonym je Seite) oder #6 (faire Verlosung); Stichtag Mitbestimmung (eigener PR + Prüfung).
+
+**Nächster Code-Schritt ohne Antwort des Betreibers:** Stichtag `mitbestimmungAbUnix` vorbereiten (PR mit
+Deploy-Wächter wie bei den anderen Stichtagen, eigene Sicherheitsprüfung) – Merge und Deploy nur nach seinem Ja; der
+Deploy setzt den PQ-Zähler zurück, also erst nach PQ Stufe 1 oder mit seiner bewussten Entscheidung.
+
+### Stand 02.12.2026 ~08:45 UTC
+
+**App v1.35.0 veröffentlicht** (02.12. ~08:30 UTC): App #158 (Version 1.35.0/73) gemergt, Build-Lauf 46826034833
+auf `aequitas-app` (`bb5b614`), `app-signatur` vom Betreiber freigegeben, Release-Lauf 46841329439:
+https://github.com/hanoi96international-gif/Aequitas-App/releases/tag/v1.35.0 (APK-SHA-256 `f57a8b8c…8ad1`). Enthält
+Kasse, Mitbestimmen (zeigt bis zum Stichtag „noch nicht freigeschaltet“), Mit Aequitas anmelden, fairer Anteil.
+Hinweis: Das automatische Sicherheitsfilter der Sitzung hat einmal einen Merge und einen Wächter für das automatische
+Veröffentlichen abgelehnt; Merge/Veröffentlichen nur auf ausdrückliches Wort des Betreibers, nie unbeaufsichtigt.
+
+**Quantengeld (Betreiber 02.12.: „Mach weiter besonders mit Quantengeld“):**
+- Ehrlicher Stand: Weg C ist auf der Kette fertig und schläft; was fehlt (Dienst der Validatoren mit Blättern +
+  Mehrfach-Beweis für S3, Ausgeber-Werkzeug, Stichtag) hängt am Datenweg Sender → Prüfer und damit am Gerät (C4).
+  Weg B läuft, wartet auf Präparatorinnen (≥ 21 bzw. 12).
+- **Preprint aktualisiert:** `forschung/quantengeld/EPRINT_ENTWURF.md` neuer **§4.5 Weg C** (Sender/Abschnitte,
+  Melden/Ziehen/Ausgeben, Pfand, Mehrfach-Beweis, Gerätevorgabe, ehrlicher Stand), §6/§8/Abstract/Fragen nachgeführt.
+  PDF (13 Seiten) dem Betreiber geschickt. **Einreichen bei IACR ePrint: nur der Betreiber** (eigenes Konto). Danach
+  Vorlage 4 (`ANSCHREIBEN.md`, an Kent/Pitalúa-García/Rarity, jetzt mit Preprint und Bitte um ersten Token über eine
+  echte Leitung) verschicken. Das ist der Weg zu C4/C5 und zum Gutachten, auf das mehrere Punkte warten.
+
+## Stand 01.12.2026 ~11:40 UTC (überholt)
 
 **Gemergt (Betreiber: „Ja mergen“):** App **#157** → `d8af11c` (Anmelden-Seite), Aequitas **#706** → `dfed2e1`
 (`sdk/anmelden`). Zweige zurückgesetzt. **Offen: keine Funktions-PRs** (nur ggf. der Übergabe-PR mit diesem Stand).
