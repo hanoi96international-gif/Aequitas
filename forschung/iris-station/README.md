@@ -116,6 +116,14 @@ python3 -m station auswerten --ordner mess/
 rm -rf mess/          # nach der Auswertung löschen
 ```
 
+**Referenzgerät gegen Eigenbau** (MESSPROTOKOLL Teil D): Bilder eines gekauften Scanners (RAW 640 × 480 oder PGM P5)
+einlesen und vergleichen; die Kriterien stehen vorher fest (`messung.GLEICHWERTIG`):
+
+```bash
+python3 -m station einlesen --ordner mess-referenz/ --pseudonym p01 --auge rechts --nr 0 --bild a.raw --iris-px 220 --einwilligung-liegt-vor
+python3 -m station vergleichen --eigenbau mess/ --referenz mess-referenz/
+```
+
 Vorschlag: 20 Personen × 2 Augen × 5 Aufnahmen an 2 Tagen. Die Auswertung nennt Echt- und Fremd-Abstände,
 FNMR/FMR je Schwelle und ehrlich, bis wohin die FMR belegt ist (Dreier-Regel: ohne Fehltreffer nur < 3/n).
 Mit 40 Augen sind das ca. 19.500 Fremd-Vergleiche, also eine belegte FMR von etwa 1 zu 6.500, nicht mehr.
@@ -127,6 +135,11 @@ bei Daugman (fremd um 0,45–0,5).
 
 Alle Schwellen in `qualitaet.py`, `lebend.py` und `merkmal.py` (`ZIEL_IRIS_PX`) sind **vorläufig**. Sie werden mit
 der echten Station gemessen und dann **nur verschärft**, nie gelockert, damit Bilder „durchkommen“.
+
+Seit 02.12.2026 sperrt `qualitaet.py` zusätzlich bei einem Iris-Durchmesser unter 200 px und berechnet bei jeder
+Aufnahme Messgrößen nach ISO/IEC 29794-6 (Graustufen-Bit, Kontrast Iris–Pupille und Iris–Sklera als Median-Kontrast
+ohne Glanzpunkte, Rundheit der Pupille, Randabstand; dazu die nutzbare Irisfläche aus open-iris). Sie stehen in der
+signierten Aufnahme unter `qualitaet`, sperren aber erst, wenn die Referenzmessung (Teil D) die Sollwerte liefert.
 
 ## Ehrliche Grenzen
 

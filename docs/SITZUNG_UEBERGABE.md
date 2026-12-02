@@ -2,12 +2,33 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 02.12.2026 ~09:00 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+Stand: 02.12.2026 ~nachmittags (Sitzung „Mach weiter mit der Übergabe“, Zweig
 `claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (02.12.2026 ~09:00 UTC)
+## HIER WEITERMACHEN (02.12.2026, nachmittags)
+
+**Iris – Entscheidungshilfe für den Betreiber (Gespräch 02.12.):** Er will investieren, aber nur in etwas, das sicher
+funktioniert. Empfehlung: **gekaufter, normgerechter Scanner als Referenz** (IriShield USB MK 2120U, ~189 €; laut
+Herstellerhandbuch RAW-Ausgabe 8 Bit, 640 × 480, ISO/IEC 19794-6; SDK Windows/**Linux nur x86-64**/Android – also
+Laptop oder Handy, **kein Pi/Jetson**; Lebend-Erkennung nicht gefunden). Vor dem Kauf drei Fragen an IriTech
+(collaboration@iritech.com): Linux aarch64? RAW ohne Zusatzlizenz? Lebend-Erkennung? Eigenbau parallel als günstiges
+Experiment, **nach der Norm, nicht nach dem Produkt** (Patente), und gegen den Scanner messen. Einschätzung ehrlich:
+bessere Bilder als der Scanner unwahrscheinlich; Vorsprung des Eigenbaus liegt in Lebend-Erkennung (LEDs einzeln),
+zwei Augen, Offenheit, Dezentralität. Jetson: kein Muss; Kandidat später für Prüfstelle/Ortsgruppen-Box.
+
+**Gebaut (Zweig, PR folgt):** `forschung/iris-station`:
+- `qualitaet.py`: sperrt neu bei Iris < 200 px; Messgrößen nach ISO/IEC 29794-6 bei jeder Aufnahme (Graustufen-Bit,
+  Median-Kontrast Iris–Pupille/Iris–Sklera ohne Glanzpunkte, Rundheit, Randabstand), nutzbare Irisfläche aus
+  open-iris – protokolliert in der signierten Aufnahme, **sperren erst nach der Referenzmessung**.
+- `einlesen.py` + Befehl `einlesen`: RAW 640 × 480 / PGM P5 streng; `messung.referenz_einlesen`.
+- Befehl `vergleichen`: Eigenbau gegen Referenz, geräteübergreifend, feste Kriterien `messung.GLEICHWERTIG`
+  (vorher festgelegt; < 5 Augen = kein Urteil), Sollwerte = 5-%-Quantil der Referenz.
+- Doku: Bauanleitung „Sollwerte nach Norm“ (und Korrektur: 200 px ist unser Sollwert, kein geprüfter Normwert),
+  MESSPROTOKOLL Teil D, README. Tests 146 grün (20 neu), Mutationsprobe 13/13.
+
+### Stand 02.12.2026 ~09:00 UTC
 
 **Offen: keine PRs.** Zuletzt gemergt: Aequitas **#708** (Preprint mit Weg C §4.5, Anschreiben Vorlage 4, diese
 Übergabe), davor #705–#707 und App #156–#158. Zweige `claude/trusting-johnson-ixavz5` nach jedem Merge zurückgesetzt.

@@ -65,6 +65,44 @@ Messung: genau festhalten, nicht die Schwellen lockern.
 - [ ] `anteil-pruefen` bei jedem der drei Betreiber: jeder sieht nur seinen eigenen Anteil.
 - [ ] Ein Zeichen in der Aufnahme-Datei ändern: `pruefen` meldet UNGÜLTIG.
 
+## Teil D: Referenzgerät gegen Eigenbau
+
+Ziel: Messen statt hoffen. Dieselben Personen mit **beiden** Geräten, damit sich zeigt, ob der Eigenbau so gut
+erkennt wie ein gekaufter, normgerechter Scanner (z. B. IriShield USB MK 2120U: 640 × 480, 8 Bit, ISO/IEC 19794-6,
+Ausgabe RAW über das SDK am Laptop). Beide Ordner verschlüsselt, getrennt, nach der Auswertung löschen.
+
+1. **Kriterien gelten ab jetzt fest** (`messung.GLEICHWERTIG`), damit niemand sie nach der Messung passend macht.
+   Der Eigenbau gilt als **gleichwertig**, wenn alle drei erfüllt sind:
+   - Echt-Mittel ≤ Echt-Mittel der Referenz + 0,05;
+   - FNMR bei Schwelle 0,32 ≤ FNMR der Referenz + 10 Prozentpunkte;
+   - kleinster Fremd-Abstand des Eigenbaus ≥ 0,40.
+
+   Mit weniger als 5 Augen je Gerät gibt es **kein Urteil** (nie „gleichwertig“ aus Mangel an Daten).
+2. **Referenzgerät:** einmal den Iris-Durchmesser in einem Referenzbild messen (z. B. 220 px). Je Aufnahme das
+   RAW-Bild speichern (640 × 480, 8 Bit; andere Formate vorher in PGM P5 umwandeln) und sofort einlesen:
+   ```bash
+   python3 -m station einlesen --ordner ~/mess-referenz --pseudonym p07 --auge rechts --nr 0 \
+       --bild aufnahme.raw --iris-px 220 --konfig station.json --einwilligung-liegt-vor
+   shred -u aufnahme.raw     # das Bild nicht aufheben
+   ```
+   Gespeichert werden nur Merkmal und Qualitätswerte, keine Bilder. Das Merkmal rechnet dasselbe open-iris.
+3. **Eigenbau:** wie Teil A, Ordner `~/mess` (`messen` speichert jetzt die Qualitätswerte mit).
+4. **Vergleichen:**
+   ```bash
+   python3 -m station vergleichen --eigenbau ~/mess --referenz ~/mess-referenz
+   ```
+   Ausgabe: beide Geräte für sich, **geräteübergreifend** (dasselbe Auge mit beiden Geräten – passt das Merkmal
+   zusammen?), die Kriterien, `gleichwertig` (true/false/null) und **Sollwerte**: je Qualitätsgröße das untere
+   5-%-Quantil der Referenz (ab 10 Werten) und welcher Anteil des Eigenbaus es erreicht.
+5. **Festhalten:** Ergebnis in `ERGEBNISSE_<Datum>.md`; die Sollwerte als PR in `qualitaet.py` eintragen (nur
+   verschärfen). Ist der Eigenbau nicht gleichwertig: die Ausgabe zeigt, woran es liegt (Graustufen = Schärfe oder
+   Licht, Kontrast = Beleuchtung, Rundheit = Lid oder Blick, nutzbare Fläche = Wimpern, Spiegelungen) – nachbessern
+   und neu messen, oder das Referenzgerät für die Aufnahme nehmen.
+
+| Pseudonym | Auge | Nr | Gerät | Ergebnis | Iris px | Graustufen-Bit | Kontrast I–P | nutzbare Iris | Bemerkung |
+|---|---|---|---|---|---|---|---|---|---|
+| p01 | rechts | 0 | Referenz | | | | | | |
+
 ## Danach
 
 - [ ] Ergebnisse (nur zusammengefasste Zahlen) in `forschung/iris-station/ERGEBNISSE_<Datum>.md`.

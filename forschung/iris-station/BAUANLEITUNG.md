@@ -273,6 +273,30 @@ der Glanzpunkt zwischen den beiden Bildern; bei einem flachen Ausdruck nicht. Da
 | ☐ | Pupillen ziehen sich nach dem weißen Blitz zusammen | ja |
 | ☐ | Testbilder gelöscht | ja |
 
+### Sollwerte nach Norm (Stand 02.12.2026)
+
+Gebaut wird **nach der Norm, nicht nach einem Produkt**: Was gute Iris-Scanner liefern, steht in öffentlichen
+Normen; die Konstruktion eines bestimmten Geräts nachzubauen, brächte dessen Patente, aber nicht dessen Optik und
+Firmware.
+
+| Größe | Sollwert | Woher | Wird geprüft |
+|---|---|---|---|
+| Bildformat | 8 Bit Graustufen, nahes Infrarot | ISO/IEC 19794-6 (Austauschformat) | Kamera ohne IR-Filter, Graustufen |
+| Iris-Durchmesser | **≥ 200 px** | unser Sollwert (Abschnitt 9) | **sperrt** (`qualitaet.py`) |
+| Graustufen-Ausnutzung der Iris | Norm: mindestens 6 Bit nutzbare Information | ISO/IEC 29794-6 | gemessen, sperrt noch nicht |
+| Kontrast Iris–Pupille, Iris–Sklera | aus der Referenzmessung | ISO/IEC 29794-6 (Messgröße) | gemessen, sperrt noch nicht |
+| Rundheit der Pupille (Lid, Blickrichtung) | aus der Referenzmessung | ISO/IEC 29794-6 (Messgröße) | gemessen, sperrt noch nicht |
+| Randabstand der Iris | aus der Referenzmessung | ISO/IEC 29794-6 (Messgröße) | gemessen; „ganz im Bild“ sperrt schon |
+| Nutzbare Irisfläche (unverdeckt) | aus der Referenzmessung; heute ≥ 50 % | ISO/IEC 29794-6 (Messgröße) | open-iris-Maske; 50 % sperrt schon |
+| Pupille/Iris | 0,15–0,75 | natürlicher Bereich | **sperrt** |
+
+**Warum noch nicht alles sperrt:** Der Normtext mit seinen Empfehlungswerten ist nicht frei verfügbar, und eine
+geratene Grenze könnte echte Augen grundlos abweisen (das künstliche Testauge hat z. B. 5,7 Bit). Die Formeln in
+`qualitaet.py` folgen den Begriffen der Norm, sind aber unsere eigenen. Die Grenzen kommen deshalb aus der
+**Messung mit einem Referenzgerät** (`MESSPROTOKOLL.md` Teil D): Mindestwert = unteres 5-%-Quantil dessen, was ein
+gekaufter, normgerechter Scanner (z. B. IriShield, 640 × 480, RAW) bei denselben Augen erreicht. Danach werden sie
+als PR eingetragen und gelten fest.
+
 ---
 
 ## 9. Warum die Werte sicher und ausreichend sind (Rechnung)
@@ -286,8 +310,10 @@ von **zwei** LEDs (außen und Mitte; die mittlere ist etwas weiter weg und schr�
 25 W/m², immer noch 4-fach. Eine Aufnahme dauert wenige Sekunden.
 
 **Auflösung:** Camera Module 3 Wide: Brennweite 2,75 mm, Pixel 1,4 µm, 4608 × 2592. Iris 12 mm in 8 cm Abstand:
-12 mm × 2,75 ÷ (80 − 2,75) ≈ 0,43 mm auf dem Sensor ≈ **305 px** (7 cm: ca. 350 px, 9 cm: ca. 270 px). Empfehlung
-der Norm (ISO/IEC 29794-6): mindestens ca. 200 px. Weicht der Augenabstand einer Person von 6,3 cm ab (typisch
+12 mm × 2,75 ÷ (80 − 2,75) ≈ 0,43 mm auf dem Sensor ≈ **305 px** (7 cm: ca. 350 px, 9 cm: ca. 270 px). Unser
+Sollwert: mindestens **200 px** (Abnahme; die Software sperrt darunter). Die Norm ISO/IEC 29794-6 misst die
+Iris-Größe als Qualitätsmerkmal; ihren genauen Empfehlungswert haben wir nicht nachgelesen (der Normtext ist nicht
+frei), deshalb nennen wir ihn hier nicht. Weicht der Augenabstand einer Person von 6,3 cm ab (typisch
 5,4–7,4 cm), liegt die Iris bis ca. 5 mm neben der Bildmitte; das Weitwinkel-Bild deckt das ab.
 
 **Licht:** Mit ca. 9–19 W/m² am Auge, f/2.2 und 8 ms Belichtung kommen nach Überschlag einige hundert Elektronen je
