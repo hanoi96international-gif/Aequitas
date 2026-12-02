@@ -2,12 +2,30 @@
 
 **Zuerst lesen.** Diese Liste wird nach jedem Merge und jedem größeren Schritt aktualisiert,
 damit eine Sitzung, die am Nutzungslimit abbricht, ohne Rückfragen weitermachen kann.
-Stand: 02.12.2026 ~08:45 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
+Stand: 02.12.2026 ~09:00 UTC (Sitzung „Mach weiter mit der Übergabe“, Zweig
 `claude/trusting-johnson-ixavz5` in allen vier Repos). Frühere Sitzungen stehen weiter unten.
 Auftrag des Betreibers (27.11.): „Erstmal alles wegen Fördergeld vergessen. Aequitas komplett auf die
 Beine bringen, weiter mit Quantengeld, dass es endlich eine Revolution ist.“
 
-## HIER WEITERMACHEN (02.12.2026 ~08:45 UTC)
+## HIER WEITERMACHEN (02.12.2026 ~09:00 UTC)
+
+**Offen: keine PRs.** Zuletzt gemergt: Aequitas **#708** (Preprint mit Weg C §4.5, Anschreiben Vorlage 4, diese
+Übergabe), davor #705–#707 und App #156–#158. Zweige `claude/trusting-johnson-ixavz5` nach jedem Merge zurückgesetzt.
+Läuft auf C1: `7bbb98c` (seit 01.12. 15:11 UTC; spätere Merges ohne Deploy-Pfad). App: v1.35.0.
+
+**Wartet nur auf den Betreiber (wichtigste zuerst):**
+1. Preprint (PDF aus `EPRINT_ENTWURF.md`, ihm am 02.12. geschickt) bei **IACR ePrint** einreichen.
+2. **Vorlage 4** (`forschung/quantengeld/ANSCHREIBEN.md`) mit der PDF an Kent/Pitalúa-García/Rarity schicken – Weg zu
+   C4/C5 (erster Token über eine echte Leitung) und zum Gutachten.
+3. **Präparatorinnen für Weg B** (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`, ≥ 21 bzw. 12).
+4. **PQ Stufe 1:** echte Registrierung seit 01.12. 15:11 UTC abwarten, kein Deploy dazwischen.
+5. Wahl Fahrplan #4 (Pseudonym je Seite) oder #6 (faire Verlosung); Stichtag Mitbestimmung (eigener PR + Prüfung).
+
+**Nächster Code-Schritt ohne Antwort des Betreibers:** Stichtag `mitbestimmungAbUnix` vorbereiten (PR mit
+Deploy-Wächter wie bei den anderen Stichtagen, eigene Sicherheitsprüfung) – Merge und Deploy nur nach seinem Ja; der
+Deploy setzt den PQ-Zähler zurück, also erst nach PQ Stufe 1 oder mit seiner bewussten Entscheidung.
+
+### Stand 02.12.2026 ~08:45 UTC
 
 **App v1.35.0 veröffentlicht** (02.12. ~08:30 UTC): App #158 (Version 1.35.0/73) gemergt, Build-Lauf 46826034833
 auf `aequitas-app` (`bb5b614`), `app-signatur` vom Betreiber freigegeben, Release-Lauf 46841329439:
