@@ -798,7 +798,6 @@ type vierStand struct {
 	root     string
 	guthaben map[string]string
 	nonces   map[string]uint64
-	ausgang  int
 }
 
 func (n *vierKnotenNetz) standVon(k *vierKnoten) vierStand {

@@ -183,7 +183,7 @@ func (cs *ChainState) LoadNonce(address string) uint64 {
 // MigrateEVMFromGoState, none of which run inside a cs.mu-held critical
 // section). For callers that DO already hold cs.mu inside an atomic
 // Go-state operation and need this write to join that operation's
-// cs.activeTx, use saveStorageSlotLocked instead — see its own comment for
+// cs.activeTx, use saveStorageSlotLockedCtx instead — see its own comment for
 // why these can't simply be the same function (audit 2026-06-28
 // Gesamtaudit, P0-1: reading cs.activeTx without holding cs.mu first is a
 // real data race against any concurrent cs.mu-locked operation, the same
@@ -212,7 +212,7 @@ func (cs *ChainState) SaveStorageSlot(address, slot, value string) error {
 // "writes via cs.db directly, safe to call without holding cs.mu" contract
 // as SaveStorageSlot itself (see its own comment) — EVMEngine's callers
 // here don't hold cs.mu, so this must never try to join cs.activeTx the way
-// saveStorageSlotLocked does.
+// saveStorageSlotLockedCtx does.
 func (cs *ChainState) SaveStorageSlots(address string, slots map[string]string) error {
 	if cs.db == nil || len(slots) == 0 {
 		return nil
@@ -238,11 +238,12 @@ ON CONFLICT (address, slot) DO UPDATE SET value = EXCLUDED.value`
 	return err
 }
 
-// saveStorageSlotLocked is SaveStorageSlot's body for callers that already
+// saveStorageSlotLockedCtx is SaveStorageSlot's body for callers that already
 // hold cs.mu inside an atomic Go-state operation (e.g. syncBalanceLocked,
 // itself only ever called while cs.mu is held — see its own doc comment).
-// Routes through cs.dbExec() so this write joins cs.activeTx when one is
-// set, making the EVM mirror slot commit or roll back together with the
+// Routes through cs.dbExecCtx(ctx) so this write joins the transaction in ctx
+// (or cs.activeTx) when one is set, making the EVM mirror slot commit or roll
+// back together with the
 // Go-state mutation it derives from, instead of auto-committing
 // independently a moment before a later step in the same operation fails.
 //
@@ -256,13 +257,6 @@ ON CONFLICT (address, slot) DO UPDATE SET value = EXCLUDED.value`
 // already committed it on a separate connection. eth_call/V7 dry-runs/
 // wallet RPC reads from evm_storage, so this could surface as "already
 // registered" against a wallet whose actual registration never completed.
-// saveStorageSlotLocked is the context.Background()-calling wrapper kept for
-// callers not yet migrated to thread ctx explicitly — see dbExecCtx's
-// comment for the migration this is part of.
-func (cs *ChainState) saveStorageSlotLocked(address, slot, value string) error {
-	return cs.saveStorageSlotLockedCtx(context.Background(), address, slot, value)
-}
-
 func (cs *ChainState) saveStorageSlotLockedCtx(ctx context.Context, address, slot, value string) error {
 	if cs.db == nil {
 		return nil
@@ -725,7 +719,7 @@ func (cs *ChainState) syncBalanceLocked(contractAddr string, addrs ...string) {
 // (slot 4), with nothing durable recording a failure.
 //
 // FIX (audit 2026-06-28 Gesamtaudit, P0-1): these calls now use
-// saveStorageSlotLocked, not SaveStorageSlot — this function's own
+// saveStorageSlotLockedCtx, not SaveStorageSlot — this function's own
 // precondition (caller already holds cs.mu) is exactly what makes that
 // safe, and (when called synchronously, pre-Phase-6) is what let the EVM
 // mirror slot writes join the SAME SQL transaction (cs.activeTx) as
@@ -736,7 +730,7 @@ func (cs *ChainState) syncBalanceLocked(contractAddr string, addrs ...string) {
 // RetryEVMMirrorSyncQueue (started from NewAPIServer) catches up later.
 //
 // FIX (performance audit 2026-07-06): this used to issue up to 4 separate
-// saveStorageSlotLocked round trips per address (balanceOf, isHuman,
+// saveStorageSlotLockedCtx round trips per address (balanceOf, isHuman,
 // lastActivity, lastDemurrage) — every daily distribution round calls this
 // with every human's address, so that was up to 4×N sequential DB writes
 // held under cs.mu, growing with the human count. Every slot write across

@@ -1109,14 +1109,6 @@ func (cs *ChainState) umzugAnwendenLocked(ctx context.Context, tx *Transaction, 
 	return fmt.Errorf("keine Umzugs-Art: %q", tx.Type)
 }
 
-func istUmzugTxArt(t string) bool {
-	switch t {
-	case umzugCodeTxArt, umzugAnkuendigenTxArt, umzugWiderrufTxArt, umzugVollzugTxArt, pqZusageTxArt:
-		return true
-	}
-	return false
-}
-
 // ------------------------------------------------------------ API
 
 const burstUmzugJeIP = 10

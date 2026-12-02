@@ -28,7 +28,7 @@ Technisch lösbar, inklusive StateRoot: Der Wurzelwert ist ein XOR-Akkumulator �
 
 **Der Haken ist nicht technisch.**
 
-`settleDemurrageLocked` lässt untätige Guthaben verfallen und schüttet den Verfall anteilig in die Pools zurück, 20 % davon in genau den UBI-Pool. Das ist der Anti-Hortungs-Mechanismus der Kette.
+`settleDemurrageLockedCtx` lässt untätige Guthaben verfallen und schüttet den Verfall anteilig in die Pools zurück, 20 % davon in genau den UBI-Pool. Das ist der Anti-Hortungs-Mechanismus der Kette.
 
 Nicht abgeholtes UBI läge außerhalb des Kontoguthabens und würde damit **nicht verfallen**. Wer nicht abholt, entgeht der Demurrage — Nicht-Abholen wird zur profitablen Strategie. Das kehrt die Absicht des Mechanismus um, und zwar nicht als Randfall, sondern für jeden, der es merkt.
 

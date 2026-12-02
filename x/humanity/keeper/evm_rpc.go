@@ -189,7 +189,6 @@ type EVMRPCServer struct {
 	dag   *BlockDAG
 	state *ChainState
 	evm   *EVMEngine
-	mu    sync.Mutex // guards all map fields below against concurrent writes
 	// The six txHash-keyed caches moved into shards; see txMetaShard below for
 	// why, and what it replaced.
 	txMeta [txMetaShardCount]txMetaShard
@@ -1458,7 +1457,8 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 	}
 
 	// Receipt metadata is keyed by txHash and shared across senders, so it
-	// belongs under mu rather than a per-sender lock. Taken separately and
+	// belongs under its txHash shard's lock (sh.mu) rather than a per-sender
+	// lock. Taken separately and
 	// briefly, after the nonce lock is released, so the two never nest.
 	// Phasenuhr fuer die Metadaten-Shards -- siehe rpc_phase_stats.go:
 	// unaccounted_in_send_ms stand am 06.09.2026 bei 55,55 ms, also 30 % der

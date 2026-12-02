@@ -921,23 +921,6 @@ func (cs *ChainState) DB() *sql.DB { return cs.db }
 // (never called). Removed to eliminate a future deadlock trap where a
 // developer might call acquireStateLock inside a function already holding cs.mu.
 
-// beginStateTx starts a SERIALIZABLE PostgreSQL transaction for critical
-// state mutations. The caller is responsible for calling Commit or Rollback.
-// Returns nil if no DB is configured (in-memory/file mode).
-func (cs *ChainState) beginStateTx() *sql.Tx {
-	if cs.db == nil {
-		return nil
-	}
-	// P0-7: SERIALIZABLE prevents phantom reads that could violate
-	// totalSupply = humans * 1000 invariant under concurrent writes.
-	tx, err := cs.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelSerializable})
-	if err != nil {
-		fmt.Printf("[DB] Warning: could not begin state tx: %v\n", err)
-		return nil
-	}
-	return tx
-}
-
 // P3-9: validate pool addresses at startup to catch typos early
 func validatePoolAddresses() {
 	for _, addr := range []string{validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr} {
@@ -2168,20 +2151,16 @@ func (cs *ChainState) getConfigValueExistsCtx(ctx context.Context, key string) (
 	return v, true
 }
 
-// deleteConfigValue removes key from chain_config entirely and returns an
-// error if the write failed. Used by restoreFromRollback to undo a block
-// that set a StateRoot-relevant config key for the first time (setConfigValue
-// alone can't represent "this key must not exist" — see configValueSnapshot).
-// Routes through cs.dbExec() for the same reason as setConfigValue. Same
-// cs.mu-held precondition as getConfigValue.
-func (cs *ChainState) deleteConfigValue(key string) error {
-	return cs.deleteConfigValueCtx(context.Background(), key)
-}
-
-// deleteConfigValueCtx ist deleteConfigValue ueber ctx gefuehrt. Der Loeschung
-// muss dieselbe Transaktion tragen wie den Aenderungen daneben: sonst kann ein
-// Ruecklauf die Konten zuruecknehmen und den Konfigurationsschluessel stehen
-// lassen -- und genau dieser Schluessel geht in den StateRoot ein.
+// deleteConfigValueCtx removes key from chain_config entirely and returns an
+// error if the write failed. Used by restoreFromRollbackLockedCtx to undo a
+// block that set a StateRoot-relevant config key for the first time
+// (setConfigValue alone can't represent "this key must not exist" — see
+// configValueSnapshot). Same cs.mu-held precondition as getConfigValue.
+//
+// Die Loeschung muss dieselbe Transaktion tragen wie die Aenderungen daneben
+// (ctx): sonst kann ein Ruecklauf die Konten zuruecknehmen und den
+// Konfigurationsschluessel stehen lassen -- und genau dieser Schluessel geht in
+// den StateRoot ein.
 func (cs *ChainState) deleteConfigValueCtx(ctx context.Context, key string) error {
 	if cs.db == nil {
 		return nil
@@ -3161,25 +3140,6 @@ func (cs *ChainState) saveAccountsToDBBatch(accs []*AccountState) error {
 	return cs.saveAccountsToDBBatchCtx(context.Background(), accs)
 }
 
-// writeDollarParam writes "$<n><suffix>" (e.g. "$7::boolean,") to sb —
-// shared by saveAccountsToDBBatchCtx and savePendingTxsBatchExec's
-// multi-row VALUES-list construction, in place of a per-placeholder
-// fmt.Sprintf call (see saveAccountsToDBBatchCtx's own FIX comment for the
-// measured allocation cost that replaced). Uses strconv.AppendInt into a
-// stack-local scratch array rather than strconv.Itoa: Itoa still allocates
-// one string per call (confirmed via a follow-up memory profile — it
-// showed up as strconv.formatBits, 11% of this benchmark's total
-// allocations, after the first pass replaced Sprintf+Join but kept Itoa),
-// while AppendInt writes digits directly into a slice the caller already
-// owns, with no allocation for n's range here (a handful of digits at
-// most — batch sizes are bounded by transferBatchMaxSize).
-func writeDollarParam(sb *strings.Builder, n int, suffix string) {
-	var buf [20]byte
-	sb.WriteByte('$')
-	sb.Write(strconv.AppendInt(buf[:0], int64(n), 10))
-	sb.WriteString(suffix)
-}
-
 // kontenStueck: so viele Konten schreibt saveAccountsToDBBatchCtx hoechstens
 // in EINEM Statement. Jede Verbindung des Knotens laeuft mit
 // statement_timeout=5000 ms (NewChainState). Die Tagesrunde schrieb alle
@@ -3560,7 +3520,7 @@ func nowUnix() int64 {
 // LastActivityAt — without writing anything. This is what every balance
 // read (GetBalance, /api/balance, /api/humans, etc.) should show, so the
 // number displayed always reflects live decay even between the
-// lazy-settlement points (see settleDemurrageLocked) where it actually
+// lazy-settlement points (see settleDemurrageLockedCtx) where it actually
 // gets written to the stored Balance field. Caller must hold at least a
 // read lock.
 func effectiveBalance(acc *AccountState) Decimal {
@@ -3607,7 +3567,7 @@ func effectiveBalance(acc *AccountState) Decimal {
 	return fairShare.Add(excess.MulFloat(factor))
 }
 
-// settleDemurrageLocked actually writes off the decay computed by
+// settleDemurrageLockedCtx actually writes off the decay computed by
 // effectiveBalance into acc.Balance, and gives what was lost entirely to the
 // UBI pool (umverteilenAnAlleCtx; until 24.09.2026 it used the swap fee's
 // 40/30/20/10 split). This is called
@@ -3618,7 +3578,7 @@ func effectiveBalance(acc *AccountState) Decimal {
 // that exact moment. Caller must hold cs.mu (write lock).
 // Returns the amount that was decayed (0 if nothing was settled) so callers
 // on the primary node can attach it to the queued Transaction — secondary
-// nodes replay this exact figure via applyDemurrageLossLocked instead of
+// nodes replay this exact figure via applyDemurrageLossLockedCtx instead of
 // recomputing it themselves (which would use their own wall-clock time and
 // diverge from the primary's StateRoot; see ApplyTransferDelta etc.).
 // Returns an error (audit fresh-pass finding, 2026-06-30 — same class as
@@ -3628,12 +3588,6 @@ func effectiveBalance(acc *AccountState) Decimal {
 // that credit failed. Every call site already runs inside
 // runAtomicWithOutbox (directly or via its caller), so returning the error
 // here lets it reach that transaction's fn() and trigger a real rollback.
-func (cs *ChainState) settleDemurrageLocked(acc *AccountState) (Decimal, error) {
-	return cs.settleDemurrageLockedCtx(context.Background(), acc)
-}
-
-// settleDemurrageLockedCtx is settleDemurrageLocked's real implementation —
-// see dbExecCtx's comment for the migration this is part of.
 func (cs *ChainState) settleDemurrageLockedCtx(ctx context.Context, acc *AccountState) (Decimal, error) {
 	// P0-FIX: pool addresses are tokenomics infrastructure — never apply
 	// demurrage to them. Doing so would drain pool balances incorrectly.
@@ -3679,7 +3633,7 @@ func (cs *ChainState) settleDemurrageLockedCtx(ctx context.Context, acc *Account
 	return lost, nil
 }
 
-// applyDemurrageLossLocked applies a demurrage loss already decided by the
+// applyDemurrageLossLockedCtx applies a demurrage loss already decided by the
 // primary node (lost, in AEQ) directly to acc's balance and redistributes it
 // to the tokenomics pools, WITHOUT consulting effectiveBalance()/nowUnix().
 // Used exclusively by secondary-node replay (the "Delta" functions below) so
@@ -3691,19 +3645,12 @@ func (cs *ChainState) settleDemurrageLockedCtx(ctx context.Context, acc *Account
 // Caller must hold cs.mu (write lock).
 // FIX (audit 2026-06-30 monster audit, P1-02): used to swallow
 // distributeSwapFee's error as a warn-only log line — the same class of bug
-// already fixed for settleDemurrageLocked and enforceWealthCapLocked (see
+// already fixed for settleDemurrageLockedCtx and enforceWealthCapLocked (see
 // ApplyTransferDelta's comment). A failure here means acc.Balance was
 // already decremented in-memory but the matching pool credit never
 // persisted: exactly the silent value-loss / StateRoot-divergence risk the
 // audit flagged. Now returns the error so every Delta-replay call site can
 // reject the block instead of continuing on divergent state.
-// applyDemurrageLossLocked is the context.Background()-calling wrapper kept
-// for callers not yet migrated to thread ctx explicitly — see dbExecCtx's
-// comment for the migration this is part of.
-func (cs *ChainState) applyDemurrageLossLocked(acc *AccountState, lost float64) error {
-	return cs.applyDemurrageLossLockedCtx(context.Background(), acc, lost)
-}
-
 func (cs *ChainState) applyDemurrageLossLockedCtx(ctx context.Context, acc *AccountState, lost float64) error {
 	if lost <= 0 || isTokenomicsPoolAddress(acc.Address) {
 		return nil
@@ -3744,7 +3691,7 @@ func (cs *ChainState) applyDemurrageLossLockedCtx(ctx context.Context, acc *Acco
 // acquiring it (another goroutine may have loaded it in between).
 //
 // fn MUST be pure. effectiveBalance, IsHuman, TUsdBalance and LPShares only
-// read AccountState fields; settleDemurrageLocked — which actually writes
+// read AccountState fields; settleDemurrageLockedCtx — which actually writes
 // decay off — is deliberately not reachable from here and keeps its
 // documented write-lock contract.
 func (cs *ChainState) readAccount(address string, fn func(*AccountState)) {
@@ -4285,7 +4232,7 @@ func (cs *ChainState) distributeLPPoolLocked(ctx context.Context, verteiltAm int
 		return nil, nil
 	}
 
-	// E3 fix: settle demurrage for ALL LP holders FIRST. settleDemurrageLocked
+	// E3 fix: settle demurrage for ALL LP holders FIRST. settleDemurrageLockedCtx
 	// credits demurrage fees to pool addresses (including lpPoolAddr), so the
 	// pool balance may increase during this loop. Reading poolAcc.Balance before
 	// this loop would miss those newly-credited fees, and zeroing the pool at
@@ -4394,7 +4341,7 @@ func (cs *ChainState) distributeLPPoolLocked(ctx context.Context, verteiltAm int
 // (amountPerHuman, totalHumans) pair, broadcast as ONE TX that every
 // secondary applied via ApplyUBIDelta — crediting amountPerHuman to every
 // human, but never replaying the demurrage settlement below. On the
-// primary, settleDemurrageLocked reduces each human's balance AND credits
+// primary, settleDemurrageLockedCtx reduces each human's balance AND credits
 // the pool BEFORE the equal split is computed; a human with zero accrued
 // demurrage and one with significant accrued demurrage both received the
 // exact same broadcast credit, but only the primary's own in-memory state
@@ -4513,7 +4460,7 @@ func (cs *ChainState) distributeUBIPoolSammelndLocked(ctx context.Context, verte
 		return nil, nil
 	}
 
-	// E3-FIX for UBI: settle demurrage for ALL humans FIRST. settleDemurrageLocked
+	// E3-FIX for UBI: settle demurrage for ALL humans FIRST. settleDemurrageLockedCtx
 	// credits 20% of each human's decay to ubiPoolAddr. Reading the pool balance
 	// BEFORE this loop would miss those credits; zeroing AFTER distributes them.
 	// Same fix applied to DistributeLPPool. Capture each human's own loss for
@@ -4534,7 +4481,7 @@ func (cs *ChainState) distributeUBIPoolSammelndLocked(ctx context.Context, verte
 		merkeUBIErgebnis(ubiErgebnisTopfLeer)
 		return nil, nil
 	}
-	// P0-FIX: Do NOT call settleDemurrageLocked on the pool account itself —
+	// P0-FIX: Do NOT call settleDemurrageLockedCtx on the pool account itself —
 	// pool addresses are tokenomics infrastructure and must never have demurrage applied.
 	total := poolAcc.Balance.Float()
 	// floor6, not the raw quotient — see floor6's own comment. The credit below
@@ -4859,7 +4806,7 @@ type DemurrageStatus struct {
 }
 
 // GetDemurrageStatus reports where address stands relative to the
-// demurrage grace period, and — like settleDemurrageLocked — has a side
+// demurrage grace period, and — like settleDemurrageLockedCtx — has a side
 // effect: the first time this is called once the account has entered the
 // 14-day warning window, it flips Demurrage14DayWarningShown so the
 // one-time notice isn't repeated on every subsequent login within that
@@ -5636,7 +5583,7 @@ func (cs *ChainState) applyDistributionRoundMarkerDeltaLocked(ctx context.Contex
 // neither was idle long enough to decay) — callers must attach these to the
 // queued Transaction so secondary nodes replay the exact same numbers
 // instead of recomputing decay at their own wall-clock time (see
-// applyDemurrageLossLocked).
+// applyDemurrageLossLockedCtx).
 func (cs *ChainState) Transfer(from, to string, amount float64) (float64, float64, error) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -6403,7 +6350,7 @@ func (cs *ChainState) transferMutateLocked(ctx context.Context, from, to string,
 // Returns (netAmountCredited, fromDemurrageLost, toDemurrageLost, err) — the
 // two demurrage figures must be attached to the queued Transaction so
 // secondary nodes replay the exact decay instead of recomputing it (see
-// applyDemurrageLossLocked).
+// applyDemurrageLossLockedCtx).
 func (cs *ChainState) TransferWithV7Fee(from, to string, amount float64) (float64, float64, float64, error) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -7765,7 +7712,7 @@ func (cs *ChainState) TotalHumans() int {
 // mutate the actual stored balance just by displaying it, and showing
 // the raw stored value would make the UI lag behind real decay until
 // that specific account next did something that triggered
-// settleDemurrageLocked.
+// settleDemurrageLockedCtx.
 func (cs *ChainState) GetAllAccounts() []*AccountState {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
@@ -8134,9 +8081,8 @@ func xorInto(dst *[32]byte, src [32]byte) {
 // fmt.Sprintf's own overhead (reflection-based formatting, an intermediate
 // string allocation before the final []byte(s) conversion for hashing), not
 // the sha256 computation itself. Rewritten to build the identical byte
-// sequence directly via strconv.AppendInt into a stack-local scratch array
-// (same technique as writeDollarParam elsewhere in this file), skipping the
-// intermediate string entirely.
+// sequence directly via strconv.AppendInt into a stack-local scratch array,
+// skipping the intermediate string entirely.
 //
 // CONSENSUS-CRITICAL: the exact byte sequence fed to sha256.Sum256 below
 // MUST remain byte-for-byte identical to the old Sprintf-built string, or
@@ -8565,7 +8511,7 @@ func (cs *ChainState) CalcPhase() int {
 // (evm_engine.go), which P0-3 had already (correctly) stopped invoking but
 // never actually deleted. This was a real landmine left in place: an
 // unconditional acc.Balance = NewDecimal(amount) that bypassed
-// settleDemurrageLocked, enforceWealthCapLocked, touchActivity, AND —
+// settleDemurrageLockedCtx, enforceWealthCapLocked, touchActivity, AND —
 // critically — the pending_tx outbox every other balance mutation in this
 // file goes through. Had anything ever called this again, the change
 // would never have been recorded as a Transaction, so secondary nodes
@@ -9111,7 +9057,7 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 // Used by secondary nodes replaying transfer TXs from blocks. fromLost/toLost
 // are the exact demurrage amounts the primary decayed off each side (see
 // Transfer()/TransferWithV7Fee()) — applied directly via
-// applyDemurrageLossLocked rather than recomputed, since recomputing via
+// applyDemurrageLossLockedCtx rather than recomputed, since recomputing via
 // effectiveBalance()/nowUnix() at replay time would use this node's own
 // wall-clock time and diverge from what the primary actually settled.
 func (cs *ChainState) ApplyTransferDelta(from, to string, netAmount, fromLost, toLost float64) error {
@@ -9196,7 +9142,7 @@ func (cs *ChainState) applyTransferDeltaLockedSammelnd(ctx context.Context, from
 		// Versuch aendert daran nichts. Siehe zustand_ablehnung.go.
 		return fmt.Errorf("from account not found: %s: %w", from, ErrZustandLehntAb)
 	}
-	// FIX: applyDemurrageLossLocked mutates fromAcc.Balance AND credits the
+	// FIX: applyDemurrageLossLockedCtx mutates fromAcc.Balance AND credits the
 	// tokenomics pools (via distributeSwapFee, persisted to DB immediately)
 	// as a side effect — it used to run BEFORE this sufficiency check, so a
 	// transfer that turned out insufficient AFTER decay still left the pools
@@ -9237,7 +9183,7 @@ func (cs *ChainState) applyTransferDeltaLockedSammelnd(ctx context.Context, from
 	// case left out: a node that merely REPLAYED a transfer left both wallets'
 	// demurrage clocks untouched, so on every node except the one that produced
 	// the block the two parties kept ageing as if idle. That decides real
-	// money — settleDemurrageLocked charges decay from this field, and
+	// money — settleDemurrageLockedCtx charges decay from this field, and
 	// checkAndMoveToEscrowLocked sweeps a wallet to escrow after 2.5 years of
 	// it — and the daily distribution round runs on whichever node wins
 	// TryLockDistribution, so which numbers the chain committed depended on
@@ -9293,7 +9239,7 @@ func (cs *ChainState) applyTransferDeltaLockedSammelnd(ctx context.Context, from
 // aeqToTusd=false: wallet loses amountIn tUSD, gains amountOut AEQ.
 // Also updates pool reserves to mirror what swapLocked() did on the primary.
 // demurrageLost is the exact amount swapLocked() decayed off wallet on the
-// primary — applied directly (applyDemurrageLossLocked) rather than
+// primary — applied directly (applyDemurrageLossLockedCtx) rather than
 // recomputed, for the same reason as in ApplyTransferDelta.
 func (cs *ChainState) ApplySwapDelta(wallet string, amountIn, amountOut float64, aeqToTusd bool, demurrageLost float64) error {
 	cs.mu.Lock()
@@ -9360,7 +9306,7 @@ func (cs *ChainState) applySwapDeltaLockedMitAbgabe(ctx context.Context, wallet 
 	if !ok {
 		return fmt.Errorf("account not found: %s", wallet)
 	}
-	// FIX: same class of bug as ApplyTransferDelta — applyDemurrageLossLocked
+	// FIX: same class of bug as ApplyTransferDelta — applyDemurrageLossLockedCtx
 	// has DB-persisted side effects (pool credits) and used to run before
 	// the sufficiency check below, leaving those side effects committed even
 	// when the swap itself then failed. Check against the post-decay
@@ -9523,7 +9469,7 @@ func (cs *ChainState) addLiquidityDeltaLocked(ctx context.Context, wallet string
 	}
 	cs.reloadPoolFromDB()
 	// FIX: same class of bug as ApplyTransferDelta — check against the
-	// post-decay balance before calling applyDemurrageLossLocked (which has
+	// post-decay balance before calling applyDemurrageLossLockedCtx (which has
 	// DB-persisted side effects via distributeSwapFee), so a failing
 	// add-liquidity truly changes nothing instead of leaving a phantom pool
 	// credit committed.
@@ -9616,7 +9562,7 @@ func (cs *ChainState) removeLiquidityDeltaLocked(ctx context.Context, wallet str
 	cs.reloadPoolFromDB()
 	// FIX: same class of bug as ApplyTransferDelta — these two checks don't
 	// even depend on AEQ demurrage (they're about LP shares, not Balance),
-	// so there was never a reason for applyDemurrageLossLocked's DB-persisted
+	// so there was never a reason for applyDemurrageLossLockedCtx's DB-persisted
 	// side effects (pool credits via distributeSwapFee) to run before them.
 	// Moved below the checks so a failing remove-liquidity changes nothing.
 	if cs.pool == nil || cs.pool.TotalLPShares.Float() <= 0 {
@@ -10010,7 +9956,7 @@ func (cs *ChainState) topfStandLocked(addr string) float64 {
 // secondaries at all, since DistributionShare didn't carry it. Any LP
 // holder with accrued demurrage caused permanent StateRoot divergence on
 // every single LP distribution. DistributeLPPool now returns DemurrageLost
-// per holder; this applies it via applyDemurrageLossLocked exactly like
+// per holder; this applies it via applyDemurrageLossLockedCtx exactly like
 // ApplyValidatorRewardDelta already did for validator rewards.
 // The LP pool itself is zeroed by a separate "lp_distribution_pool_zero"
 // TX (see ApplyLPPoolZeroDelta).

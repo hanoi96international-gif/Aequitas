@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// LastActivityAt is every account's demurrage clock: settleDemurrageLocked and
+// LastActivityAt is every account's demurrage clock: settleDemurrageLockedCtx and
 // effectiveBalance both measure decay from it, and checkAndMoveToEscrowLocked
 // decides the 2.5-year inactivity sweep by it. The INGESTION path
 // (transferLocked) resets it on both parties of a transfer — "sending counts as

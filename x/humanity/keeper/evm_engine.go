@@ -1149,11 +1149,6 @@ func (e *EVMEngine) SetCode(addr common.Address, code []byte) {
 	// No-op: code is always loaded fresh from DB
 }
 
-// persistStorageFromDB reads dirty storage slots from stateDB and saves to PostgreSQL
-func (e *EVMEngine) persistStorageFromDB(sdb *state.StateDB, addr common.Address) {
-	e.PersistContractStorage(addr)
-}
-
 // FIX (audit 2026-06-29): syncBalancesFromDB was supposedly already removed
 // by P0-3 (see the comment at this function's former only call site,
 // elsewhere in this file: "Removed syncBalancesFromDB — it overwrote

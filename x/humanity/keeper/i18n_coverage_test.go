@@ -106,39 +106,6 @@ func TestJederSichtbareTextHatEinenUebersetzungsschluessel(t *testing.T) {
 	}
 }
 
-// panelBereiche liefert zu jeder Panel-ID den Bereich [Anfang, Ende) im
-// Dokument, per Klammerzählung über <div>/</div>.
-//
-// Klammerzählung und nicht "bis zum nächsten </div>": ein Panel enthält
-// Dutzende verschachtelter Divs, und die Textsuche liefert das erste innerste.
-// Genau dieser Fehler führte dazu, dass Shell-Befehle zur Übersetzung
-// vorgeschlagen wurden.
-func panelBereiche(s string, ids ...string) [][2]int {
-	divRe := regexp.MustCompile(`<div\b|</div>`)
-	var out [][2]int
-	for _, id := range ids {
-		p := strings.Index(s, `<div id="`+id+`"`)
-		if p < 0 {
-			continue
-		}
-		tiefe := 0
-		ende := len(s)
-		for _, m := range divRe.FindAllStringIndex(s[p:], -1) {
-			if strings.HasPrefix(s[p+m[0]:p+m[1]], "<div") {
-				tiefe++
-			} else {
-				tiefe--
-			}
-			if tiefe == 0 {
-				ende = p + m[1]
-				break
-			}
-		}
-		out = append(out, [2]int{p, ende})
-	}
-	return out
-}
-
 // i18nBereiche liefert die Spannweiten aller Elemente, die SELBST ein
 // data-i18n tragen.
 //
