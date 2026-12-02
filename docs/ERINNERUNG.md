@@ -1,5 +1,10 @@
 # Erinnerung: was noch offen ist
 
+> **Archiv seit dem 02.12.2026.** Diese Liste wird nicht mehr gepflegt und passt
+> teils nicht mehr zum heutigen Stand. Was nur der Betreiber tun kann, steht in
+> `docs/BETREIBER_LISTE.md`, der aktuelle Stand der Arbeit in
+> `docs/SITZUNG_UEBERGABE.md`.
+
 Stand 03.10.2026. Eine Liste zum Abhaken. Begründungen und Quellen stehen in
 den verlinkten Dokumenten.
 

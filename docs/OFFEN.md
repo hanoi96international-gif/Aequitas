@@ -1,5 +1,12 @@
 # Offen – Übergabe (Stand 08.10.2026)
 
+> **Seit dem 02.12.2026 nur noch die Liste bekannter Fehler im Code.** Gültig
+> sind die Abschnitte „Code – danach“, „Audit 14.11.2026 – Stand“ und
+> „Ratenbegrenzung – bekannte Lücken“. Bei jedem Punkt steht dazu, ob er erledigt
+> ist. Die Übergabe (`docs/SITZUNG_UEBERGABE.md`) sagt, woran gerade gearbeitet
+> wird. Der Abschnitt „Betrieb – bei dir“ ist überholt: Was nur der Betreiber
+> tun kann, steht in `docs/BETREIBER_LISTE.md`.
+
 Kurzliste für die nächste Sitzung. Die vollständige Liste steht in
 `docs/ERINNERUNG.md`; diese Datei sagt, **wo die Arbeit gerade steht**.
 
