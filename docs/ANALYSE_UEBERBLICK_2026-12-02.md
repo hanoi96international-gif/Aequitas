@@ -363,3 +363,37 @@ Die ersten drei kosten nichts und gehen sofort.
   auf die die Messungen zeigten.
 - Den CI-Stand beim Merge habe ich nur für die letzten 200 PRs des Haupt-Repos
   geprüft.
+
+## 8. Nachtrag vom 02.12.2026, abends
+
+Beim Beheben sind zwei Lücken in diesem Bericht aufgefallen.
+
+1. **Stichtage vor der Genesis: 23, nicht 12** (M2). Die Liste oben war
+   unvollständig. Alle 23 sind einzeln geprüft, siehe
+   `docs/STICHTAGE_VOR_GENESIS.md`. Ergebnis: Keiner lässt sich über einen
+   Zeitstempel aus einer Transaktion herabstufen. Die Sorge „manche Prüfungen
+   lesen Zeitstempel aus der Transaktion“ ist damit erledigt. Die alten Zweige
+   sind tot und können in kleinen Schritten entfernt werden, mit dem
+   Nachrechnen-Nachweis auf dem Server.
+2. **staticcheck meldet mehr als die 30 unbenutzten Funktionen.** Neben 430
+   Stilhinweisen (Großschreibung in Fehlermeldungen, Zahl statt
+   `http.Status…`) gibt es 33 Funde der Fehlerklasse (SA). Alle sind
+   nachgeprüft. **Keiner ist ein Fehler im Produktionscode:**
+   - `contract_deploy.go` (5×, „Funktion ist nie nil“): `restoreOnFailure`
+     wird direkt davor immer gesetzt. Die Prüfung ist immer wahr, nur der
+     `else`-Zweig ist tot. Das Verhalten stimmt.
+   - Drei Tests vergleichen einen Ausdruck mit sich selbst. Das ist Absicht:
+     Sie rufen dieselbe Funktion zweimal auf, um zu zeigen, dass sie stabil
+     ist.
+   - `transfer_wal.go` (2×): eine Zeitmessung wird nicht verwendet. Das betrifft
+     nur die Statistik.
+   - Veraltete Schnittstellen (SA1019): im schlafenden Offline-Bargeld und in
+     Tests.
+   - Leere Sperrabschnitte, ungenutzte Werte und `nil` als Context: in Tests.
+
+Behoben seit dem Bericht (Zweig `claude/weiter-2ttz7w`): die Kommentare an der
+StateRoot-Stelle (H3, Punkt 4), Tests für beide Wächter ohne Test (M3), 29 der
+30 unbenutzten Funktionen (M2; `dbExec` bleibt, Begründung im Commit). Beim
+Entfernen fiel eine Testlücke auf: Der Bündel-Test der RPC-Schnittstelle hätte
+vertauschte Antworten nicht bemerkt. Das ist geschlossen. Außerdem ist `main` in
+Aequitas und Aequitas-App jetzt geschützt (H1).
