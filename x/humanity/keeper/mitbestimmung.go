@@ -37,7 +37,7 @@ package keeper
 // geschrieben wird, ist es hart begrenzt (stimmenGesamtHoechstens); mehr
 // braucht eine eigene Tabelle wie quanten_w_tabelle.go (#563).
 //
-// Schlafend bis mitbestimmungAbUnix (math.MaxInt64): vorher sind die Arten
+// Schlafend bis mitbestimmungAbUnix (15.12.2026 09:00 UTC): vorher sind die Arten
 // unbekannt (bekannteTxArt), die Endpunkte antworten 409, kein Block traegt
 // sie, und das leere Register aendert keine Wurzel. Vor dem Freischalten
 // muessen alle Knoten ausgerollt sein und der Diff hat seine eigene
@@ -50,7 +50,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -65,8 +64,12 @@ const (
 	stimmeTxArt             = "stimme"
 
 	mitbestimmungKonfigSchluessel = "mitbestimmung"
-	// mitbestimmungAbUnix: Stichtag; math.MaxInt64 = schlafend.
-	mitbestimmungAbUnix int64 = math.MaxInt64
+	// mitbestimmungAbUnix: Stichtag 15.12.2026 09:00 UTC (math.MaxInt64 = schlafend).
+	// Vorher muessen alle Knoten den Code haben; der Deploy-Waechter
+	// .github/neustart/mitbestimmung-nicht-verpasst.sh haelt jeden Deploy an,
+	// bei dem er nicht mindestens 30 min in der Zukunft liegt oder rueckwirkend
+	// waere. Ein Stichtag, der schon gilt, wird nie mehr verschoben.
+	mitbestimmungAbUnix int64 = 1797325200
 
 	frageTitelMax            = 120
 	frageTextMax             = 1000
