@@ -73,12 +73,12 @@ die einzige andere Änderung ist ein umbenannter Name in einer Testmeldung.
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-1. **Bekannte Fehler im Code sichten:** `docs/OFFEN.md` (Code – danach, Audit
-   14.11., Ratenbegrenzung), `BETA_BEREITSCHAFT.md` Abschnitt 2 und
-   `ERINNERUNG.md` „Technik, in Arbeit“. Je Punkt am heutigen Code prüfen und
-   in `OFFEN.md` vermerken: erledigt, wirkt im heutigen Einzelbetrieb (dann
-   zuerst beheben) oder erst mit mehreren Validatoren (dann in den Prüfauftrag
-   und vor Betreiberpunkt E1).
+1. **Bekannte Fehler im Code, Gruppe H beheben.** Die Sichtung steht oben in
+   `docs/OFFEN.md` (02.12.). Zuerst die 41 Sperren ohne `defer`
+   (`sperreOhneDefer`, eine Panik hält sonst den einzigen Validator an), in
+   kleinen Kern-PRs. Dann `X-Forwarded-For` nur vom eigenen Proxy glauben, dann
+   die Robustheit bei der Registrierungs-Wiederholung. Gruppe M kommt in den
+   Prüfauftrag und muss vor Betreiberpunkt E1 erledigt sein.
 2. **Eine Seite „Was beim Anwenden eines Blocks gilt“**
    (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`): übersprungen oder abgewiesen,
    hardFailure, StateRoot nur gemeldet, ein einziger annehmender Knoten,

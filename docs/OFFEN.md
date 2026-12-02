@@ -7,6 +7,38 @@
 > wird. Der Abschnitt „Betrieb – bei dir“ ist überholt: Was nur der Betreiber
 > tun kann, steht in `docs/BETREIBER_LISTE.md`.
 
+## Sichtung vom 02.12.2026: was davon heute wirkt
+
+Erste Sichtung nach dem Auftrag des Betreibers („Alle Fehler müssen behoben
+werden“). Grundlage sind die Einträge unten, Stichproben im Code und der heutige
+Betrieb: ein Validator, ein Coordinator, ein Vergleichsdienst. Gruppen:
+
+- **H**: wirkt heute im Einzelbetrieb. Zuerst beheben.
+- **M**: wirkt erst mit mehreren Validatoren oder Coordinatoren. Vor
+  Betreiberpunkt E1 beheben und in den Prüfauftrag aufnehmen.
+- **R**: bewusst hingenommenes Restrisiko, Begründung beim Eintrag.
+- **E**: erledigt.
+- **B**: Betrieb, steht in `docs/BETREIBER_LISTE.md`.
+
+| Eintrag | Gruppe | Warum |
+|---|---|---|
+| Code 7b: 29 Funktionen mit 41 Sperren ohne `defer` (`sperreOhneDefer`) | **H** | Eine Panik zwischen `Lock` und `Unlock` lässt die Sperre liegen. Der einzige Validator steht dann. Der Wachhund meldet das, heilt es aber nicht. Abbau in kleinen Kern-PRs, Schreibstellen mit eigener Prüfung. |
+| Ratenbegrenzung: `X-Forwarded-For` von jeder privaten Adresse geglaubt | **H** (niedrig) | Andere Container im Docker-Netz könnten einen Absender vortäuschen. Fix: nur der Adresse des eigenen Proxys glauben. |
+| Code 7: Betreiberweg für „EVM-Speicher belegt, Go nicht“ fehlt (LOW-4), Fehler über Teilstrings erkannt (INFO-8), Hinweis nur bei leerem Feld (INFO-7) | **H** (niedrig) | Heute nur per SQL lösbar. Robustheit, keine Lücke. |
+| Code 2: Zulassung von Coordinatoren ohne Preis (#310 H1) | M | Schläft bis zur Staffel. |
+| Code 3: Anwesenheit nicht aus dem Kegel | M | Das Fenster endet 15 min vor der Runde (`anwesenheitRand`). Bei einem Erzeuger sehen alle dieselben Blöcke. |
+| Code 5, 6, 10; Strafbeweis aus Code 7; Folger hält Registrierungen | M | Betreffen mehrere Validatoren (Leiterwechsel, GHOSTDAG, Doppelsignatur). |
+| Ratenbegrenzung: Freiliste, eigene Netze, Weiterleitungen im Klartext, Absender der Weiterleitungen, Validatoren außerhalb des Satzes | M | Betreffen nur Satzmitglieder und Weiterleitungen zwischen Validatoren. |
+| `BETA_BEREITSCHAFT.md` 2: StateRoot nur gemeldet; Snapshot und Selbstheilung vertrauen C1 | M | Sicher nur mit einem annehmenden Knoten (`annahme_tor.go`). Grundursache H3, Pflicht vor einem zweiten Erzeuger. |
+| `ERINNERUNG.md`: strenges Nachrechnen aller Systembuchungen, zweiter Vergleichsdienst | M | Voraussetzung für weitere Validatoren. |
+| Ratenbegrenzung: Aufräumen nicht unter einer Sperre, gleichzeitig offene Prüfungen, Freiliste 60 s, volle Karten, zwei Proxys hintereinander | R | Beim Eintrag begründet. Volle Karten sperren neue Absender (fail-closed). Heute steht nur ein Proxy davor. |
+| Ratenbegrenzung: Proof-Server zählt den Knoten als einen Absender | R | Entschärft seit dem 14.10. (P5): Der gemeinsame Zähler zählt erst nach der Bescheinigung des Coordinators. Ohne Gesichtsprüfung leert niemand das Budget. |
+| Audit B12: `npm audit` der Entwicklungswerkzeuge | R | Laufzeit 0 Meldungen, im CI geprüft. Das WalletConnect-Bündel vor dem nächsten Neubau prüfen. |
+| `BETA_BEREITSCHAFT.md` 2: libp2p im Vier-Knoten-Test nicht abgedeckt | R | Testlücke, niedrig. |
+| Ratenbegrenzung: IPv6 über Caddy und docker-proxy, Netzprüfung hinter docker-proxy | B | Betreiberliste A8. |
+| Code 1, 4, 8, 9; FromSync über Seeds ohne TLS | E | Strenger Modus seit 01.11., FromSync-Stichtag seit 18.10. Beim Eintrag belegt. |
+| Audit B2, Stufe 3.6 (PQ) | – | Neue Funktion, schlafend. Geparkt (Betreiberliste F5). |
+
 Kurzliste für die nächste Sitzung. Die vollständige Liste steht in
 `docs/ERINNERUNG.md`; diese Datei sagt, **wo die Arbeit gerade steht**.
 
