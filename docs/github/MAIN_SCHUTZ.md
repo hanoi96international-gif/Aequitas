@@ -1,8 +1,17 @@
 # `main` schützen – nur der Betreiber (etwa 3 Minuten)
 
-Stand 02.12.2026. Warum: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`, Befund H1. Bis
-heute ist `main` in allen vier Repos ungeschützt. Gemergt werden kann auch mit
-roter oder unfertiger CI, und Force-Push und Löschen sind möglich.
+> **Erledigt am 02.12.2026, 23:13 Uhr** für Aequitas (Regel `main-schutz`) und
+> Aequitas-App (Regel `typecheck-lint-test`, der Name ist nur eine
+> Beschriftung). Nachgeprüft über die API: Ziel ist jeweils der Standardzweig,
+> die Prüfungen sind die unten genannten und an GitHub Actions gebunden. Es gibt
+> keine Ausnahmen. Offen bleiben die beiden privaten Repos (siehe unten).
+>
+> Nachprüfen geht jederzeit, auch aus einer Sitzung (nur lesend):
+> `gh api repos/hanoi96international-gif/Aequitas/rules/branches/main`
+
+Warum: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`, Befund H1. Bis zum 02.12.2026
+war `main` in allen vier Repos ungeschützt. Gemergt werden konnte auch mit
+roter oder unfertiger CI, und Force-Push und Löschen waren möglich.
 
 Eine KI-Sitzung kann das nicht einstellen. Die Cloud-Umgebung lässt keine
 Schreibzugriffe auf Repo-Einstellungen durch, egal welche Rechte die App hat.
