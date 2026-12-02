@@ -41,6 +41,21 @@ func signedRawHex(t *testing.T, nonce uint64, to string) (rawHex string, senderA
 	return "0x" + hex.EncodeToString(raw), strings.ToLower(crypto.PubkeyToAddress(priv.PublicKey).Hex())
 }
 
+// txHashAusRaw: der Hash, den eth_sendRawTransaction fuer rawHex melden muss
+// (tx.Hash() der dekodierten Transaktion, wie sendRawTransaction ihn bildet).
+func txHashAusRaw(t *testing.T, rawHex string) string {
+	t.Helper()
+	raw, err := hex.DecodeString(strings.TrimPrefix(rawHex, "0x"))
+	if err != nil {
+		t.Fatalf("raw hex: %v", err)
+	}
+	var tx types.Transaction
+	if err := tx.UnmarshalBinary(raw); err != nil {
+		t.Fatalf("UnmarshalBinary: %v", err)
+	}
+	return tx.Hash().Hex()
+}
+
 func addrFromHexForTest(t *testing.T, s string) [20]byte {
 	t.Helper()
 	b, err := hex.DecodeString(strings.TrimPrefix(s, "0x"))
@@ -117,7 +132,7 @@ func TestHandleRPC_BatchParallelSendRawTransaction(t *testing.T) {
 		idx := len(batchItems)
 		batchItems = append(batchItems, fmt.Sprintf(
 			`{"jsonrpc":"2.0","id":%d,"method":"eth_sendRawTransaction","params":["%s"]}`, idx, rawHex))
-		expects[idx] = expect{sender: sender}
+		expects[idx] = expect{sender: sender, hash: txHashAusRaw(t, rawHex)}
 	}
 	// Non-sendRawTransaction entry interleaved in the middle.
 	chainIDIdx := len(batchItems)
@@ -151,6 +166,13 @@ func TestHandleRPC_BatchParallelSendRawTransaction(t *testing.T) {
 		hashVal, _ := res["result"].(string)
 		if hashVal == "" || !strings.HasPrefix(hashVal, "0x") {
 			t.Fatalf("result[%d]: expected a tx hash result, got %#v", idx, res["result"])
+		}
+		// Die Antwort gehoert zu GENAU diesem Eintrag. Ein Buendelweg, der die
+		// Antworten parallel einsammelt und dabei vertauscht, gaebe jedem
+		// Absender den Hash eines anderen -- jede Antwort waere trotzdem ein
+		// Hash, und die Pruefung darueber bliebe gruen.
+		if !strings.EqualFold(hashVal, exp.hash) {
+			t.Fatalf("result[%d] (sender %s): hash %s, want %s -- Antworten vertauscht?", idx, exp.sender, hashVal, exp.hash)
 		}
 	}
 
