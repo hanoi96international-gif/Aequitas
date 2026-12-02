@@ -5018,6 +5018,22 @@ func (cs *ChainState) registerHumanLocked(ctx context.Context, address string, a
 	return cs.registerHumanMitKlasseLocked(ctx, address, activityAt, "")
 }
 
+// errSchonRegistriert: registerHumanMitZeitenLocked fuer eine Wallet, die
+// schon ein Mensch ist. Der Text bleibt "already registered", weil Aufrufer ihn
+// als Teilstring erkennen (etwa RetryRegistrationRecoveries).
+var errSchonRegistriert = errors.New("already registered")
+
+// nachspielRegistrierungUeberspringen: ob replayTransactions eine
+// Registrierung ueberspringen darf, deren Anwenden mit err scheiterte. Nur wenn
+// die Wallet schon ein Mensch ist: Das haengt allein am Zustand des Knotens,
+// und die Funktion hat dann nichts veraendert. Jeder andere Fehler
+// (Datenbank, Versionskonflikt, Vermoegensgrenze) kommt, nachdem das Konto im
+// Speicher schon geaendert ist, und rollt deshalb den ganzen Block zurueck,
+// wie bei den anderen Arten.
+func nachspielRegistrierungUeberspringen(err error) bool {
+	return errors.Is(err, errSchonRegistriert)
+}
+
 // registerHumanMitKlasseLocked: wie registerHumanLocked, mit der Klasse aus
 // der Coordinator-Bescheinigung (grant_staffel.go). "" oder "sofort" = voller
 // Zuschuss; "gestaffelt" = 200 sofort + 800 Staffel, nur nach Aktivierung.
@@ -5037,7 +5053,7 @@ func (cs *ChainState) registerHumanMitZeitenLocked(ctx context.Context, address 
 
 	acc, ok := cs.accounts.Get(address)
 	if ok && acc.IsHuman {
-		return fmt.Errorf("already registered")
+		return errSchonRegistriert
 	}
 	if !ok {
 		acc = &AccountState{Address: address}
