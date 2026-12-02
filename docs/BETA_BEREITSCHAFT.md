@@ -1,5 +1,10 @@
 # Beta-Bereitschaft — Prüfung vom 14.10.2026, Stand 11.11.2026
 
+> **Archiv seit dem 02.12.2026.** Diese Liste wird nicht mehr gepflegt und passt
+> teils nicht mehr zum heutigen Stand. Was nur der Betreiber tun kann, steht in
+> `docs/BETREIBER_LISTE.md`, der aktuelle Stand der Arbeit in
+> `docs/SITZUNG_UEBERGABE.md`.
+
 Geprüft wurden alle vier Repos: Kette, App, Biometrie und Proof-Server. Die
 Fragen waren:
 
