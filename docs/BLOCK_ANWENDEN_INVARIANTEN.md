@@ -59,8 +59,9 @@ Innerhalb von `replayTransactions` gibt es für jede Transaktion drei Ausgänge:
   `register_human` Wallet oder Nullifier). Das ist für alle Knoten gleich.
 - wenn eine Runde der Ausschüttung schon angewandt ist (Schutz gegen doppelte
   Auszahlung).
-- bei `register_human`, wenn das Anwenden **irgendeinen** Fehler meldet
-  (`registerHumanMitZeitenLocked`). Siehe Offen 1.
+- bei `register_human`, wenn Wallet oder Nullifier schon registriert sind.
+  Bis zur Korrektur in Offen 1 auch bei **jedem anderen** Fehler aus
+  `registerHumanMitZeitenLocked`.
 
 **hardFailure** ist der Ausgang für alles andere: ungültiger Groth16-Beweis
 oder ungültige Felder bei `register_human`, jeder Fehler bei Swaps,
@@ -101,8 +102,10 @@ StateRoot weist ab, statt nur zu melden.
    aus der Datenbank kommt (Konto speichern, Vermögensgrenze). Die Funktion hat
    das Konto im Speicher dann schon geändert (Mensch, Startbetrag). Der
    Nullifier wird freigegeben, der Block läuft weiter. Andere Arten setzen
-   bei Datenbankfehlern hardFailure. Erwartet wäre: nur „already registered“
-   überspringen, alles andere hardFailure.
+   bei Datenbankfehlern hardFailure. **Korrektur liegt vor** (Kern-Commit
+   `626ec7f6` auf dem Zweig `claude/weiter-2ttz7w`, eigener PR): nur „schon
+   registriert“ wird übersprungen, alles andere setzt hardFailure. Bis zum
+   Merge gilt der alte Stand.
 2. **Scheitert das Zurückrollen, läuft der Knoten weiter.** Nach einem
    hardFailure schreibt `restoreFromRollbackLocked` den alten Stand zurück.
    Scheitert das, steht nur `CRITICAL` im Log, beim Nachspielen wie beim

@@ -50,6 +50,8 @@ Das heißt:
 | `f535725a` | Test: Bündel-Antworten der RPC müssen zum eigenen Eintrag gehören (Testlücke) | **ja**, nur Test |
 | `802d291b` | Toter Code im Kern: 29 nie benutzte Funktionen, Variablen und Felder entfernt (28 Dateien, +91/−343) | **ja** |
 | `5e13eabd` | `docs/STICHTAGE_VOR_GENESIS.md` (alle 23 geprüft, keiner herabstufbar), Nachtrag zur Analyse | nein |
+| `8bfc9702`, `ba7b5f07`, `2aed23db` | Betreiberliste, kurze Übergabe, Archiv; Sichtung in `OFFEN.md`; Invarianten-Seite, Audit-Anfrage | nein |
+| `626ec7f6` | Fehler: `register_human` wurde beim Nachspielen auch bei Datenbankfehlern übersprungen. Jetzt nur bei „schon registriert“, sonst ganzer Block zurück. Dazu drei veraltete Kommentare. Missbrauchstest mit echter Datenbank, 4 Gegenproben rot | **ja** |
 | dieser Stand | `docs/BETREIBER_LISTE.md`, kurze Übergabe, Archiv | nein |
 
 Nachweise: `go test ./...` grün, vorher auch `-race`; `gofmt`; staticcheck meldet
@@ -60,8 +62,9 @@ die einzige andere Änderung ist ein umbenannter Name in einer Testmeldung.
 **So in PRs bringen (nur auf Wort des Betreibers):**
 1. Ein PR nur mit Doku und Regeln (alle Zeilen „nein“). Kann sofort nach grüner
    CI gemergt werden.
-2. Danach die drei Kern-Commits **je einzeln**, in dieser Reihenfolge:
-   `f535725a` (Test), `a779691b` (Kommentar), `802d291b` (toter Code). Je PR eine
+2. Danach die vier Kern-Commits **je einzeln**, in dieser Reihenfolge:
+   `626ec7f6` (Fehler im Nachspielen, wichtigster), `f535725a` (Test),
+   `a779691b` (Kommentar), `802d291b` (toter Code). Je PR eine
    **Sicherheitsprüfung durch eine andere Sitzung** (frischer Kontext, nur Diff
    und betroffene Dateien), Ergebnis als PR-Kommentar. Gemergt frühestens am
    Kalendertag nach dem Öffnen, höchstens ein Kern-PR pro Tag.
@@ -76,10 +79,9 @@ die einzige andere Änderung ist ein umbenannter Name in einer Testmeldung.
 1. **Bekannte Fehler im Code, Gruppe H beheben.** Die Sichtung steht oben in
    `docs/OFFEN.md` (02.12.). Zuerst die 41 Sperren ohne `defer`
    (`sperreOhneDefer`, eine Panik hält sonst den einzigen Validator an), in
-   kleinen Kern-PRs. Dann die zwei Funde vom 02.12.: `register_human`
-   überspringt beim Nachspielen auch bei Datenbankfehlern, und ein
-   gescheitertes Zurückrollen wird nur protokolliert
-   (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Offen 1 und 2). Dann
+   kleinen Kern-PRs. Dann der Fund vom 02.12.: Ein gescheitertes Zurückrollen
+   wird nur protokolliert (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Offen 2; der
+   andere Fund, Offen 1, ist mit `626ec7f6` behoben). Dann
    `X-Forwarded-For` nur vom eigenen Proxy glauben, dann die Robustheit bei
    der Registrierungs-Wiederholung. Gruppe M kommt in den Prüfauftrag und
    muss vor Betreiberpunkt E1 erledigt sein.
