@@ -34,20 +34,43 @@ Angriffspunkt, den diese Regeln beseitigen sollen.
 3. Prüfen: Name `main-schutz`, Enforcement **Active**, Ziel „Default branch“.
 
 Klappt der Import am Handy nicht, von Hand: **New branch ruleset**, Name
-`main-schutz`, Enforcement **Active**, Target branches → **Add target** →
-**Include default branch**. Dann anhaken:
+`main-schutz`, Enforcement **Active**. Dann **Target branches** → **Add
+target** → **Include default branch**. Ohne Ziel zeigt GitHub gelb „This
+ruleset does not target any resources“, und die Regel greift nicht. Dann
+anhaken:
 
 - **Restrict deletions**
 - **Block force pushes**
 - **Require a pull request before merging** (Required approvals: 0)
-- **Require status checks to pass** → **Add checks**: `workflows`, `test`,
-  `db-tests`, `architektur`, `schwachstellen`, `race`, `zk-forschung`,
-  `docker-image`
+- **Require status checks to pass** → **Add checks**. Jeden Namen **einzeln**
+  eintippen und den Vorschlag auswählen, bis acht Zeilen dastehen:
+  1. `workflows`
+  2. `test`
+  3. `db-tests`
+  4. `architektur`
+  5. `schwachstellen`
+  6. `race`
+  7. `zk-forschung`
+  8. `docker-image`
+
+  **Nicht** alle Namen in eine Zeile schreiben. Dann wartet GitHub auf eine
+  Prüfung, die genau so heißt. Die kommt nie, und kein PR lässt sich mehr
+  mergen.
+
+  Die Vorschlagsliste zeigt mehr Namen, als gebraucht werden. **Nicht**
+  auswählen:
+  - alles mit `ci / ` davor (etwa `ci / test`). Das sind dieselben Prüfungen,
+    aber aus dem Deploy (`deploy-c1.yml` ruft `ci.yml` als `ci` auf). Sie
+    laufen nie in einem PR, ein PR würde ewig auf sie warten.
+  - `tests` (mit s). Die kommt aus `iris-station.yml` und läuft nur, wenn
+    sich `forschung/iris-station/` ändert. Jeder andere PR bliebe gesperrt.
 
 Danach **Create**.
 
 **Aequitas-App** (öffentlich, kostenlos): dasselbe mit
-`docs/github/ruleset-main-aequitas-app.json`. Von Hand ist der einzige Check
+`docs/github/ruleset-main-aequitas-app.json`. Von Hand: Name `main-schutz`,
+Ziel **Include default branch** (in der App heißt der Standardzweig
+`aequitas-app`, nicht `main`), und als **einzige** Prüfung
 `typecheck-lint-test`.
 
 **aequitas-biometric-beta und aequitas-proof-server** (privat): Mit dem
