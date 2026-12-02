@@ -116,6 +116,8 @@ def erfassen(kamera, leuchten, merkmal_fn: Callable, konfig: Konfig, auge: str):
             ausschnitt = merkmal.zuschnitt(bester, p.cx, p.cy, konfig.iris_px)
             m = merkmal_fn(ausschnitt, auge)
             m.pruefen()
+            # Nutzbare Irisflaeche (ISO/IEC 29794-6): Anteil der gueltigen, unverdeckten Bits
+            q.werte["nutzbare_iris"] = round(float(m.masken.mean()), 3)
         except merkmal.MerkmalFehler as fehler:
             raise Abbruch("merkmal", str(fehler)) from None
     finally:

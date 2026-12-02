@@ -98,9 +98,11 @@ def _ring(g: np.ndarray, cx: float, cy: float, r_innen: float, r_aussen: float) 
 
 
 def _michelson(hell: np.ndarray, dunkel: np.ndarray) -> float | None:
+    """Kontrast aus den MEDIANEN: der weiche Rand eines Glanzpunkts (unter GLANZ_AB) hebt
+    einen Mittelwert, den Median nicht."""
     if hell.size == 0 or dunkel.size == 0:
         return None
-    a, c = float(hell.mean()), float(dunkel.mean())
+    a, c = float(np.median(hell)), float(np.median(dunkel))
     return round((a - c) / (a + c), 3) if a + c > 0 else None
 
 

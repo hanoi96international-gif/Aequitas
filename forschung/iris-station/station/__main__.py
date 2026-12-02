@@ -57,6 +57,18 @@ def main(argv=None) -> int:
     s.add_argument("--einwilligung-liegt-vor", action="store_true")
     s = sub.add_parser("auswerten")
     s.add_argument("--ordner", required=True)
+    s = sub.add_parser("einlesen", help="Bild eines Referenzgeraets (RAW/PGM 640x480) als Messung ablegen")
+    s.add_argument("--ordner", required=True, help="eigener Ordner fuer das Referenzgeraet")
+    s.add_argument("--pseudonym", required=True)
+    s.add_argument("--auge", choices=("rechts", "links"), required=True)
+    s.add_argument("--nr", type=int, required=True)
+    s.add_argument("--bild", required=True)
+    s.add_argument("--iris-px", type=float, required=True, help="Iris-Durchmesser im Referenzbild (einmal gemessen)")
+    s.add_argument("--konfig", help="station.json (fuer merkmal_python); sonst open-iris im selben Python")
+    s.add_argument("--einwilligung-liegt-vor", action="store_true")
+    s = sub.add_parser("vergleichen", help="Eigenbau gegen Referenzgeraet (MESSPROTOKOLL Teil D)")
+    s.add_argument("--eigenbau", required=True)
+    s.add_argument("--referenz", required=True)
     s = sub.add_parser("installation-pruefen", help="liest nur: was laeuft, was fehlt")
     s.add_argument("--konfig")
     s = sub.add_parser("betreiber-schluessel", help="Schluesselpaar fuer einen Betreiber erzeugen")
@@ -143,6 +155,39 @@ def main(argv=None) -> int:
         print(json.dumps(messung.auswerten(messung.laden(a.ordner)), indent=2))
         return 0
 
+    if a.befehl == "vergleichen":
+        from . import messung
+        aus = messung.vergleichen(messung.laden(a.eigenbau), messung.laden(a.referenz))
+        aus["sollwerte"] = messung.sollwerte(messung.laden_werte(a.referenz), messung.laden_werte(a.eigenbau))
+        print(json.dumps(aus, indent=2))
+        return 0
+
+    if a.befehl == "einlesen":
+        if not a.einwilligung_liegt_vor:
+            print("Nur mit schriftlicher Einwilligung der Testperson (--einwilligung-liegt-vor).", file=sys.stderr)
+            return 2
+        from . import konfig as kf
+        from . import messung
+        from .einlesen import BildFehler, bild_lesen
+        from .merkmal import MerkmalFehler, OpenIris, OpenIrisProzess
+        try:
+            bild = bild_lesen(a.bild)
+        except BildFehler as fehler:
+            print(f"Bild: {fehler}", file=sys.stderr)
+            return 1
+        try:
+            python = kf.laden(a.konfig).merkmal_python if a.konfig else None
+            merkmal_fn = OpenIrisProzess(python) if python else OpenIris()
+            pfad, werte = messung.referenz_einlesen(a.ordner, a.pseudonym, a.auge, a.nr, bild, a.iris_px, merkmal_fn)
+        except (MerkmalFehler, ValueError, FileExistsError) as fehler:
+            print(f"ABBRUCH: {fehler}", file=sys.stderr)
+            return 1
+        finally:
+            bild[...] = 0   # Bild nicht laenger im Speicher als noetig
+        print(json.dumps(werte, indent=2))
+        print(f"Merkmal gespeichert: {pfad}  (nach der Auswertung loeschen)")
+        return 0
+
     from . import konfig as kf
     from .kamera import PiKamera
     k = kf.laden(a.konfig)
@@ -204,7 +249,7 @@ def main(argv=None) -> int:
             except Abbruch as fehler:
                 print(f"ABBRUCH ({fehler.stufe}): " + "; ".join(fehler.gruende), file=sys.stderr)
                 return 1
-            pfad = messung.speichern(a.ordner, a.pseudonym, a.auge, a.nr, m)
+            pfad = messung.speichern(a.ordner, a.pseudonym, a.auge, a.nr, m, dict(werte, geraet="eigenbau"))
             print(json.dumps(werte, indent=2))
             print(f"Merkmal gespeichert: {pfad}  (nach der Auswertung loeschen)")
             return 0
