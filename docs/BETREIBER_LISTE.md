@@ -66,7 +66,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | D1 | Externe Prüfung des Konsens-Kerns beauftragen | 03.11.2026 | offen | Pflicht vor einem zweiten Erzeuger (Befund H3). Anfrage: `docs/AUDIT_ANFRAGE.md`, Prüfauftrag: `docs/BLOCK_ANWENDEN_INVARIANTEN.md`. Hebt den Feature-Stopp auf. |
 | D2 | Ein zweiter, technisch fähiger Mensch liest Kern-PRs vor dem Merge | 02.12.2026 | offen | Zum Beispiel eine bezahlte Go-Entwicklerin für ein paar Stunden pro Woche. |
 | D3 | Eine Ökonomin oder ein Ökonom liest die Wirtschaftsregeln gegen | 03.10.2026 | offen | `WIRTSCHAFT_ZAHLENPRUEFUNG.md`, `GRUNDPFEILER.md` |
-| D4 | Über die PRs der Fehlerbehebung entscheiden | 02.12.2026 | offen | Zweig `claude/weiter-2ttz7w` in Aequitas (Doku, sechs Kern-Commits), biometric und proof-server. Sag der Sitzung, ob sie die PRs öffnen soll. Kern-Commits je ein PR pro Tag, Reihenfolge in der Übergabe. Dazu die App (Übergabe, Schritt 5): Darf die Sitzung die Expo-Doku lesen, oder soll der Schritt ohne sie laufen? Am 03.12. wurde der Abruf abgelehnt. |
+| D4 | Über die PRs der Fehlerbehebung entscheiden | 02.12.2026 | erledigt 03.12.2026 | Antwort: „Alles ausdrücklich erlauben“. PRs offen: Aequitas-App #159, biometric #134, proof-server #37, Doku-PR in Aequitas. Die sechs Kern-Commits folgen je einzeln, ein PR pro Tag (Übergabe). |
 
 ## E. Betrieb und Netz
 

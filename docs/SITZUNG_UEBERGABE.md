@@ -5,8 +5,8 @@
 pushen. Erledigtes steht in `docs/archiv/` (bis 02.12.2026 und vom 03.12.).
 Was nur der Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 03.12.2026 (Sitzung „Weiter“, Zweig `claude/weiter-2ttz7w` in Aequitas,
-biometric und proof-server).
+Stand: 03.12.2026 (Sitzung „Weiter“, Zweig `claude/weiter-2ttz7w` in allen
+vier Repos).
 
 ## Auftrag des Betreibers (02.12.2026)
 
@@ -26,7 +26,10 @@ biometric und proof-server).
   keinen Deploy-Pfad. App v1.35.0 (02.12.).
 - Der Standardzweig ist geschützt in Aequitas (`main`) und Aequitas-App
   (`aequitas-app`), `docs/github/MAIN_SCHUTZ.md`. In biometric und proof-server
-  erst mit einem bezahlten Plan (A2). Offene PRs: keine, in keinem Repo.
+  erst mit einem bezahlten Plan (A2).
+- **Offene PRs (03.12.):** Aequitas-App #159, biometric #134, proof-server #37
+  und der Doku-PR in Aequitas. Jeder bekommt die Sicherheitsprüfung einer
+  anderen Sitzung als Kommentar; Merge erst danach und mit grüner CI.
 - Von hier aus nicht erreichbar: `aequitas.digital`. Live-Werte liefern die
   Workflows (`wache.yml`, `pruefstand-live.yml`).
 
@@ -60,9 +63,11 @@ Tests mit `AEQUITAS_DB_B` überspringt auch die CI; auf dem Zweig sind sie grün
 **biometric:** `cd7f880`: CI-Job `sandbox-als-root`, grün, `AGENTS.md`,
 `CLAUDE.md`. `ef7f465`: `persist-credentials: false`.
 **proof-server:** `6addf52`: `AGENTS.md`, `CLAUDE.md`,
-`persist-credentials: false`. **App:** keine Änderung (Schritt 5 unten).
+`persist-credentials: false`. **App:** `113256e` (#159): `ws`-Lücke zu, Audit-Tor
+auf „hoch“ mit befristeten Ausnahmen (`tar`, `image-size` bis 01.03.2027,
+`audit-ausnahmen.json`), `AGENTS.md`, `persist-credentials: false`.
 
-**So in PRs bringen (nur auf Wort des Betreibers, Betreiberliste D4):**
+**So in PRs bringen** (Betreiber am 03.12.: „Alles ausdrücklich erlauben“, D4):
 1. Je ein PR für die Doku in Aequitas, für biometric und für proof-server.
 2. Danach die Kern-Commits 1–6 **je einzeln**, je mit **Sicherheitsprüfung
    durch eine andere Sitzung** (Ergebnis als PR-Kommentar). Gemergt frühestens
@@ -106,12 +111,10 @@ Tests mit `AEQUITAS_DB_B` überspringt auch die CI; auf dem Zweig sind sie grün
    mit dem heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR. 37 von 41
    sind geprüft (Archiv vom 03.12.). Offen: #514 #616 #696 #698, die
    Website-Skripte (`assets/*.js`). Sie brauchen eine eigene XSS-Prüfung.
-5. **App (Aequitas-App), blockiert:** `ws`-Lücke GHSA-37g9-w4hg-h9qr wie
-   Aequitas #708 per `overrides` schließen (6.2.7, 7.5.14, 8.23.0). Die CI soll
-   schon bei „hoch“ rot werden, Ausnahmen nur begründet und mit Ablaufdatum in
-   einer Datei. Dazu die Regeln „Pruefbarkeit“ und „Sicherheit“ in die
-   AGENTS.md der App. Diese verlangt vorher die Expo-Doku v54. Am 03.12. wurde
-   der Abruf von `docs.expo.dev` abgelehnt. Wie weiter: Betreiberliste D4.
+5. **Expo SDK heben (App), vor dem 01.03.2027:** Dann laufen die Ausnahmen
+   für `tar` und `image-size` in `audit-ausnahmen.json` ab, und die CI der App
+   wird rot. Die Doku zu SDK 54 steht nicht mehr auf docs.expo.dev. Eigener,
+   großer Schritt mit vollem Testlauf und neuem Build; kein Kern.
 6. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
    je Stichtag ein Kern-PR, samt Wächter, dessen Test, `ci.yml`-Zeile und
    `/api/status`-Feld. Nachweis: Nachspielen ab Block 1 auf dem Server mit
