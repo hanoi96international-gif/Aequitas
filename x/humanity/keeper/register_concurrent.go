@@ -48,7 +48,9 @@ import (
 //     this case; nothing was attempted.
 //   - applied=true, err!=nil: the fast path genuinely ran and genuinely
 //     failed (already registered, nullifier reused by a different wallet,
-//     a real DB error) -- a real error for the caller to surface.
+//     a real DB error) -- a real error for the caller to surface. "Already
+//     registered" is always errSchonRegistriert, as on the slow path;
+//     callers tell it apart with errors.Is, never by its text.
 //   - applied=true, err==nil: success.
 //
 // NOT staging-validated, same status as every other Phase 5/7 fast path
@@ -71,7 +73,7 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	warmAcc, warm := cs.accounts.Get(address)
 	if warm {
 		if warmAcc.IsHuman {
-			return true, fmt.Errorf("already registered")
+			return true, errSchonRegistriert
 		}
 	} else {
 		var isHuman bool
@@ -80,7 +82,7 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 			return false, nil // DB hiccup -- bail to the slow, proven path rather than guess
 		}
 		if err == nil && isHuman {
-			return true, fmt.Errorf("already registered")
+			return true, errSchonRegistriert
 		}
 	}
 
@@ -101,7 +103,7 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	acc, existed := cs.accounts.GetLocked(address)
 	if existed {
 		if acc.IsHuman {
-			return true, fmt.Errorf("already registered")
+			return true, errSchonRegistriert
 		}
 	} else {
 		acc = &AccountState{Address: address}

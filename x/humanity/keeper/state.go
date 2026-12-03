@@ -5018,9 +5018,12 @@ func (cs *ChainState) registerHumanLocked(ctx context.Context, address string, a
 	return cs.registerHumanMitKlasseLocked(ctx, address, activityAt, "")
 }
 
-// errSchonRegistriert: registerHumanMitZeitenLocked fuer eine Wallet, die
-// schon ein Mensch ist. Der Text bleibt "already registered", weil Aufrufer ihn
-// als Teilstring erkennen (etwa RetryRegistrationRecoveries).
+// errSchonRegistriert: die Wallet ist schon ein Mensch. Beide Wege geben ihn
+// zurueck, registerHumanMitZeitenLocked und der nebenlaeufige Pfad
+// (registerHumanConcurrent). Aufrufer erkennen ihn mit errors.Is
+// (nachspielRegistrierungUeberspringen, recoveryErledigt), nie am Text. Der
+// Text bleibt "already registered", weil ihn Antworten von /api/register und
+// Logs zeigen.
 var errSchonRegistriert = errors.New("already registered")
 
 // nachspielRegistrierungUeberspringen: ob replayTransactions eine
