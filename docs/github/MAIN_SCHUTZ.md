@@ -25,6 +25,10 @@ Angriffspunkt, den diese Regeln beseitigen sollen.
 - Auf `main` kommt nur noch etwas über einen PR.
 - Gemergt werden kann erst, wenn alle Prüfungen der CI grün **und fertig** sind.
 - Force-Push und Löschen von `main` sind gesperrt.
+- Gemergt wird nur mit „Squash and merge“ (`allowed_merge_methods`: nur
+  `squash`). Die Sitzungszweige hängen Commits, die einen eigenen PR
+  bekommen, per Merge mit `ours` nur in die Historie. Ein Merge-Commit oder
+  ein Rebase brächte sie mit auf `main`. Live erst nach Betreiberliste A14.
 - Freigaben braucht es keine (0). GitHub lässt dich deine eigenen PRs ohnehin
   nicht freigeben, und die Sitzungen öffnen sie unter deinem Konto.
 - Es gibt keine Ausnahmeliste. Auch der Inhaber kommt nicht daran vorbei.

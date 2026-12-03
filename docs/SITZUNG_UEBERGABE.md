@@ -32,10 +32,11 @@ vier Repos).
   Sitzung als Kommentar, ohne hohe oder mittlere Befunde. Die niedrigen
   Befunde sind in den PRs behoben (Archiv vom 03.12.); je eine neue
   Prüfsitzung hat das nachgeprüft. **Fertig** (CI grün, Nachprüfung ohne
-  Befund): #37, #134, #159. Bei #710 sind zwei Hinweise der Nachprüfung
-  eingebaut (`MAIN_SCHUTZ.md`, D5); die Nachprüfung dieses Nachtrags steht
-  noch aus. **Mergen verweigert der Auto-Modus der Sitzung** (03.12.),
-  Betreiberliste D5.
+  hohen, mittleren oder niedrigen Befund): #37, #134, #159. Bei #710 ist
+  Befund N1 der dritten Prüfung eingebaut (nur Squash, A14); deren
+  Nachprüfung steht noch aus. **Nur „Squash and merge“:** #710 und #159
+  tragen Commits mit eigenem späteren PR nur in der Historie. **Mergen
+  verweigert der Auto-Modus der Sitzung** (03.12.), Betreiberliste D5.
 - Von hier aus nicht erreichbar: `aequitas.digital`. Live-Werte liefern die
   Workflows (`wache.yml`, `pruefstand-live.yml`).
 
@@ -75,7 +76,8 @@ den PRs. Die Prüfbefunde sind behoben und nachgeprüft (PR-Kommentare).
 3. Ohne weitere Zweige nacheinander über den Sitzungszweig:
    `git checkout -B claude/weiter-2ttz7w origin/main`, die Commits des PRs per
    `git cherry-pick`, `git merge -s ours --no-edit origin/claude/weiter-2ttz7w`,
-   normal pushen. Nie Force-Push.
+   normal pushen. Nie Force-Push. Der Zweig trägt die alten Commits dann nur in
+   der Historie: Gemergt wird deshalb nur mit „Squash and merge“ (A14).
 4. Bis zum 22.12. fertig werden: Am 23.12. zieht C1 um, der Ziel-PR ändert
    ebenfalls Kern-Dateien (`docs/UMZUG_C1_2026-12-23.md`, Betreiberliste E7).
 
