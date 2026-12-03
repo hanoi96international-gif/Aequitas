@@ -8,7 +8,7 @@ steht in `docs/archiv/SITZUNG_UEBERGABE_bis_2026-12-02.md`.
 Was nur der Betreiber tun kann, steht an **einer** Stelle:
 **`docs/BETREIBER_LISTE.md`**. Keine weiteren Listen offener Punkte anlegen.
 
-Stand: 02.12.2026, abends (Sitzung „Weiter“, Zweig `claude/weiter-2ttz7w`).
+Stand: 03.12.2026 (Sitzung „Weiter“, Zweig `claude/weiter-2ttz7w`).
 
 ## Auftrag des Betreibers (02.12.2026)
 
@@ -52,7 +52,8 @@ Das heißt:
 | `5e13eabd` | `docs/STICHTAGE_VOR_GENESIS.md` (alle 23 geprüft, keiner herabstufbar), Nachtrag zur Analyse | nein |
 | `8bfc9702`, `ba7b5f07`, `2aed23db` | Betreiberliste, kurze Übergabe, Archiv; Sichtung in `OFFEN.md`; Invarianten-Seite, Audit-Anfrage | nein |
 | `626ec7f6` | Fehler: `register_human` wurde beim Nachspielen auch bei Datenbankfehlern übersprungen. Jetzt nur bei „schon registriert“, sonst ganzer Block zurück. Dazu drei veraltete Kommentare. Missbrauchstest mit echter Datenbank, 4 Gegenproben rot | **ja** |
-| dieser Stand | `docs/BETREIBER_LISTE.md`, kurze Übergabe, Archiv | nein |
+| `9b2ecdbb` | Fehler: Scheiterte nach einem Fehler das Zurückrollen, lief der Knoten mit unsicherem Speicher weiter. Jetzt Neustart unter der Sperre (wie nach einer Panik), alle sieben Fehlerpfade über `zurueckrollenOderNeustart`. Tests mit und ohne Datenbank, Quelltexttest, 4 Gegenproben rot | **ja** |
+| dieser Stand | Doku zu `9b2ecdbb` (Invarianten, `OFFEN.md`, Übergabe) | nein |
 
 Nachweise: `go test ./...` grün, vorher auch `-race`; `gofmt`; staticcheck meldet
 die entfernten Stellen nicht mehr. Syntaxbäume ohne Kommentare: In `a779691b`
@@ -62,8 +63,9 @@ die einzige andere Änderung ist ein umbenannter Name in einer Testmeldung.
 **So in PRs bringen (nur auf Wort des Betreibers):**
 1. Ein PR nur mit Doku und Regeln (alle Zeilen „nein“). Kann sofort nach grüner
    CI gemergt werden.
-2. Danach die vier Kern-Commits **je einzeln**, in dieser Reihenfolge:
-   `626ec7f6` (Fehler im Nachspielen, wichtigster), `f535725a` (Test),
+2. Danach die fünf Kern-Commits **je einzeln**, in dieser Reihenfolge:
+   `626ec7f6` (Fehler im Nachspielen, wichtigster), `9b2ecdbb` (Neustart,
+   wenn das Zurückrollen scheitert), `f535725a` (Test),
    `a779691b` (Kommentar), `802d291b` (toter Code). Je PR eine
    **Sicherheitsprüfung durch eine andere Sitzung** (frischer Kontext, nur Diff
    und betroffene Dateien), Ergebnis als PR-Kommentar. Gemergt frühestens am
@@ -77,14 +79,13 @@ die einzige andere Änderung ist ein umbenannter Name in einer Testmeldung.
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 1. **Bekannte Fehler im Code, Gruppe H beheben.** Die Sichtung steht oben in
-   `docs/OFFEN.md` (02.12.). Zuerst die 41 Sperren ohne `defer`
-   (`sperreOhneDefer`, eine Panik hält sonst den einzigen Validator an), in
-   kleinen Kern-PRs. Dann der Fund vom 02.12.: Ein gescheitertes Zurückrollen
-   wird nur protokolliert (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Offen 2; der
-   andere Fund, Offen 1, ist mit `626ec7f6` behoben). Dann
-   `X-Forwarded-For` nur vom eigenen Proxy glauben, dann die Robustheit bei
-   der Registrierungs-Wiederholung. Gruppe M kommt in den Prüfauftrag und
-   muss vor Betreiberpunkt E1 erledigt sein.
+   `docs/OFFEN.md` (02.12.). Die beiden Funde vom 02.12. sind behoben
+   (Offen 1: `626ec7f6`, Offen 2: `9b2ecdbb`, je eigener PR). Als Nächstes
+   die 41 Sperren ohne `defer` (`sperreOhneDefer`, eine Panik hält sonst den
+   einzigen Validator an), in kleinen Kern-PRs. Dann `X-Forwarded-For` nur
+   vom eigenen Proxy glauben, dann die Robustheit bei der
+   Registrierungs-Wiederholung. Gruppe M kommt in den Prüfauftrag und muss
+   vor Betreiberpunkt E1 erledigt sein.
 2. ~~Invarianten-Seite und Audit-Anfrage~~ erledigt am 02.12.
    (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`, `docs/AUDIT_ANFRAGE.md`).
    Abschicken der Anfrage: Betreiberliste D1.

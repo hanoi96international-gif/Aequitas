@@ -112,7 +112,11 @@ StateRoot weist ab, statt nur zu melden.
    Annehmen (`runAtomicWithOutbox`). Speicher und Datenbank können dann
    abweichen. Neu gestartet wird nur nach einer Panik
    (`atomic_abschluss.go`). Der Kommentar an `restoreFromRollback` nennt das
-   selbst als offene Aufgabe.
+   selbst als offene Aufgabe. **Korrektur liegt vor** (Kern-Commit
+   `9b2ecdbb`, eigener PR): Alle sieben Fehlerpfade gehen über
+   `zurueckrollenOderNeustart`. Scheitert das Zurückrollen, startet der
+   Knoten unter der gehaltenen Sperre neu, und der Zustand kommt aus der
+   Datenbank. Bis zum Merge gilt der alte Stand.
 3. **41 Sperren ohne `defer`**, darunter in `replayTransactions` und
    `AddPeerBlock` (`sperre_mit_defer_test.go`). Eine Panik dazwischen lässt die
    Sperre liegen.
