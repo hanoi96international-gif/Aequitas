@@ -109,6 +109,9 @@ besteht, prüft ein Lauf vom 03.12. Das Ergebnis wird hier nachgetragen.
    #622 #632 #645 #676 #679 #696 #698. Je PR den Kern-Diff lesen
    (`gh api repos/hanoi96international-gif/Aequitas/pulls/<n>/files`), mit dem
    heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR.
+   Stand 03.12.: #213, #218 und #294 ohne Befund, #222 mit einem (`OFFEN.md`,
+   neu 03.12.). Weiter nach Risiko: #221 #220 #219 #216 #232 #305 #416 #622
+   #645, dann der Rest (meist Stichtage, Ansichten, Doku).
 5. **App (Aequitas-App), blockiert:** `ws`-Lücke GHSA-37g9-w4hg-h9qr wie
    Aequitas #708 per `overrides` schließen (6.2.7, 7.5.14, 8.23.0). Die CI soll
    schon bei „hoch“ rot werden, Ausnahmen nur begründet und mit Ablaufdatum in
