@@ -102,10 +102,9 @@ besteht, prüft ein Lauf vom 03.12. Das Ergebnis wird hier nachgetragen.
 4. **Nachprüfung der Kern-PRs ohne Sicherheitskommentar** (Befund H2), in
    einer anderen Sitzung als der, die sie geschrieben hat. Je PR den Kern-Diff
    lesen (`gh api repos/hanoi96international-gif/Aequitas/pulls/<n>/files`),
-   mit dem heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR. 33 von 41
-   sind geprüft (Archiv vom 03.12.). Offen: #301 #514 #579 #616 #617 #679 #696
-   #698 (Wirtschaftsmodell, Quantengeld, Website-Skripte, Leitfäden).
-   Die Website-Skripte brauchen eine eigene XSS-Prüfung.
+   mit dem heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR. 37 von 41
+   sind geprüft (Archiv vom 03.12.). Offen: #514 #616 #696 #698, die
+   Website-Skripte (`assets/*.js`). Sie brauchen eine eigene XSS-Prüfung.
 5. **App (Aequitas-App), blockiert:** `ws`-Lücke GHSA-37g9-w4hg-h9qr wie
    Aequitas #708 per `overrides` schließen (6.2.7, 7.5.14, 8.23.0). Die CI soll
    schon bei „hoch“ rot werden, Ausnahmen nur begründet und mit Ablaufdatum in
