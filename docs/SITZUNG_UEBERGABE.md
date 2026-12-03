@@ -34,12 +34,9 @@ biometric und proof-server).
 
 **Aequitas, Doku und Regeln (kein Kern):** `4d2f0be1`, `012541c2`, `74187a17`,
 `bcd644ac`, `5e13eabd`, `8bfc9702`, `ba7b5f07`, `2aed23db`, `799021cf`,
-`4a47766c`, `66a0c64d` und dieser Stand. Inhalt: Analyse, Regeln in AGENTS.md,
-`MAIN_SCHUTZ.md`, Betreiberliste, `STICHTAGE_VOR_GENESIS.md`, Sichtung in
-`OFFEN.md`, Invarianten-Seite, Audit-Anfrage, Notfallplan-Entwurf,
-`REPO_GROESSE.md`. Dazu ein Test-Skript
-(`scripts/test_quanten_leitung_nicht_verpasst.sh`, Zeile in `ci.yml`), in
-`wache.yml` nur Name und Kommentar.
+`4a47766c`, `66a0c64d` und alle späteren Doku-Commits: Analyse, Regeln,
+Betreiberliste, Sichtungen, Invarianten, Audit-Anfrage, Notfallplan, dazu ein
+Test-Skript mit `ci.yml`-Zeile und in `wache.yml` nur Name und Kommentar.
 
 **Aequitas, Kern**, je ein eigener PR in dieser Reihenfolge:
 
@@ -65,16 +62,14 @@ besteht, prüft ein Lauf vom 03.12. Das Ergebnis wird hier nachgetragen.
 `persist-credentials: false`. **App:** keine Änderung (Schritt 5 unten).
 
 **So in PRs bringen (nur auf Wort des Betreibers, Betreiberliste D4):**
-1. Je ein PR für die Doku in Aequitas, für biometric und für proof-server. Nach
-   grüner, fertiger CI mergebar.
-2. Danach die Kern-Commits 1–6 **je einzeln**. Je PR eine
-   **Sicherheitsprüfung durch eine andere Sitzung** (frischer Kontext, nur Diff
-   und betroffene Dateien), Ergebnis als PR-Kommentar. Gemergt frühestens am
-   Kalendertag nach dem Öffnen, höchstens ein Kern-PR pro Tag.
-3. Ohne weitere Zweige geht es nacheinander über den Sitzungszweig:
-   `git checkout -B claude/weiter-2ttz7w origin/main`, den nächsten Commit per
-   `git cherry-pick`, dann `git merge -s ours --no-edit origin/claude/weiter-2ttz7w`
-   und normal pushen. Nie Force-Push.
+1. Je ein PR für die Doku in Aequitas, für biometric und für proof-server.
+2. Danach die Kern-Commits 1–6 **je einzeln**, je mit **Sicherheitsprüfung
+   durch eine andere Sitzung** (Ergebnis als PR-Kommentar). Gemergt frühestens
+   am Kalendertag nach dem Öffnen, höchstens ein Kern-PR pro Tag.
+3. Ohne weitere Zweige nacheinander über den Sitzungszweig:
+   `git checkout -B claude/weiter-2ttz7w origin/main`, die Commits des PRs per
+   `git cherry-pick`, `git merge -s ours --no-edit origin/claude/weiter-2ttz7w`,
+   normal pushen. Nie Force-Push.
 4. Bis zum 22.12. fertig werden: Am 23.12. zieht C1 um, der Ziel-PR ändert
    ebenfalls Kern-Dateien (`docs/UMZUG_C1_2026-12-23.md`, Betreiberliste E7).
 
@@ -91,6 +86,8 @@ besteht, prüft ein Lauf vom 03.12. Das Ergebnis wird hier nachgetragen.
      frei („Fix 2“). Eigener, vorsichtiger Schritt, zuletzt.
    - Missbrauchstest je Muster: Panik unter der Sperre, dann muss der Neustart
      kommen (`atomicNeustart` ersetzen wie in `zurueckrollen_neustart_test.go`).
+   - Dazu `TryRLock` in `NeuesteBlockZeit` mit `defer`, und die Prüfung soll
+     `TryLock`/`TryRLock` mit erfassen.
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`, Abschnitt
    „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer
    dem Gateway. Stimmt die Proxy-Adresse nicht, zählen alle Nutzer als einer
@@ -102,23 +99,19 @@ besteht, prüft ein Lauf vom 03.12. Das Ergebnis wird hier nachgetragen.
    Teilstring, besser typisiert, mit Gleichwertigkeitsnachweis), INFO-7 (Rest).
    LOW-4 nur als Anleitung für den SQL-Weg: Eine neue Admin-Aktion wäre ein
    zustandsändernder Endpunkt und fällt unter den Feature-Stopp.
-4. **Nachprüfung der 41 Kern-PRs ohne Sicherheitskommentar** (Befund H2), in
-   einer anderen Sitzung als der, die sie geschrieben hat: #213 #216 #218 #219
-   #220 #221 #222 #232 #240 #279 #280 #294 #301 #304 #305 #413 #416 #422 #462
-   #468 #469 #470 #487 #498 #513 #514 #570 #573 #579 #604 #613 #614 #616 #617
-   #622 #632 #645 #676 #679 #696 #698. Je PR den Kern-Diff lesen
-   (`gh api repos/hanoi96international-gif/Aequitas/pulls/<n>/files`), mit dem
-   heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR.
-   Stand 03.12.: #213, #218 und #294 ohne Befund, #222 mit einem (`OFFEN.md`,
-   neu 03.12.). Weiter nach Risiko: #221 #220 #219 #216 #232 #305 #416 #622
-   #645, dann der Rest (meist Stichtage, Ansichten, Doku).
+4. **Nachprüfung der Kern-PRs ohne Sicherheitskommentar** (Befund H2), in
+   einer anderen Sitzung als der, die sie geschrieben hat. Je PR den Kern-Diff
+   lesen (`gh api repos/hanoi96international-gif/Aequitas/pulls/<n>/files`),
+   mit dem heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR. 33 von 41
+   sind geprüft (Archiv vom 03.12.). Offen: #301 #514 #579 #616 #617 #679 #696
+   #698 (Wirtschaftsmodell, Quantengeld, Website-Skripte, Leitfäden).
+   Die Website-Skripte brauchen eine eigene XSS-Prüfung.
 5. **App (Aequitas-App), blockiert:** `ws`-Lücke GHSA-37g9-w4hg-h9qr wie
    Aequitas #708 per `overrides` schließen (6.2.7, 7.5.14, 8.23.0). Die CI soll
    schon bei „hoch“ rot werden, Ausnahmen nur begründet und mit Ablaufdatum in
    einer Datei. Dazu die Regeln „Pruefbarkeit“ und „Sicherheit“ in die
-   AGENTS.md der App. Die App-AGENTS.md verlangt vorher die Expo-Doku v54. Am
-   03.12. durfte die Sitzung `docs.expo.dev` nicht lesen (Netzfreigabe erteilt,
-   der Abruf selbst wurde abgelehnt). Der Betreiber entscheidet, wie es weitergeht.
+   AGENTS.md der App. Diese verlangt vorher die Expo-Doku v54. Am 03.12. wurde
+   der Abruf von `docs.expo.dev` abgelehnt. Wie weiter: Betreiberliste D4.
 6. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
    je Stichtag ein Kern-PR, samt Wächter, dessen Test, `ci.yml`-Zeile und
    `/api/status`-Feld. Nachweis: Nachspielen ab Block 1 auf dem Server mit
