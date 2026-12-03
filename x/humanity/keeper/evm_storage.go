@@ -349,31 +349,33 @@ func (cs *ChainState) MigrateEVMFromGoState(contractAddr string) error {
 	var totalSupply float64
 	var totalHumans int64
 
-	cs.mu.RLock()
-	cs.accounts.Range(func(addr string, acc *AccountState) bool {
-		balBig := aeqToWei(acc.Balance.Float())
-		addrBytes := common.HexToAddress(addr).Bytes()
-		save(contractAddr, mappingSlot(addrBytes, 4).Hex(), common.BigToHash(balBig).Hex())
-		totalSupply += acc.Balance.Float()
-		if acc.IsHuman {
-			save(contractAddr, mappingSlot(addrBytes, 6).Hex(), common.HexToHash("0x01").Hex())
-			totalHumans++
-			// Preserve lastActivity (slot 10) and lastDemurrage (slot 11).
-			if acc.LastActivityAt > 0 {
-				ts := big.NewInt(acc.LastActivityAt)
-				save(contractAddr, mappingSlot(addrBytes, 10).Hex(), common.BigToHash(ts).Hex())
-				save(contractAddr, mappingSlot(addrBytes, 11).Hex(), common.BigToHash(ts).Hex())
+	func() {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		cs.accounts.Range(func(addr string, acc *AccountState) bool {
+			balBig := aeqToWei(acc.Balance.Float())
+			addrBytes := common.HexToAddress(addr).Bytes()
+			save(contractAddr, mappingSlot(addrBytes, 4).Hex(), common.BigToHash(balBig).Hex())
+			totalSupply += acc.Balance.Float()
+			if acc.IsHuman {
+				save(contractAddr, mappingSlot(addrBytes, 6).Hex(), common.HexToHash("0x01").Hex())
+				totalHumans++
+				// Preserve lastActivity (slot 10) and lastDemurrage (slot 11).
+				if acc.LastActivityAt > 0 {
+					ts := big.NewInt(acc.LastActivityAt)
+					save(contractAddr, mappingSlot(addrBytes, 10).Hex(), common.BigToHash(ts).Hex())
+					save(contractAddr, mappingSlot(addrBytes, 11).Hex(), common.BigToHash(ts).Hex())
+				}
+				// Set ubiClaimed (slot 12) to the CURRENT ubiPerHumanAccumulated (slot 3).
+				// This prevents double-claiming: after an upgrade, each human's "already claimed"
+				// marker is set to the current accumulator so they can't re-claim historical UBI.
+				// They can still earn new UBI from future distributions.
+				// ubiPerHumanAccumulated (slot 3) will be read from EVM storage below.
+				// We store a marker here; the actual slot-3 value is written after the loop.
 			}
-			// Set ubiClaimed (slot 12) to the CURRENT ubiPerHumanAccumulated (slot 3).
-			// This prevents double-claiming: after an upgrade, each human's "already claimed"
-			// marker is set to the current accumulator so they can't re-claim historical UBI.
-			// They can still earn new UBI from future distributions.
-			// ubiPerHumanAccumulated (slot 3) will be read from EVM storage below.
-			// We store a marker here; the actual slot-3 value is written after the loop.
-		}
-		return true
-	})
-	cs.mu.RUnlock()
+			return true
+		})
+	}()
 
 	// totalSupply (slot 0) and totalHumans (slot 1)
 	supplyWei := aeqToWei(totalSupply)
@@ -391,15 +393,17 @@ func (cs *ChainState) MigrateEVMFromGoState(contractAddr string) error {
 	// slot 3 value; it is NOT part of Go-state so we keep what was last in EVM.
 
 	// Set ubiClaimed (slot 12) = ubiPerHumanAccumulated for every human to prevent double-claiming.
-	cs.mu.RLock()
-	cs.accounts.Range(func(addr string, acc *AccountState) bool {
-		if acc.IsHuman {
-			addrB := common.HexToAddress(addr).Bytes()
-			save(contractAddr, mappingSlot(addrB, 12).Hex(), ubiAccumVal)
-		}
-		return true
-	})
-	cs.mu.RUnlock()
+	func() {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		cs.accounts.Range(func(addr string, acc *AccountState) bool {
+			if acc.IsHuman {
+				addrB := common.HexToAddress(addr).Bytes()
+				save(contractAddr, mappingSlot(addrB, 12).Hex(), ubiAccumVal)
+			}
+			return true
+		})
+	}()
 
 	// usedNullifiers (slot 8): nullifier → wallet
 	rows, err := cs.db.Query(`SELECT nullifier, wallet_address FROM nullifiers`)
@@ -480,18 +484,20 @@ func (cs *ChainState) MigrateEVMFromGoState(contractAddr string) error {
 	}
 
 	// lastActivity (slot 10) + lastDemurrage (slot 11): from chain_accounts
-	cs.mu.RLock()
-	cs.accounts.Range(func(addr string, acc *AccountState) bool {
-		if acc.LastActivityAt == 0 {
+	func() {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		cs.accounts.Range(func(addr string, acc *AccountState) bool {
+			if acc.LastActivityAt == 0 {
+				return true
+			}
+			ts := big.NewInt(acc.LastActivityAt)
+			addrBytes := common.HexToAddress(addr).Bytes()
+			save(contractAddr, mappingSlot(addrBytes, 10).Hex(), common.BigToHash(ts).Hex())
+			save(contractAddr, mappingSlot(addrBytes, 11).Hex(), common.BigToHash(ts).Hex())
 			return true
-		}
-		ts := big.NewInt(acc.LastActivityAt)
-		addrBytes := common.HexToAddress(addr).Bytes()
-		save(contractAddr, mappingSlot(addrBytes, 10).Hex(), common.BigToHash(ts).Hex())
-		save(contractAddr, mappingSlot(addrBytes, 11).Hex(), common.BigToHash(ts).Hex())
-		return true
-	})
-	cs.mu.RUnlock()
+		})
+	}()
 
 	// Restore guardian/escrow relationship slots (5, 13-16) that were saved
 	// before the storage wipe. These are not tracked in any Go-state table so
@@ -1896,15 +1902,21 @@ func (cs *ChainState) SavePriceSnapshot() {
 	if cs.db == nil {
 		return
 	}
-	cs.mu.RLock()
-	if cs.pool == nil || cs.pool.ReserveAEQ <= 0 || cs.pool.ReserveTUSD <= 0 {
-		cs.mu.RUnlock()
+	var price, aeq, tusd float64
+	gefuellt := func() bool {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		if cs.pool == nil || cs.pool.ReserveAEQ <= 0 || cs.pool.ReserveTUSD <= 0 {
+			return false
+		}
+		price = cs.pool.ReserveTUSD.Float() / cs.pool.ReserveAEQ.Float()
+		aeq = cs.pool.ReserveAEQ.Float()
+		tusd = cs.pool.ReserveTUSD.Float()
+		return true
+	}()
+	if !gefuellt {
 		return
 	}
-	price := cs.pool.ReserveTUSD.Float() / cs.pool.ReserveAEQ.Float()
-	aeq := cs.pool.ReserveAEQ.Float()
-	tusd := cs.pool.ReserveTUSD.Float()
-	cs.mu.RUnlock()
 	// FIX (2026-07-05 — chart intervals silently going stale): this insert's
 	// error was previously discarded entirely. Confirmed live: Primary's
 	// price_snapshots simply stopped gaining new rows for 14+ hours (last
@@ -2406,13 +2418,17 @@ func (cs *ChainState) GetSwapNonce(wallet string) int64 {
 
 // gemeinsameAuftragsNonce: NaechsteAuftragsNonce aus dem gemeinsamen Zustand.
 func (cs *ChainState) gemeinsameAuftragsNonce(wallet string) int64 {
-	cs.mu.RLock()
-	acc, ok := cs.accounts.Get(wallet)
 	var n int64
-	if ok {
-		n = acc.NaechsteAuftragsNonce
-	}
-	cs.mu.RUnlock()
+	var ok bool
+	func() {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		var acc *AccountState
+		acc, ok = cs.accounts.Get(wallet)
+		if ok {
+			n = acc.NaechsteAuftragsNonce
+		}
+	}()
 	if !ok && cs.db != nil {
 		// Kaltes Konto: laden (verlangt die Schreibsperre).
 		cs.mu.Lock()
@@ -5126,18 +5142,20 @@ func (cs *ChainState) migrateEVMFromGoStateV8(contractAddr string) error {
 
 	var totalSupply float64
 	var totalHumans int64
-	cs.mu.RLock()
-	cs.accounts.Range(func(addr string, acc *AccountState) bool {
-		addrBytes := common.HexToAddress(addr).Bytes()
-		save(mappingSlot(addrBytes, v8SlotBalanceOf).Hex(), common.BigToHash(aeqToWei(acc.Balance.Float())).Hex())
-		totalSupply += acc.Balance.Float()
-		if acc.IsHuman {
-			save(mappingSlot(addrBytes, v8SlotIsHuman).Hex(), eins)
-			totalHumans++
-		}
-		return true
-	})
-	cs.mu.RUnlock()
+	func() {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		cs.accounts.Range(func(addr string, acc *AccountState) bool {
+			addrBytes := common.HexToAddress(addr).Bytes()
+			save(mappingSlot(addrBytes, v8SlotBalanceOf).Hex(), common.BigToHash(aeqToWei(acc.Balance.Float())).Hex())
+			totalSupply += acc.Balance.Float()
+			if acc.IsHuman {
+				save(mappingSlot(addrBytes, v8SlotIsHuman).Hex(), eins)
+				totalHumans++
+			}
+			return true
+		})
+	}()
 	save(common.BigToHash(big.NewInt(v8SlotTotalSupply)).Hex(), common.BigToHash(aeqToWei(totalSupply)).Hex())
 	save(common.BigToHash(big.NewInt(v8SlotTotalHumans)).Hex(), common.BigToHash(big.NewInt(totalHumans)).Hex())
 

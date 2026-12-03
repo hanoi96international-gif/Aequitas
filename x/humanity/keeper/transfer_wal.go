@@ -507,8 +507,8 @@ func (cs *ChainState) transferConcurrentWALGesperrt(from, to string, amount floa
 	// falsch. Wer es angeht, misst es an einem Zweig.
 	rlockMark := time.Now()
 	cs.mu.RLock()
-	ph.rlock = time.Since(rlockMark)
 	defer cs.mu.RUnlock()
+	ph.rlock = time.Since(rlockMark)
 
 	// FIX (2026-08-22, measured): two shardedAccounts.Get calls used to sit
 	// here, checking that both accounts exist before bothering with the lock.

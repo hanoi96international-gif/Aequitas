@@ -2340,9 +2340,12 @@ func (dag *BlockDAG) DegradedReason() string {
 // before StartHTTPBlockSync.
 func (dag *BlockDAG) BridgeHistoricalGap(peerURLs []string) {
 	myHeight := dag.Height()
-	dag.mu.RLock()
-	bootH := dag.bootHeight
-	dag.mu.RUnlock()
+	var bootH int64
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		bootH = dag.bootHeight
+	}()
 	if bootH <= myHeight+100 {
 		return // gap small or absent — normal sync handles it
 	}
@@ -4967,14 +4970,17 @@ func (dag *BlockDAG) prefetchParentsFromDB(block *Block) {
 	if block == nil || dag.state == nil || len(block.ParentHashes) == 0 || dag.ghostdagMigrationPending.Load() {
 		return
 	}
-	dag.mu.RLock()
-	missing := make([]string, 0, len(block.ParentHashes))
-	for _, ph := range block.ParentHashes {
-		if _, ok := dag.blocks[ph]; !ok {
-			missing = append(missing, ph)
+	var missing []string
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		missing = make([]string, 0, len(block.ParentHashes))
+		for _, ph := range block.ParentHashes {
+			if _, ok := dag.blocks[ph]; !ok {
+				missing = append(missing, ph)
+			}
 		}
-	}
-	dag.mu.RUnlock()
+	}()
 	if len(missing) == 0 {
 		return
 	}
@@ -5056,17 +5062,20 @@ func (dag *BlockDAG) prefetchMergeSetFromDB(block *Block) {
 			hashes[i] = e.hash
 		}
 
-		dag.mu.RLock()
 		var missing []string
-		resolved := make(map[string]*Block, len(frontier))
-		for _, h := range hashes {
-			if b, ok := dag.blocks[h]; ok {
-				resolved[h] = b
-			} else {
-				missing = append(missing, h)
+		var resolved map[string]*Block
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			resolved = make(map[string]*Block, len(frontier))
+			for _, h := range hashes {
+				if b, ok := dag.blocks[h]; ok {
+					resolved[h] = b
+				} else {
+					missing = append(missing, h)
+				}
 			}
-		}
-		dag.mu.RUnlock()
+		}()
 
 		if len(missing) > 0 {
 			dbBudget--
@@ -5264,11 +5273,15 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			}
 			return false
 		}
-		dag.mu.RLock()
-		localHeight := dag.height
-		frontier := dag.farAheadFrontierLocked()
-		catchingUp := dag.isCatchingUpLocked()
-		dag.mu.RUnlock()
+		var localHeight, frontier int64
+		var catchingUp bool
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			localHeight = dag.height
+			frontier = dag.farAheadFrontierLocked()
+			catchingUp = dag.isCatchingUpLocked()
+		}()
 		if block.Height > frontier+maxOrphanHeightGap {
 			// A far-ahead block never attaches here — feed the breaker so a sustained
 			// runaway-fork flood trips it and is then dropped above without even this
@@ -5750,9 +5763,12 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			// evidence the PROPOSER is misbehaving — any orphaning here is about our
 			// own missing ancestry, exactly the case SelfFetched/FromSync exist to
 			// name.
-			dag.mu.RLock()
-			catchingUp := dag.isCatchingUpLocked()
-			dag.mu.RUnlock()
+			var catchingUp bool
+			func() {
+				dag.mu.RLock()
+				defer dag.mu.RUnlock()
+				catchingUp = dag.isCatchingUpLocked()
+			}()
 			if age, tracked := dag.orphanAge(missingParent); !block.SelfFetched && !block.FromSync && !catchingUp && (!tracked || age >= proposerBreakerOrphanGrace) {
 				dag.recordProposerOutcome(block.Proposer, false)
 			}
@@ -10651,9 +10667,12 @@ func (dag *BlockDAG) collectUnreplayedAncestors(target *Block) []*Block {
 // sibling blocks in the same sequence even if they arrived out of order.
 // Caller must hold dag.replayMu; dag.mu must NOT be held.
 func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
-	dag.mu.RLock()
-	ancestors := dag.collectUnreplayedAncestors(block)
-	dag.mu.RUnlock()
+	var ancestors []*Block
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		ancestors = dag.collectUnreplayedAncestors(block)
+	}()
 	// Alle Vorfahren auf einmal anstossen: ihre Signaturen laufen, waehrend
 	// die vorderen schon nachgespielt werden (signatur_vorab.go).
 	for _, anc := range ancestors {
@@ -10828,15 +10847,17 @@ func (dag *BlockDAG) retryAndFlushSoftRetry() {
 			continue
 		}
 		// All parents must be in dag.blocks before retrying replay.
-		dag.mu.RLock()
 		allPresent := true
-		for _, ph := range b.ParentHashes {
-			if _, ok := dag.blocks[ph]; !ok {
-				allPresent = false
-				break
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			for _, ph := range b.ParentHashes {
+				if _, ok := dag.blocks[ph]; !ok {
+					allPresent = false
+					break
+				}
 			}
-		}
-		dag.mu.RUnlock()
+		}()
 		if !allPresent {
 			continue
 		}
