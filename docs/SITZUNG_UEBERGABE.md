@@ -53,8 +53,9 @@ Test-Skript mit `ci.yml`-Zeile und in `wache.yml` nur Name und Kommentar.
 Doku-Commits, dann die Kern-Commits 1–6 als Cherry-Pick: keiner hat einen
 Konflikt, und der Endstand gleicht dem Zweig. `a779691b` braucht vorher
 `012541c2` (gemeinsame Zeilen in `ci.yml`), deshalb kommt der Doku-PR zuerst.
-Ob jeder Zwischenstand für sich baut und die keeper-Tests mit Datenbank
-besteht, prüft ein Lauf vom 03.12. Das Ergebnis wird hier nachgetragen.
+Jeder Zwischenstand einzeln (03.12.): baut, `go vet` sauber, keeper-Tests und
+Gruppe `realdb` (frische Datenbank) grün, 280–281 bestanden, 0 rot. Die zwei
+Tests mit `AEQUITAS_DB_B` überspringt auch die CI; auf dem Zweig sind sie grün.
 
 **biometric:** `cd7f880`: CI-Job `sandbox-als-root`, grün, `AGENTS.md`,
 `CLAUDE.md`. `ef7f465`: `persist-credentials: false`.
