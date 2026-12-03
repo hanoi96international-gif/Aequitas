@@ -5930,7 +5930,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// state-inconsistency failure (not an expected idempotent skip like
 	// "already registered"). A StateRoot that differs from the producer's
 	// does not reject the block; it is only counted and reported (see the
-	// STATEROOT-VERGLEICH comment in replayTransactions).
+	// comments at the StateRoot comparison in replayTransactions).
 	//
 	// GHOSTDAG soft-retry: instead of permanently rejecting a replay failure,
 	// queue the block for a retry after the next successful peer block is
@@ -7126,7 +7126,11 @@ func (dag *BlockDAG) finalisierteHoeheFuerSpitzen() int64 {
 // nullifier is already registered, or when wallet or nullifier are missing
 // (TryClaimNullifier/ReleaseNullifier are a correctly paired claim/release).
 // A missing or invalid proof, malformed fields and every other error while
-// applying it roll back the whole block.
+// applying it roll back the whole block, with two exceptions: for blocks
+// before nullifierProofBindingActivationUnix a nullifier that does not match
+// the proof is only reported, and the mirror row in bio_registrations
+// (SaveBioRegistration) is written outside the block's transaction and its
+// error is ignored.
 // replayFailureState tracks one block's replay-failure backoff — see
 // BlockDAG.replayFailures' own comment for why this exists.
 type replayFailureState struct {
@@ -7326,8 +7330,8 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			f.count++
 			f.lastTriedAt = time.Now()
 			dag.replayFailures[block.Hash] = f
-			// Same unbounded-growth guard replayedBlocks already applies
-			// below (line ~6193) — this map can only grow from genuinely
+			// Same unbounded-growth guard replayedBlocks already applies at
+			// the end of this function — this map can only grow from genuinely
 			// failing blocks, which should be rare, but "rare, over a
 			// process lifetime of weeks" is still worth bounding.
 			if len(dag.replayFailures) > 50000 {
