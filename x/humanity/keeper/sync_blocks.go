@@ -339,9 +339,12 @@ func (dag *BlockDAG) syncValidatorsFromPeer(peerURL string) {
 				if !strings.HasPrefix(addr, "0x") || len(addr) != 42 {
 					continue
 				}
-				dag.mu.RLock()
-				alreadyTrusted := dag.authorizedValidators[addr]
-				dag.mu.RUnlock()
+				var alreadyTrusted bool
+				func() {
+					dag.mu.RLock()
+					defer dag.mu.RUnlock()
+					alreadyTrusted = dag.authorizedValidators[addr]
+				}()
 				if !alreadyTrusted {
 					fmt.Printf("[PEERS] ⚠ Ignoring unverified legacy validator %s from %s — no binding signature\n", addr, peerURL)
 				}
@@ -377,9 +380,12 @@ func (dag *BlockDAG) syncValidatorsFromPeer(peerURL string) {
 			// Binding signature absent — only accept if we already trust this
 			// address (i.e. it was authorized via local registration), so we
 			// don't silently downgrade security for new-to-us addresses.
-			dag.mu.RLock()
-			alreadyTrusted := dag.authorizedValidators[signingAddr]
-			dag.mu.RUnlock()
+			var alreadyTrusted bool
+			func() {
+				dag.mu.RLock()
+				defer dag.mu.RUnlock()
+				alreadyTrusted = dag.authorizedValidators[signingAddr]
+			}()
 			if !alreadyTrusted {
 				fmt.Printf("[PEERS] ⚠ Skipping validator %s from %s: no binding signature (upgrade peer to propagate it)\n", signingAddr, peerURL)
 				continue
@@ -392,9 +398,12 @@ func (dag *BlockDAG) syncValidatorsFromPeer(peerURL string) {
 			fmt.Printf("[PEERS] Skipping validator %s: human_wallet %s not registered here yet\n", signingAddr, humanWallet)
 			continue
 		}
-		dag.mu.RLock()
-		already := dag.authorizedValidators[signingAddr]
-		dag.mu.RUnlock()
+		var already bool
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			already = dag.authorizedValidators[signingAddr]
+		}()
 		if !already {
 			fmt.Printf("[PEERS] Auto-authorized validator from %s: %s (human: %s)\n", peerURL, signingAddr, humanWallet)
 		}
@@ -1002,15 +1011,17 @@ func (dag *BlockDAG) fetchMissingAncestors(nodeURL string) {
 		// LoadBlocksByHashesFromDB round trip, instead of up to len(hashes).
 		resolved := make(map[string]bool, len(hashes))
 		dbCandidates := make([]string, 0, len(hashes))
-		dag.mu.RLock()
-		for _, hash := range hashes {
-			if _, ok := dag.blocks[hash]; ok {
-				resolved[hash] = true
-			} else {
-				dbCandidates = append(dbCandidates, hash)
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			for _, hash := range hashes {
+				if _, ok := dag.blocks[hash]; ok {
+					resolved[hash] = true
+				} else {
+					dbCandidates = append(dbCandidates, hash)
+				}
 			}
-		}
-		dag.mu.RUnlock()
+		}()
 		if dag.state != nil && len(dbCandidates) > 0 {
 			if found, err := dag.state.LoadBlocksByHashesFromDB(dbCandidates); err == nil {
 				for _, b := range found {
@@ -1584,6 +1595,7 @@ func (dag *BlockDAG) reconcileDeferrals(nodeURL string, deferred []string) int {
 
 	stale := 0
 	dag.mu.RLock()
+	defer dag.mu.RUnlock()
 	for h, firstSeen := range watch {
 		if _, present := dag.blocks[h]; present {
 			delete(watch, h)
@@ -1646,7 +1658,6 @@ func (dag *BlockDAG) reconcileDeferrals(nodeURL string, deferred []string) int {
 			stale++
 		}
 	}
-	dag.mu.RUnlock()
 	return stale
 }
 
@@ -2128,9 +2139,12 @@ func (dag *BlockDAG) doSyncOnce(nodeURL string) (ok bool) {
 		dag.advancePeerSyncHeight(nodeURL, highestSeen)
 	}
 	if totalAdded > 0 {
-		dag.mu.RLock()
-		tipCount := len(dag.tips)
-		dag.mu.RUnlock()
+		var tipCount int
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			tipCount = len(dag.tips)
+		}()
 		deferredNote := ""
 		if len(deferredHashes) > 0 {
 			// Deliberately distinct wording from "unmerged": these have not yet

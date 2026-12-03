@@ -5151,9 +5151,11 @@ func (cs *ChainState) registerHumanMitZeitenLocked(ctx context.Context, address 
 	SafeGoroutine("syncHumanRegistration-retries", func() {
 		for attempt := 1; attempt <= 3; attempt++ {
 			time.Sleep(time.Duration(attempt) * 3 * time.Second)
-			cs.mu.RLock()
-			cs.syncHumanRegistrationLocked(V7_CONTRACT_ADDR, addr)
-			cs.mu.RUnlock()
+			func() {
+				cs.mu.RLock()
+				defer cs.mu.RUnlock()
+				cs.syncHumanRegistrationLocked(V7_CONTRACT_ADDR, addr)
+			}()
 			fmt.Printf("[STATE] EVM sync retry %d for %s\n", attempt, addr)
 		}
 	})

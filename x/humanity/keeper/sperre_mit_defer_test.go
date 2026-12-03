@@ -219,37 +219,26 @@ func ausdruck(e ast.Expr) string {
 }
 
 // sperreOhneDefer: Datei:Funktion -> Zahl der Stellen, die die Regel noch
-// nicht erfuellen (Stand bei Einfuehrung). Nur kuerzer werden lassen.
+// nicht erfuellen. Nur kuerzer werden lassen. Seit dem 03.12.2026 stehen hier
+// nur noch Schreibsperren (Lock): Unter ihnen aendert der Code den Zustand,
+// und ein blosses defer gaebe nach einer Panik einen halben Zustand frei.
+// Dort gehoert ein Neustart unter der Sperre hin (wie zustandAendern).
 var sperreOhneDefer = map[string]int{
-	"autoheal.go:BlockDAG.runChainDivergenceCheckOnce":         1,
-	"block.go:BlockDAG.AddPeerBlock":                           4,
-	"block.go:BlockDAG.BridgeHistoricalGap":                    1,
-	"block.go:BlockDAG.prefetchMergeSetFromDB":                 2,
-	"block.go:BlockDAG.prefetchParentsFromDB":                  2,
-	"block.go:BlockDAG.pruneOldDAGBlocks":                      1,
-	"block.go:BlockDAG.queueOrphan":                            1,
-	"block.go:BlockDAG.repairUnreplayedBlocks":                 1,
-	"block.go:BlockDAG.replayInCanonicalOrder":                 1,
-	"block.go:BlockDAG.replayTransactions":                     1,
-	"block.go:BlockDAG.retryAndFlushSoftRetry":                 1,
-	"dag_ausduennen.go:BlockDAG.ausduennenEinmal":              2,
-	"evm_storage.go:ChainState.MigrateEVMFromGoState":          3,
-	"evm_storage.go:ChainState.SavePriceSnapshot":              1,
-	"evm_storage.go:ChainState.gemeinsameAuftragsNonce":        2,
-	"evm_storage.go:ChainState.migrateEVMFromGoStateV8":        1,
-	"grant_staffel.go:APIServer.handleLivenessRenewal":         1,
-	"pool_flush.go:ChainState.flushPoolAccountsIfDirty":        1,
-	"snapshot.go:ChainState.ExportSnapshot":                    1,
-	"snapshot.go:ChainState.ImportSnapshotFromURL":             1,
-	"snapshot.go:ChainState.wendeResyncSnapshotAn":             2,
-	"state.go:ChainState.DistributeUBIPool":                    1,
-	"state.go:ChainState.registerHumanMitZeitenLocked":         1,
-	"sync_blocks.go:BlockDAG.doSyncOnce":                       1,
-	"sync_blocks.go:BlockDAG.fetchMissingAncestors":            1,
-	"sync_blocks.go:BlockDAG.reconcileDeferrals":               1,
-	"sync_blocks.go:BlockDAG.registerAndDiscover":              1,
-	"sync_blocks.go:BlockDAG.syncValidatorsFromPeer":           3,
-	"transfer_wal.go:ChainState.transferConcurrentWALGesperrt": 1,
+	"block.go:BlockDAG.AddPeerBlock":                    2,
+	"block.go:BlockDAG.prefetchMergeSetFromDB":          1,
+	"block.go:BlockDAG.prefetchParentsFromDB":           1,
+	"block.go:BlockDAG.pruneOldDAGBlocks":               1,
+	"block.go:BlockDAG.queueOrphan":                     1,
+	"block.go:BlockDAG.repairUnreplayedBlocks":          1,
+	"block.go:BlockDAG.replayTransactions":              1,
+	"dag_ausduennen.go:BlockDAG.ausduennenEinmal":       1,
+	"evm_storage.go:ChainState.gemeinsameAuftragsNonce": 1,
+	"pool_flush.go:ChainState.flushPoolAccountsIfDirty": 1,
+	"snapshot.go:ChainState.ExportSnapshot":             1,
+	"snapshot.go:ChainState.ImportSnapshotFromURL":      1,
+	"snapshot.go:ChainState.wendeResyncSnapshotAn":      2,
+	"state.go:ChainState.DistributeUBIPool":             1,
+	"sync_blocks.go:BlockDAG.registerAndDiscover":       1,
 }
 
 func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
