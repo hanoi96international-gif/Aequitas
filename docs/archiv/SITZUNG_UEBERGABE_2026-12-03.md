@@ -40,3 +40,21 @@ es nicht sagt.
 
 - `6addf52`: `AGENTS.md` (Regeln an Node angepasst, eigene Regel für Schaltung
   und Zeremonie), `CLAUDE.md`, `persist-credentials: false` in `ci.yml`.
+
+## Nachprüfung alter Kern-PRs (Befund H2), Stand 03.12.
+
+33 von 41 geprüft: Kern-Diff gelesen und mit dem heutigen Code abgeglichen.
+
+- Ohne Befund: #213 #216 #218 #219 #220 #232 #240 #279 #280 #294 #304 #305
+  #413 #416 #422 #462 #468 #469 #470 #487 #498 #513 #570 #573 #604 #613 #614
+  #622 #645 #676.
+- Mit Befund: #221 und #222. Die Warteschlangen der Block-Pushes haben keine
+  Obergrenze, und bei Überlauf startet jeder Push eine eigene Goroutine
+  (`OFFEN.md`, neu 03.12.). #632: `NeuesteBlockZeit` gibt eine Lesesperre
+  aus `TryRLock` ohne `defer` frei; die Sperrprüfung erkennt Try-Formen nicht
+  (`OFFEN.md`, Code 7b).
+- Bemerkungen ohne Fehler: Bei #213 entfällt unter Last nur die
+  Nonce-Vorprüfung der Annahme. Verbindlich prüfen die Annahme unter der Sperre
+  des Absenders und jeder Knoten beim Nachspielen. Die Stichhöhe aus #498 galt
+  nur für die alte Kette; die heutige `genesis.json` setzt `pq_stempel.ab_hoehe`
+  auf 3600.
