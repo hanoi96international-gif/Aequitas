@@ -30,9 +30,12 @@ vier Repos).
 - **Offene PRs (03.12.):** Aequitas-App #159, biometric #134, proof-server #37,
   Doku-PR Aequitas #710. Alle vier haben die Sicherheitsprüfung einer anderen
   Sitzung als Kommentar, ohne hohe oder mittlere Befunde. Die niedrigen
-  Befunde sind in den PRs behoben (Archiv vom 03.12.); die Nachprüfung dazu
-  macht je eine neue Prüfsitzung. #37 ist fertig. **Mergen verweigert der
-  Auto-Modus der Sitzung** (03.12.), Betreiberliste D5.
+  Befunde sind in den PRs behoben (Archiv vom 03.12.); je eine neue
+  Prüfsitzung hat das nachgeprüft. **Fertig** (CI grün, Nachprüfung ohne
+  Befund): #37, #134, #159. Bei #710 sind zwei Hinweise der Nachprüfung
+  eingebaut (`MAIN_SCHUTZ.md`, D5); die Nachprüfung dieses Nachtrags steht
+  noch aus. **Mergen verweigert der Auto-Modus der Sitzung** (03.12.),
+  Betreiberliste D5.
 - Von hier aus nicht erreichbar: `aequitas.digital`. Live-Werte liefern die
   Workflows (`wache.yml`, `pruefstand-live.yml`).
 
@@ -52,25 +55,21 @@ Test-Skript mit `ci.yml`-Zeile, in `wache.yml` nur Name und Kommentar.
 | 4 | `f535725a` | Test: Bündel-Antworten der RPC müssen zum eigenen Eintrag gehören |
 | 5 | `a779691b` | Test für den Genesis-Wächter (mit `ci.yml`-Zeile). Der StateRoot-Kommentar in `block.go` beschreibt jetzt, was der Code tut; der Syntaxbaum ohne Kommentare ist unverändert |
 | 6 | `802d291b` | Toter Code: 29 nie benutzte Funktionen, Variablen und Felder (28 Dateien, +91/−343, nur Löschungen) |
+| 7 | `1364a582` | Fehler: `TryRLock` in `NeuesteBlockZeit` und die Sperre der Leistungsprobe ohne `defer`; nach einer Panik blieb die Probe-Sperre liegen (jede weitere Probe 429). Die Sperrprüfung erfasst `TryLock`/`TryRLock` bei jeder Sperre. Missbrauchstests, 9 Gegenproben rot. Braucht 3 (dieselbe Testdatei) |
 
 **Reihenfolge nachgeprüft (03.12.):** Auf `origin/main` erst der Doku-PR, dann
 die Kern-Commits 1–6 als Cherry-Pick: kein Konflikt, Endstand gleich dem alten
 Zweig. `a779691b` braucht die `ci.yml`-Zeile aus dem Doku-PR. Jeder
 Zwischenstand baut, `go vet` sauber, keeper- und `realdb`-Tests grün (Archiv).
-Die alten Kern-Commits liegen lokal und in der Historie des Sitzungszweigs.
+Kern 7 lässt sich danach ohne Konflikt anwenden, keeper-Tests mit `-race`
+grün. Die Kern-Commits 1–7 liegen lokal und in der Historie des Sitzungszweigs.
 
-**biometric (#134):** `cd7f880`: CI-Job `sandbox-als-root`, `AGENTS.md`,
-`CLAUDE.md`. `ef7f465`: `persist-credentials: false`. `6384b02`: Prüfbefunde
-(Überspringen jeder Art, Rechteabgabe ganz getestet, Testwerkzeuge mit Hash).
-**proof-server (#37):** `6addf52`, `6e7a212`: `AGENTS.md`, `CLAUDE.md`,
-`persist-credentials: false`. **App (#159):** `113256e`: `ws`-Lücke zu,
-Audit-Tor auf „hoch“ mit befristeten Ausnahmen (`tar`, `image-size` bis
-01.03.2027), `AGENTS.md`, `persist-credentials: false`. `3b50907`: Prüfbefunde
-(Paketnamen, Stufen und Zählung streng).
+**biometric #134, proof-server #37, App #159:** Inhalt und Commits stehen in
+den PRs. Die Prüfbefunde sind behoben und nachgeprüft (PR-Kommentare).
 
 **So in PRs bringen** (Betreiber am 03.12.: „Alles ausdrücklich erlauben“, D4):
 1. Je ein PR für die Doku in Aequitas, für biometric und für proof-server.
-2. Danach die Kern-Commits 1–6 **je einzeln**, je mit **Sicherheitsprüfung
+2. Danach die Kern-Commits 1–7 **je einzeln**, je mit **Sicherheitsprüfung
    durch eine andere Sitzung** (Ergebnis als PR-Kommentar). Gemergt frühestens
    am Kalendertag nach dem Öffnen, höchstens ein Kern-PR pro Tag.
 3. Ohne weitere Zweige nacheinander über den Sitzungszweig:
@@ -93,8 +92,6 @@ Audit-Tor auf „hoch“ mit befristeten Ausnahmen (`tar`, `image-size` bis
      frei („Fix 2“). Eigener, vorsichtiger Schritt, zuletzt.
    - Missbrauchstest je Muster: Panik unter der Sperre, dann muss der Neustart
      kommen (`atomicNeustart` ersetzen wie in `zurueckrollen_neustart_test.go`).
-   - Dazu `TryRLock` in `NeuesteBlockZeit` mit `defer`, und die Prüfung soll
-     `TryLock`/`TryRLock` mit erfassen.
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`, Abschnitt
    „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer
    dem Gateway. Stimmt die Proxy-Adresse nicht, zählen alle Nutzer als einer
@@ -114,9 +111,11 @@ Audit-Tor auf „hoch“ mit befristeten Ausnahmen (`tar`, `image-size` bis
    je Stichtag ein Kern-PR, samt Wächter, dessen Test, `ci.yml`-Zeile und
    `/api/status`-Feld. Nachweis: Nachspielen ab Block 1 auf dem Server mit
    derselben StateRoot. Erst nach den PRs oben.
-6. **Kleine Funde aus `OFFEN.md` (neu 03.12.):** App (WalletConnect-Daten
-   und Android-Sicherung), biometric (pip und `torch` ohne Hash), Website
-   (`aktiv_ab`, Kern-PR). Je ein eigener PR.
+6. **Neben dem Kern, sobald #159 und #134 gemergt sind** (je ein eigener PR,
+   Funde aus `OFFEN.md` vom 03.12.): App zuerst, `resetWalletConnectStorage`
+   löscht den Zustand des Quantengelds (**H**); dazu WalletConnect-Daten und
+   Android-Sicherung. biometric: pip und `torch` ohne Hash. Die Website
+   (`aktiv_ab`) ist Kern und reiht sich ein.
 7. **`dbExec()` entfernen:** später, rein mechanisch (bewusst stehen gelassen).
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,

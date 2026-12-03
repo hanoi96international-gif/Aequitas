@@ -43,7 +43,9 @@ Fällt die CI wegen einer Störung bei GitHub aus, wird gewartet. Abschalten
 fertig gelaufen sind und GitHub das nur nicht anerkennt. Regel 2 aus AGENTS.md
 gilt auch dann: kein Merge ohne grüne, fertige CI. Danach sofort wieder auf
 „Active“ stellen und Aus und An mit Datum und Uhrzeit in der Betreiberliste bei
-A1 eintragen, damit `main` nicht unbemerkt offen bleibt.
+A1 eintragen, damit `main` nicht unbemerkt offen bleibt. Auch in dieser Zeit
+kommt nur der fertige PR mit „Squash and merge“ auf `main`. Direkte Pushes,
+Force-Push und Löschen bleiben verboten, auch wenn GitHub sie dann nicht sperrt.
 
 ## Einrichten
 
