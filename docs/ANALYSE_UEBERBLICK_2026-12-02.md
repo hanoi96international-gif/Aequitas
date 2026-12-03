@@ -397,3 +397,14 @@ StateRoot-Stelle (H3, Punkt 4), Tests für beide Wächter ohne Test (M3), 29 der
 Entfernen fiel eine Testlücke auf: Der Bündel-Test der RPC-Schnittstelle hätte
 vertauschte Antworten nicht bemerkt. Das ist geschlossen. Außerdem ist `main` in
 Aequitas und Aequitas-App jetzt geschützt (H1).
+
+## 9. Nachtrag vom 03.12.2026
+
+- **N1 nachgemessen:** In der Historie liegen 120 Versionen des gebauten
+  Knotens `aequitasd` (zusammen rund 5,2 GB ungepackt), 7 Versionen der APK und
+  2 einer `.exe`, nicht „31 Versionen der APK und ein Binary“. Heute ist keine
+  davon mehr eingecheckt. Einzelheiten: `docs/REPO_GROESSE.md`.
+- **M1:** Name und Kopfkommentar von `wache.yml` versprachen „alle 10
+  Minuten“. Beide sagen jetzt, wie oft sie wirklich läuft.
+- **H4:** Ein Entwurf für den Notfallplan steht in `docs/NOTFALLPLAN.md`, ohne
+  Namen und Orte (Betreiberliste A6).
