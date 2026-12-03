@@ -117,3 +117,34 @@ func TestLeistungsprobe_DurchgefallenBekommtKeineKonten(t *testing.T) {
 		t.Fatal("zwei Annehmende")
 	}
 }
+
+// Missbrauch: Paniert die Rechnung einer Probe, darf die Sperre nicht liegen
+// bleiben. Sonst bekaeme jede weitere Probe 429, und der Knoten fiele bei
+// jeder Leistungsprobe durch.
+func TestLeistungsprobe_PanikGibtSperreFrei(t *testing.T) {
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("Panik der Rechnung kam nicht durch")
+			}
+		}()
+		probeEinzeln(make([]byte, 16), func([]byte, int) (string, error) { panic("Rechnung") })
+	}()
+	erg, frei, err := probeEinzeln(make([]byte, 16), func([]byte, int) (string, error) { return "ok", nil })
+	if !frei || err != nil || erg != "ok" {
+		t.Fatalf("nach der Panik: erg=%q frei=%v err=%v -- die Sperre blieb liegen", erg, frei, err)
+	}
+}
+
+// Laeuft schon eine Probe, wird die naechste nicht gerechnet.
+func TestLeistungsprobe_NurEineZurZeit(t *testing.T) {
+	probeRechnet.Lock()
+	_, frei, _ := probeEinzeln(make([]byte, 16), func([]byte, int) (string, error) {
+		t.Error("zweite Probe gerechnet, obwohl eine laeuft")
+		return "", nil
+	})
+	probeRechnet.Unlock()
+	if frei {
+		t.Fatal("zweite Probe gleichzeitig angenommen")
+	}
+}

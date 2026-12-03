@@ -25,23 +25,11 @@ package keeper
 // zuletzt gelesene Wert.
 
 // NeuesteBlockZeit: Zeitstempel des kanonisch neuesten Blocks (dieselbe Regel
-// wie LatestBlock: BlueScore, dann Hash), ohne auf dag.mu zu warten.
+// wie LatestBlock: BlueScore, dann Hash), ohne auf dag.mu zu warten. Die Suche
+// macht TryLatestBlock; es gibt die Lesesperre mit defer frei.
 func (dag *BlockDAG) NeuesteBlockZeit() int64 {
-	if dag.mu.TryRLock() {
-		var latest *Block
-		for hash := range dag.tips {
-			b := dag.blocks[hash]
-			if b == nil {
-				continue
-			}
-			if latest == nil || b.BlueScore > latest.BlueScore || (b.BlueScore == latest.BlueScore && b.Hash < latest.Hash) {
-				latest = b
-			}
-		}
-		dag.mu.RUnlock()
-		if latest != nil {
-			dag.neuesteBlockZeit.Store(latest.Timestamp)
-		}
+	if latest, ok := dag.TryLatestBlock(); ok && latest != nil {
+		dag.neuesteBlockZeit.Store(latest.Timestamp)
 	}
 	return dag.neuesteBlockZeit.Load()
 }
