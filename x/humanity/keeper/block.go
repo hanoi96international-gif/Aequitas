@@ -7127,10 +7127,10 @@ func (dag *BlockDAG) finalisierteHoeheFuerSpitzen() int64 {
 // (TryClaimNullifier/ReleaseNullifier are a correctly paired claim/release).
 // A missing or invalid proof, malformed fields and every other error while
 // applying it roll back the whole block, with two exceptions: for blocks
-// before nullifierProofBindingActivationUnix a nullifier that does not match
-// the proof is only reported, and the mirror row in bio_registrations
-// (SaveBioRegistration) is written outside the block's transaction and its
-// error is ignored.
+// from before the nullifier-to-proof binding took effect, a nullifier that
+// does not match the proof is only reported, and the mirror row in
+// bio_registrations (SaveBioRegistration) is written outside the block's
+// transaction and its error is ignored.
 // replayFailureState tracks one block's replay-failure backoff — see
 // BlockDAG.replayFailures' own comment for why this exists.
 type replayFailureState struct {
