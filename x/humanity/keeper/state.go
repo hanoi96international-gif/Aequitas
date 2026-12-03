@@ -8609,6 +8609,14 @@ type blockRollbackSnapshot struct {
 	escrowSetXOR [32]byte
 	// validatorSetXOR: ebenso fuer das Validator-Register.
 	validatorSetXOR [32]byte
+	// humanCount: die Zahl der Menschen (TotalHumans, TotalSupply, die
+	// Vermoegensgrenze unter 25 Menschen, die Schwelle der Mitbestimmung).
+	// registerHumanMitZeitenLocked zaehlt, sobald das Konto gespeichert ist,
+	// also vor dem Nullifier, dem Ausgang und dem Commit. Scheitert danach
+	// etwas, gehen Konto und Zeilen zurueck, und mit diesem Feld auch die
+	// Zahl. Sonst bliebe sie bis zum Neustart um eins zu hoch, auch nach einem
+	// abgewiesenen Block.
+	humanCount int64
 	// buch: Buchfuehrung der Unternehmensregeln (wirtschaft.go). Sie wird in
 	// derselben Transaktion gespeichert und muss mit ihr zurueck.
 	buch *buchStand
@@ -8820,6 +8828,13 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 	snap.nullifierSetXOR = cs.nullifierSetXOR
 	snap.escrowSetXOR = cs.escrowSetXOR
 	snap.validatorSetXOR = cs.validatorSetXOR
+	// humanCountMu wie ueberall bei diesem Feld. Der nebenlaeufige Pfad
+	// (registerHumanConcurrent) zaehlt nur unter cs.mu.RLock; die Aufrufer,
+	// die zurueckrollen, halten cs.mu als Schreibsperre vom Schnappschuss bis
+	// zum Zurueckrollen, dazwischen zaehlt also niemand sonst.
+	cs.humanCountMu.Lock()
+	snap.humanCount = cs.humanCount
+	cs.humanCountMu.Unlock()
 	snap.buch = cs.buchSichern(addrs, full)
 	snap.erhaltung = cs.erhaltung
 	snap.ubiRunde = cs.ubiRunde.kopie()
@@ -9059,6 +9074,10 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 	cs.nullifierSetXOR = snap.nullifierSetXOR
 	cs.escrowSetXOR = snap.escrowSetXOR
 	cs.validatorSetXOR = snap.validatorSetXOR
+	// Die Zahl der Menschen ebenso (siehe blockRollbackSnapshot.humanCount).
+	cs.humanCountMu.Lock()
+	cs.humanCount = snap.humanCount
+	cs.humanCountMu.Unlock()
 	return firstErr
 }
 
