@@ -1,4 +1,4 @@
-name: Wache (alle 10 Minuten)
+name: Wache
 # DER WAECHTER, DEN ES NIE GAB.
 #
 # 12.09.2026: der Proof-Server war auf C2 seit fuenf Tagen tot und auf C1 seit
@@ -6,8 +6,13 @@ name: Wache (alle 10 Minuten)
 # Niemand hat es gemerkt -- die Kette lief ja. Und C1 und C2 hatten seit Tagen
 # verschiedene Kontostaende, ohne dass es irgendwo rot wurde.
 #
-# Diese Wache prueft alle zehn Minuten, was ein Launch braucht, und faellt
-# ROT um, wenn etwas fehlt. GitHub schickt bei einem fehlgeschlagenen
+# Diese Wache prueft, was ein Launch braucht, und faellt ROT um, wenn etwas
+# fehlt. Der Zeitplan steht auf alle zehn Minuten, GitHub drosselt geplante
+# Laeufe aber stark: vom 03.11. bis 02.12.2026 gab es im Mittel 3,4 Laeufe am
+# Tag, Median-Abstand 7,1 Stunden, laengster 21,5 Stunden
+# (docs/ANALYSE_UEBERBLICK_2026-12-02.md, M1). Einen Totalausfall von C1
+# meldet rechtzeitig nur ein externer Dienst, der /api/wache abfragt
+# (docs/BETREIBER_LISTE.md, B1). GitHub schickt bei einem fehlgeschlagenen
 # Zeitplan-Lauf eine E-Mail an den, der die Datei zuletzt geaendert hat --
 # das ist der ganze Alarmweg, und er kostet nichts. Ein gruener Lauf ist
 # still.
