@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -3545,8 +3546,7 @@ func (cs *ChainState) RetryRegistrationRecoveries() int {
 		}
 
 		if regErr != nil {
-			alreadyDone := strings.Contains(regErr.Error(), "already registered")
-			if alreadyDone {
+			if recoveryErledigt(regErr) {
 				// Go-state already has this wallet as human (perhaps recovered
 				// by a previous attempt or by block replay from another node).
 				if _, err := cs.db.Exec(`UPDATE registration_recovery SET recovered_at=$1, last_error='already registered in go-state — treated as recovered' WHERE id=$2`,
@@ -3580,6 +3580,17 @@ func (cs *ChainState) RetryRegistrationRecoveries() int {
 		}
 	}
 	return recovered
+}
+
+// recoveryErledigt: ob ein gescheiterter Nachholversuch trotzdem als erledigt
+// gilt. Nur wenn die Wallet im Go-Zustand schon ein Mensch ist
+// (errSchonRegistriert, auch eingewickelt). Erkannt wird der Fehler selbst,
+// nicht sein Text: Ein Fehler mit aehnlichem Text, etwa "nullifier already
+// registered to ..." (das Merkmal gehoert einer anderen Wallet), laesst die
+// Zeile offen. Sie wird wiederholt und bleibt fuer den Betreiber sichtbar
+// (fail-closed).
+func recoveryErledigt(regErr error) bool {
+	return errors.Is(regErr, errSchonRegistriert)
 }
 
 // recoveryNichtsOffen: nur eine gelesene Null heisst "nichts offen" -- -1
