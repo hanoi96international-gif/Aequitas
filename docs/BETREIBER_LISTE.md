@@ -1,6 +1,6 @@
 # Betreiberliste – was nur du tun kannst
 
-Stand 02.12.2026. Das ist die **einzige** Liste der Punkte, die nur der Betreiber
+Stand 03.12.2026. Das ist die **einzige** Liste der Punkte, die nur der Betreiber
 erledigen kann (AGENTS.md). Sie ersetzt die Betreiber-Abschnitte in `OFFEN.md`,
 `ERINNERUNG.md`, `WAS_DU_NOCH_TUN_MUSST.md`, `BETA_BEREITSCHAFT.md` und
 `LAUNCH_CHECKLISTE.md`. Diese Dateien bleiben als Geschichte.
@@ -34,7 +34,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | A3 | Umgebung `produktion` in allen vier Repos: dich als Prüfer eintragen, nur `main` zulassen, SSH-Schlüssel nur als Umgebungs-Secrets, Repo-Secrets und `CONTABO2_SSH_KEY` löschen | 14.10.2026 | teilweise | In Aequitas warten Deploys auf deine Freigabe. Für App, proof-server und biometric war die Prüferregel am 27.11. noch offen. Ob die Secrets umgezogen sind, kann eine Sitzung nicht sehen. `docs/SERVER_FREIGABE.md` |
 | A4 | Railway-Token in Railway widerrufen und das Secret löschen | 14.09.2026 | prüfen | Railway ist seit dem 14.09. abgeschaltet. `docs/SERVER_FREIGABE.md`, Abschnitt „Offen“ |
 | A5 | GitHub-Organisation mit zwei Inhabern und Pflicht-2FA | 03.11.2026 | offen | Alles hängt heute an einem Konto (Befund H4). `docs/GITHUB_ORGANISATION.md` |
-| A6 | Notfallplan ausfüllen: Vertrauensperson, Ort der versiegelten Schlüssel und Codes | 02.12.2026 | offen | `docs/NOTFALLPLAN.md` (Entwurf). Die Lücken füllst nur du, nicht im Repo. |
+| A6 | Notfallplan ausfüllen: Vertrauensperson, Ort der versiegelten Schlüssel und Codes | 02.12.2026 | offen | Entwurf seit 03.12.: `docs/NOTFALLPLAN.md` (noch auf dem Zweig `claude/weiter-2ttz7w`). Die Lücken füllst nur du, nicht im Repo. |
 | A7 | Signierschlüssel des Validators von deiner persönlichen Wallet trennen (`RELAYER_PRIVATE_KEY`) | 01.09.2026 | prüfen | Am 24.10. war es derselbe Schlüssel. Seit dem Neustart vom 15.11. nicht neu geprüft. Wechsel ändert die Identität des Erzeugers, also nicht kurz vor einem Start. |
 | A8 | IPv6 und docker-proxy auf C1: `ss -ltnp 'sport = :8080'`. Steht dort `docker-proxy` auf `[::]:8080`, Port 8080 nur auf IPv4 veröffentlichen. Für 80/443 gilt dasselbe: Nimmt docker-proxy IPv6 an, zählen alle IPv6-Nutzer unter einer Adresse und bremsen einander aus. Abhilfe: IPv6 im Docker-Netz einschalten oder `"userland-proxy": false` in `/etc/docker/daemon.json` | 08.10.2026 | prüfen | `docs/OFFEN.md`, Abschnitte „Ratenbegrenzung“ (MEDIUM-5) und „Betrieb – bei dir“ |
 | A9 | `coordinator_keys` und `validator_keys` auf C1 auf Schlüssel kleiner Ordnung prüfen | 08.10.2026 | prüfen | wie A8 |
@@ -66,7 +66,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | D1 | Externe Prüfung des Konsens-Kerns beauftragen | 03.11.2026 | offen | Pflicht vor einem zweiten Erzeuger (Befund H3). Anfrage: `docs/AUDIT_ANFRAGE.md`, Prüfauftrag: `docs/BLOCK_ANWENDEN_INVARIANTEN.md`. Hebt den Feature-Stopp auf. |
 | D2 | Ein zweiter, technisch fähiger Mensch liest Kern-PRs vor dem Merge | 02.12.2026 | offen | Zum Beispiel eine bezahlte Go-Entwicklerin für ein paar Stunden pro Woche. |
 | D3 | Eine Ökonomin oder ein Ökonom liest die Wirtschaftsregeln gegen | 03.10.2026 | offen | `WIRTSCHAFT_ZAHLENPRUEFUNG.md`, `GRUNDPFEILER.md` |
-| D4 | Über die PRs der Fehlerbehebung entscheiden | 02.12.2026 | offen | Zweig `claude/weiter-2ttz7w`. Kern-Commits je ein PR pro Tag, siehe Übergabe. |
+| D4 | Über die PRs der Fehlerbehebung entscheiden | 02.12.2026 | offen | Zweig `claude/weiter-2ttz7w` in Aequitas (Doku, sechs Kern-Commits), biometric und proof-server. Sag der Sitzung, ob sie die PRs öffnen soll. Kern-Commits je ein PR pro Tag, Reihenfolge in der Übergabe. Dazu die App (Übergabe, Schritt 5): Darf die Sitzung die Expo-Doku lesen, oder soll der Schritt ohne sie laufen? Am 03.12. wurde der Abruf abgelehnt. |
 
 ## E. Betrieb und Netz
 
