@@ -91,6 +91,34 @@ func (a *atomicAbschluss) zurueckrollen() (ok bool) {
 	return a.cs.restoreFromRollbackLocked(a.snap) == nil
 }
 
+// zurueckrollenOderNeustart: der Fehlerpfad (keine Panik) nach einem
+// gescheiterten Vorgang -- runAtomicWithOutbox, runAtomicDistributionWithOutbox
+// und replayTransactions, je nach Fehler oder gescheitertem Commit. Der
+// Aufrufer hat die Transaktion schon zurueckgerollt (oder sie ist am Commit
+// gescheitert) und haelt cs.mu.
+//
+// restoreFromRollbackLocked setzt den Speicher auf den Schnappschuss und
+// schreibt die alten Werte noch einmal in die Datenbank. Scheitert das, ist
+// nicht mehr sicher, dass Speicher und Datenbank denselben Stand tragen:
+// etwa wenn ein Commit gemeldet scheiterte, aber doch geschah (dann meldet
+// das Zurueckschreiben einen Versionskonflikt), oder wenn die Datenbank
+// fehlt. Dann Neustart wie nach einer Panik (beiPanik): Der Zustand kommt
+// danach aus der Datenbank. Weiterzulaufen hiesse, Bloecke und Antworten aus
+// einem Speicher zu bauen, den die Datenbank nicht traegt. Der Neustart
+// geschieht unter der gehaltenen Sperre, damit niemand den Zwischenstand
+// sieht oder speichert.
+//
+// wo nennt den Aufrufer im Log.
+func (cs *ChainState) zurueckrollenOderNeustart(snap *blockRollbackSnapshot, wo string) {
+	err := cs.restoreFromRollbackLocked(snap)
+	if err == nil {
+		return
+	}
+	fmt.Printf("[ROLLBACK] ✗ %s: Zurueckrollen gescheitert (%v) -- Speicher und Datenbank koennen abweichen; Neustart\n", wo, err)
+	os.Stdout.Sync()
+	atomicNeustart(9)
+}
+
 // zustandAendern: fn unter cs.mu, fuer Aenderungen OHNE Schnappschuss.
 // Paniert fn, kann der Zustand halb geschrieben sein (etwa ein Kontostand
 // ohne seinen Blattwert in accountSetXOR) -- und es gibt kein Zurueck. Dann
