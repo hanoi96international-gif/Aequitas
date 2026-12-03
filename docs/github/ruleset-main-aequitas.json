@@ -34,28 +34,36 @@
         "strict_required_status_checks_policy": false,
         "required_status_checks": [
           {
-            "context": "workflows"
+            "context": "workflows",
+            "integration_id": 15368
           },
           {
-            "context": "test"
+            "context": "test",
+            "integration_id": 15368
           },
           {
-            "context": "db-tests"
+            "context": "db-tests",
+            "integration_id": 15368
           },
           {
-            "context": "architektur"
+            "context": "architektur",
+            "integration_id": 15368
           },
           {
-            "context": "schwachstellen"
+            "context": "schwachstellen",
+            "integration_id": 15368
           },
           {
-            "context": "race"
+            "context": "race",
+            "integration_id": 15368
           },
           {
-            "context": "zk-forschung"
+            "context": "zk-forschung",
+            "integration_id": 15368
           },
           {
-            "context": "docker-image"
+            "context": "docker-image",
+            "integration_id": 15368
           }
         ]
       }

@@ -391,12 +391,16 @@ Beim Beheben sind zwei Lücken in diesem Bericht aufgefallen.
      Tests.
    - Leere Sperrabschnitte, ungenutzte Werte und `nil` als Context: in Tests.
 
-Behoben seit dem Bericht (Zweig `claude/weiter-2ttz7w`): die Kommentare an der
-StateRoot-Stelle (H3, Punkt 4), Tests für beide Wächter ohne Test (M3), 29 der
-30 unbenutzten Funktionen (M2; `dbExec` bleibt, Begründung im Commit). Beim
-Entfernen fiel eine Testlücke auf: Der Bündel-Test der RPC-Schnittstelle hätte
-vertauschte Antworten nicht bemerkt. Das ist geschlossen. Außerdem ist `main` in
-Aequitas und Aequitas-App jetzt geschützt (H1).
+Auf `main` behoben: `main` ist in Aequitas und Aequitas-App geschützt (H1).
+
+Geschrieben, aber **noch nicht auf `main`** (sechs Kern-Commits, die einzeln als
+Kern-PR kommen, höchstens einer pro Tag; Reihenfolge und Stand in
+`docs/SITZUNG_UEBERGABE.md`): die Kommentare an der StateRoot-Stelle (H3,
+Punkt 4), Tests für beide Wächter ohne Test (M3), 29 der 30 unbenutzten
+Funktionen (M2; `dbExec` bleibt, Begründung im Commit). Beim Entfernen fiel eine
+Testlücke auf: Der Bündel-Test der RPC-Schnittstelle hätte vertauschte Antworten
+nicht bemerkt. Auch der Test dafür liegt in diesen Commits. Bis sie gemergt
+sind, gilt auf `main` der Stand des Berichts.
 
 ## 9. Nachtrag vom 03.12.2026
 

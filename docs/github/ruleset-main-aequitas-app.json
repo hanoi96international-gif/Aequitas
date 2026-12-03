@@ -34,7 +34,8 @@
         "strict_required_status_checks_policy": false,
         "required_status_checks": [
           {
-            "context": "typecheck-lint-test"
+            "context": "typecheck-lint-test",
+            "integration_id": 15368
           }
         ]
       }

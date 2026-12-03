@@ -27,19 +27,20 @@ vier Repos).
 - Der Standardzweig ist geschützt in Aequitas (`main`) und Aequitas-App
   (`aequitas-app`), `docs/github/MAIN_SCHUTZ.md`. In biometric und proof-server
   erst mit einem bezahlten Plan (A2).
-- **Offene PRs (03.12.):** Aequitas-App #159, biometric #134, proof-server #37
-  und der Doku-PR in Aequitas. Jeder bekommt die Sicherheitsprüfung einer
-  anderen Sitzung als Kommentar; Merge erst danach und mit grüner CI.
+- **Offene PRs (03.12.):** Aequitas-App #159, biometric #134, proof-server #37,
+  Doku-PR Aequitas #710. Alle vier haben die Sicherheitsprüfung einer anderen
+  Sitzung als Kommentar, ohne hohe oder mittlere Befunde. Die niedrigen
+  Befunde sind in den PRs behoben (Archiv vom 03.12.); die Nachprüfung dazu
+  macht je eine neue Prüfsitzung. #37 ist fertig. **Mergen verweigert der
+  Auto-Modus der Sitzung** (03.12.), Betreiberliste D5.
 - Von hier aus nicht erreichbar: `aequitas.digital`. Live-Werte liefern die
   Workflows (`wache.yml`, `pruefstand-live.yml`).
 
 ## Zweig `claude/weiter-2ttz7w`, noch nicht gemergt
 
-**Aequitas, Doku und Regeln (kein Kern):** `4d2f0be1`, `012541c2`, `74187a17`,
-`bcd644ac`, `5e13eabd`, `8bfc9702`, `ba7b5f07`, `2aed23db`, `799021cf`,
-`4a47766c`, `66a0c64d` und alle späteren Doku-Commits: Analyse, Regeln,
-Betreiberliste, Sichtungen, Invarianten, Audit-Anfrage, Notfallplan, dazu ein
-Test-Skript mit `ci.yml`-Zeile und in `wache.yml` nur Name und Kommentar.
+**Aequitas, Doku und Regeln (kein Kern), PR #710:** Analyse, Regeln,
+Betreiberliste, Sichtungen, Invarianten, Audit-Anfrage, Notfallplan, ein
+Test-Skript mit `ci.yml`-Zeile, in `wache.yml` nur Name und Kommentar.
 
 **Aequitas, Kern**, je ein eigener PR in dieser Reihenfolge:
 
@@ -52,20 +53,20 @@ Test-Skript mit `ci.yml`-Zeile und in `wache.yml` nur Name und Kommentar.
 | 5 | `a779691b` | Test für den Genesis-Wächter (mit `ci.yml`-Zeile). Der StateRoot-Kommentar in `block.go` beschreibt jetzt, was der Code tut; der Syntaxbaum ohne Kommentare ist unverändert |
 | 6 | `802d291b` | Toter Code: 29 nie benutzte Funktionen, Variablen und Felder (28 Dateien, +91/−343, nur Löschungen) |
 
-**Reihenfolge nachgeprüft (03.12.):** Auf `origin/main` (`5faa5a02`) erst alle
-Doku-Commits, dann die Kern-Commits 1–6 als Cherry-Pick: keiner hat einen
-Konflikt, und der Endstand gleicht dem Zweig. `a779691b` braucht vorher
-`012541c2` (gemeinsame Zeilen in `ci.yml`), deshalb kommt der Doku-PR zuerst.
-Jeder Zwischenstand einzeln (03.12.): baut, `go vet` sauber, keeper-Tests und
-Gruppe `realdb` (frische Datenbank) grün, 280–281 bestanden, 0 rot. Die zwei
-Tests mit `AEQUITAS_DB_B` überspringt auch die CI; auf dem Zweig sind sie grün.
+**Reihenfolge nachgeprüft (03.12.):** Auf `origin/main` erst der Doku-PR, dann
+die Kern-Commits 1–6 als Cherry-Pick: kein Konflikt, Endstand gleich dem alten
+Zweig. `a779691b` braucht die `ci.yml`-Zeile aus dem Doku-PR. Jeder
+Zwischenstand baut, `go vet` sauber, keeper- und `realdb`-Tests grün (Archiv).
+Die alten Kern-Commits liegen lokal und in der Historie des Sitzungszweigs.
 
-**biometric:** `cd7f880`: CI-Job `sandbox-als-root`, grün, `AGENTS.md`,
-`CLAUDE.md`. `ef7f465`: `persist-credentials: false`.
-**proof-server:** `6addf52`: `AGENTS.md`, `CLAUDE.md`,
-`persist-credentials: false`. **App:** `113256e` (#159): `ws`-Lücke zu, Audit-Tor
-auf „hoch“ mit befristeten Ausnahmen (`tar`, `image-size` bis 01.03.2027,
-`audit-ausnahmen.json`), `AGENTS.md`, `persist-credentials: false`.
+**biometric (#134):** `cd7f880`: CI-Job `sandbox-als-root`, `AGENTS.md`,
+`CLAUDE.md`. `ef7f465`: `persist-credentials: false`. `6384b02`: Prüfbefunde
+(Überspringen jeder Art, Rechteabgabe ganz getestet, Testwerkzeuge mit Hash).
+**proof-server (#37):** `6addf52`, `6e7a212`: `AGENTS.md`, `CLAUDE.md`,
+`persist-credentials: false`. **App (#159):** `113256e`: `ws`-Lücke zu,
+Audit-Tor auf „hoch“ mit befristeten Ausnahmen (`tar`, `image-size` bis
+01.03.2027), `AGENTS.md`, `persist-credentials: false`. `3b50907`: Prüfbefunde
+(Paketnamen, Stufen und Zählung streng).
 
 **So in PRs bringen** (Betreiber am 03.12.: „Alles ausdrücklich erlauben“, D4):
 1. Je ein PR für die Doku in Aequitas, für biometric und für proof-server.
@@ -105,20 +106,17 @@ auf „hoch“ mit befristeten Ausnahmen (`tar`, `image-size` bis 01.03.2027,
    Teilstring, besser typisiert, mit Gleichwertigkeitsnachweis), INFO-7 (Rest).
    LOW-4 nur als Anleitung für den SQL-Weg: Eine neue Admin-Aktion wäre ein
    zustandsändernder Endpunkt und fällt unter den Feature-Stopp.
-4. **Nachprüfung der Kern-PRs ohne Sicherheitskommentar** (Befund H2), in
-   einer anderen Sitzung als der, die sie geschrieben hat. Je PR den Kern-Diff
-   lesen (`gh api repos/hanoi96international-gif/Aequitas/pulls/<n>/files`),
-   mit dem heutigen Code abgleichen, Befunde als Fehlerkorrektur-PR. 37 von 41
-   sind geprüft (Archiv vom 03.12.). Offen: #514 #616 #696 #698, die
-   Website-Skripte (`assets/*.js`). Sie brauchen eine eigene XSS-Prüfung.
-5. **Expo SDK heben (App), vor dem 01.03.2027:** Dann laufen die Ausnahmen
+4. **Expo SDK heben (App), vor dem 01.03.2027:** Dann laufen die Ausnahmen
    für `tar` und `image-size` in `audit-ausnahmen.json` ab, und die CI der App
    wird rot. Die Doku zu SDK 54 steht nicht mehr auf docs.expo.dev. Eigener,
    großer Schritt mit vollem Testlauf und neuem Build; kein Kern.
-6. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
+5. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
    je Stichtag ein Kern-PR, samt Wächter, dessen Test, `ci.yml`-Zeile und
    `/api/status`-Feld. Nachweis: Nachspielen ab Block 1 auf dem Server mit
    derselben StateRoot. Erst nach den PRs oben.
+6. **Kleine Funde aus `OFFEN.md` (neu 03.12.):** App (WalletConnect-Daten
+   und Android-Sicherung), biometric (pip und `torch` ohne Hash), Website
+   (`aktiv_ab`, Kern-PR). Je ein eigener PR.
 7. **`dbExec()` entfernen:** später, rein mechanisch (bewusst stehen gelassen).
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,

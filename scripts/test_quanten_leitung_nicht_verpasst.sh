@@ -9,7 +9,9 @@ WACHE="$PWD/.github/neustart/quanten-leitung-nicht-verpasst.sh"
 ECHT=$(sed -n 's/^var quantenLeitungAbUnix int64 = \([0-9]*\)$/\1/p' x/humanity/keeper/quanten_leitung_register.go)
 [ -n "$ECHT" ] || { echo "FEHLER: quantenLeitungAbUnix im Repo nicht lesbar"; exit 1; }
 MAX=9223372036854775807
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+# PID ist erst gesetzt, wenn der Server laeuft; ${PID:-} haelt set -u im Trap
+# ruhig, damit das Verzeichnis auch bei einem frueheren Abbruch wegkommt.
+D=$(mktemp -d); trap 'if [ -n "${PID:-}" ]; then kill "$PID" 2>/dev/null || true; fi; rm -rf "$D"' EXIT
 mkdir -p "$D/api" "$D/repo/x/humanity/keeper"
 PORT=$((20000 + RANDOM % 20000))
 # Testserver starten und warten, bis er antwortet. Ein starres "sleep 1"

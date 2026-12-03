@@ -29,7 +29,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 
 | # | Punkt | Seit | Status | Fertig heißt, Anleitung |
 |---|---|---|---|---|
-| A1 | `main` schützen in Aequitas und Aequitas-App | 02.12.2026 | **erledigt** 02.12.2026 | `docs/github/MAIN_SCHUTZ.md` |
+| A1 | `main` schützen in Aequitas und Aequitas-App | 02.12.2026 | **erledigt** 02.12.2026 | `docs/github/MAIN_SCHUTZ.md`. Wird die Regel bei einer Störung abgeschaltet: Aus und An mit Datum und Uhrzeit hier eintragen. |
 | A2 | `main` schützen in den privaten Repos (biometric, proof-server) | 02.12.2026 | offen | Braucht einen bezahlten Plan (Pro oder Team). Bis dahin: mergen nur mit grüner, fertiger CI. |
 | A3 | Umgebung `produktion` in allen vier Repos: dich als Prüfer eintragen, nur `main` zulassen, SSH-Schlüssel nur als Umgebungs-Secrets, Repo-Secrets und `CONTABO2_SSH_KEY` löschen | 14.10.2026 | teilweise | In Aequitas warten Deploys auf deine Freigabe. Für App, proof-server und biometric war die Prüferregel am 27.11. noch offen. Ob die Secrets umgezogen sind, kann eine Sitzung nicht sehen. `docs/SERVER_FREIGABE.md` |
 | A4 | Railway-Token in Railway widerrufen und das Secret löschen | 14.09.2026 | prüfen | Railway ist seit dem 14.09. abgeschaltet. `docs/SERVER_FREIGABE.md`, Abschnitt „Offen“ |
@@ -41,6 +41,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | A10 | `COORDINATOR_BETREIBER_WALLET` und `VALIDATOR_BETREIBER_WALLET` auf C1 gesetzt | 08.10.2026 | prüfen | Ohne sie stellt der Dienst keinen Besitznachweis aus (gewollt). |
 | A11 | Sicherung der Biometrie: Zurückspielen einmal üben | 16.10.2026 | prüfen | Laut Analyse vom 02.12. liegt der private Schlüssel nur offline bei dir. Ob die Übung lief, ist nirgends belegt. `docs/BIOMETRIE_SICHERUNG.md` |
 | A12 | Festplattenverschlüsselung auf den Servern, die Merkmale halten | 03.10.2026 | offen | Vor dem Öffnen des Biometrie-Riegels. |
+| A13 | Entscheiden: Muss ein PR-Zweig vor dem Merge auf dem Stand von `main` sein? (Regel `main-schutz` → „Require branches to be up to date before merging“) | 03.12.2026 | offen | Heute aus. Empfehlung: einschalten in Aequitas und Aequitas-App; ein offener PR braucht dann nach jedem Merge „Update branch“ und eine neue CI. Bis dahin halten die Sitzungen die Regel selbst ein (`docs/github/MAIN_SCHUTZ.md`). |
 
 ## B. Überwachung
 
@@ -67,6 +68,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | D2 | Ein zweiter, technisch fähiger Mensch liest Kern-PRs vor dem Merge | 02.12.2026 | offen | Zum Beispiel eine bezahlte Go-Entwicklerin für ein paar Stunden pro Woche. |
 | D3 | Eine Ökonomin oder ein Ökonom liest die Wirtschaftsregeln gegen | 03.10.2026 | offen | `WIRTSCHAFT_ZAHLENPRUEFUNG.md`, `GRUNDPFEILER.md` |
 | D4 | Über die PRs der Fehlerbehebung entscheiden | 02.12.2026 | erledigt 03.12.2026 | Antwort: „Alles ausdrücklich erlauben“. PRs offen: Aequitas-App #159, biometric #134, proof-server #37, Doku-PR in Aequitas. Die sechs Kern-Commits folgen je einzeln, ein PR pro Tag (Übergabe). |
+| D5 | Fertige PRs mergen oder der Sitzung das Mergen erlauben | 03.12.2026 | offen | Trotz „Alles ausdrücklich erlauben“ verweigert der Auto-Modus der Sitzung den Merge-Befehl (03.12., proof-server #37). Entweder du mergst selbst mit „Squash and merge“, nur bei grüner, fertiger CI und mit Prüfkommentar. Oder du erlaubst den Befehl in den Einstellungen von Claude Code. Welche PRs bereit sind, steht in der Übergabe. |
 
 ## E. Betrieb und Netz
 

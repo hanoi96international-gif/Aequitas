@@ -27,9 +27,23 @@ Angriffspunkt, den diese Regeln beseitigen sollen.
 - Force-Push und Löschen von `main` sind gesperrt.
 - Freigaben braucht es keine (0). GitHub lässt dich deine eigenen PRs ohnehin
   nicht freigeben, und die Sitzungen öffnen sie unter deinem Konto.
-- Es gibt keine Ausnahmeliste. Auch der Inhaber kommt nicht daran vorbei. Fällt
-  die CI wegen einer Störung bei GitHub aus, die Regel kurz auf „Disabled“
-  stellen und danach wieder auf „Active“.
+- Es gibt keine Ausnahmeliste. Auch der Inhaber kommt nicht daran vorbei.
+- Die Prüfungen sind an GitHub Actions gebunden (in den JSON-Dateien
+  `integration_id` 15368). Ein Status gleichen Namens aus einer anderen Quelle
+  erfüllt sie nicht.
+- Der PR-Zweig muss vor dem Merge **nicht** auf dem Stand von `main` sein
+  (`strict_required_status_checks_policy: false`). Zwei einzeln grüne PRs
+  können zusammen ein rotes `main` ergeben. Für Sitzungen gilt deshalb: Ein PR
+  wird nur gemergt, wenn sein Zweig den aktuellen `main` enthält. Sonst wird
+  `main` zuerst hereingeholt und die CI abgewartet. Ob GitHub das erzwingen
+  soll, entscheidest du (Betreiberliste A13).
+
+Fällt die CI wegen einer Störung bei GitHub aus, wird gewartet. Abschalten
+(„Disabled“) kommt nur in Frage, wenn alle Prüfungen nachweislich grün und
+fertig gelaufen sind und GitHub das nur nicht anerkennt. Regel 2 aus AGENTS.md
+gilt auch dann: kein Merge ohne grüne, fertige CI. Danach sofort wieder auf
+„Active“ stellen und Aus und An mit Datum und Uhrzeit in der Betreiberliste bei
+A1 eintragen, damit `main` nicht unbemerkt offen bleibt.
 
 ## Einrichten
 
