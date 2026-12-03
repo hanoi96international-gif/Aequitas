@@ -1,7 +1,10 @@
 # Anfrage für ein externes Sicherheits-Audit
 
-Stand: 03.11.2026. Dieses Dokument geht so, wie es ist, an Prüfstellen, die
-ein Angebot abgeben sollen. Alles darin ist öffentlich, auch die Repos.
+Stand: 02.12.2026 (erste Fassung 03.11.2026). Dieses Dokument geht so, wie es
+ist, an Prüfstellen, die ein Angebot abgeben sollen. Alles darin ist
+öffentlich. Von den Repos sind Aequitas und Aequitas-App öffentlich,
+aequitas-biometric-beta und aequitas-proof-server privat. Zugang zu den privaten
+gibt der Betreiber.
 
 ## Worum es geht
 
@@ -14,19 +17,26 @@ Gesicht offenzulegen.
 Die Beta läuft unter Launch-Bedingungen: echte Menschen und echte Werte.
 Bisher haben nur KI-Durchgänge den Code geprüft (Berichte unten). Eine
 unabhängige menschliche Prüfung fehlt und ist Voraussetzung für den Start
-mit mehreren Betreibern.
+mit mehreren Betreibern. Bis sie abgeschlossen ist, gilt im Konsens-Kern ein
+Feature-Stopp: nur Korrekturen, Tests und Vereinfachungen (seit 02.12.2026,
+`AGENTS.md`).
 
 ## Umfang
 
 | Teil | Repo | Sprache | Zeilen (ohne Tests) | Priorität |
 |---|---|---|---|---|
-| Kettenknoten: Konsens, Blöcke, Kontostände, Nonces, P2P, HTTP/RPC | [Aequitas](https://github.com/hanoi96international-gif/Aequitas) `x/humanity/`, `cmd/` | Go | ca. 110.000 | 1 |
+| Kettenknoten: Konsens, Blöcke, Kontostände, Nonces, P2P, HTTP/RPC | [Aequitas](https://github.com/hanoi96international-gif/Aequitas) `x/humanity/`, `cmd/` | Go | ca. 139.000 (02.12.2026) | 1 |
 | Verträge `AequitasV7.sol`, `AequitasV8.sol` | Aequitas `contracts/` | Solidity | ca. 1.200 (mit Mocks) | 2 |
 | Coordinator: Registrierung, Quorum, Lebendigkeit, Widerspruch | [aequitas-biometric-beta](https://github.com/hanoi96international-gif/aequitas-biometric-beta) `coordinator/` | Python (FastAPI) | ca. 9.100 | 1 |
 | Vergleichsdienst: Gesichtsvergleich, Galerie, Duplikaterkennung, Verschlüsselung | aequitas-biometric-beta `matching-service/` | Python | ca. 15.700 | 1 |
 | Proof-Server und Schaltkreis `biometric_v3.circom` (Groth16, Zeremonie v4) | [aequitas-proof-server](https://github.com/hanoi96international-gif/aequitas-proof-server) | JavaScript, Circom | ca. 1.600 und 79 | 2 |
 | App: Schlüsselablage, Signatur, Aufnahme | [Aequitas-App](https://github.com/hanoi96international-gif/Aequitas-App) (Zweig `aequitas-app`) | TypeScript (Expo) | ca. 23.000 | 3 |
 | Server-Workflows: Zugang zu C1, Freigaben, Schlüsselsicherung | Aequitas `.github/workflows/` | YAML, Bash | 50+ Dateien | 2 |
+
+**Schwerpunkt, falls nicht alles geprüft werden kann:** im Kettenknoten das
+Annehmen und Anwenden von Blöcken, Kontostände, Signaturen und der
+Snapshot-Import. Was dort heute gilt und was offen ist, steht auf einer Seite:
+`docs/BLOCK_ANWENDEN_INVARIANTEN.md`. Dort beginnt die Prüfung am besten.
 
 `Counter.sol` und die `Mock*`-Verträge sind Testhilfen und gehören nicht zum
 Umfang. `forschung/` und `tools/` laufen nicht im Betrieb und gehören auch
@@ -45,7 +55,13 @@ nicht dazu.
 3. **Spaltung.** Kann ein Peer oder ein Nutzer bewirken, dass zwei ehrliche
    Knoten verschiedene Ergebnisse rechnen? Bekannt und behandelt sind die
    FMA-Fusion (`scripts/lint_fma.sh`) und der Lebensnachweis unter
-   verteilter Annahme (#412).
+   verteilter Annahme (#412). **Bekannt und offen:** Beim Nachspielen wird
+   eine Transaktion, die der eigene Zustand ablehnt, übersprungen statt
+   abgewiesen, und eine abweichende StateRoot wird nur gemeldet. Das ist heute
+   nur sicher, weil ein einziger Knoten annimmt
+   (`docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Abschnitte 4 bis 6;
+   `docs/ANALYSE_UEBERBLICK_2026-12-02.md`, Befund H3). Wir bitten um eine
+   Bewertung und einen Lösungsweg, bevor ein zweiter Erzeuger dazukommt.
 4. **Biometrische Daten.** Liegen Vorlagen und Index wirklich nur
    verschlüsselt vor? Kann jemand von außen Gesichtsdaten oder die
    `bio_hash` eines anderen Menschen gewinnen?
@@ -59,14 +75,16 @@ nicht dazu.
 
 ## Was die Prüfstelle bekommt
 
-- Lesezugriff auf alle vier Repos (alle öffentlich), dazu die Testsuiten:
+- Lesezugriff auf alle vier Repos (zwei davon privat), dazu die Testsuiten:
   Go mit `-race` und Postgres-Tests, Python mit pytest, Hardhat.
 - Eine Testumgebung nach `docs/VALIDATOR_EINRICHTEN.md`. Auf Wunsch richten
   wir einen eigenen Prüfknoten ein, der von C1 synchronisiert.
 - Die bisherigen eigenen Prüfungen als Ausgangspunkt, nicht als Ergebnis:
   `docs/AUDIT_VON_NULL_2026-10-02_BEWERTUNG.md`,
   `docs/SICHERHEITSPRUEFUNG_2026-10-25.md`,
-  `docs/SICHERHEITSPRUEFUNG_BRANCH_2026-10-02.md` und Issue #412.
+  `docs/SICHERHEITSPRUEFUNG_BRANCH_2026-10-02.md` und Issue #412. Dazu die
+  Analyse vom 02.12.2026 (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`) und die
+  Liste bekannter Fehler mit ihrer Einordnung (`docs/OFFEN.md`, Sichtung).
 - Eine feste Ansprechperson, die Rückfragen innerhalb von zwei Werktagen
   beantwortet.
 

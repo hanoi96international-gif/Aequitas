@@ -26,6 +26,41 @@ Liste nach jedem Merge und jedem groesseren Schritt aktualisieren und committen/
 damit ein Abbruch am Nutzungslimit nichts verliert (offene PRs, lokale Arbeit, naechste
 Schritte, Arbeitsweise).
 
+Die Uebergabe haelt nur den **aktuellen** Stand (hoechstens etwa 150 Zeilen). Was
+erledigt ist, wandert nach `docs/archiv/`. Alles, was nur der Betreiber tun kann,
+steht an **einer** Stelle: `docs/BETREIBER_LISTE.md`, jeder Punkt mit Datum und
+Status. Keine weiteren Listen offener Punkte anlegen.
+
+## Pruefbarkeit — Feature-Stopp im Kern (seit 02.12.2026)
+
+Grund: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`. Der Code waechst schneller, als ihn
+ein Mensch pruefen kann, und bisher haben ihn nur KI-Durchgaenge geprueft. Diese
+Regeln gelten, bis eine **externe, menschliche Pruefung** des Konsens-Kerns
+abgeschlossen ist. Aufheben oder eine Ausnahme machen kann nur der Betreiber, mit
+ausdruecklichen Worten im Gespraech. Die Ausnahme steht dann woertlich im PR.
+
+**Kern** heisst: `x/humanity/keeper`, `x/humanity/{mpc,wal,bereiche,secp}`,
+`cmd/aequitasd`, `contracts/`, `genesis.json`.
+
+1. **Keine neuen Funktionen im Kern:** keine neuen Stichtage, Transaktionsarten oder
+   zustandsaendernden Endpunkte. Erlaubt sind Fehler- und Sicherheitskorrekturen,
+   Tests, Doku, das Loeschen von totem Code und Vereinfachungen mit
+   Gleichwertigkeitsnachweis. Forschung (Quantengeld, Iris, ...) bleibt in
+   `forschung/` oder schlafend.
+2. **Merge nur mit gruener, fertiger CI.** Nie mergen, solange eine Pruefung laeuft
+   oder rot ist. `main` bekommt Aenderungen nur ueber PRs (`docs/github/MAIN_SCHUTZ.md`).
+3. **Kern-PRs einzeln und mit Abkuehlzeit:** hoechstens ein Kern-PR pro Tag,
+   gemergt fruehestens am Kalendertag nach dem Oeffnen, nie mit anderen gebuendelt.
+   Richtwert: hoechstens etwa 400 geaenderte Zeilen im Kern; Groesseres in Schritte
+   teilen.
+4. **Die Sicherheitspruefung macht eine andere Sitzung** als die, die den Code
+   geschrieben hat (frischer Kontext, nur Diff und betroffene Dateien). Der
+   Kommentar nennt das. Eine KI-Pruefung ist trotzdem nicht unabhaengig; sie
+   ersetzt die externe Pruefung nicht.
+5. **Kommentare beschreiben, was der Code tut.** Wer Verhalten aendert, passt die
+   Kommentare an derselben Stelle im selben PR an. Keine Verweise auf
+   Zeilennummern in Kommentaren.
+
 ## Sicherheit — Launch-Massstab (gilt fuer jede Aenderung)
 
 Die Beta laeuft unter Launch-Bedingungen: echte Nutzer, echte Werte. Sicherheit

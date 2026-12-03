@@ -1,0 +1,97 @@
+# Betreiberliste – was nur du tun kannst
+
+Stand 03.12.2026. Das ist die **einzige** Liste der Punkte, die nur der Betreiber
+erledigen kann (AGENTS.md). Sie ersetzt die Betreiber-Abschnitte in `OFFEN.md`,
+`ERINNERUNG.md`, `WAS_DU_NOCH_TUN_MUSST.md`, `BETA_BEREITSCHAFT.md` und
+`LAUNCH_CHECKLISTE.md`. Diese Dateien bleiben als Geschichte.
+
+**Für Sitzungen:** Neue Betreiber-Punkte nur hier eintragen. Ist einer erledigt,
+den Status mit Datum ändern. Erledigtes, das älter als ein Monat ist, wandert nach
+`docs/archiv/`.
+
+**Status:**
+- **offen**: noch zu tun.
+- **teilweise**: ein Teil ist erledigt, der Rest steht in der Zeile.
+- **prüfen**: Der Stand ist von einer Sitzung aus nicht sichtbar (Server,
+  Einstellungen, Secrets). Du siehst nach und trägst das Ergebnis ein.
+- **erledigt**: mit Datum.
+
+„Seit“ ist das Datum, an dem der Punkt zuerst aufgeschrieben wurde.
+
+## Auftrag des Betreibers (02.12.2026)
+
+> „Alle Fehler müssen behoben werden bevor wir weiter machen mit Quantengeld etc“
+
+Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
+(Abschnitt F). Im Kern gilt ohnehin der Feature-Stopp aus AGENTS.md.
+
+## A. Zugang und Schlüssel (zuerst)
+
+| # | Punkt | Seit | Status | Fertig heißt, Anleitung |
+|---|---|---|---|---|
+| A1 | `main` schützen in Aequitas und Aequitas-App | 02.12.2026 | **erledigt** 02.12.2026 | `docs/github/MAIN_SCHUTZ.md`. Wird die Regel bei einer Störung abgeschaltet: Aus und An mit Datum und Uhrzeit hier eintragen. |
+| A2 | `main` schützen in den privaten Repos (biometric, proof-server) | 02.12.2026 | offen | Braucht einen bezahlten Plan (Pro oder Team). Bis dahin: mergen nur mit grüner, fertiger CI. |
+| A3 | Umgebung `produktion` in allen vier Repos: dich als Prüfer eintragen, nur `main` zulassen, SSH-Schlüssel nur als Umgebungs-Secrets, Repo-Secrets und `CONTABO2_SSH_KEY` löschen | 14.10.2026 | teilweise | In Aequitas warten Deploys auf deine Freigabe. Für App, proof-server und biometric war die Prüferregel am 27.11. noch offen. Ob die Secrets umgezogen sind, kann eine Sitzung nicht sehen. `docs/SERVER_FREIGABE.md` |
+| A4 | Railway-Token in Railway widerrufen und das Secret löschen | 14.09.2026 | prüfen | Railway ist seit dem 14.09. abgeschaltet. `docs/SERVER_FREIGABE.md`, Abschnitt „Offen“ |
+| A5 | GitHub-Organisation mit zwei Inhabern und Pflicht-2FA | 03.11.2026 | offen | Alles hängt heute an einem Konto (Befund H4). `docs/GITHUB_ORGANISATION.md` |
+| A6 | Notfallplan ausfüllen: Vertrauensperson, Ort der versiegelten Schlüssel und Codes | 02.12.2026 | offen | Entwurf seit 03.12.: `docs/NOTFALLPLAN.md` (noch auf dem Zweig `claude/weiter-2ttz7w`). Die Lücken füllst nur du, nicht im Repo. |
+| A7 | Signierschlüssel des Validators von deiner persönlichen Wallet trennen (`RELAYER_PRIVATE_KEY`) | 01.09.2026 | prüfen | Am 24.10. war es derselbe Schlüssel. Seit dem Neustart vom 15.11. nicht neu geprüft. Wechsel ändert die Identität des Erzeugers, also nicht kurz vor einem Start. |
+| A8 | IPv6 und docker-proxy auf C1: `ss -ltnp 'sport = :8080'`. Steht dort `docker-proxy` auf `[::]:8080`, Port 8080 nur auf IPv4 veröffentlichen. Für 80/443 gilt dasselbe: Nimmt docker-proxy IPv6 an, zählen alle IPv6-Nutzer unter einer Adresse und bremsen einander aus. Abhilfe: IPv6 im Docker-Netz einschalten oder `"userland-proxy": false` in `/etc/docker/daemon.json` | 08.10.2026 | prüfen | `docs/OFFEN.md`, Abschnitte „Ratenbegrenzung“ (MEDIUM-5) und „Betrieb – bei dir“ |
+| A9 | `coordinator_keys` und `validator_keys` auf C1 auf Schlüssel kleiner Ordnung prüfen | 08.10.2026 | prüfen | wie A8 |
+| A10 | `COORDINATOR_BETREIBER_WALLET` und `VALIDATOR_BETREIBER_WALLET` auf C1 gesetzt | 08.10.2026 | prüfen | Ohne sie stellt der Dienst keinen Besitznachweis aus (gewollt). |
+| A11 | Sicherung der Biometrie: Zurückspielen einmal üben | 16.10.2026 | prüfen | Laut Analyse vom 02.12. liegt der private Schlüssel nur offline bei dir. Ob die Übung lief, ist nirgends belegt. `docs/BIOMETRIE_SICHERUNG.md` |
+| A12 | Festplattenverschlüsselung auf den Servern, die Merkmale halten | 03.10.2026 | offen | Vor dem Öffnen des Biometrie-Riegels. |
+| A13 | Entscheiden: Muss ein PR-Zweig vor dem Merge auf dem Stand von `main` sein? (Regel für den Hauptzweig, in Aequitas `main-schutz`, in Aequitas-App `typecheck-lint-test` → „Require branches to be up to date before merging“) | 03.12.2026 | offen | Heute aus. Empfehlung: einschalten in Aequitas und Aequitas-App; ein offener PR braucht dann nach jedem Merge „Update branch“ und eine neue CI. Bis dahin halten die Sitzungen die Regel selbst ein (`docs/github/MAIN_SCHUTZ.md`). |
+| A14 | Nur „Squash and merge“ erlauben, in allen vier Repos | 03.12.2026 | offen | Je Repo: Settings → General → Abschnitt „Pull Requests“: nur „Allow squash merging“ anlassen, „Allow merge commits“ und „Allow rebase merging“ ausschalten. In Aequitas und Aequitas-App zusätzlich in der Regel für den Hauptzweig (Aequitas: `main-schutz`, Aequitas-App: `typecheck-lint-test`) unter „Require a pull request before merging“ → „Allowed merge methods“ nur „Squash“ (die Vorlagen in `docs/github/` haben das schon). Grund: Die Sitzungszweige hängen Kern- und App-Commits per Merge mit `ours` nur in die Historie, ohne Inhalt. Ein Merge-Commit würde sie auf `main` als schon gemergt markieren. Ein Rebase brächte sie ungeprüft auf `main` (Prüfung von #710, Befund N1). Bis dahin bei jedem PR nur „Squash and merge“ klicken. |
+
+## B. Überwachung
+
+| # | Punkt | Seit | Status | Fertig heißt, Anleitung |
+|---|---|---|---|---|
+| B1 | Externer Dienst fragt `https://aequitas.digital/api/wache` alle 5 Minuten ab und alarmiert dich unabhängig von GitHub | 14.10.2026 | offen | Die Wache auf GitHub läuft im Mittel nur 3,4-mal am Tag (Befund M1). Ein Totalausfall von C1 kann sonst einen halben Tag unbemerkt bleiben. Die Seite antwortet bei Rot mit 503. |
+
+## C. Recht und Datenschutz
+
+| # | Punkt | Seit | Status | Fertig heißt, Anleitung |
+|---|---|---|---|---|
+| C1 | Impressum und Datenschutzerklärung veröffentlichen | 29.08.2026 | prüfen | Am 11.11. antworteten `/impressum` und `/datenschutz` mit 404. Ein Lauf von `rechtstexte-setzen.yml` mit deinen echten Angaben. Eine Sitzung erfindet sie nie. `docs/RECHTSTEXTE_FREISCHALTEN.md` |
+| C2 | Verantwortlichen für den Datenschutz benennen | 03.10.2026 | offen | Fehlt in Einwilligung, Datenschutzerklärung und Impressum. |
+| C3 | DSGVO-Entscheidung (Phase 2) vor echten Biometriedaten | 29.08.2026 | offen | `ALLOW_REAL_BIOMETRIC_DATA` und `LEGAL_SIGNOFF_DATE`. Unterlagen in `aequitas-biometric-beta/docs/dsgvo/`. |
+| C4 | DSFA prüfen lassen: BayLDA-Bescheid zu Worldcoin, EDPB-Leitlinien 02/2025, Konsultation der Aufsicht (Art. 36) | 03.10.2026 | offen | Vor dem Öffnen des Biometrie-Riegels. |
+| C5 | Vereinbarung über gemeinsame Verantwortung (Art. 26 DSGVO) | 03.10.2026 | offen | Vor dem zweiten Validator. |
+| C6 | Kanzlei für die Fragen in `RECHTSFRAGEN_UNTERNEHMEN.md` | 02.10.2026 | offen | Am 02.10. bewusst zurückgestellt. Vor echtem Wert (Euro, Pilotladen, Kredit). |
+
+## D. Prüfung und zweiter Mensch
+
+| # | Punkt | Seit | Status | Fertig heißt, Anleitung |
+|---|---|---|---|---|
+| D1 | Externe Prüfung des Konsens-Kerns beauftragen | 03.11.2026 | offen | Pflicht vor einem zweiten Erzeuger (Befund H3). Anfrage: `docs/AUDIT_ANFRAGE.md`, Prüfauftrag: `docs/BLOCK_ANWENDEN_INVARIANTEN.md`. Hebt den Feature-Stopp auf. |
+| D2 | Ein zweiter, technisch fähiger Mensch liest Kern-PRs vor dem Merge | 02.12.2026 | offen | Zum Beispiel eine bezahlte Go-Entwicklerin für ein paar Stunden pro Woche. |
+| D3 | Eine Ökonomin oder ein Ökonom liest die Wirtschaftsregeln gegen | 03.10.2026 | offen | `WIRTSCHAFT_ZAHLENPRUEFUNG.md`, `GRUNDPFEILER.md` |
+| D4 | Über die PRs der Fehlerbehebung entscheiden | 02.12.2026 | erledigt 03.12.2026 | Antwort: „Alles ausdrücklich erlauben“. PRs offen: Aequitas-App #159, biometric #134, proof-server #37, Doku-PR in Aequitas. Die sechs Kern-Commits folgen je einzeln, ein PR pro Tag (Übergabe). |
+| D5 | Fertige PRs mergen oder der Sitzung das Mergen erlauben | 03.12.2026 | offen | Trotz „Alles ausdrücklich erlauben“ verweigert der Auto-Modus der Sitzung den Merge-Befehl (03.12., proof-server #37). Empfohlen: Du mergst selbst, **immer mit „Squash and merge“** (nie „Create a merge commit“ oder „Rebase and merge“, siehe A14), nur bei grüner, fertiger CI und mit Prüfkommentar. Bei Kern-PRs gilt zusätzlich Regel 3 aus `AGENTS.md`: höchstens einer pro Tag, frühestens am Kalendertag nach dem Öffnen, nie zwei zusammen. Welche PRs bereit sind, steht in der Übergabe. Erlaubst du stattdessen der Sitzung das Mergen, dann so eng wie möglich: nur den Squash-Merge dieses einen Repos, als Regel unter `permissions.allow` in `.claude/settings.json` des Repos. Sie wirkt nur in Sitzungen mit genau einem Repo, und die Regeln 2 und 3 hängen dann allein an der Sitzung. Jede Änderung an `.claude/settings.json` bekommt wie eine Regeländerung eine eigene Prüfung. |
+
+## E. Betrieb und Netz
+
+| # | Punkt | Seit | Status | Fertig heißt, Anleitung |
+|---|---|---|---|---|
+| E1 | Zweiter, unabhängiger Knotenbetreiber | 03.10.2026 | offen | **Erst nach D1** (H3). `docs/ZWEITER_KNOTEN_GESUCHT.md` |
+| E2 | Zwei-Personen-Test: dieselbe Person auf zweitem Gerät wird abgewiesen, eine andere kommt durch. Damit die Schwelle kalibrieren | 01.09.2026 | offen | `docs/DOPPELREGISTRIERUNG_TEST.md` |
+| E3 | Aufnahmen für die Lebendigkeit (Deepfake), Schwellen nach mindestens 20 echten Registrierungen | 14.09.2026 | offen | `docs/BETA_BEREITSCHAFT.md`, Abschnitt 0a |
+| E4 | Altersmodell messen und freigeben, erst dann `ALTERSPRUEFUNG=erzwingen` | 03.10.2026 | offen | `aequitas-biometric-beta/docs/ALTERSMODELL.md`: am 03.10. nicht freigegeben. |
+| E5 | Play Store: Konto, 12 Tester über 14 Tage, Bildschirmfotos | 13.09.2026 | offen | Texte und Anleitung liegen in der App: `store/PLAY_STORE.md`, `store/play/`. |
+| E6 | Eintrag der Chain-ID 19260930 bei ethereum-lists einreichen | 17.10.2026 | prüfen | `docs/ETHEREUM_LISTS_PR.md` |
+| E7 | **Umzug von C1 auf einen kleineren Server am 23.12.2026** | 22.11.2026 | offen | Ablauf, Abnahme und Rückweg: `docs/UMZUG_C1_2026-12-23.md`. Bis 22.12.: messen, bestellen, prüfen, proben, DNS-TTL senken, Sicherungen. Der Ziel-PR ändert auch Kern-Dateien (`p2p.go`, `sync_blocks.go`). Deshalb gilt Regel 3 aus AGENTS.md: spätestens am 22.12. öffnen, eigene Sicherheitsprüfung, am 23.12. kein anderer Kern-PR. |
+
+## F. Geparkt, bis die Fehler behoben sind (Auftrag vom 02.12.2026)
+
+Diese Punkte bleiben liegen. Sie stehen hier, damit sie nicht verloren gehen.
+
+| # | Punkt | Seit | Status |
+|---|---|---|---|
+| F1 | Preprint zum Quantengeld bei IACR ePrint einreichen, danach Vorlage 4 (`forschung/quantengeld/ANSCHREIBEN.md`) verschicken | 02.12.2026 | geparkt |
+| F2 | Präparatorinnen für Weg B (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`), Labor für Weg C, Konto für eine Ionenfalle | 17.11.2026 | geparkt |
+| F3 | Iris: Referenzscanner kaufen, vorher drei Fragen an den Hersteller (`forschung/iris-station/`) | 02.12.2026 | geparkt |
+| F4 | Mitbestimmung: Stichtag angehalten, Wahl Fahrplan #4 oder #6 | 02.12.2026 | geparkt. Ein neuer Stichtag fällt unter den Feature-Stopp. |
+| F5 | PQ Stufe 1: `pq_ab_unix` setzen, nachdem eine echte Registrierung gültige PQ-Unterschriften gezeigt hat | 28.11.2026 | geparkt. Eine Aktivierung im Kern fällt unter den Feature-Stopp. |
+| F6 | Förderung | 27.11.2026 | ruht (deine Entscheidung vom 27.11.) |

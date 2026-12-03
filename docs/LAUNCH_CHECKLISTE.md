@@ -1,5 +1,10 @@
 # Launch-Checkliste
 
+> **Archiv seit dem 02.12.2026.** Diese Liste wird nicht mehr gepflegt und passt
+> teils nicht mehr zum heutigen Stand. Was nur der Betreiber tun kann, steht in
+> `docs/BETREIBER_LISTE.md`, der aktuelle Stand der Arbeit in
+> `docs/SITZUNG_UEBERGABE.md`.
+
 > ## 25.10.2026: Nachtrag
 >
 > - **App v1.13.0** veröffentlicht: „Knoten“ → „Bestätigen“ trägt einen Server auch ins Validator-Register auf der Kette ein. C1 damit eingereicht (`knoten-binden.yml`, Lauf 40192341488); bestätigt, sobald `erzeuger_ohne_bindung` leer ist (Blocker 18).

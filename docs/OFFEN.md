@@ -1,5 +1,52 @@
 # Offen – Übergabe (Stand 08.10.2026)
 
+> **Seit dem 02.12.2026 nur noch die Liste bekannter Fehler im Code.** Gültig
+> sind die Abschnitte „Code – danach“, „Audit 14.11.2026 – Stand“ und
+> „Ratenbegrenzung – bekannte Lücken“. Bei jedem Punkt steht dazu, ob er erledigt
+> ist. Die Übergabe (`docs/SITZUNG_UEBERGABE.md`) sagt, woran gerade gearbeitet
+> wird. Der Abschnitt „Betrieb – bei dir“ ist überholt: Was nur der Betreiber
+> tun kann, steht in `docs/BETREIBER_LISTE.md`.
+
+## Sichtung vom 02.12.2026: was davon heute wirkt
+
+Erste Sichtung nach dem Auftrag des Betreibers („Alle Fehler müssen behoben
+werden“). Grundlage sind die Einträge unten, Stichproben im Code und der heutige
+Betrieb: ein Validator, ein Coordinator, ein Vergleichsdienst. Gruppen:
+
+- **H**: wirkt heute im Einzelbetrieb. Zuerst beheben.
+- **M**: wirkt erst mit mehreren Validatoren oder Coordinatoren. Vor
+  Betreiberpunkt E1 beheben und in den Prüfauftrag aufnehmen.
+- **R**: bewusst hingenommenes Restrisiko, Begründung beim Eintrag.
+- **E**: erledigt.
+- **B**: Betrieb, steht in `docs/BETREIBER_LISTE.md`.
+
+| Eintrag | Gruppe | Warum |
+|---|---|---|
+| Code 7b: Sperren ohne `defer` (`sperreOhneDefer`). Am 02.12. 41 Stellen in 29 Funktionen. Die 24 Lesestellen haben seit Kern-Commit `188b9b3f` (eigener PR, wartet) ein `defer`. Offen sind 17 Schreibstellen in 15 Funktionen. | **H** | Eine Panik zwischen `Lock` und `Unlock` lässt die Sperre liegen. Der einzige Validator steht dann. Der Wachhund meldet das, heilt es aber nicht. Schreibstellen nicht mit bloßem `defer`, sondern je Stelle geprüft (Plan in der Übergabe). Die Prüfung erkennt `TryLock`/`TryRLock` nicht: `NeuesteBlockZeit` (`blockzeit_waechter.go`, aus #632) gibt eine Lesesperre ohne `defer` frei. |
+| **Neu 02.12.:** Beim Nachspielen überspringt `register_human` bei **jedem** Fehler aus `registerHumanMitZeitenLocked`, auch bei Datenbankfehlern. Das Konto im Speicher ist dann schon geändert. | **H** | Andere Arten setzen bei Datenbankfehlern hardFailure. **Korrektur:** Kern-Commit `626ec7f6` (eigener PR, wartet), nur „schon registriert“ wird übersprungen. `docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Offen 1. |
+| **Neu 02.12.:** Scheitert `restoreFromRollbackLocked`, steht nur `CRITICAL` im Log (Nachspielen und Annehmen) | **H** | Speicher und Datenbank können abweichen, der Knoten läuft weiter. **Korrektur:** Kern-Commit `9b2ecdbb` (eigener PR, wartet): Neustart unter der Sperre wie nach einer Panik, der Zustand kommt dann aus der Datenbank. `docs/BLOCK_ANWENDEN_INVARIANTEN.md`, Offen 2. |
+| **Neu 03.12. (Nachprüfung von #221 und #222):** `pushSchlangen` (`push_reihenfolge.go`) hat keine Obergrenze und wird nie aufgeräumt. Jede Partner-Adresse, an die je gepusht wurde, behält eine Goroutine und eine Schlange mit 64 Plätzen. Ist die Schlange voll, startet jeder weitere Push eine eigene Goroutine (`push-ueberlauf`). Sie lebt bis zu zwei Fristen (höchstens rund 30 s) und hält die Nutzlast des Blocks. | **H** (niedrig) | Partner kommen nur mit `PEER_SECRET` oder Validator-Schlüssel hinzu, gleichzeitig höchstens `maxSyncPeers` = 20. Ein hängender Partner bindet trotzdem Speicher für die Blöcke der letzten rund 30 s. Fix: die Schlange schließen, wenn der Partner aus `activeSyncPeers` fällt; bei vollem Puffer den Push verwerfen, denn der Partner holt den Block per Sync. |
+| **Neu 03.12. (App):** `npm audit --omit=dev` meldet noch `tar` (19 Meldungen, über `@expo/cli`) und `image-size` (2, über `metro`) als hoch. Beide laufen nur beim Bauen, nicht in der App. | R (bis 01.03.2027) | Befristete Ausnahme in `audit-ausnahmen.json` der App, geprüft von `scripts/audit_pruefen.sh` (Aequitas-App #159). Behebbar erst mit einem neueren Expo SDK. Bis zum Datum das SDK heben oder die Ausnahme neu begründen. |
+| **Neu 03.12. (App, Hinweis aus der Prüfung von #159):** Die Sitzungsdaten von WalletConnect (`lib/walletconnect.ts`, darunter die Sitzungsschlüssel des SDK) liegen in `AsyncStorage`, nicht in `expo-secure-store`. `android.allowBackup` ist nicht gesetzt und damit an (Expo-Standard). Die Android-Sicherung nimmt alle App-Daten außer SecureStore mit, also auch diese. | **H** (niedrig, erst prüfen) | Seed und Wallet-Schlüssel liegen in SecureStore (Stichprobe der Prüfung). Mit den Sitzungsschlüsseln lassen sich Nachrichten dieser WalletConnect-Sitzung lesen und fälschen. Unterschreiben kann man damit nichts. Prüfen, was sonst in `AsyncStorage` liegt. Dann `allowBackup` aus oder Sicherungsregeln ohne diese Daten, und die WalletConnect-Daten in SecureStore. Eigener App-PR. |
+| **Neu 03.12. (App, Sichtung):** `resetWalletConnectStorage` (`lib/walletconnect.ts`) leert den ganzen `AsyncStorage` (`AsyncStorage.clear()`). Der Kommentar dort sagt, nur WalletConnect nutze ihn. Inzwischen liegen dort auch Daten des Quantengelds: der verschlüsselte Zustand der Inhaberin (`aequitas.quantenS.inhaberin.zustand.*`, der Anker dazu im SecureStore), die Chiffrate der Basen und die Ablage der Präparatorin. Aufgerufen wird es beim Trennen von WalletConnect und beim Öffnen von WalletConnect aus dem Onboarding. | **H** | Danach bricht `zustandLesen` ab (fail-closed): Der Zustand des Tokens auf dem Gerät ist weg. Einen Weg zurück zeigt der Code nicht. Die Seiten des Quantengelds sind in der App erreichbar. Fix: nur Schlüssel löschen, die nicht mit `aequitas.` beginnen, Kommentar anpassen, Test mit Schlüsseln des Quantengelds und `wc@2:`. Eine Liste nur der Schlüssel von WalletConnect wäre enger, ließe aber unbekannte Schlüssel des SDK stehen, und die bringen hängende Sitzungen zurück. Dafür müssen eigene Schlüssel immer mit `aequitas.` beginnen. Eigener App-PR, gleich nach #159. |
+| **Neu 03.12. (biometric, Hinweise aus der Prüfung von #134):** `tests.yml` hebt pip ohne Version und Hash (`pip install --upgrade pip`). `alter-modell-messen.yml` installiert seine Pakete ohne Hash, meist ohne Version. `torch` kommt in `tests.yml` und im Dockerfile des Vergleichsdienstes zwar mit fester Version, aber ohne Hash aus dem CPU-Index von PyTorch. | **H** (niedrig) | Lieferkette. In der CI liefe ein manipuliertes Paket ohne Geheimnisse und nur mit Leserechten, `torch` aber auch im Image des Vergleichsdienstes. Fix: pip und `torch` mit Hash (eigene Datei je Paketquelle, `--require-hashes`), die Pakete des Messlaufs ebenso. Eigener PR in biometric. Die Testwerkzeuge (pytest, httpx) tragen seit #134 Hashes. Im selben PR ein Hinweis aus der Nachprüfung von #134. Befund: `scripts/pytest_bericht_pruefen.py` liest die Datei nach `getsize` ohne feste Grenze. Fix: `f.read(GROESSTE + 1)` und die Länge prüfen, dann gilt die Grenze für jeden Dateityp. Im Job ist der Pfad fest. |
+| **Neu 03.12. (Website, Nachprüfung von #698):** `ladeGleichgewicht` (`x/humanity/keeper/assets/landing.js`) prüft `aktiv_ab` nur auf größer als null. Ein Wert jenseits des Datumsbereichs von JavaScript ergibt „Invalid Date“ im Text, und der Ausweichweg in `texteFuer` (`toISOString`) würfe dann. | R (niedrig) | Die Zahl kommt von `/api/wirtschaft/regeln` des eigenen Knotens. Kein XSS: Die Texte gehen über `textContent`. Fix bei Gelegenheit: nur gültige Daten annehmen. Die Datei liegt unter `x/humanity/keeper`, also Kern-PR. |
+| Ratenbegrenzung: `X-Forwarded-For` von jeder privaten Adresse geglaubt | **H** (niedrig) | Andere Container im Docker-Netz könnten einen Absender vortäuschen. Fix: nur der Adresse des eigenen Proxys glauben. |
+| Code 7: Betreiberweg für „EVM-Speicher belegt, Go nicht“ fehlt (LOW-4), Fehler über Teilstrings erkannt (INFO-8), Hinweis nur bei leerem Feld (INFO-7) | **H** (niedrig) | Heute nur per SQL lösbar. Robustheit, keine Lücke. |
+| Code 2: Zulassung von Coordinatoren ohne Preis (#310 H1) | M | Schläft bis zur Staffel. |
+| Code 3: Anwesenheit nicht aus dem Kegel | M | Das Fenster endet 15 min vor der Runde (`anwesenheitRand`). Bei einem Erzeuger sehen alle dieselben Blöcke. |
+| Code 5, 6, 10; Strafbeweis aus Code 7; Folger hält Registrierungen | M | Betreffen mehrere Validatoren (Leiterwechsel, GHOSTDAG, Doppelsignatur). |
+| Ratenbegrenzung: Freiliste, eigene Netze, Weiterleitungen im Klartext, Absender der Weiterleitungen, Validatoren außerhalb des Satzes | M | Betreffen nur Satzmitglieder und Weiterleitungen zwischen Validatoren. |
+| `BETA_BEREITSCHAFT.md` 2: StateRoot nur gemeldet; Snapshot und Selbstheilung vertrauen C1 | M | Sicher nur mit einem annehmenden Knoten (`annahme_tor.go`). Grundursache H3, Pflicht vor einem zweiten Erzeuger. |
+| `ERINNERUNG.md`: strenges Nachrechnen aller Systembuchungen, zweiter Vergleichsdienst | M | Voraussetzung für weitere Validatoren. |
+| Ratenbegrenzung: Aufräumen nicht unter einer Sperre, gleichzeitig offene Prüfungen, Freiliste 60 s, volle Karten, zwei Proxys hintereinander | R | Beim Eintrag begründet. Volle Karten sperren neue Absender (fail-closed). Heute steht nur ein Proxy davor. |
+| Ratenbegrenzung: Proof-Server zählt den Knoten als einen Absender | R | Entschärft seit dem 14.10. (P5): Der gemeinsame Zähler zählt erst nach der Bescheinigung des Coordinators. Ohne Gesichtsprüfung leert niemand das Budget. |
+| Audit B12: `npm audit` der Entwicklungswerkzeuge | R | Laufzeit 0 Meldungen, im CI geprüft. Das WalletConnect-Bündel vor dem nächsten Neubau prüfen. |
+| `BETA_BEREITSCHAFT.md` 2: libp2p im Vier-Knoten-Test nicht abgedeckt | R | Testlücke, niedrig. |
+| Ratenbegrenzung: IPv6 über Caddy und docker-proxy, Netzprüfung hinter docker-proxy | B | Betreiberliste A8. |
+| Code 1, 4, 8, 9; FromSync über Seeds ohne TLS | E | Strenger Modus seit 01.11., FromSync-Stichtag seit 18.10. Beim Eintrag belegt. |
+| Audit B2, Stufe 3.6 (PQ) | – | Neue Funktion, schlafend. Geparkt (Betreiberliste F5). |
+
 Kurzliste für die nächste Sitzung. Die vollständige Liste steht in
 `docs/ERINNERUNG.md`; diese Datei sagt, **wo die Arbeit gerade steht**.
 
