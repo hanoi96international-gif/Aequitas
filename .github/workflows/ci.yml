@@ -294,16 +294,27 @@ jobs:
           # run_group NAME MUSTER [AUSSER]: AUSSER (go test -skip) nimmt Tests
           # heraus, die eine eigene Gruppe haben -- jede Gruppe hat ihre eigene
           # Datenbank und ihre eigene 10-Minuten-Grenze.
+          # Jede Gruppe bekommt dazu eine zweite, leere Datenbank als
+          # AEQUITAS_DB_B. Tests mit zwei Knoten (Annahme gegen Nachspielen,
+          # Annahme-Tor, Geschwister-Reihenfolge) ueberspringen ohne sie; bis
+          # zum 04.12.2026 liefen sie deshalb in der CI nie.
+          # Jedes MUSTER kommt nach "genommen". Daraus nimmt die Gruppe rest
+          # am Ende jeden Test heraus, den eine Gruppe davor schon nimmt.
+          genommen=""
           run_group() {
             local name="$1"; shift
             local db="aeq_ci_${name}"
             local args=(-run "$1")
             if [ -n "${2:-}" ]; then args+=(-skip "$2"); fi
-            psql "$ADMIN_URL" -c "DROP DATABASE IF EXISTS ${db};" >/dev/null
-            psql "$ADMIN_URL" -c "CREATE DATABASE ${db};" >/dev/null
+            genommen="${genommen:+${genommen}|}$1"
+            for d in "${db}" "${db}_b"; do
+              psql "$ADMIN_URL" -c "DROP DATABASE IF EXISTS ${d};" >/dev/null
+              psql "$ADMIN_URL" -c "CREATE DATABASE ${d};" >/dev/null
+            done
             echo "::group::${name}"
             set +e
             DATABASE_URL="postgres://postgres:postgres@localhost:5432/${db}?sslmode=disable" \
+            AEQUITAS_DB_B="postgres://postgres:postgres@localhost:5432/${db}_b?sslmode=disable" \
               go test ./x/humanity/keeper/ "${args[@]}" -v -timeout 10m 2>&1 | tee "out_${name}.txt"
             rc=${PIPESTATUS[0]}
             set -e
@@ -345,6 +356,13 @@ jobs:
           run_group wal      'TestWAL|TestTransferWAL'
           run_group plumbing 'TestPoolFlush|TestPendingTxs|TestEvmMirrorFlush|TestDBPoolStats'
           run_group mpcstore 'TestSharesSurvive|TestCandidatesAreScoped|TestDeletionIsHonoured|TestRewritingAnEnrolment'
+          # rest (04.12.2026): jeder keeper-Test, den keine Gruppe oben nimmt,
+          # mit Datenbank. Vorher lief so ein Test in der CI nie mit einer: Der
+          # Job test hat keine, und hier nahm ihn keine Gruppe, zum Beispiel
+          # TestAnnahmeGegenNachspielen_RealDB_*, deren Name nicht auf RealDB
+          # endet. rest bleibt die letzte Gruppe; eine neue Gruppe gehoert
+          # davor.
+          run_group rest '.' "$genommen"
         env:
           ADMIN_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
 
