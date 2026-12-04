@@ -50,6 +50,10 @@ Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
   2. #720 (Kern, Zweig `claude/kern-antwortgrenze`): Antworten anderer Dienste
      nur bis zu einer festen Größe (`antwort_grenze.go`, 8 Stellen, Quelltext-
      Wache), dazu Kommentar `slash_abrechnung` (niedrig 1 aus #718). Lokal grün.
+  3. #721 (Kern, Zweig `claude/kern-xff-proxy`): `X-Forwarded-For` nur vom
+     eigenen Proxy (`vertrauter_proxy.go`, Schritt 2 unten erledigt). Lokal grün.
+     **Vor dem Deploy:** Knoten muss `aequitas-caddy` auflösen (PR-Text).
+  Prüfsitzung für alle drei läuft: `session_013bRLzECGJgjwrCWhgu9zmX`.
   #717 und #718 sind am 04.12. gemergt.
   - biometric, proof-server, App: nichts offen.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
@@ -74,21 +78,7 @@ Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
    `defer` frei (`OFFEN.md`, Code 7b).
    Dazu aus #718 („Nicht hier“): `io.ReadAll` ohne Größengrenze in
    `registerAndDiscover` und `proofServerStatusRunde`.
-2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
-   „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer dem
-   Gateway. Entwurf (noch nicht im Repo): neue Datei `vertrauter_proxy.go`,
-   `VERTRAUTER_PROXY` (Komma-Liste aus Namen oder IPs, ohne Variable
-   `aequitas-caddy`, der Container in `deploy/caddy-neuer-server.sh`), per
-   Docker-DNS aufgelöst, Stand 30 s gültig, genau eine Anfrage löst neu auf
-   (`TryLock`), höchstens 8 Namen und 64 Adressen, Aufloesen mit 2 s Frist.
-   `kopfQuelleVertrauenswuerdig` verlangt zusätzlich Loopback oder eine Adresse
-   des Proxys. Fail-closed: nicht auflösbar → Kopf nur von Loopback und festen
-   IPs, Wechsel gemeldet. Für die alten Tests in einer `init()` des Tests
-   `istEigenerProxy` auf „alle“ setzen (sie prüfen CGNAT und Gateway), neue Tests
-   setzen echte Adressen; Angriffstest: Container 10.0.0.6 setzt den Kopf, der
-   Proxy ist 10.0.0.5. Vor dem Deploy prüfen, dass der Knoten im Netz
-   `aequitas-net` den Namen `aequitas-caddy` auflöst, sonst zählen alle Nutzer
-   unter Caddy.
+2. **`X-Forwarded-For`:** erledigt mit #721 (offen, siehe oben).
 3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
    Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
    Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
