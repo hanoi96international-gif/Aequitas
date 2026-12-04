@@ -19,6 +19,9 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
 | Aequitas-App | #167 | Nachzug zur Prüfung von #166: Die Ausnahme `sockets.add(s)` gilt nur als eigene Anweisung |
 | Aequitas-App | #168 | Nachzug zur Prüfung von #167: „}“ vor `sockets.add(s)` zählt nicht (Befehlskette `foo {} sockets.add(s)`) |
 | Aequitas-App | #169 | Nachzug zur Prüfung von #168: Der Wächter zerlegt wie Groovy (Slashy-Strings, `\r`, dreifache Zeichenketten). Befund 1 (mittel) der ersten Prüfung in `ab533a6` behoben. Gemergt hat die Prüfsitzung des Nachtrags auf das Wort des Betreibers, nach grüner CI (`17467b3b`) |
+| Aequitas | #713 | Doku vom 04.12. (Übergabe, Betreiberliste, `OFFEN.md`, Archiv) und CI `db-tests`: zweite Datenbank je Gruppe, Gruppe `rest`. Gemergt auf das Wort des Betreibers („Direkt mergen“) nach grüner CI (`4bf66f8c`). Die Prüfung kam danach, ohne hohen oder mittleren Befund; ihr niedriger Befund geht in einen Nachzug |
+| Aequitas-App | #170 | Der Wächter für feste Versionen prüft Code in GStrings (`${...}`, `$name`) wie Code außerhalb von Zeichenketten und weist `$/` und `#` ab; Differenzprüfung gegen Groovy 3.0.24. Dazu nennt der Kommentar in `release-apk.yml` die echte APK-Größe (~265 MB). Prüfung ohne hohen oder mittleren Befund, CI grün (`aec42897`) |
+| Aequitas-App | #171 | Nachzug zur Prüfung von #170: Der Zeittest des Wächters prüft lange Zeichenketten mit vielen `$`-Stellen. Prüfung ohne hohen oder mittleren Befund, CI grün (`c05acf6d`) |
 
 Die Übergabe, die diese Prüfsitzung auf dasselbe Wort schrieb, wurde
 Aequitas #713. Auf dessen Zweig kam danach, auf das Wort des Betreibers, der

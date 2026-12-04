@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
+Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repos).
 
 ## Aufträge des Betreibers
 
@@ -28,19 +28,17 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein
   Validator (C1 mit `7bbb98c` seit 01.12.; später Gemergtes hat keinen
-  Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. App v1.35.1.
-- **App 1.35.1 (74) ist veröffentlicht** (04.12., Archiv). #165 bis #169
-  ändern nur einen Test.
+  Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. **App 1.35.1 (74)**,
+  veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. und 04.12.:** Liste und Einzelheiten in `docs/archiv/`.
+- **Gemergt am 03. und 04.12.** (zuletzt #713, App #170 und #171): Liste in `docs/archiv/`.
 - **Offen:**
   - Aequitas #712 = Kern 2, Kopf `e47c998163677919f2f04a93e0c0684750eda7d8`:
     CI grün (16/16), Prüfkommentar ohne hohen oder mittleren Befund. Merge
     frühestens am 05.12. (UTC). Befunde: Fehler beheben, Punkt 4, und B2.
-  - Dieser Doku-PR, Aequitas #713, Zweig `claude/uebergabe-0412-1796397935`
-    (auf Wort des Betreibers vom 04.12., nicht der Sitzungszweig): Prüfsitzung,
-    CI, Merge nach D5.
+  - Aequitas #714, Nachzug zu #713 (kein Kern), Zweig der Sitzung: Prüfsitzung,
+    CI, Merge nach D5. Erst danach Kern 3 auf denselben Zweig.
 
 ## Kern-PRs, je einzeln in dieser Reihenfolge
 
@@ -56,13 +54,13 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
 | 8 | `89c52d29` | Fehler: Nach dem Zurückrollen blieb die Zahl der Menschen (`humanCount`, damit `TotalHumans` und `TotalSupply`) um eins zu hoch. Missbrauchstest mit Datenbank |
 | 9 | `ee3e23f7` | Fehler INFO-8: Die Wiederholung der Registrierung erkennt „schon Mensch“ am Fehlerwert, nicht am Text. Braucht 8 (Test) |
 
-- Reihenfolge nachgeprüft (03.12., Archiv). Die Commits holt
-  `git fetch origin claude/weiter-2ttz7w` (in dessen Historie, Merge mit `ours`).
-- **So:** `git checkout -B claude/great-cerf-hpnx5e origin/main`, den Commit per
-  `git cherry-pick -x`, `git merge -s ours --no-edit origin/claude/great-cerf-hpnx5e`,
-  normal pushen. Nie Force-Push. Gemergt wird nur mit „Squash and merge“
-  (A14). Je PR eine Prüfsitzung mit eigenem Auftrag: nur Diff, eigene
-  Gegenproben, CI-Stand, ein Kommentar (Aufbau wie die Prüfkommentare in #712).
+- **So:** Die Commits holt `git fetch origin claude/weiter-2ttz7w` (in dessen
+  Historie; Reihenfolge nachgeprüft am 03.12., Archiv). `git checkout -B <Zweig>
+  origin/main`, den Commit per `git cherry-pick -x`; gibt es den Zweig der
+  Sitzung auf GitHub schon, dann `git merge -s ours --no-edit origin/<Zweig>`;
+  normal pushen. Nie Force-Push. Gemergt wird nur mit „Squash and merge“ (A14).
+  Je PR eine Prüfsitzung mit eigenem Auftrag: nur Diff, eigene Gegenproben,
+  CI-Stand, ein Kommentar (Aufbau wie die Prüfkommentare in #712).
 - Zwischen zwei Kern-PRs darf ein Nicht-Kern-PR über denselben Zweig gehen.
 - Bis zum 22.12. fertig werden: Am 23.12. zieht C1 um, der Ziel-PR ändert
   ebenfalls Kern-Dateien (`docs/UMZUG_C1_2026-12-23.md`, Betreiberliste E7).
@@ -96,11 +94,6 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
    je Stichtag ein Kern-PR samt Wächter, Test, `ci.yml`-Zeile und `/api/status`-
    Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Nach Kern 1–9.
 7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
-   - App: GString-Lücke im Wächter (`OFFEN.md`), der nächste App-PR. Der Code
-     ist fertig und nachgeprüft (Groovy 3.0.24, sechs Gegenproben, lokale CI
-     grün); dazu der Hinweis der Prüfung von #169 (Gutfall mit `"""` und vier
-     oder fünf Anführungszeichen). Dazu: `release-apk.yml` nennt im Kommentar
-     ~85 MB, die APK hat seit 1.34.0 265 MB.
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
    - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org` im
@@ -144,13 +137,14 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
   und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen.
 - CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken. `rest` am Ende nimmt
-  jeden keeper-Test, den keine Gruppe davor nimmt. Neue Gruppen vor `rest`.
+  jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
+  herausnimmt, muss eine andere Gruppe nehmen. Am Ende prüft der Schritt, dass
+  jeder Test in einer Gruppe lief. Neue Gruppen vor `rest`, ohne „/“. Jede
+  Gruppe läuft mit `-count=1`: Ein Ergebnis aus dem Go-Cache macht den Job rot.
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
   von Actions-Läufen sind aus der Sitzung nicht erreichbar. `dl.google.com`
   (Googles Maven) ist seit 03.12. im Netz der Sitzung frei. `aequitas.digital`
   nicht; Live-Werte: `wache.yml`, `pruefstand-live.yml`.
-- Groovy-Fälle in echtem Groovy nachprüfen: `/opt/gradle-8.14.3/lib/groovy-3.0.24.jar`
-  (wie im App-Bau). Escapes aus Backslash, u und vier Hexziffern im Befehlstext
-  wandelt das Werkzeug vor bash um: Testdateien mit node oder python erzeugen.
-  Jede Länge einer Folge prüfen: Groovy schließt drei bis fünf Anführungszeichen
-  mit den letzten drei, ab sechs mit den ersten drei.
+- Groovy-Fälle in echtem Groovy nachprüfen (`/opt/gradle-8.14.3/lib/groovy-3.0.24.jar`,
+  wie im App-Bau), Testdateien mit node oder python erzeugen: Escapes aus
+  Backslash, u und vier Hexziffern wandelt das Werkzeug vor bash um.
