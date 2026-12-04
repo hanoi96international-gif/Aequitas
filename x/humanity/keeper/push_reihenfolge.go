@@ -23,9 +23,18 @@ import (
 //
 // Jetzt hat jeder Partner eine Warteschlange und EINE Goroutine, die sie
 // abarbeitet: die Pushes STARTEN in Produktionsreihenfolge, hoechstens
-// pushFenster zugleich. Ist die Schlange voll (Partner haengt), faellt der
-// Push auf den alten Weg zurueck -- lieber eine Waise als ein Takt, der auf
-// einen toten Partner wartet.
+// pushFenster zugleich. Ist die Schlange voll (Partner haengt), wird der Push
+// verworfen und gezaehlt -- der Partner holt den Block per Sync. Frueher lief
+// er dann in einer eigenen Goroutine, die bis zu zwei Fristen mit der
+// Nutzlast lebte: ohne Obergrenze, solange der Partner hing.
+//
+// # GRENZEN
+//
+// Hoechstens pushSchlangenHoechstens Schlangen zugleich; fuer einen weiteren
+// Partner wird der Push verworfen und gezaehlt. Eine Schlange ohne Arbeit
+// endet nach pushLeerlauf: ihre Goroutine laeuft aus, und der Eintrag
+// verschwindet. Einreihen und Entfernen geschehen unter pushSchlangenMu, es
+// geht also kein eingereihter Push verloren.
 //
 // # WARUM EIN FENSTER UND NICHT STRENG EINER NACH DEM ANDEREN
 //
@@ -39,8 +48,10 @@ import (
 // kurz zur Waise und sofort nach dem Elternblock wieder vorgelegt
 // (popOrphans in AddPeerBlock) -- mit bereits gepruefter Signatur.
 const (
-	pushSchlangeTiefe = 64
-	pushFenster       = 4
+	pushSchlangeTiefe       = 64
+	pushFenster             = 4
+	pushSchlangenHoechstens = 4 * maxSyncPeers
+	pushLeerlauf            = 10 * time.Minute
 )
 
 var (
@@ -49,36 +60,75 @@ var (
 
 	pushGeordnetZaehler atomic.Int64
 	pushUeberlauf       atomic.Int64
+	pushZuVielePartner  atomic.Int64
 	pushZeitUeber       atomic.Int64
 )
 
+// pushLeerlaufTest: ein anderer Leerlauf fuer Tests (0 = pushLeerlauf).
+var pushLeerlaufTest atomic.Int64
+
+func pushLeerlaufDauer() time.Duration {
+	if d := pushLeerlaufTest.Load(); d > 0 {
+		return time.Duration(d)
+	}
+	return pushLeerlauf
+}
+
 // pushGeordnet reiht arbeit in die Schlange des Partners ein. Kehrt sofort
-// zurueck.
+// zurueck. Ist die Schlange voll oder gibt es schon pushSchlangenHoechstens
+// Schlangen, wird arbeit verworfen (der Partner holt den Block per Sync).
 func pushGeordnet(peerURL string, arbeit func()) {
 	pushSchlangenMu.Lock()
+	defer pushSchlangenMu.Unlock()
 	ch, da := pushSchlangen[peerURL]
 	if !da {
+		if len(pushSchlangen) >= pushSchlangenHoechstens {
+			pushZuVielePartner.Add(1)
+			return
+		}
 		ch = make(chan func(), pushSchlangeTiefe)
 		pushSchlangen[peerURL] = ch
-		SafeGoroutine("push-"+peerURL, func() {
-			plaetze := make(chan struct{}, pushFenster)
-			for a := range ch {
-				plaetze <- struct{}{} // in Reihenfolge starten, hoechstens pushFenster zugleich
-				a := a
-				SafeGoroutine("push-arbeit", func() {
-					defer func() { <-plaetze }()
-					a()
-				})
-			}
-		})
+		SafeGoroutine("push-"+peerURL, func() { pushVerteilen(peerURL, ch) })
 	}
-	pushSchlangenMu.Unlock()
 	select {
 	case ch <- arbeit:
 		pushGeordnetZaehler.Add(1)
 	default:
 		pushUeberlauf.Add(1)
-		SafeGoroutine("push-ueberlauf", arbeit)
+	}
+}
+
+// pushVerteilen arbeitet die Schlange eines Partners ab. Nach pushLeerlauf
+// ohne Arbeit entfernt es die Schlange unter pushSchlangenMu, wenn sie dann
+// noch leer ist, und endet.
+func pushVerteilen(peerURL string, ch chan func()) {
+	plaetze := make(chan struct{}, pushFenster)
+	leerlauf := time.NewTimer(pushLeerlaufDauer())
+	defer leerlauf.Stop()
+	for {
+		select {
+		case a := <-ch:
+			plaetze <- struct{}{} // in Reihenfolge starten, hoechstens pushFenster zugleich
+			SafeGoroutine("push-arbeit", func() {
+				defer func() { <-plaetze }()
+				a()
+			})
+		case <-leerlauf.C:
+			pushSchlangenMu.Lock()
+			if len(ch) == 0 && pushSchlangen[peerURL] == ch {
+				delete(pushSchlangen, peerURL)
+				pushSchlangenMu.Unlock()
+				return
+			}
+			pushSchlangenMu.Unlock()
+		}
+		if !leerlauf.Stop() {
+			select {
+			case <-leerlauf.C:
+			default:
+			}
+		}
+		leerlauf.Reset(pushLeerlaufDauer())
 	}
 }
 
@@ -105,10 +155,12 @@ func PushReihenfolgeStand() map[string]interface{} {
 	return map[string]interface{}{
 		"geordnet":         pushGeordnetZaehler.Load(),
 		"ueberlauf":        pushUeberlauf.Load(),
+		"zu_viele_partner": pushZuVielePartner.Load(),
 		"zeitueberschritt": pushZeitUeber.Load(),
 		"schlangen":        tiefe,
-		"bedeutung": "Block-Pushes je Partner der Reihe nach. ueberlauf > 0: eine Schlange war voll, der Push lief " +
-			"ungeordnet. zeitueberschritt: Pushes, die nicht innerhalb von pushFrist beantwortet wurden (einmal wiederholt, " +
+		"bedeutung": "Block-Pushes je Partner der Reihe nach. ueberlauf > 0: eine Schlange war voll, der Push wurde " +
+			"verworfen (der Partner holt den Block per Sync). zu_viele_partner: Pushes an einen weiteren Partner, " +
+			"verworfen, weil schon die Hoechstzahl an Schlangen bestand. zeitueberschritt: Pushes, die nicht innerhalb von pushFrist beantwortet wurden (einmal wiederholt, " +
 			"danach holt der Sync den Block).",
 	}
 }
