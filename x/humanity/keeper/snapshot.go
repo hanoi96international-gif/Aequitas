@@ -145,39 +145,50 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 	// gesperrte Abschnitt ist ein Durchlauf ueber die Konten im Speicher --
 	// bei den gemessenen 2.037 Konten Mikrosekunden. Dafuer ist er dann das,
 	// was sein Name behauptet.
-	cs.mu.Lock()
-	// Die Noten aus dem Speicher, zum selben Zeitpunkt wie die Konten (der
-	// Topf, an dem ihr Wert haengt, ist eines davon).
-	quantenNoten := append([]quantenNoteEintrag(nil), cs.quantenGeldJetzt().Noten...)
-	// Ebenso das Register der Variante W (quanten_w_tabelle.go): steht in
-	// der Tabelle, reist im Snapshot als ein Wert wie bisher.
-	quantenWKodiert := cs.quantenWStandJetzt().kodiert
-	accounts := make([]*AccountState, 0, cs.accounts.Len())
-	cs.accounts.Range(func(_ string, acc *AccountState) bool {
-		cp := *acc
-		accounts = append(accounts, &cp)
-		return true
-	})
-	var pool PoolState
-	if cs.pool != nil {
-		pool = *cs.pool
-	}
-	nullifiers := make(map[string]string, len(cs.nullifiers))
-	for k, v := range cs.nullifiers {
-		if includeSensitive {
-			nullifiers[k] = v
-		} else {
-			// FIX (P0-02): use a sentinel non-zero address instead of "".
-			// Importing this snapshot stores the sentinel in the DB; the EVM
-			// migration then writes a non-zero slot value so V7 treats the
-			// nullifier as "used". An empty string became zero address in EVM
-			// storage, which V7 reads as "not used" → double-registration attack.
-			// Also ensures IsNullifierUsed's DB path (EXISTS check) remains
-			// consistent — the uniqueness gate is row presence, not wallet value.
-			nullifiers[k] = "0x0000000000000000000000000000000000000001"
+	//
+	// defer: Der Abschnitt liest nur und kopiert. Nach einer Panik bleibt
+	// kein halber Zustand, die Sperre wird nur frei.
+	var (
+		quantenNoten    []quantenNoteEintrag
+		quantenWKodiert string
+		accounts        []*AccountState
+		pool            PoolState
+		nullifiers      map[string]string
+	)
+	func() {
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		// Die Noten aus dem Speicher, zum selben Zeitpunkt wie die Konten (der
+		// Topf, an dem ihr Wert haengt, ist eines davon).
+		quantenNoten = append([]quantenNoteEintrag(nil), cs.quantenGeldJetzt().Noten...)
+		// Ebenso das Register der Variante W (quanten_w_tabelle.go): steht in
+		// der Tabelle, reist im Snapshot als ein Wert wie bisher.
+		quantenWKodiert = cs.quantenWStandJetzt().kodiert
+		accounts = make([]*AccountState, 0, cs.accounts.Len())
+		cs.accounts.Range(func(_ string, acc *AccountState) bool {
+			cp := *acc
+			accounts = append(accounts, &cp)
+			return true
+		})
+		if cs.pool != nil {
+			pool = *cs.pool
 		}
-	}
-	cs.mu.Unlock()
+		nullifiers = make(map[string]string, len(cs.nullifiers))
+		for k, v := range cs.nullifiers {
+			if includeSensitive {
+				nullifiers[k] = v
+			} else {
+				// FIX (P0-02): use a sentinel non-zero address instead of "".
+				// Importing this snapshot stores the sentinel in the DB; the EVM
+				// migration then writes a non-zero slot value so V7 treats the
+				// nullifier as "used". An empty string became zero address in EVM
+				// storage, which V7 reads as "not used" → double-registration attack.
+				// Also ensures IsNullifierUsed's DB path (EXISTS check) remains
+				// consistent — the uniqueness gate is row presence, not wallet value.
+				nullifiers[k] = "0x0000000000000000000000000000000000000001"
+			}
+		}
+	}()
 
 	snap := &StateSnapshot{
 		Version:            SnapshotVersion,

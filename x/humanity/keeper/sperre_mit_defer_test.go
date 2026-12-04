@@ -328,21 +328,16 @@ func ausdruck(e ast.Expr) string {
 // Freigabefunktion an den Aufrufer.
 var sperreOhneDefer = map[string]int{
 	"block.go:BlockDAG.AddPeerBlock":                         2,
-	"block.go:BlockDAG.prefetchMergeSetFromDB":               1,
-	"block.go:BlockDAG.prefetchParentsFromDB":                1,
 	"block.go:BlockDAG.pruneOldDAGBlocks":                    1,
 	"block.go:BlockDAG.queueOrphan":                          1,
 	"block.go:BlockDAG.repairUnreplayedBlocks":               1,
 	"block.go:BlockDAG.replayTransactions":                   1,
 	"dag_ausduennen.go:BlockDAG.ausduennenEinmal":            1,
-	"evm_storage.go:ChainState.gemeinsameAuftragsNonce":      1,
 	"pool_flush.go:ChainState.flushPoolAccountsIfDirty":      1,
-	"snapshot.go:ChainState.ExportSnapshot":                  1,
 	"snapshot.go:ChainState.ImportSnapshotFromURL":           1,
 	"snapshot.go:ChainState.wendeResyncSnapshotAn":           2,
 	"sharded_accounts.go:shardedAccounts.TryLockAddrs (Try)": 1,
 	"state.go:ChainState.DistributeUBIPool":                  1,
-	"sync_blocks.go:BlockDAG.registerAndDiscover":            1,
 }
 
 func TestSperre_PruefungErkenntJedeForm(t *testing.T) {

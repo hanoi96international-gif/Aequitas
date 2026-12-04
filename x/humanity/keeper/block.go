@@ -4988,13 +4988,16 @@ func (dag *BlockDAG) prefetchParentsFromDB(block *Block) {
 	if err != nil || len(found) == 0 {
 		return // best-effort: the in-lock single-hash fallback still covers correctness
 	}
+	// defer: Jeder Schritt der Schleife fuegt einen fertigen Block ein. Nach
+	// einer Panik steht also eine Teilmenge im Cache, und die fehlenden laedt
+	// der Weg unter der Sperre einzeln nach.
 	dag.mu.Lock()
+	defer dag.mu.Unlock()
 	for _, b := range found {
 		if _, ok := dag.blocks[b.Hash]; !ok {
 			dag.blocks[b.Hash] = b
 		}
 	}
-	dag.mu.Unlock()
 }
 
 // prefetchMergeSetFromDB extends prefetchParentsFromDB (which only warms
@@ -5081,13 +5084,17 @@ func (dag *BlockDAG) prefetchMergeSetFromDB(block *Block) {
 			dbBudget--
 			found, err := dag.state.LoadBlocksByHashesFromDB(missing)
 			if err == nil && len(found) > 0 {
-				dag.mu.Lock()
-				for _, b := range found {
-					if _, ok := dag.blocks[b.Hash]; !ok {
-						dag.blocks[b.Hash] = b
+				// defer wie in prefetchParentsFromDB: Nach einer Panik
+				// steht eine Teilmenge fertiger Bloecke im Cache.
+				func() {
+					dag.mu.Lock()
+					defer dag.mu.Unlock()
+					for _, b := range found {
+						if _, ok := dag.blocks[b.Hash]; !ok {
+							dag.blocks[b.Hash] = b
+						}
 					}
-				}
-				dag.mu.Unlock()
+				}()
 				for _, b := range found {
 					resolved[b.Hash] = b
 				}
