@@ -28,10 +28,10 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein
   Validator (C1 mit `7bbb98c` seit 01.12.; später Gemergtes hat keinen
-  Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. App v1.35.0.
-- **App 1.35.1 (74):** Release-Bau Lauf 47287012757 auf `aequitas-app` `767c761`
-  (mit #160 bis #164): gebaut und am 04.12. signiert. Veröffentlicht wird nur
-  auf das Wort des Betreibers (E8). #165 bis #168 ändern nur einen Test.
+  Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. App v1.35.1.
+- **App 1.35.1 (74) ist veröffentlicht** (04.12., Release v1.35.1 aus Lauf
+  47287012757, Tag auf `767c761`, mit #159 bis #164). #165 bis #168 ändern nur
+  einen Test.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Gemergt am 04.12.:** Aequitas #711 (Kern 1), Aequitas-App #163 (keine
@@ -104,6 +104,7 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
    - App: `ohneKommentare` im Wächter für feste Versionen kennt keine Slashy-Strings
      (Prüfung von #168, Befund 1, `OFFEN.md`): `def a = /'/;` leert den Rest der
      Zeile. Dort abschließen (Fund), die drei Fälle der Prüfung als Missbrauchstests.
+     Dazu: `release-apk.yml` nennt im Kommentar ~85 MB, die APK hat seit 1.34.0 265 MB.
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
    - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org` im

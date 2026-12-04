@@ -27,7 +27,8 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
   SHA-256 wie auf dem Server.
 - Neuer Lauf 47287012757 auf `aequitas-app` `767c761` (mit #160 bis #164):
   `build` grün. Den Lauf 47223024497 brach dabei `concurrency` in
-  `build-apk.yml` ab. Das Signieren steht in der Betreiberliste (E8).
+  `build-apk.yml` ab. Nach der Freigabe des Betreibers signiert und am 04.12.
+  auf sein Wort veröffentlicht (Lauf 47350659530, Release v1.35.1).
 
 ## Verlorene Doku-Commits vom 03.12.
 

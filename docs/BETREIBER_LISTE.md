@@ -83,7 +83,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | E5 | Play Store: Konto, 12 Tester über 14 Tage, Bildschirmfotos | 13.09.2026 | offen | Texte und Anleitung liegen in der App: `store/PLAY_STORE.md`, `store/play/`. |
 | E6 | Eintrag der Chain-ID 19260930 bei ethereum-lists einreichen | 17.10.2026 | prüfen | `docs/ETHEREUM_LISTS_PR.md` |
 | E7 | **Umzug von C1 auf einen kleineren Server am 23.12.2026** | 22.11.2026 | offen | Ablauf, Abnahme und Rückweg: `docs/UMZUG_C1_2026-12-23.md`. Bis 22.12.: messen, bestellen, prüfen, proben, DNS-TTL senken, Sicherungen. Der Ziel-PR ändert auch Kern-Dateien (`p2p.go`, `sync_blocks.go`). Deshalb gilt Regel 3 aus AGENTS.md: spätestens am 22.12. öffnen, eigene Sicherheitsprüfung, am 23.12. kein anderer Kern-PR. |
-| E8 | App 1.35.1 signieren und veröffentlichen | 04.12.2026 | signiert 04.12.2026, Veröffentlichen offen | Release-Bau Lauf 47287012757 auf `aequitas-app` `767c761`: gebaut, von dir freigegeben und am 04.12. signiert. Veröffentlicht wird mit `release-apk.yml` nur auf dein ausdrückliches Wort. |
+| E8 | App 1.35.1 signieren und veröffentlichen | 04.12.2026 | erledigt 04.12.2026 | Release v1.35.1 aus Lauf 47287012757 (Tag auf `767c761`): nach deiner Freigabe signiert und auf dein Wort („Ja veröffentlichen“) veröffentlicht, Lauf 47350659530 von `release-apk.yml`. |
 
 ## F. Geparkt, bis die Fehler behoben sind (Auftrag vom 02.12.2026)
 
