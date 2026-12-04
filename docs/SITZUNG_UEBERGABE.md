@@ -34,15 +34,14 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
   einen Test.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 04.12.:** Aequitas #711 (Kern 1), Aequitas-App #163 (keine
-  Android-Sicherung), #164 bis #168 (Nachzüge zu den Prüfungen). Einzelheiten
-  und der 03.12.: `docs/archiv/`.
+- **Gemergt am 03. und 04.12.:** Liste und Einzelheiten in `docs/archiv/`.
 - **Offen:**
   - Aequitas #712 = Kern 2, Kopf `e47c998163677919f2f04a93e0c0684750eda7d8`:
     CI grün (16/16), Prüfkommentar ohne hohen oder mittleren Befund. Merge
     frühestens am 05.12. (UTC). Befunde: Fehler beheben, Punkt 4, und B2.
+  - Aequitas-App #169 (Wächter zerlegt wie Groovy, Befund 1 aus #168), Kopf
+    `e63d8a0e8963a805c23ebafee9f862a3ade1e474`: Prüfsitzung läuft, Merge nach D5.
   - Dieser Doku-PR. Er geht über den Sitzungszweig, sobald #712 gemergt ist.
-- `aequitas.digital` ist von hier nicht erreichbar; Live-Werte: `wache.yml`, `pruefstand-live.yml`.
 
 ## Kern-PRs, je einzeln in dieser Reihenfolge
 
@@ -58,9 +57,8 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
 | 8 | `89c52d29` | Fehler: Nach dem Zurückrollen blieb die Zahl der Menschen (`humanCount`, damit `TotalHumans` und `TotalSupply`) um eins zu hoch. Missbrauchstest mit Datenbank |
 | 9 | `ee3e23f7` | Fehler INFO-8: Die Wiederholung der Registrierung erkennt „schon Mensch“ am Fehlerwert, nicht am Text. Braucht 8 (Test) |
 
-- Reihenfolge nachgeprüft (03.12., Archiv): Jeder Zwischenstand von 1–7 baut
-  auf `main`, keeper- und `realdb`-Tests grün. 8 und 9 auf 7: keeper mit
-  `-race` und `realdb` grün, Gegenproben rot.
+- Reihenfolge nachgeprüft (03.12., Archiv): Jeder Zwischenstand baut, Tests
+  grün (8 und 9 auf 7 mit `-race` und `realdb`), Gegenproben rot.
 - Die Commits stehen in der Historie von `origin/claude/weiter-2ttz7w`
   (Merge mit `ours`); `git fetch origin claude/weiter-2ttz7w` holt sie.
 - **So:** `git checkout -B claude/great-cerf-hpnx5e origin/main`, den Commit per
@@ -101,10 +99,9 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
    je Stichtag ein Kern-PR samt Wächter, Test, `ci.yml`-Zeile und `/api/status`-
    Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Nach Kern 1–9.
 7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
-   - App: `ohneKommentare` im Wächter für feste Versionen kennt keine Slashy-Strings
-     (Prüfung von #168, Befund 1, `OFFEN.md`): `def a = /'/;` leert den Rest der
-     Zeile. Dort abschließen (Fund), die drei Fälle der Prüfung als Missbrauchstests.
-     Dazu: `release-apk.yml` nennt im Kommentar ~85 MB, die APK hat seit 1.34.0 265 MB.
+   - App, nach #169: GString-Lücke im Wächter (`OFFEN.md`). Unicode-Escapes sind
+     keine Lücke (Groovy 3.0.24 nachgeprüft). Dazu: `release-apk.yml` nennt im
+     Kommentar ~85 MB, die APK hat seit 1.34.0 265 MB.
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
    - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org` im
@@ -152,4 +149,8 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   jeden keeper-Test, den keine Gruppe davor nimmt. Neue Gruppen vor `rest`.
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
   von Actions-Läufen sind aus der Sitzung nicht erreichbar. `dl.google.com`
-  (Googles Maven) ist seit 03.12. im Netz der Sitzung frei.
+  (Googles Maven) ist seit 03.12. im Netz der Sitzung frei. `aequitas.digital`
+  nicht; Live-Werte: `wache.yml`, `pruefstand-live.yml`.
+- Groovy-Fälle in echtem Groovy nachprüfen: `/opt/gradle-8.14.3/lib/groovy-3.0.24.jar`
+  (wie im App-Bau). Escapes aus Backslash, u und vier Hexziffern im Befehlstext
+  wandelt das Werkzeug vor bash um: Testdateien mit node oder python erzeugen.
