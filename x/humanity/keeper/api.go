@@ -435,7 +435,15 @@ func (a *APIServer) syncProofServerStatus() {
 	}
 }
 
-// proofServerStatusRunde: eine Abfrage von /health des Proof-Servers.
+// proofServerHealthHoechstens: so viele Bytes darf die Antwort von /health
+// des Proof-Servers haben. Sie ist ein kleines JSON-Objekt; der Knoten
+// speichert sie und gibt sie an /api/health/combined und /api/wache weiter.
+const proofServerHealthHoechstens = 64 << 10
+
+// proofServerStatusRunde: eine Abfrage von /health des Proof-Servers. Eine
+// Antwort, die nicht lesbar oder laenger als proofServerHealthHoechstens
+// ist, zaehlt wie keine Antwort, ebenso eine, die json.Unmarshal nicht in
+// eine Map liest.
 func (a *APIServer) proofServerStatusRunde() {
 	if len(proofServerURLs()) == 0 {
 		return
@@ -443,10 +451,10 @@ func (a *APIServer) proofServerStatusRunde() {
 	resp, err := doProofServerRequestFailover("GET", "/health", nil, 8*time.Second, nil)
 	gelesen := false
 	if err == nil {
-		body, _ := io.ReadAll(resp.Body)
+		body, lesefehler := io.ReadAll(io.LimitReader(resp.Body, proofServerHealthHoechstens+1))
 		resp.Body.Close()
 		var data map[string]interface{}
-		if json.Unmarshal(body, &data) == nil {
+		if lesefehler == nil && len(body) <= proofServerHealthHoechstens && json.Unmarshal(body, &data) == nil {
 			a.proofStatusMu.Lock()
 			a.proofServerStatus = data
 			a.proofStatusMu.Unlock()

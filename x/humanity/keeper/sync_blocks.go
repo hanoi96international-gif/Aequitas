@@ -2931,6 +2931,15 @@ func echteChallenge(c string) bool {
 	return true
 }
 
+// seedAntwortHoechstens: so viele Bytes darf die Antwort des Seeds auf
+// /api/peers/register haben. Sie nennt die aktiven Peers der letzten fuenf
+// Minuten und die Validatoren. Eine laengere Antwort laesst die Anmeldung
+// scheitern (registerAndDiscover); die Grenze liegt deshalb weit ueber jeder
+// echten Antwort: Bei rund 60 Bytes je Eintrag reicht sie fuer weit ueber
+// zehntausend Eintraege. Das Lesen eines Versuchs bindet hoechstens so viel
+// Speicher.
+const seedAntwortHoechstens = 1 << 20
+
 // registerAndDiscover POSTs our URL and signing address to the primary's
 // /api/peers/register, automatically proving private-key ownership via a
 // signed challenge (see fetchAndSignPeerChallenge) rather than relying on
@@ -3020,7 +3029,17 @@ func (dag *BlockDAG) registerAndDiscover(selfURL, primaryURL string) bool {
 	// validator" check forever — visible only as "stuck at block 1", with no
 	// indication why, since the actual rejection reason (this 403) was never
 	// logged on the secondary's side at all.
-	bodyBytes, _ := io.ReadAll(resp.Body)
+	//
+	// Die Antwort hat eine feste Obergrenze (seedAntwortHoechstens). Ist sie
+	// laenger oder nicht lesbar, gilt die Anmeldung als gescheitert, und der
+	// Aufrufer versucht es mit Backoff erneut. Ohne Grenze band ein Seed bis
+	// zur Zeitgrenze von httpSyncClient beliebig viel Speicher.
+	bodyBytes, lesefehler := io.ReadAll(io.LimitReader(resp.Body, seedAntwortHoechstens+1))
+	if lesefehler != nil || len(bodyBytes) > seedAntwortHoechstens {
+		fmt.Printf("[PEERS] ✗ Antwort von %s nicht lesbar oder laenger als %d Bytes -- Anmeldung gilt als gescheitert\n",
+			primaryURL, seedAntwortHoechstens)
+		return false
+	}
 	if resp.StatusCode != http.StatusOK {
 		// FIX (durable fix, 2026-07-09): this used to be a one-shot attempt
 		// with no retry anywhere — a transient failure (rate limit, brief
@@ -3043,7 +3062,13 @@ func (dag *BlockDAG) registerAndDiscover(selfURL, primaryURL string) bool {
 		Peers      []string `json:"peers"`
 		Validators []string `json:"validators"`
 	}
-	json.Unmarshal(bodyBytes, &result)
+	// Kein gueltiges JSON: gescheitert, nicht "angemeldet mit leeren
+	// Listen". Sonst endete die Wiederholung, und der Knoten lernte die
+	// Peers und Validatoren dieses Seeds bis zum naechsten Takt nie.
+	if err := json.Unmarshal(bodyBytes, &result); err != nil {
+		fmt.Printf("[PEERS] ✗ Antwort von %s ist kein gueltiges JSON (%v) -- Anmeldung gilt als gescheitert\n", primaryURL, err)
+		return false
+	}
 
 	// FIX (audit 2026-07-06): a seed never lists itself in its own /api/peers
 	// response (see StartPeerDiscovery's comment — that response only
