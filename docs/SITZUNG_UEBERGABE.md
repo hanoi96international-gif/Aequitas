@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026 abends, nach #716 (Zweig `claude/wonderful-gates-tmdapw` in allen vier Repos).
+Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tmdapw` in allen vier Repos).
 
 ## Aufträge des Betreibers
 
@@ -46,11 +46,14 @@ Stand: 04.12.2026 abends, nach #716 (Zweig `claude/wonderful-gates-tmdapw` in al
   `claude/weiter-2ttz7w` (Kern 1 bis 9) auf `main`.
 - **Offen,** nacheinander über den Zweig der Sitzung:
   1. #717 (kein Kern): Nachzug zur Prüfung von #714 (CI `db-tests`) und diese
-     Übergabe. Prüfsitzung, CI, Merge (D5).
+     Übergabe. Um 20:55 UTC: CI von `ac070a8a` grün bis auf `db-tests` (lief
+     noch), kein Prüfkommentar. Der Kopf danach ändert nur Übergabe und `OFFEN.md`.
+     CI und Prüfkommentar zum letzten Kopf abwarten (fehlt er: neue Prüfsitzung).
   2. Danach der Kern-PR „Schreibsperren, Teil 1“ (Schritt 1 unten): zwei Commits,
      +101/−65, lokal grün. Merge frühestens am Kalendertag nach dem Öffnen
-     (Regel 3). Fehlt er auf GitHub, hat ihn der Betreiber als Patch
-     `kern_sperren_teil1.patch` (04.12., `git am` auf `main` nach #717).
+     (Regel 3). Er ist nicht auf GitHub: Der Betreiber hat ihn als Patch
+     `kern_sperren_teil1.patch` (`git am` auf `main` nach #717), PR-Text und
+     Prüfauftrag als `kern_sperren_teil1_pr.md` (04.12.).
   - biometric, proof-server, App: nichts offen.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
@@ -71,6 +74,8 @@ Stand: 04.12.2026 abends, nach #716 (Zweig `claude/wonderful-gates-tmdapw` in al
    `replayTransactions` (Prüfung von #716, niedrig 1). Nicht bei
    `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die `Version`
    der Konten im Speicher; eine Panik dazwischen ließe sie hinter der Datenbank.
+   Schon vorher da: `shardedAccounts.Range` gibt die Sperre eines Shards ohne
+   `defer` frei (`OFFEN.md`, Code 7b); im PR-Text von Teil 1 unter „Nicht hier“.
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
    „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer dem
    Gateway. Zuerst klären, wie der Knoten seinen Proxy sicher erkennt (Caddy in
