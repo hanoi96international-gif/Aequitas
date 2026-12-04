@@ -468,6 +468,7 @@ func TestClientIP_IPv6JeNetz(t *testing.T) {
 // der Client so seinen Zaehler. Jetzt der letzte, nur hinter dem eigenen
 // Proxy.
 func TestClientIP_XFFLetzterEintrag(t *testing.T) {
+	jederPrivateIstProxy(t)
 	for _, f := range []struct {
 		name, remote string
 		xff          []string

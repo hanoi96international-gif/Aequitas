@@ -12,6 +12,7 @@ import (
 // einen Proxy auf Loopback jeden Nutzer unter seiner eigenen Adresse zaehlen,
 // ein zusaetzlicher liesse Fremde ihre Adresse waehlen.
 func TestClientIP_WemDerKopfGeglaubtWird(t *testing.T) {
+	jederPrivateIstProxy(t)
 	keinKopf := map[string]bool{"100.64.0.1": true, "100.127.255.255": true, "100.101.102.103": true, "::ffff:100.64.0.1": true}
 	for _, f := range []struct {
 		quelle string
