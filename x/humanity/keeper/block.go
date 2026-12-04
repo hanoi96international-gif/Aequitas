@@ -5925,13 +5925,12 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// cannot read a post-replay state while this block is still absent from
 	// dag.blocks/dag.tips. Released on the failure path and after dag.mu.Unlock().
 
-	// FIX (block-level atomicity): replayTransactions now rolls back and
-	// returns false if any of this block's transactions hit a genuine
+	// FIX (block-level atomicity): replayTransactions rolls back and returns
+	// false if any of this block's transactions hit a genuine
 	// state-inconsistency failure (not an expected idempotent skip like
-	// "already registered"), OR if the post-replay StateRoot doesn't match
-	// the producer's claimed root (audit recheck 2, P0 #1 — moved into
-	// replayTransactions itself so a mismatch can use that function's own
-	// rollback snapshot; see its comment).
+	// "already registered"). A StateRoot that differs from the producer's
+	// does not reject the block; it is only counted and reported (see the
+	// comments at the StateRoot comparison in replayTransactions).
 	//
 	// GHOSTDAG soft-retry: instead of permanently rejecting a replay failure,
 	// queue the block for a retry after the next successful peer block is
@@ -7123,12 +7122,15 @@ func (dag *BlockDAG) finalisierteHoeheFuerSpitzen() int64 {
 // remove_liquidity/faucet) now snapshot the touched accounts + pool before
 // replay and roll back to that snapshot if any of them hits a genuine
 // failure, so a failed block changes nothing instead of changing some of
-// what it intended to. register_human's existing per-TX skip conditions
-// (already registered, invalid proof, malformed data) are deliberately
-// NOT treated as block-wide failures — those are intentional content
-// rejections, not signs of state divergence, and were already
-// self-consistent (TryClaimNullifier/ReleaseNullifier are already a
-// correctly paired claim/release).
+// what it intended to. register_human skips only when the wallet or its
+// nullifier is already registered, or when wallet or nullifier are missing
+// (TryClaimNullifier/ReleaseNullifier are a correctly paired claim/release).
+// A missing or invalid proof, malformed fields and every other error while
+// applying it roll back the whole block, with two exceptions: for blocks
+// from before the nullifier-to-proof binding took effect, a nullifier that
+// does not match the proof is only reported, and the mirror row in
+// bio_registrations (SaveBioRegistration) is written outside the block's
+// transaction and its error is ignored.
 // replayFailureState tracks one block's replay-failure backoff — see
 // BlockDAG.replayFailures' own comment for why this exists.
 type replayFailureState struct {
@@ -7328,8 +7330,8 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			f.count++
 			f.lastTriedAt = time.Now()
 			dag.replayFailures[block.Hash] = f
-			// Same unbounded-growth guard replayedBlocks already applies
-			// below (line ~6193) — this map can only grow from genuinely
+			// Same unbounded-growth guard replayedBlocks already applies at
+			// the end of this function — this map can only grow from genuinely
 			// failing blocks, which should be rare, but "rare, over a
 			// process lifetime of weeks" is still worth bounding.
 			if len(dag.replayFailures) > 50000 {
@@ -8015,19 +8017,25 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			if !claimed {
 				continue // already registered
 			}
-			// dag.state.activeTx was set directly above (line ~5193), before
-			// this loop runs — context.Background() carries no transaction of
-			// its own, so dbExecCtx falls back to that field, exactly
-			// matching pre-migration behavior. See dbExecCtx's comment.
+			// dag.state.activeTx was set before this loop runs —
+			// context.Background() carries no transaction of its own, so
+			// dbExecCtx falls back to that field, exactly matching
+			// pre-migration behavior. See dbExecCtx's comment.
 			if err := dag.state.registerHumanMitZeitenLocked(context.Background(), wallet, block.Timestamp,
 				staffelRegZeit(tx.RegAt, block.Timestamp), tx.GrantClass); err != nil {
-				// FIX: release the nullifier claimed two lines above on failure —
-				// it used to stay claimed forever ("nullifier recorded, balance
-				// NOT credited"), permanently burning that biometric for
-				// everyone even though no registration ever actually completed
-				// with it (e.g. wallet already human via a different nullifier).
+				// Den eben beanspruchten Nullifier freigeben. Sonst bliebe er fuer
+				// immer belegt, obwohl keine Registrierung damit zustande kam.
 				dag.state.releaseNullifierLocked(context.Background(), nullifier)
-				fmt.Printf("[REPLAY] ✗ RegisterHuman %s: %v (nullifier released, balance NOT credited)\n", wallet, err)
+				// Ueberspringen nur, wenn die Wallet schon ein Mensch ist
+				// (nachspielRegistrierungUeberspringen). Jeder andere Fehler
+				// kommt, nachdem das Konto im Speicher schon geaendert ist:
+				// ganzer Block zurueck, wie bei den anderen Arten.
+				if nachspielRegistrierungUeberspringen(err) {
+					fmt.Printf("[REPLAY] ⚠ RegisterHuman %s: %v (nullifier released, registration skipped)\n", wallet, err)
+					continue
+				}
+				fmt.Printf("[REPLAY] ✗ RegisterHuman %s (block #%d): %v — rolling back whole block\n", wallet, block.Height, err)
+				hardFailure = true
 				continue
 			}
 			// Track this claim so it can be released too if a LATER TX in
