@@ -120,10 +120,6 @@ func mitbestimmungAb() int64 {
 
 func mitbestimmungAktiv(t int64) bool { return t >= mitbestimmungAb() }
 
-func istMitbestimmungTxArt(t string) bool {
-	return t == frageStellenTxArt || t == frageUnterstuetzenTxArt || t == stimmeTxArt
-}
-
 // FrageAngaben: was ein Mensch unterschrieben hat. omitempty: aeltere Bloecke
 // behalten ihren Hash.
 type FrageAngaben struct {

@@ -21,6 +21,18 @@ var probeZufall = mrand.New(mrand.NewSource(time.Now().UnixNano()))
 // probeRechnet: hoechstens eine eingehende Probe wird gleichzeitig gerechnet.
 var probeRechnet sync.Mutex
 
+// probeEinzeln rechnet eine Probe, wenn gerade keine andere laeuft; sonst ist
+// frei false. defer gibt die Sperre auch frei, wenn die Rechnung paniert.
+// Sonst bliebe sie liegen, und jede weitere Probe bekaeme 429.
+func probeEinzeln(seed []byte, rechnen func([]byte, int) (string, error)) (erg string, frei bool, err error) {
+	if !probeRechnet.TryLock() {
+		return "", false, nil
+	}
+	defer probeRechnet.Unlock()
+	erg, err = rechnen(seed, probeAnzahl)
+	return erg, true, err
+}
+
 // leistungsprobenPlanen: aus dem Leitungstakt -- jedes andere Mitglied zu
 // zufaelligen Zeiten pruefen.
 func (dag *BlockDAG) leistungsprobenPlanen(l *Leitung) {
@@ -123,12 +135,11 @@ func (a *APIServer) handleLeistungsprobe(w http.ResponseWriter, r *http.Request)
 	}
 	// Eine Probe zur Zeit: mehrere Pruefer duerfen diesen Knoten nicht
 	// gemeinsam auslasten (je Pruefer gilt schon die 30-s-Grenze).
-	if !probeRechnet.TryLock() {
+	erg, frei, err := probeEinzeln(seed, leistungsprobeRechnen)
+	if !frei {
 		http.Error(w, `{"error":"eine Probe laeuft schon"}`, http.StatusTooManyRequests)
 		return
 	}
-	erg, err := leistungsprobeRechnen(seed, probeAnzahl)
-	probeRechnet.Unlock()
 	if err != nil {
 		http.Error(w, `{"error":"Rechnung"}`, http.StatusInternalServerError)
 		return

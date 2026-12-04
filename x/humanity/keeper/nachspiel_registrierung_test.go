@@ -32,7 +32,8 @@ func TestNachspielRegistrierung_NurSchonRegistriertWirdUebersprungen(t *testing.
 	if !nachspielRegistrierungUeberspringen(err) {
 		t.Fatalf("zweite Registrierung derselben Wallet muss uebersprungen werden, Fehler %v", err)
 	}
-	// RetryRegistrationRecoveries erkennt den Fall am Text.
+	// Der Text bleibt gleich: /api/register gibt ihn in der Antwort weiter.
+	// Erkannt wird der Fall nur mit errors.Is (auch in recoveryErledigt).
 	if err.Error() != "already registered" {
 		t.Fatalf("Text geaendert: %q", err.Error())
 	}

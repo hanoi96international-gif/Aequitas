@@ -892,10 +892,14 @@ func (dag *BlockDAG) runChainDivergenceCheckOnce(primaryURL string, unsettledSin
 	// chainDivergenceStallOverride's own comment. A node stuck
 	// unsettled continuously past that ceiling falls through to the
 	// real check below instead of skipping forever.
-	dag.mu.RLock()
-	unsettled := dag.isCatchingUpLocked() || len(dag.tips) > chainDivergenceMaxTipsForCheck
-	tipsNow := len(dag.tips)
-	dag.mu.RUnlock()
+	var unsettled bool
+	var tipsNow int
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		unsettled = dag.isCatchingUpLocked() || len(dag.tips) > chainDivergenceMaxTipsForCheck
+		tipsNow = len(dag.tips)
+	}()
 	if !unsettled {
 		// FIX (durable fix, 2026-07-09): clear the persisted clock too, not
 		// just the in-memory one — otherwise a node that settles cleanly,

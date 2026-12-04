@@ -20,7 +20,7 @@ import (
 // day, and main.go additionally wraps the whole thing in
 // WithBlockProductionPaused.
 //
-// WHY NOT LAZY CLAIM, which is what the roadmap proposed. settleDemurrageLocked
+// WHY NOT LAZY CLAIM, which is what the roadmap proposed. settleDemurrageLockedCtx
 // decays idle balances and pays 20% of that decay back into the UBI pool —
 // the chain's anti-hoarding mechanism. Unclaimed UBI would sit outside an
 // account balance and so would NOT decay, making "never claim" the profitable

@@ -191,10 +191,3 @@ func annahmeAufruf(srv *EVMRPCServer, body []byte) string {
 	srv.handleRPC(w, req)
 	return w.Body.String()
 }
-
-func addrFromHexForBench(s string) [20]byte {
-	var out [20]byte
-	b, _ := hex.DecodeString(strings.TrimPrefix(s, "0x"))
-	copy(out[:], b)
-	return out
-}

@@ -82,15 +82,18 @@ func (dag *BlockDAG) ausduennenEinmal() {
 	ausduennLaeufe.Add(1)
 
 	// 1. Kandidaten sammeln -- unter der Lesesperre, ohne Datenbank.
-	dag.mu.RLock()
-	grenze := dag.height - ausduennAbHoehen
+	var grenze int64
 	var kandidaten []string
-	for hash, b := range dag.blocks {
-		if b.Height < grenze && !b.ausgeduennt && len(b.Transactions) > 0 && b.TxRoot != "" && !b.IsGenesis {
-			kandidaten = append(kandidaten, hash)
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		grenze = dag.height - ausduennAbHoehen
+		for hash, b := range dag.blocks {
+			if b.Height < grenze && !b.ausgeduennt && len(b.Transactions) > 0 && b.TxRoot != "" && !b.IsGenesis {
+				kandidaten = append(kandidaten, hash)
+			}
 		}
-	}
-	dag.mu.RUnlock()
+	}()
 	if len(kandidaten) == 0 {
 		ausduennLetzteDauerNs.Store(int64(time.Since(start)))
 		return

@@ -44,10 +44,6 @@ var (
 	pbMaxTxAnzahl    atomic.Int64
 )
 
-func merkeProduktionsPhase(z *atomic.Int64, start time.Time) {
-	z.Add(int64(time.Since(start)))
-}
-
 // merkeProduktionsBlock haelt einen abgeschlossenen Blockbau fest -- den
 // Mittelwert und, getrennt davon, den teuersten Durchlauf. Ein Mittelwert
 // verschluckt genau den Ausreisser, der die Blockproduktion aus dem Takt

@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -85,8 +86,10 @@ func TestRegisterHumanConcurrent_AlreadyRegisteredWarmErrors(t *testing.T) {
 	if !applied {
 		t.Fatal("want applied=true (a real, decided outcome) for an already-registered address")
 	}
-	if err == nil {
-		t.Fatal("want a non-nil error")
+	// Typisiert wie im gesperrten Pfad: RetryRegistrationRecoveries erkennt
+	// "schon Mensch" nur daran (recoveryErledigt), der Text bleibt gleich.
+	if !errors.Is(err, errSchonRegistriert) || err.Error() != "already registered" {
+		t.Fatalf("want errSchonRegistriert, got %v", err)
 	}
 }
 
@@ -104,8 +107,8 @@ func TestRegisterHumanConcurrent_AlreadyRegisteredColdInDBErrors(t *testing.T) {
 	if !applied {
 		t.Fatal("want applied=true for a cold address already registered in Postgres")
 	}
-	if err == nil {
-		t.Fatal("want a non-nil error")
+	if !errors.Is(err, errSchonRegistriert) || err.Error() != "already registered" {
+		t.Fatalf("want errSchonRegistriert, got %v", err)
 	}
 }
 
@@ -270,7 +273,7 @@ func TestRegisterHumanConcurrent_ViaRegisterHumanAtomic(t *testing.T) {
 
 	// Calling it again for the SAME address must fail (already registered),
 	// through the exact same real entry point.
-	if err := cs.RegisterHumanAtomic(addr, Transaction{Type: "register_human", Wallet: addr}); err == nil {
-		t.Fatal("want an error re-registering the same address via RegisterHumanAtomic")
+	if err := cs.RegisterHumanAtomic(addr, Transaction{Type: "register_human", Wallet: addr}); !errors.Is(err, errSchonRegistriert) {
+		t.Fatalf("want errSchonRegistriert re-registering the same address via RegisterHumanAtomic, got %v", err)
 	}
 }

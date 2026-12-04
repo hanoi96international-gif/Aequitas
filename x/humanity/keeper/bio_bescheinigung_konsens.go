@@ -569,15 +569,10 @@ func bescheinigungAusProveAnfrage(body []byte) *BioBescheinigung {
 	return &BioBescheinigung{Zeit: z, Signaturen: liste, Bindungen: bindungen, PQ: pq}
 }
 
-// teileBescheinigungsfeld: die Eintraege von bioAttestation in die fuer den
-// Proof-Server (ohne Praefix) und die v3-Eintraege (Praefix entfernt).
-func teileBescheinigungsfeld(sigs string) (proofServer, v3 []string) {
-	proofServer, v3, _ = teileBescheinigungsfeldMitBindungen(sigs)
-	return proofServer, v3
-}
-
-// teileBescheinigungsfeldMitBindungen: dazu die Bindungen ("v3k:"). Sie gehen
-// nie an den Proof-Server (er kennt sie nicht und wiese die Anfrage ab).
+// teileBescheinigungsfeldMitBindungen: die Eintraege von bioAttestation in die
+// fuer den Proof-Server (ohne Praefix), die v3-Eintraege (Praefix entfernt) und
+// die Bindungen ("v3k:"). Die Bindungen gehen nie an den Proof-Server (er
+// kennt sie nicht und wiese die Anfrage ab).
 func teileBescheinigungsfeldMitBindungen(sigs string) (proofServer, v3, bindungen []string) {
 	for _, teil := range strings.Split(sigs, ",") {
 		t := strings.TrimSpace(teil)

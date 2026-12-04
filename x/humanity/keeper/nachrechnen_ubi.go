@@ -39,7 +39,7 @@ import (
 //     einer Zeit, die der Erzeuger frei waehlt, glaubt kein Knoten.
 //   - demurrage_nach_umstellung: seit der Umlaufsicherung (wirtschaft.go)
 //     gibt es keine Demurrage mehr -- effectiveBalance gibt das Guthaben
-//     unveraendert zurueck, settleDemurrageLocked liefert 0. Ein
+//     unveraendert zurueck, settleDemurrageLockedCtx liefert 0. Ein
 //     FromDemurrageLost/ToDemurrageLost > 0 ist dann erfunden: es nimmt einem
 //     Konto Geld und gibt es dem Topf.
 //

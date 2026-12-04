@@ -89,7 +89,7 @@ type Transaction struct {
 	// behalten ihren Hash.
 	QuantenW *QuantenWAngaben `json:"quanten_w,omitempty"`
 	// FromDemurrageLost/ToDemurrageLost carry the exact AEQ amount the
-	// primary node decayed off Wallet/To via settleDemurrageLocked while
+	// primary node decayed off Wallet/To via settleDemurrageLockedCtx while
 	// processing this TX. Secondary nodes replay these exact numbers
 	// (ApplyTransferDelta/ApplySwapDelta/AddLiquidityDelta/RemoveLiquidityDelta)
 	// instead of recomputing decay from effectiveBalance() at replay time —
@@ -503,12 +503,10 @@ type BlockDAG struct {
 	// Signierschluessel -> registrierter Mensch, nur aus geprueften Bindungen
 	// (leitung_netz.go: ein Mensch, eine Stimme in der Leitung).
 	validatorMenschen sync.Map
-	// registerMenschen: dasselbe ab registerLeserAb, aus dem Kettenregister
-	// (validator_register_leser.go, menschAusRegister).
-	registerMenschen     sync.Map
-	registerMenschenZahl atomic.Int64
-	currentEpoch         *EpochCommittee // active block-producer committee for the current epoch
-	epochMu              sync.RWMutex    // guards currentEpoch and the register* fields below
+	// Ab registerLeserAb kommt der Mensch hinter einem Signierschluessel aus
+	// dem Kettenregister (validator_register_leser.go, menschAusRegister).
+	currentEpoch *EpochCommittee // active block-producer committee for the current epoch
+	epochMu      sync.RWMutex    // guards currentEpoch and the register* fields below
 	// Ab erzeugerSchnittAb (komitee_register.go): die zuletzt gemeldete
 	// Epoche und die zuletzt selbst berechnete Rangliste (fuer welchen Stand
 	// und welche Epoche).
@@ -2342,9 +2340,12 @@ func (dag *BlockDAG) DegradedReason() string {
 // before StartHTTPBlockSync.
 func (dag *BlockDAG) BridgeHistoricalGap(peerURLs []string) {
 	myHeight := dag.Height()
-	dag.mu.RLock()
-	bootH := dag.bootHeight
-	dag.mu.RUnlock()
+	var bootH int64
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		bootH = dag.bootHeight
+	}()
 	if bootH <= myHeight+100 {
 		return // gap small or absent — normal sync handles it
 	}
@@ -4969,14 +4970,17 @@ func (dag *BlockDAG) prefetchParentsFromDB(block *Block) {
 	if block == nil || dag.state == nil || len(block.ParentHashes) == 0 || dag.ghostdagMigrationPending.Load() {
 		return
 	}
-	dag.mu.RLock()
-	missing := make([]string, 0, len(block.ParentHashes))
-	for _, ph := range block.ParentHashes {
-		if _, ok := dag.blocks[ph]; !ok {
-			missing = append(missing, ph)
+	var missing []string
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		missing = make([]string, 0, len(block.ParentHashes))
+		for _, ph := range block.ParentHashes {
+			if _, ok := dag.blocks[ph]; !ok {
+				missing = append(missing, ph)
+			}
 		}
-	}
-	dag.mu.RUnlock()
+	}()
 	if len(missing) == 0 {
 		return
 	}
@@ -5058,17 +5062,20 @@ func (dag *BlockDAG) prefetchMergeSetFromDB(block *Block) {
 			hashes[i] = e.hash
 		}
 
-		dag.mu.RLock()
 		var missing []string
-		resolved := make(map[string]*Block, len(frontier))
-		for _, h := range hashes {
-			if b, ok := dag.blocks[h]; ok {
-				resolved[h] = b
-			} else {
-				missing = append(missing, h)
+		var resolved map[string]*Block
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			resolved = make(map[string]*Block, len(frontier))
+			for _, h := range hashes {
+				if b, ok := dag.blocks[h]; ok {
+					resolved[h] = b
+				} else {
+					missing = append(missing, h)
+				}
 			}
-		}
-		dag.mu.RUnlock()
+		}()
 
 		if len(missing) > 0 {
 			dbBudget--
@@ -5266,11 +5273,15 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			}
 			return false
 		}
-		dag.mu.RLock()
-		localHeight := dag.height
-		frontier := dag.farAheadFrontierLocked()
-		catchingUp := dag.isCatchingUpLocked()
-		dag.mu.RUnlock()
+		var localHeight, frontier int64
+		var catchingUp bool
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			localHeight = dag.height
+			frontier = dag.farAheadFrontierLocked()
+			catchingUp = dag.isCatchingUpLocked()
+		}()
 		if block.Height > frontier+maxOrphanHeightGap {
 			// A far-ahead block never attaches here — feed the breaker so a sustained
 			// runaway-fork flood trips it and is then dropped above without even this
@@ -5752,9 +5763,12 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			// evidence the PROPOSER is misbehaving — any orphaning here is about our
 			// own missing ancestry, exactly the case SelfFetched/FromSync exist to
 			// name.
-			dag.mu.RLock()
-			catchingUp := dag.isCatchingUpLocked()
-			dag.mu.RUnlock()
+			var catchingUp bool
+			func() {
+				dag.mu.RLock()
+				defer dag.mu.RUnlock()
+				catchingUp = dag.isCatchingUpLocked()
+			}()
 			if age, tracked := dag.orphanAge(missingParent); !block.SelfFetched && !block.FromSync && !catchingUp && (!tracked || age >= proposerBreakerOrphanGrace) {
 				dag.recordProposerOutcome(block.Proposer, false)
 			}
@@ -8850,22 +8864,27 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		}
 	}
 
-	// FIX (audit recheck 2, P0 #1): StateRoot comparison moved here (from
-	// AddPeerBlock, after this function returned) so a mismatch can use
-	// THIS function's own rollbackSnap to actually undo the replay, not
-	// just log it. This used to be warn-only: the block was accepted into
-	// dag.blocks/dag.tips regardless, meaning a node could build on top of
-	// a block whose state it could not itself reproduce. Sequenced after
-	// the distribution-atomicity and per-human demurrage-replay fixes
-	// (audit recheck 2, P0 #2-#6) specifically because those were the
-	// known, frequent divergence sources that made this check fire on
-	// nearly every block in practice — rejecting on every block would have
-	// halted sync entirely rather than catching genuine divergence.
-	// Known residual divergence sources (non-atomic nullifier persistence,
-	// mirror-path outbox — audit recheck 2, P1 #7/#8) can still trigger
-	// this; a rejected block is retried by a later sync cycle once local
-	// state catches up, the same recovery path hardFailure above already
-	// relies on.
+	// STATEROOT-VERGLEICH: MELDET, WEIST NICHT AB.
+	//
+	// Was hier geschieht (Stand 02.12.2026): Weicht der StateRoot des Blocks
+	// vom selbst gerechneten ab, wird der Block TROTZDEM angenommen. Die
+	// Abweichung wird nur gezaehlt und gemeldet (/api/health/combined; die
+	// Selbstheilung in autoheal.go zaehlt nur stateRootEcht). Ein frueherer Stand (audit
+	// recheck 2, P0 #1) rollte bei einer Abweichung zurueck; das ist wieder
+	// "melden", weil Geschwisterbloecke mehrerer Produzenten immer
+	// abweichen (Begruendung im Zweig unten).
+	//
+	// Folge: Durchgesetzt werden hier nur die Pruefungen der einzelnen
+	// Transaktionen weiter oben. Eine deterministische Ablehnung
+	// (ErrZustandLehntAb, zustand_ablehnung.go) UEBERSPRINGT die Transaktion,
+	// und der Block laeuft weiter -- bei transfer, vorbehalt,
+	// vorbehalt_ausfuehrung, kappung, validator_bindung und
+	// checkpoint_zertifikat. Zwei Knoten, die verschieden ueberspringen,
+	// bleiben verschieden; sichtbar macht das nur dieser Vergleich. Mit
+	// einem einzigen annehmenden Knoten (annahme_tor.go) entsteht das nicht.
+	// Vor einem zweiten annehmenden Knoten muss die Grundursache behoben
+	// sein (zwei_produzenten_realdb_test.go,
+	// docs/ANALYSE_UEBERBLICK_2026-12-02.md, Befund H3).
 	if block.StateRoot != "" {
 		// Computed BEFORE commit/rollback while dbTx is still open, so it
 		// reflects exactly what this replay just wrote within dbTx.
@@ -8893,18 +8912,25 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			// permanently: the rejected block soft-retries (5 min TTL), times out,
 			// and is abandoned — taking every block built on top of it with it.
 			//
-			// The real security layer is individual TX verification, which runs
-			// above and cannot be bypassed:
-			//   - register_human: Groth16 ZK proof verified (line ~1739)
-			//   - transfer/swap/liquidity: sender balance checked (hardFailure on
-			//     insufficient funds)
-			//   - unknown TX types: hardFailure (not silently skipped)
+			// Durchgesetzt wird nur, was weiter oben je Transaktion geprueft wird:
+			//   - register_human: Groth16-Beweis geprueft (Fall register_human
+			//     in dieser Funktion)
+			//   - transfer: Deckung gegen den EIGENEN Zustand; nicht gedeckt =
+			//     uebersprungen (ErrZustandLehntAb), der Block laeuft weiter
+			//     (mit Quantennote stattdessen hardFailure).
+			//     Andere Fehler (etwa Datenbank) = hardFailure, ganzer Block
+			//     zurueck. Ebenso vorbehalt, vorbehalt_ausfuehrung, kappung,
+			//     validator_bindung und checkpoint_zertifikat.
+			//   - swap_aeq_tusd, swap_tusd_aeq, add_liquidity, remove_liquidity,
+			//     faucet: jeder Fehler = hardFailure, ganzer Block zurueck.
+			//   - unbekannte Transaktionsarten: hardFailure (nicht still
+			//     uebersprungen)
 			//
 			// StateRoot is a diagnostic: it detects accumulated-state drift between
-			// nodes (visible in /api/health and the mismatch counter) without
+			// nodes (visible in /api/health/combined and the mismatch counter) without
 			// blocking valid individually-verified transactions from entering the DAG.
-			// For persistent divergence the correct recovery is RESYNC_FROM_SNAPSHOT
-			// from a healthy peer — not silently skipping blocks.
+			// For persistent divergence the recovery is RESYNC_FROM_SNAPSHOT from a
+			// signed snapshot -- not skipping blocks.
 			fmt.Printf("[REPLAY] ⚠ StateRoot mismatch on block #%d from %s (claimed=%s..., local=%s...) — accepted (TXs individually verified)\n",
 				block.Height, block.Proposer, block.StateRoot[:min(16, len(block.StateRoot))], localRoot[:min(16, len(localRoot))])
 			// GESCHWISTER ZAEHLEN NICHT ALS ABWEICHUNG.
@@ -10645,9 +10671,12 @@ func (dag *BlockDAG) collectUnreplayedAncestors(target *Block) []*Block {
 // sibling blocks in the same sequence even if they arrived out of order.
 // Caller must hold dag.replayMu; dag.mu must NOT be held.
 func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
-	dag.mu.RLock()
-	ancestors := dag.collectUnreplayedAncestors(block)
-	dag.mu.RUnlock()
+	var ancestors []*Block
+	func() {
+		dag.mu.RLock()
+		defer dag.mu.RUnlock()
+		ancestors = dag.collectUnreplayedAncestors(block)
+	}()
 	// Alle Vorfahren auf einmal anstossen: ihre Signaturen laufen, waehrend
 	// die vorderen schon nachgespielt werden (signatur_vorab.go).
 	for _, anc := range ancestors {
@@ -10822,15 +10851,17 @@ func (dag *BlockDAG) retryAndFlushSoftRetry() {
 			continue
 		}
 		// All parents must be in dag.blocks before retrying replay.
-		dag.mu.RLock()
 		allPresent := true
-		for _, ph := range b.ParentHashes {
-			if _, ok := dag.blocks[ph]; !ok {
-				allPresent = false
-				break
+		func() {
+			dag.mu.RLock()
+			defer dag.mu.RUnlock()
+			for _, ph := range b.ParentHashes {
+				if _, ok := dag.blocks[ph]; !ok {
+					allPresent = false
+					break
+				}
 			}
-		}
-		dag.mu.RUnlock()
+		}()
 		if !allPresent {
 			continue
 		}

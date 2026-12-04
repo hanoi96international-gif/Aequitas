@@ -132,8 +132,8 @@ func TestDeployGuard_FitsInsideTheJobTimeout(t *testing.T) {
 // scriptBudget returns the worst-case seconds of every `for i in $(seq 1 N)`
 // loop in a script: N times (its sleep plus every curl -m timeout in the
 // loop body, including those of one-line shell functions the body calls).
-// Unlike loopBudget it also reads `…; sleep S` at the end of a line, as
-// deploy/pruefe-knoten.sh writes it.
+// It also reads `…; sleep S` at the end of a line, as deploy/pruefe-knoten.sh
+// writes it.
 func scriptBudget(t *testing.T, src string) int {
 	t.Helper()
 	parts := regexp.MustCompile(`for i in \$\(seq 1 (\d+)\)`).Split(src, -1)
@@ -224,26 +224,4 @@ func guardControlFlow(step string) string {
 		out = append(out, s)
 	}
 	return strings.Join(out, "\n")
-}
-
-// loopBudget returns the worst-case seconds a step's `for i in $(seq 1 N)` …
-// `sleep S` loops can consume, summed over every loop in the step.
-func loopBudget(t *testing.T, step string) int {
-	t.Helper()
-	loops := regexp.MustCompile(`seq 1 (\d+)\)`).FindAllStringSubmatch(step, -1)
-	sleeps := regexp.MustCompile(`(?m)^\s*sleep ([\d.]+)\s*$`).FindAllStringSubmatch(step, -1)
-	if len(loops) == 0 || len(loops) != len(sleeps) {
-		t.Fatalf("could not read the loop budget: %d `seq 1 N` loop(s) but %d `sleep S` "+
-			"line(s). This test assumes one sleep per polling loop; if the step now "+
-			"paces itself differently, update the arithmetic here rather than deleting it.",
-			len(loops), len(sleeps))
-	}
-	total := 0
-	for i := range loops {
-		var n, s float64
-		fmt.Sscanf(loops[i][1], "%f", &n)
-		fmt.Sscanf(sleeps[i][1], "%f", &s)
-		total += int(n * s)
-	}
-	return total
 }

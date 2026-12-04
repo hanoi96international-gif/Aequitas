@@ -70,10 +70,9 @@ func TestV7SlotListsMatchContractSource(t *testing.T) {
 	}
 
 	type derivedSlot struct {
-		name    string
-		isMap   bool
-		arrayN  int // 0 for non-arrays
-		skipped bool
+		name   string
+		isMap  bool
+		arrayN int // 0 for non-arrays
 	}
 	var derived []derivedSlot
 	for _, m := range matches {

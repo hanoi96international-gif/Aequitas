@@ -53,7 +53,7 @@ import (
 // LastActivityAt steht ABSICHTLICH nicht im accountLeaf (state.go), geht also
 // nicht in den StateRoot ein. Die Abweichung ist damit unsichtbar -- der
 // Divergenz-Waechter kann sie nicht melden, und sie bleibt stehen, bis sie
-// sich in einen Kontostand verwandelt: settleDemurrageLocked rechnet den
+// sich in einen Kontostand verwandelt: settleDemurrageLockedCtx rechnet den
 // Verfall aus genau diesem Feld, und checkAndMoveToEscrowLocked kehrt ein
 // Konto nach 2,5 Jahren Ruhe ins Escrow. Dann weichen zwei Knoten im
 // Kontostand ab, ohne dass irgendein Block, irgendeine Ueberweisung oder
@@ -143,7 +143,7 @@ func TestAnnahmeGegenNachspielen_EmpfaengerUhr(t *testing.T) {
 	if annahme.uhr != nachspielen.uhr {
 		t.Fatalf("Demurrage-Uhr des Empfaengers weicht ab: Annahme %d, Nachspielen %d (Differenz %d Tage)\n"+
 			"Dieselbe Ueberweisung, zwei Knoten, zwei Uhren. Das Feld steht nicht im StateRoot,\n"+
-			"also meldet es kein Waechter -- es wird erst sichtbar, wenn settleDemurrageLocked\n"+
+			"also meldet es kein Waechter -- es wird erst sichtbar, wenn settleDemurrageLockedCtx\n"+
 			"daraus zwei verschiedene Kontostaende rechnet. Die Regel, an die sich\n"+
 			"transferMutateLocked, transferWithV7FeeLocked und der serielle Nachspielpfad\n"+
 			"halten: Empfangen startet die Uhr, es setzt sie nie zurueck.",

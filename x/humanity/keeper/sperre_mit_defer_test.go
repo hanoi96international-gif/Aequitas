@@ -20,6 +20,11 @@ import (
 // ... }()`. Was die Regel noch nicht erfuellt, steht in sperreOhneDefer --
 // die Liste darf nur kuerzer werden: eine neue Stelle schlaegt an, und eine
 // behobene muss aus der Liste.
+//
+// TryLock und TryRLock prueft die Regel bei jeder Sperre, nicht nur bei den
+// Sperren oben: Ihre Freigabe haengt an einer Bedingung und geht leicht
+// verloren. Erlaubt sind nur die zwei Formen aus tryForm; jeder andere
+// Try-Aufruf ist ein Fund "Funktion (Try)".
 func TestSperre_ImmerMitDefer(t *testing.T) {
 	gefunden := map[string]int{}
 	dateien, err := filepath.Glob("*.go")
@@ -81,6 +86,7 @@ func sperrenOhneDefer(f *ast.File) []string {
 		// nicht auch noch selbst freigeben (ausser in einer eigenen
 		// Funktionsliteral) -- das waere ein nicht abfangbarer Fatal-Fehler.
 		aus = append(aus, doppelteFreigaben(fd.Body, name)...)
+		tryRichtig := map[*ast.CallExpr]bool{}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			var liste []ast.Stmt
 			switch b := n.(type) {
@@ -94,6 +100,9 @@ func sperrenOhneDefer(f *ast.File) []string {
 				return true
 			}
 			for i, st := range liste {
+				if c := tryForm(liste, i); c != nil {
+					tryRichtig[c] = true
+				}
 				mu, art := sperrAufruf(st)
 				if mu == "" {
 					continue
@@ -105,8 +114,99 @@ func sperrenOhneDefer(f *ast.File) []string {
 			}
 			return true
 		})
+		// Erst wenn alle Formen gesammelt sind: jeder uebrige Try-Aufruf, auch
+		// in Funktionsliteralen, ist ein Fund.
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				if mu, _ := trySperre(c); mu != "" && !tryRichtig[c] {
+					aus = append(aus, name+" (Try)")
+				}
+			}
+			return true
+		})
 	}
 	return aus
+}
+
+// trySperre: Sperre und Art ("Lock"/"RLock") eines Aufrufs X.TryLock() oder
+// X.TryRLock(), sonst "". Anders als sperrAufruf gilt das fuer jede Sperre.
+func trySperre(e ast.Expr) (string, string) {
+	c, ok := e.(*ast.CallExpr)
+	if !ok || len(c.Args) != 0 {
+		return "", ""
+	}
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", ""
+	}
+	switch sel.Sel.Name {
+	case "TryLock":
+		return ausdruck(sel.X), "Lock"
+	case "TryRLock":
+		return ausdruck(sel.X), "RLock"
+	}
+	return "", ""
+}
+
+// tryForm: der Try-Aufruf, wenn liste[i] eine der zwei erlaubten Formen ist,
+// sonst nil. Beide ohne Init und ohne else, damit die Freigabe auf einen Blick
+// zu sehen ist:
+//
+//	if !X.TryLock() {
+//		...
+//		return            // oder panic(...) als letzte Anweisung
+//	}
+//	defer X.Unlock()      // direkt danach, wie bei Lock
+//
+//	if X.TryLock() {
+//		defer X.Unlock()  // als erste Anweisung
+//		...
+//	}
+//
+// Die Sperre muss ein Name sein (kein Index wie s[i].mu). Sonst laesst sich
+// nicht pruefen, dass das defer dieselbe Sperre freigibt.
+func tryForm(liste []ast.Stmt, i int) *ast.CallExpr {
+	wenn, ok := liste[i].(*ast.IfStmt)
+	if !ok || wenn.Init != nil || wenn.Else != nil {
+		return nil
+	}
+	bed, nicht := wenn.Cond, false
+	if u, ok := bed.(*ast.UnaryExpr); ok && u.Op == token.NOT {
+		bed, nicht = u.X, true
+	}
+	mu, art := trySperre(bed)
+	if mu == "" || strings.Contains(mu, "?") {
+		return nil
+	}
+	if nicht {
+		if !endetMitRueckkehr(wenn.Body) || i+1 >= len(liste) || !freigabeImDefer(liste[i+1], mu, art) {
+			return nil
+		}
+	} else if len(wenn.Body.List) == 0 || !freigabeImDefer(wenn.Body.List[0], mu, art) {
+		return nil
+	}
+	return bed.(*ast.CallExpr)
+}
+
+// endetMitRueckkehr: Die letzte Anweisung des Blocks ist return oder
+// panic(...). Sonst liefe der Code nach einem gescheiterten Try weiter, und
+// das defer gaebe eine Sperre frei, die er nie bekommen hat.
+func endetMitRueckkehr(b *ast.BlockStmt) bool {
+	if len(b.List) == 0 {
+		return false
+	}
+	switch s := b.List[len(b.List)-1].(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		c, ok := s.X.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		id, ok := c.Fun.(*ast.Ident)
+		return ok && id.Name == "panic"
+	}
+	return false
 }
 
 // doppelteFreigaben: je Sperre mit defer-Freigabe im Rumpf (ohne
@@ -219,37 +319,30 @@ func ausdruck(e ast.Expr) string {
 }
 
 // sperreOhneDefer: Datei:Funktion -> Zahl der Stellen, die die Regel noch
-// nicht erfuellen (Stand bei Einfuehrung). Nur kuerzer werden lassen.
+// nicht erfuellen. Nur kuerzer werden lassen. Seit dem 03.12.2026 stehen hier
+// nur noch Schreibsperren (Lock): Unter ihnen aendert der Code den Zustand,
+// und ein blosses defer gaebe nach einer Panik einen halben Zustand frei.
+// Dort gehoert ein Neustart unter der Sperre hin (wie zustandAendern).
+// Ausnahme ist TryLockAddrs: Es nimmt mehrere Sperren nacheinander, gibt bei
+// einem Fehlschlag die schon genommenen selbst frei und reicht sonst eine
+// Freigabefunktion an den Aufrufer.
 var sperreOhneDefer = map[string]int{
-	"autoheal.go:BlockDAG.runChainDivergenceCheckOnce":         1,
-	"block.go:BlockDAG.AddPeerBlock":                           4,
-	"block.go:BlockDAG.BridgeHistoricalGap":                    1,
-	"block.go:BlockDAG.prefetchMergeSetFromDB":                 2,
-	"block.go:BlockDAG.prefetchParentsFromDB":                  2,
-	"block.go:BlockDAG.pruneOldDAGBlocks":                      1,
-	"block.go:BlockDAG.queueOrphan":                            1,
-	"block.go:BlockDAG.repairUnreplayedBlocks":                 1,
-	"block.go:BlockDAG.replayInCanonicalOrder":                 1,
-	"block.go:BlockDAG.replayTransactions":                     1,
-	"block.go:BlockDAG.retryAndFlushSoftRetry":                 1,
-	"dag_ausduennen.go:BlockDAG.ausduennenEinmal":              2,
-	"evm_storage.go:ChainState.MigrateEVMFromGoState":          3,
-	"evm_storage.go:ChainState.SavePriceSnapshot":              1,
-	"evm_storage.go:ChainState.gemeinsameAuftragsNonce":        2,
-	"evm_storage.go:ChainState.migrateEVMFromGoStateV8":        1,
-	"grant_staffel.go:APIServer.handleLivenessRenewal":         1,
-	"pool_flush.go:ChainState.flushPoolAccountsIfDirty":        1,
-	"snapshot.go:ChainState.ExportSnapshot":                    1,
-	"snapshot.go:ChainState.ImportSnapshotFromURL":             1,
-	"snapshot.go:ChainState.wendeResyncSnapshotAn":             2,
-	"state.go:ChainState.DistributeUBIPool":                    1,
-	"state.go:ChainState.registerHumanMitZeitenLocked":         1,
-	"sync_blocks.go:BlockDAG.doSyncOnce":                       1,
-	"sync_blocks.go:BlockDAG.fetchMissingAncestors":            1,
-	"sync_blocks.go:BlockDAG.reconcileDeferrals":               1,
-	"sync_blocks.go:BlockDAG.registerAndDiscover":              1,
-	"sync_blocks.go:BlockDAG.syncValidatorsFromPeer":           3,
-	"transfer_wal.go:ChainState.transferConcurrentWALGesperrt": 1,
+	"block.go:BlockDAG.AddPeerBlock":                         2,
+	"block.go:BlockDAG.prefetchMergeSetFromDB":               1,
+	"block.go:BlockDAG.prefetchParentsFromDB":                1,
+	"block.go:BlockDAG.pruneOldDAGBlocks":                    1,
+	"block.go:BlockDAG.queueOrphan":                          1,
+	"block.go:BlockDAG.repairUnreplayedBlocks":               1,
+	"block.go:BlockDAG.replayTransactions":                   1,
+	"dag_ausduennen.go:BlockDAG.ausduennenEinmal":            1,
+	"evm_storage.go:ChainState.gemeinsameAuftragsNonce":      1,
+	"pool_flush.go:ChainState.flushPoolAccountsIfDirty":      1,
+	"snapshot.go:ChainState.ExportSnapshot":                  1,
+	"snapshot.go:ChainState.ImportSnapshotFromURL":           1,
+	"snapshot.go:ChainState.wendeResyncSnapshotAn":           2,
+	"sharded_accounts.go:shardedAccounts.TryLockAddrs (Try)": 1,
+	"state.go:ChainState.DistributeUBIPool":                  1,
+	"sync_blocks.go:BlockDAG.registerAndDiscover":            1,
 }
 
 func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
@@ -265,6 +358,25 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`offeneVorbehalteMu.Lock(); arbeit(); offeneVorbehalteMu.Unlock()`,
 		`cs.mu.Lock(); defer cs.mu.Unlock(); if a { cs.mu.Unlock() }`, // doppelt
 		`dag.mu.Lock(); defer ab.beiPanik()`,                          // beiPanik nur fuer cs.mu
+		// Try-Formen, bei jeder Sperre
+		`if dag.mu.TryRLock() { arbeit(); dag.mu.RUnlock() }`,
+		`if !cs.mu.TryLock() { return }; arbeit(); cs.mu.Unlock()`,
+		`if !x.mu.TryLock() { return }; defer x.mu.RUnlock()`,          // falsche Freigabe
+		`if !x.mu.TryLock() { return }; defer y.mu.Unlock()`,           // andere Sperre
+		`if !x.mu.TryLock() { return }; arbeit(); defer x.mu.Unlock()`, // defer nicht direkt danach
+		`if !x.mu.TryLock() { log() }; defer x.mu.Unlock()`,            // ohne return weiter
+		`if !x.mu.TryLock() {}; defer x.mu.Unlock()`,
+		`if x.mu.TryLock() { defer x.mu.Unlock() } else { arbeit() }`,
+		`if ok := x.mu.TryLock(); ok { defer x.mu.Unlock() }`,
+		`if arbeit(); !x.mu.TryLock() { return }; defer x.mu.Unlock()`, // Init
+		`if x.mu.TryLock() && a { defer x.mu.Unlock() }`,
+		`if x.mu.TryLock() { arbeit(); defer x.mu.Unlock() }`,
+		`if !(x.mu.TryLock()) { return }; defer x.mu.Unlock()`,
+		`ok := x.mu.TryLock(); if !ok { return }; defer x.mu.Unlock()`,
+		`return x.mu.TryLock()`,
+		`x.mu.TryLock()`,
+		`if !s[i].mu.TryLock() { return }; defer s[i].mu.Unlock()`, // Index: nicht pruefbar
+		`go func() { if x.mu.TryLock() { arbeit(); x.mu.Unlock() } }()`,
 	}
 	erlaubt := []string{
 		`cs.mu.Lock(); defer cs.mu.Unlock(); arbeit()`,
@@ -274,6 +386,13 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`andere.sperre.Lock(); arbeit(); andere.sperre.Unlock()`,
 		`func() { cs.mu.Lock(); defer cs.mu.Unlock() }(); go func() { cs.mu.Lock(); defer cs.mu.Unlock() }()`,
 		`cs.mu.Lock(); defer func() { if r := recover(); r != nil { cs.mu.Unlock(); panic(r) }; cs.mu.Unlock() }()`,
+		`if !x.mu.TryLock() { return }; defer x.mu.Unlock(); arbeit()`,
+		`if !dag.mu.TryRLock() { return nil, false }; defer dag.mu.RUnlock()`,
+		`if !probeRechnet.TryLock() { zaehle(); return }; defer probeRechnet.Unlock()`,
+		`if !x.mu.TryLock() { panic("belegt") }; defer x.mu.Unlock()`,
+		`if !x.mu.TryLock() { return }; defer func() { r := recover(); x.mu.Unlock(); _ = r }()`,
+		`if x.mu.TryLock() { defer x.mu.Unlock(); arbeit() }`,
+		`go func() { if !x.mu.TryLock() { return }; defer x.mu.Unlock() }()`,
 	}
 	pruefe := func(rumpf string) int {
 		f, err := parser.ParseFile(token.NewFileSet(), "p.go", "package p\nfunc f() {\n"+rumpf+"\n}\n", 0)

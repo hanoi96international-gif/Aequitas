@@ -128,9 +128,8 @@ func BootstrapNodes() []string {
 }
 
 type P2PNode struct {
-	host  host.Host
-	dag   *BlockDAG
-	peers []peer.AddrInfo
+	host host.Host
+	dag  *BlockDAG
 }
 
 func loadOrCreateKey() (crypto.PrivKey, error) {

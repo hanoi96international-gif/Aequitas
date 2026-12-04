@@ -131,11 +131,6 @@ func grantBeiRegistrierung(klasse string, blockUnix int64) (sofort, staffel floa
 	return grantSofortAnteil, grantStaffelAnteil
 }
 
-// hatStaffel sagt, ob ein Konto einen offenen Staffelrest traegt.
-func hatStaffel(acc *AccountState) bool {
-	return acc != nil && acc.GrantStagedRest > 0
-}
-
 // EIN ZEITPUNKT (05.10.2026).
 //
 // GrantStagedUntil und LivenessRenewedAt stehen im Blatt der StateRoot
@@ -645,14 +640,17 @@ func (a *APIServer) handleLivenessRenewal(w http.ResponseWriter, r *http.Request
 		jsonError(w, "invalid renewal attestation: "+err.Error(), http.StatusForbidden)
 		return
 	}
-	a.state.mu.RLock()
-	acc, ok := a.state.accounts.Get(wallet)
-	offen := ok && acc.IsHuman && acc.GrantStagedRest > 0
+	var offen bool
 	var ab int64
-	if offen {
-		ab = erneuerungFruehestens(acc)
-	}
-	a.state.mu.RUnlock()
+	func() {
+		a.state.mu.RLock()
+		defer a.state.mu.RUnlock()
+		acc, ok := a.state.accounts.Get(wallet)
+		offen = ok && acc.IsHuman && acc.GrantStagedRest > 0
+		if offen {
+			ab = erneuerungFruehestens(acc)
+		}
+	}()
 	if !offen {
 		jsonError(w, "no staged grant on this wallet", http.StatusConflict)
 		return

@@ -124,25 +124,6 @@ func naechsterLebender(zuteilung []string, i int, ausgefallen map[string]bool) s
 	return ""
 }
 
-// annahmeKonto: nach welchem Konto sich die Zustaendigkeit fuer einen
-// Auftrag richtet -- das Konto, das er BELASTET. Tausch und Liquiditaet
-// belasten das Konto des Auftraggebers UND den Pool; sie laufen in Stufe 2
-// ueber einen Vorbehalt (vorbehalt.go): zuerst belastet der Zustaendige des
-// Auftraggebers dessen Konto, dann fuehrt der Leiter den Pool-Teil aus.
-func annahmeKonto(tx *Transaction) string {
-	switch tx.Type {
-	case "register_human":
-		// Einmaligkeit haengt am Nullifier: zwei Knoten duerfen denselben
-		// nie gleichzeitig annehmen.
-		return "nullifier:" + strings.ToLower(tx.Nullifier)
-	case "faucet":
-		return kontoFaucet
-	case "vorbehalt_ausfuehrung":
-		return kontoLiquiditaetspool
-	}
-	return tx.Wallet
-}
-
 // SystemauftraegeHier: leer, wenn dieser Knoten Systemauftraege (taegliche
 // Verteilung, Treuhand nach Inaktivitaet, Umlauf) ausfuehren darf; sonst der
 // Grund. Sie belasten die Toepfe -- im verteilten Term gehoeren die dem
