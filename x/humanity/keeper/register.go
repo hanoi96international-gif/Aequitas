@@ -1150,7 +1150,10 @@ func attemptStoreBio(url string, body []byte, token string) error {
 	if err != nil {
 		return fmt.Errorf("/store-bio call failed: %w", err)
 	}
-	io.Copy(io.Discard, resp.Body)
+	// Den Rest der Antwort hoechstens 64 KiB weit verwerfen: Er wird nicht
+	// gebraucht, und ein fremder Dienst soll den Aufruf nicht mit einem
+	// endlosen Rumpf bis zur Zeitgrenze binden.
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("/store-bio returned %d", resp.StatusCode)
