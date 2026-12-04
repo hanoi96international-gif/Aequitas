@@ -196,7 +196,7 @@ func fetchTripleRange(baseURL, token, session string, want int) (int, error) {
 		return 0, fmt.Errorf("mpc: the triple allocator (%s) answered HTTP %d", baseURL, resp.StatusCode)
 	}
 	var out tripleRangeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := antwortDekodieren(resp.Body, antwortGrenzeTriple, &out); err != nil {
 		return 0, err
 	}
 	if out.Offset < 0 {

@@ -1,7 +1,6 @@
 package keeper
 
 import (
-	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
@@ -116,7 +115,7 @@ func holePeerHoehe(url string) (int64, bool) {
 	var st struct {
 		Height int64 `json:"height"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&st) != nil {
+	if antwortDekodieren(resp.Body, antwortGrenzeStatus, &st) != nil {
 		return 0, false
 	}
 	return st.Height, true

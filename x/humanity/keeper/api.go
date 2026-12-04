@@ -443,10 +443,10 @@ func (a *APIServer) proofServerStatusRunde() {
 	resp, err := doProofServerRequestFailover("GET", "/health", nil, 8*time.Second, nil)
 	gelesen := false
 	if err == nil {
-		body, _ := io.ReadAll(resp.Body)
+		body, lesErr := antwortLesen(resp.Body, antwortGrenzeStatus)
 		resp.Body.Close()
 		var data map[string]interface{}
-		if json.Unmarshal(body, &data) == nil {
+		if lesErr == nil && json.Unmarshal(body, &data) == nil {
 			a.proofStatusMu.Lock()
 			a.proofServerStatus = data
 			a.proofStatusMu.Unlock()
@@ -2485,7 +2485,12 @@ func (a *APIServer) handleSepoliaHumans(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var data map[string]interface{}
-	json.NewDecoder(resp.Body).Decode(&data)
+	if err := antwortDekodieren(resp.Body, antwortGrenzeMenschen, &data); err != nil && !errors.Is(err, io.EOF) {
+		// Zu gross oder unlesbar: wie ein nicht erreichbarer Proof-Server.
+		// Ein leerer Rumpf (io.EOF) ergibt wie bisher null.
+		jsonError(w, "proof server unavailable", 503)
+		return
+	}
 	json.NewEncoder(w).Encode(data)
 }
 
