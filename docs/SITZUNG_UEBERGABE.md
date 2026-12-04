@@ -5,13 +5,15 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repos).
+Stand: 04.12.2026 abends, nach #714 (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repos).
 
 ## Aufträge des Betreibers
 
 > „Alle Fehler müssen behoben werden bevor wir weiter machen mit Quantengeld etc“ (02.12.)
 
 > „Mergen und App bauen sobald fertig“ (03.12.)
+
+> „Alles Kerne auf einmal nicht ein pro Tag“ (04.12.)
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt
   der **Feature-Stopp** aus AGENTS.md bis zur externen, menschlichen Prüfung
@@ -21,6 +23,10 @@ Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repo
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
   Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund,
   „Squash and merge“ mit der vollen SHA. Kern-PRs zusätzlich nach Regel 3.
+- **Ausnahme von Regel 3 für Kern 2 bis 9** (04.12., Wortlaut oben, D5):
+  #712 ging am Tag des Öffnens; Kern 3 bis 9 kommen als **ein** PR, ein Commit
+  je Kern, Merge ohne Abkühlzeit, der Wortlaut im PR. Alles andere bleibt.
+  Für spätere Kern-PRs gilt Regel 3 wieder, außer der Betreiber sagt es anders.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
@@ -32,20 +38,16 @@ Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repo
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. und 04.12.** (zuletzt #713, App #170 und #171): Liste in `docs/archiv/`.
-- **Offen:**
-  - Aequitas #712 = Kern 2, Kopf `e47c998163677919f2f04a93e0c0684750eda7d8`:
-    CI grün (16/16), Prüfkommentar ohne hohen oder mittleren Befund. Merge
-    frühestens am 05.12. (UTC). Befunde: Fehler beheben, Punkt 4, und B2.
-  - Aequitas #714, Nachzug zu #713 (kein Kern), Zweig der Sitzung: Prüfsitzung,
-    CI, Merge nach D5. Erst danach Kern 3 auf denselben Zweig.
+- **Gemergt am 03. und 04.12.** (zuletzt #712 = Kern 2 und #714): Liste in `docs/archiv/`.
+- **Offen,** in dieser Reihenfolge über den Zweig der Sitzung:
+  1. der Doku-PR mit dieser Übergabe (kein Kern): Prüfsitzung, CI, Merge (D5);
+  2. Kern 3 bis 9 als ein PR (unten);
+  3. Nachzug zur Prüfung von #714 (kein Kern, CI `db-tests`, `OFFEN.md`).
 
-## Kern-PRs, je einzeln in dieser Reihenfolge
+## Kern 3 bis 9: ein PR, ein Commit je Kern
 
 | # | Commit | Inhalt |
 |---|---|---|
-| 1 | `626ec7f6` | **Gemergt 04.12. (#711).** `register_human` wird beim Nachspielen nur noch bei „schon registriert“ übersprungen |
-| 2 | `9b2ecdbb` | **= #712, Merge ab 05.12.** Scheitert nach einem Fehler das Zurückrollen, startet der Knoten unter der Sperre neu |
 | 3 | `188b9b3f` | 24 Lesesperren mit `defer`, ohne Panik gleichwertig. Fast nur Einrückung: `git show -w` zeigt +124/−70 |
 | 4 | `f535725a` | Test: Bündel-Antworten der RPC müssen zum eigenen Eintrag gehören |
 | 5 | `a779691b` | Test für den Genesis-Wächter (mit `ci.yml`-Zeile). Der StateRoot-Kommentar in `block.go` beschreibt, was der Code tut |
@@ -54,14 +56,16 @@ Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repo
 | 8 | `89c52d29` | Fehler: Nach dem Zurückrollen blieb die Zahl der Menschen (`humanCount`, damit `TotalHumans` und `TotalSupply`) um eins zu hoch. Missbrauchstest mit Datenbank |
 | 9 | `ee3e23f7` | Fehler INFO-8: Die Wiederholung der Registrierung erkennt „schon Mensch“ am Fehlerwert, nicht am Text. Braucht 8 (Test) |
 
-- **So:** Die Commits holt `git fetch origin claude/weiter-2ttz7w` (in dessen
-  Historie; Reihenfolge nachgeprüft am 03.12., Archiv). `git checkout -B <Zweig>
-  origin/main`, den Commit per `git cherry-pick -x`; gibt es den Zweig der
-  Sitzung auf GitHub schon, dann `git merge -s ours --no-edit origin/<Zweig>`;
-  normal pushen. Nie Force-Push. Gemergt wird nur mit „Squash and merge“ (A14).
-  Je PR eine Prüfsitzung mit eigenem Auftrag: nur Diff, eigene Gegenproben,
-  CI-Stand, ein Kommentar (Aufbau wie die Prüfkommentare in #712).
-- Zwischen zwei Kern-PRs darf ein Nicht-Kern-PR über denselben Zweig gehen.
+- **So:** `git fetch origin claude/weiter-2ttz7w` (dort liegen die Commits),
+  `git checkout -B claude/sharp-hypatia-ty2r8f origin/main`, `git merge -s ours
+  --no-edit origin/claude/sharp-hypatia-ty2r8f`, die sieben Commits in der
+  Reihenfolge der Tabelle per `git cherry-pick -x`, normal pushen.
+- **Stand 04.12.:** Ohne Konflikt auf `main` nach #714 (`2e632cb`). Lokal mit
+  PostgreSQL 16 grün (dieselben Go-Quellen): build, vet, gofmt, `go test ./...`,
+  der Schritt `db-tests` (2948 Tests) und `go test -race ./x/humanity/...`.
+- **Prüfung:** eine Prüfsitzung, Commit für Commit (Diff, eigene Gegenproben,
+  CI-Stand), ein Kommentar mit Befunden je Kern. Ein hoher oder mittlerer
+  Befund hält den ganzen PR auf, bis er behoben und nachgeprüft ist.
 - Bis zum 22.12. fertig werden: Am 23.12. zieht C1 um, der Ziel-PR ändert
   ebenfalls Kern-Dateien (`docs/UMZUG_C1_2026-12-23.md`, Betreiberliste E7).
 
@@ -84,9 +88,8 @@ Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repo
 4. **Zurückrollen nach einem Commit, der als gescheitert gemeldet wurde, aber
    geschah** (Prüfung von #712, Befund 1, `OFFEN.md`): Löschungen in
    `chain_accounts` und Werte in `chain_config` gehen ohne Versionsprüfung
-   zurück; die Datenbank kann einen Mischstand tragen, den der Neustart lädt.
-   Erst prüfen, ob der Commit doch geschah (Kontoversionen), sonst sofort neu
-   starten. Eigener Kern-PR nach Kern 2.
+   zurück. Erst prüfen, ob der Commit doch geschah (Kontoversionen), sonst
+   sofort neu starten. Eigener Kern-PR.
 5. **Expo SDK heben (App), vor dem 01.03.2027:** Dann laufen die Ausnahmen für
    `tar` und `image-size` in `audit-ausnahmen.json` ab. Eigener, großer Schritt
    mit vollem Testlauf und neuem Build; kein Kern.
@@ -96,8 +99,7 @@ Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repo
 7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
-   - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org` im
-     Netz der Sitzung).
+   - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org`).
    - Kern, reiht sich ein: `pushSchlangen` ohne Obergrenze, Website (`aktiv_ab`).
 8. **`dbExec()` entfernen:** später, rein mechanisch (bewusst stehen gelassen).
 
@@ -125,8 +127,7 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   zurückdrehen, dann muss der Test rot werden. Die Mutation muss bauen.
 - Niedrige Befunde einer Prüfung gehen in einen Nachzug-PR mit neuer Prüfung.
   Lokale Commits, die nicht auf den Zweig können, sofort als Patch an den
-  Betreiber geben: Am 03.12. gingen zwei Doku-Commits mit dem Container verloren.
-  Prüfsitzungen können am Nutzungslimit abbrechen: mit `get_session` nachsehen.
+  Betreiber. Prüfsitzungen können am Nutzungslimit abbrechen (`get_session`).
 - Toten Code und Umbauten nachweisen: Syntaxbaum ohne Kommentare vergleichen
   (`go/parser` mit Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.4`.
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,
