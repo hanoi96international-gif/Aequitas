@@ -182,6 +182,7 @@ jobs:
       - run: bash scripts/test_quanten_urteil_nicht_verpasst.sh
       - run: bash scripts/test_quanten_leitung_nicht_verpasst.sh
       - run: bash scripts/test_genesis_passt.sh
+      - run: bash scripts/test_db_tests_pruefen.sh
       - run: bash scripts/test_quantengeld_mindest_pruefer.sh
       - run: bash scripts/test_quantengeld_noten_tabelle.sh
       - run: bash scripts/test_quanten_s_ausgabe_skript.sh
@@ -298,8 +299,9 @@ jobs:
           # muss eine andere Gruppe mit ihrem MUSTER nehmen: rest nimmt alles
           # heraus, was in einem MUSTER steht, und rechnet AUSSER nicht mit. Ob
           # jeder Test in einer Gruppe lief, prueft der Schritt am Ende. Er
-          # sieht nur Tests der obersten Ebene; deshalb enthaelt kein MUSTER
-          # und kein AUSSER "/" (bei go test die Grenze zu den Teiltests).
+          # sieht nur Tests der obersten Ebene; deshalb weist run_group ein
+          # MUSTER oder AUSSER mit "/" ab (bei go test die Grenze zu den
+          # Teiltests; scripts/db_tests_pruefen.sh muster).
           # Jede Gruppe bekommt dazu eine zweite, leere Datenbank als
           # AEQUITAS_DB_B. Tests mit zwei Knoten (Annahme gegen Nachspielen,
           # Annahme-Tor, Geschwister-Reihenfolge) ueberspringen ohne sie; bis
@@ -309,6 +311,7 @@ jobs:
           genommen=""
           run_group() {
             local name="$1"; shift
+            bash scripts/db_tests_pruefen.sh muster "$name" "$1" "${2:-}"
             local db="aeq_ci_${name}"
             local args=(-run "$1")
             if [ -n "${2:-}" ]; then args+=(-skip "$2"); fi
@@ -386,15 +389,14 @@ jobs:
           # Jeder Test, jedes Fuzz-Ziel und jedes Beispiel des Pakets lief in
           # einer Gruppe: Er hat dort eine Zeile "=== RUN" auf oberster Ebene.
           # Faellt hier einer auf, nimmt ihn keine Gruppe, etwa weil ein AUSSER
-          # mehr herausnimmt, als eine andere Gruppe nimmt.
+          # mehr herausnimmt, als eine andere Gruppe nimmt. "=== RUN" steht
+          # auch bei einem Test, der sich mit t.Skip ueberspringt; deshalb darf
+          # sich nur ueberspringen, was in .github/db-tests-uebersprungen.txt
+          # steht, und jeder Eintrag dort muss sich ueberspringen (Pruefung von
+          # #714, niedrig 1). Die Regeln stehen in scripts/db_tests_pruefen.sh,
+          # ihre Tests in scripts/test_db_tests_pruefen.sh (Job workflows).
           go test ./x/humanity/keeper/ -list '.' | grep -E '^(Test|Fuzz|Example)' | LC_ALL=C sort -u > alle_tests.txt
-          sed -nE 's/^=== RUN +([A-Za-z0-9_]+)$/\1/p' out_*.txt | LC_ALL=C sort -u > gelaufene_tests.txt
-          fehlt=$(LC_ALL=C comm -23 alle_tests.txt gelaufene_tests.txt)
-          if [ -n "$fehlt" ]; then
-            echo "$fehlt" | while read -r t; do echo "::error title=db-tests::${t} lief in keiner Gruppe"; done
-            exit 1
-          fi
-          echo "Alle $(wc -l < alle_tests.txt) Tests liefen in einer Gruppe."
+          bash scripts/db_tests_pruefen.sh abschluss alle_tests.txt .github/db-tests-uebersprungen.txt out_*.txt
         env:
           ADMIN_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
 
