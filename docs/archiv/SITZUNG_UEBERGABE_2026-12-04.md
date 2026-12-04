@@ -8,7 +8,7 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
   biometric #134, proof-server #37 (siehe auch das Archiv vom 03.12.).
 - Am 04.12., jeweils mit „Squash and merge“ und der vollen SHA, der Baum
   danach gleich dem des geprüften Kopfs (bei #712 und #714 der Diff, weil ihr
-  Zweig hinter `main` lag):
+  Zweig hinter `main` lag; bei #716 der Baum selbst, `3afdfbe1`):
 
 | Repo | PR | Inhalt |
 |---|---|---|
@@ -25,11 +25,30 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
 | Aequitas-App | #171 | Nachzug zur Prüfung von #170: Der Zeittest des Wächters prüft lange Zeichenketten mit vielen `$`-Stellen. Prüfung ohne hohen oder mittleren Befund, CI grün (`c05acf6d`) |
 | Aequitas | #712 | Kern 2: Scheitert nach einem Fehler das Zurückrollen, startet der Knoten unter der Sperre neu. Prüfung ohne hohen oder mittleren Befund, CI grün. Gemergt am Tag des Öffnens auf das Wort des Betreibers: „Alles Kerne auf einmal nicht ein pro Tag“. Der Zweig enthielt #713 nicht; geprüft, dass der Merge genau den Diff des PR bringt (`7fa78f78`) |
 | Aequitas | #714 | Nachzug zur Prüfung von #713: In `db-tests` läuft jeder Test in einer Gruppe (am Ende geprüft) und nie aus dem Go-Cache (`-count=1`). Prüfung ohne hohen oder mittleren Befund, CI grün. Der Zweig enthielt #712 nicht; der Merge bringt genau den Diff des PR (`2e632cbe`) |
+| Aequitas | #715 | Doku nach #714 (Übergabe, Archiv, Betreiberliste D5, `OFFEN.md`). Prüfung ohne hohen oder mittleren Befund; ihr niedriger Befund (Richtwert von 400 Zeilen gegen „ein PR für Kern 3 bis 9“) ist in #716 und D5 geklärt. CI grün (`1a3491d4`) |
+| Aequitas | #716 | Kern 3 bis 9 als ein PR, ein Commit je Kern (Abschnitt unten), auf das Wort des Betreibers ohne Abkühlzeit. Prüfung Commit für Commit ohne hohen oder mittleren Befund; ihr niedriger Befund (Kern 5: die Kommentare in `replayTransactions` nennen nicht alle Stellen, die überspringen) kommt mit dem nächsten Kern-PR. CI grün (`4ec7f9fa`) |
+| biometric | #135 | Dependabot: uvicorn 0.54.0 → 0.55.0 im Coordinator. Prüfung ohne hohen oder mittleren Befund (drei Hinweise, keiner verlangt eine Änderung), CI grün (`dacacbea`) |
+| biometric | #136 | Dependabot: httpx 0.28.1 → 0.29.0 im Coordinator. Prüfung ohne hohen oder mittleren Befund (ein Hinweis), CI grün. Gemergt nach grüner CI von `main` mit #135; der Merge bringt genau den Diff des PR (`ca256958`) |
 
 Die Übergabe, die diese Prüfsitzung auf dasselbe Wort schrieb, wurde
 Aequitas #713. Auf dessen Zweig kam danach, auf das Wort des Betreibers, der
 vollständige Doku-Stand dieser Sitzung (bis dahin nur als Patch beim
 Betreiber).
+
+## Kern 3 bis 9 (#716)
+
+Geschrieben am 02. und 03.12. (Sitzung „Weiter“), am 04.12. per `git
+cherry-pick -x` aus `claude/weiter-2ttz7w` auf `main` nach #715 gesetzt.
+
+| Kern | Commit (Ursprung) | Inhalt |
+|---|---|---|
+| 3 | `ab65dda9` (`188b9b3f`) | 24 Lesesperren mit `defer`, ohne Panik gleichwertig; fast nur Einrückung |
+| 4 | `3357e0ae` (`f535725a`) | Test: Bündel-Antworten der RPC müssen zum eigenen Eintrag gehören |
+| 5 | `76e7ebd5` (`a779691b`) | Test für den Genesis-Wächter; zwei StateRoot-Kommentare in `replayTransactions` beschreiben, was der Code tut |
+| 6 | `12f88a7f` (`802d291b`) | Toter Code: 29 nie benutzte Funktionen, Variablen und Felder |
+| 7 | `d1ef4d2f` (`1364a582`) | `NeuesteBlockZeit` und die Sperre der Leistungsprobe mit `defer`; die Sperrprüfung erfasst `TryLock`/`TryRLock` |
+| 8 | `5dcd2d05` (`89c52d29`) | Nach dem Zurückrollen blieb `humanCount` (`TotalHumans`, `TotalSupply`) um eins zu hoch |
+| 9 | `eb8155f3` (`ee3e23f7`) | INFO-8: Die Wiederholung der Registrierung erkennt „schon Mensch“ am Fehlerwert, nicht am Text |
 
 ## App-Bau 1.35.1
 

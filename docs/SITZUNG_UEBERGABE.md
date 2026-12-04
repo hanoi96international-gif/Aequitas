@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026 abends, nach #714 (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repos).
+Stand: 04.12.2026 abends, nach #716 (Zweig `claude/wonderful-gates-tmdapw` in allen vier Repos).
 
 ## Aufträge des Betreibers
 
@@ -13,7 +13,8 @@ Stand: 04.12.2026 abends, nach #714 (Zweig `claude/sharp-hypatia-ty2r8f` in alle
 
 > „Mergen und App bauen sobald fertig“ (03.12.)
 
-> „Alles Kerne auf einmal nicht ein pro Tag“ (04.12.)
+> „Alles Kerne auf einmal nicht ein pro Tag“ (04.12.), dazu: „Ja, gilt auch für
+> die 400 Zeilen, alles in einem PR“ (04.12., in der Prüfsitzung von #715)
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt
   der **Feature-Stopp** aus AGENTS.md bis zur externen, menschlichen Prüfung
@@ -23,10 +24,12 @@ Stand: 04.12.2026 abends, nach #714 (Zweig `claude/sharp-hypatia-ty2r8f` in alle
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
   Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund,
   „Squash and merge“ mit der vollen SHA. Kern-PRs zusätzlich nach Regel 3.
-- **Ausnahme von Regel 3 für Kern 2 bis 9** (04.12., Wortlaut oben, D5):
-  #712 ging am Tag des Öffnens; Kern 3 bis 9 kommen als **ein** PR, ein Commit
-  je Kern, Merge ohne Abkühlzeit, der Wortlaut im PR. Alles andere bleibt.
-  Für spätere Kern-PRs gilt Regel 3 wieder, außer der Betreiber sagt es anders.
+- **Die Ausnahme von Regel 3 ist verbraucht** (04.12., Wortlaut oben, D5): Kern 2
+  ging als #712 am Tag des Öffnens, Kern 3 bis 9 als **ein** PR (#716, ein
+  Commit je Kern, ohne Abkühlzeit und über dem Richtwert von 400 Zeilen). Für
+  jeden weiteren Kern-PR gilt Regel 3 wieder: einzeln, höchstens einer pro Tag,
+  Merge frühestens am Kalendertag nach dem Öffnen, etwa 400 Zeilen; außer der
+  Betreiber sagt es anders.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
@@ -38,36 +41,16 @@ Stand: 04.12.2026 abends, nach #714 (Zweig `claude/sharp-hypatia-ty2r8f` in alle
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. und 04.12.** (zuletzt #712 = Kern 2 und #714): Liste in `docs/archiv/`.
-- **Offen,** in dieser Reihenfolge über den Zweig der Sitzung:
-  1. der Doku-PR mit dieser Übergabe (kein Kern): Prüfsitzung, CI, Merge (D5);
-  2. Kern 3 bis 9 als ein PR (unten);
-  3. Nachzug zur Prüfung von #714 (kein Kern, CI `db-tests`, `OFFEN.md`).
-
-## Kern 3 bis 9: ein PR, ein Commit je Kern
-
-| # | Commit | Inhalt |
-|---|---|---|
-| 3 | `188b9b3f` | 24 Lesesperren mit `defer`, ohne Panik gleichwertig. Fast nur Einrückung: `git show -w` zeigt +124/−70 |
-| 4 | `f535725a` | Test: Bündel-Antworten der RPC müssen zum eigenen Eintrag gehören |
-| 5 | `a779691b` | Test für den Genesis-Wächter (mit `ci.yml`-Zeile). Der StateRoot-Kommentar in `block.go` beschreibt, was der Code tut |
-| 6 | `802d291b` | Toter Code: 29 nie benutzte Funktionen, Variablen und Felder (nur Löschungen) |
-| 7 | `1364a582` | Fehler: `TryRLock` und die Sperre der Leistungsprobe ohne `defer`; nach einer Panik blieb die Probe-Sperre liegen. Braucht 3 |
-| 8 | `89c52d29` | Fehler: Nach dem Zurückrollen blieb die Zahl der Menschen (`humanCount`, damit `TotalHumans` und `TotalSupply`) um eins zu hoch. Missbrauchstest mit Datenbank |
-| 9 | `ee3e23f7` | Fehler INFO-8: Die Wiederholung der Registrierung erkennt „schon Mensch“ am Fehlerwert, nicht am Text. Braucht 8 (Test) |
-
-- **So:** `git fetch origin claude/weiter-2ttz7w` (dort liegen die Commits),
-  `git checkout -B claude/sharp-hypatia-ty2r8f origin/main`, `git merge -s ours
-  --no-edit origin/claude/sharp-hypatia-ty2r8f`, die sieben Commits in der
-  Reihenfolge der Tabelle per `git cherry-pick -x`, normal pushen.
-- **Stand 04.12.:** Ohne Konflikt auf `main` nach #714 (`2e632cb`). Lokal mit
-  PostgreSQL 16 grün (dieselben Go-Quellen): build, vet, gofmt, `go test ./...`,
-  der Schritt `db-tests` (2948 Tests) und `go test -race ./x/humanity/...`.
-- **Prüfung:** eine Prüfsitzung, Commit für Commit (Diff, eigene Gegenproben,
-  CI-Stand), ein Kommentar mit Befunden je Kern. Ein hoher oder mittlerer
-  Befund hält den ganzen PR auf, bis er behoben und nachgeprüft ist.
-- Bis zum 22.12. fertig werden: Am 23.12. zieht C1 um, der Ziel-PR ändert
-  ebenfalls Kern-Dateien (`docs/UMZUG_C1_2026-12-23.md`, Betreiberliste E7).
+- **Gemergt am 03. und 04.12.** (zuletzt #715, #716 = Kern 3 bis 9, biometric
+  #135 und #136): Liste in `docs/archiv/`. Damit sind alle Kern-Commits aus
+  `claude/weiter-2ttz7w` (Kern 1 bis 9) auf `main`.
+- **Offen:**
+  - dieser PR (kein Kern): Nachzug zur Prüfung von #714 (CI `db-tests`) und
+    Doku. Prüfsitzung, CI, Merge (D5).
+  - biometric, proof-server, App: nichts offen (biometric #135 und #136 gemergt).
+- **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
+  Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
+  am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen.
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
@@ -78,12 +61,20 @@ Stand: 04.12.2026 abends, nach #714 (Zweig `claude/sharp-hypatia-ty2r8f` in alle
    `atomic_abschluss.go`; für `dag.mu` fehlt das Gegenstück). `AddPeerBlock` (2
    Stellen, „Fix 2“) zuletzt und vorsichtig. Missbrauchstest je Muster: Panik
    unter der Sperre, dann Neustart (wie `zurueckrollen_neustart_test.go`).
+   Erster Kern-PR nach der Ausnahme: Regel 3 gilt wieder. Gelesen (04.12.):
+   Ein `defer` reicht, weil nach einer Panik kein halber Zustand bleibt, bei
+   `prefetchParentsFromDB`, `prefetchMergeSetFromDB` (fertige Blöcke in den
+   Cache), `gemeinsameAuftragsNonce` (Konto laden), `ExportSnapshot` (liest
+   nur), `registerAndDiscover` (je ein Map-Eintrag) und `flushPoolAccountsIfDirty`
+   (`defer` schon da, nur nach der Zeitmessung). Als eigener Commit dazu der
+   niedrige Befund der Prüfung von #716 (Kommentare in `replayTransactions`,
+   `OFFEN.md`).
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
    „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer dem
    Gateway. Zuerst klären, wie der Knoten seinen Proxy sicher erkennt (Caddy in
    `aequitas-net`, `deploy/`); Angriffstest: ein anderer Container setzt den Kopf.
-3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 ist Kern 9.
-   Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
+3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
+   Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
    Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
 4. **Zurückrollen nach einem Commit, der als gescheitert gemeldet wurde, aber
    geschah** (Prüfung von #712, Befund 1, `OFFEN.md`): Löschungen in
@@ -95,7 +86,8 @@ Stand: 04.12.2026 abends, nach #714 (Zweig `claude/sharp-hypatia-ty2r8f` in alle
    mit vollem Testlauf und neuem Build; kein Kern.
 6. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
    je Stichtag ein Kern-PR samt Wächter, Test, `ci.yml`-Zeile und `/api/status`-
-   Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Nach Kern 1–9.
+   Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Kern 1 bis 9
+   sind gemergt; jeder Stichtag ist ein eigener Kern-PR nach Regel 3.
 7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
@@ -122,6 +114,9 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Push nur auf den Zweig der Sitzung, **nie Force-Push**, keine Zweige löschen,
   keine Historie umschreiben. Squash-Merge mit der vollen 40-stelligen SHA.
   Danach prüfen, dass der Baum des Ergebnisses der des geprüften Kopfs ist.
+  Der nächste PR geht über denselben Zweig: `git checkout -B <Zweig>
+  origin/main`, `git merge -s ours --no-edit origin/<Zweig>`, dann die neuen
+  Commits, normal pushen.
 - Jeder PR hat den Abschnitt **Sicherheit** (5 Fragen aus AGENTS.md). Zu jeder
   neuen Prüfung ein Missbrauchstest. Gegenprobe durch Mutation: die Regel
   zurückdrehen, dann muss der Test rot werden. Die Mutation muss bauen.
@@ -142,6 +137,9 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   herausnimmt, muss eine andere Gruppe nehmen. Am Ende prüft der Schritt, dass
   jeder Test in einer Gruppe lief. Neue Gruppen vor `rest`, ohne „/“. Jede
   Gruppe läuft mit `-count=1`: Ein Ergebnis aus dem Go-Cache macht den Job rot.
+  Ein Test, der sich dort überspringt, braucht einen Eintrag mit Grund in
+  `.github/db-tests-uebersprungen.txt`, und jeder Eintrag muss sich
+  überspringen; MUSTER und AUSSER ohne „/“ (`scripts/db_tests_pruefen.sh`).
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
   von Actions-Läufen sind aus der Sitzung nicht erreichbar. `dl.google.com`
   (Googles Maven) ist seit 03.12. im Netz der Sitzung frei. `aequitas.digital`
