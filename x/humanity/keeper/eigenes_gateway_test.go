@@ -100,6 +100,7 @@ func TestClientIP_GatewayGlaubtKeinemKopf(t *testing.T) {
 // Routen nicht lesbar: der Kopf gilt von keiner Quelle ausser Loopback
 // (fail-closed).
 func TestClientIP_GatewayNichtLesbar(t *testing.T) {
+	jederPrivateIstProxy(t)
 	gatewaysSetzen(t, func() (map[string]bool, error) { return nil, errors.New("kein /proc") })
 	r := httptest.NewRequest("POST", "/rpc", nil)
 	r.RemoteAddr = "172.18.0.5:4000"
@@ -181,6 +182,7 @@ func TestGatewaysAusDateien(t *testing.T) {
 // Pruefung von #325, LOW-2: verworfene Koepfe vom Gateway werden gezaehlt und
 // stehen im Stand -- ein Proxy auf dem Host faellt sonst nur als 429 auf.
 func TestClientIP_GatewayVerworfenGezaehlt(t *testing.T) {
+	jederPrivateIstProxy(t)
 	gatewaysSetzen(t, testGateways)
 	vorher := xffVomGatewayVerworfen.Load()
 	r := httptest.NewRequest("POST", "/rpc", nil)
