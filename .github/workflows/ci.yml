@@ -293,7 +293,12 @@ jobs:
           # the isolation itself is fixed.
           # run_group NAME MUSTER [AUSSER]: AUSSER (go test -skip) nimmt Tests
           # heraus, die eine eigene Gruppe haben -- jede Gruppe hat ihre eigene
-          # Datenbank und ihre eigene 10-Minuten-Grenze.
+          # Datenbank und ihre eigene 10-Minuten-Grenze. Was AUSSER herausnimmt,
+          # muss eine andere Gruppe mit ihrem MUSTER nehmen: rest nimmt alles
+          # heraus, was in einem MUSTER steht, und rechnet AUSSER nicht mit. Ob
+          # jeder Test in einer Gruppe lief, prueft der Schritt am Ende. Er
+          # sieht nur Tests der obersten Ebene; deshalb enthaelt kein MUSTER
+          # und kein AUSSER "/" (bei go test die Grenze zu den Teiltests).
           # Jede Gruppe bekommt dazu eine zweite, leere Datenbank als
           # AEQUITAS_DB_B. Tests mit zwei Knoten (Annahme gegen Nachspielen,
           # Annahme-Tor, Geschwister-Reihenfolge) ueberspringen ohne sie; bis
@@ -341,11 +346,12 @@ jobs:
             fi
           }
 
-          # Die Vier-Knoten-Laeufe von Quantengeld W und S (7 Tests, je bis ~1 min)
-          # in einer eigenen Gruppe: zusammen mit den anderen RealDB-Tests
-          # stiess die Gruppe an die 10-Minuten-Grenze (20.11.2026, Push-Lauf
-          # 44737311991: Abbruch in TestVierKnoten_RealDB nach 600 s).
-          run_group realdb   '_RealDB$|RealDB$' '^TestVierKnotenQuanten'
+          # Die Vier-Knoten-Laeufe von Quantengeld W und S (04.12.2026: 9 Tests, je
+          # bis ~1 min, einer davon in quantenr9) in einer eigenen Gruppe:
+          # zusammen mit den anderen RealDB-Tests stiess die Gruppe an die
+          # 10-Minuten-Grenze (20.11.2026, Push-Lauf 44737311991: Abbruch in
+          # TestVierKnoten_RealDB nach 600 s).
+          run_group realdb   '_RealDB$|RealDB$' '^TestVierKnotenQuanten.*_RealDB$'
           # R9 (21.11.2026): der Ausfall VOR dem Laden dauert allein ~4 min (die
           # Stelle fragt den toten Knoten je Aufruf bis zu 8-mal nach) -- mit
           # den uebrigen sieben zusammen ueber 600 s. Eigene Gruppe statt
@@ -360,9 +366,23 @@ jobs:
           # mit Datenbank. Vorher lief so ein Test in der CI nie mit einer: Der
           # Job test hat keine, und hier nahm ihn keine Gruppe, zum Beispiel
           # TestAnnahmeGegenNachspielen_RealDB_*, deren Name nicht auf RealDB
-          # endet. rest bleibt die letzte Gruppe; eine neue Gruppe gehoert
-          # davor.
+          # endet. Dazu gehoeren auch die Tests ohne Datenbank, die der Job test
+          # schon ausfuehrt (04.12.2026: 2.573 Tests, lokal 140 bis 157 s). rest
+          # bleibt die letzte Gruppe; eine neue Gruppe gehoert davor.
           run_group rest '.' "$genommen"
+
+          # Jeder Test, jedes Fuzz-Ziel und jedes Beispiel des Pakets lief in
+          # einer Gruppe: Er hat dort eine Zeile "=== RUN" auf oberster Ebene.
+          # Faellt hier einer auf, nimmt ihn keine Gruppe, etwa weil ein AUSSER
+          # mehr herausnimmt, als eine andere Gruppe nimmt.
+          go test ./x/humanity/keeper/ -list '.' | grep -E '^(Test|Fuzz|Example)' | LC_ALL=C sort -u > alle_tests.txt
+          sed -nE 's/^=== RUN +([A-Za-z0-9_]+)$/\1/p' out_*.txt | LC_ALL=C sort -u > gelaufene_tests.txt
+          fehlt=$(LC_ALL=C comm -23 alle_tests.txt gelaufene_tests.txt)
+          if [ -n "$fehlt" ]; then
+            echo "$fehlt" | while read -r t; do echo "::error title=db-tests::${t} lief in keiner Gruppe"; done
+            exit 1
+          fi
+          echo "Alle $(wc -l < alle_tests.txt) Tests liefen in einer Gruppe."
         env:
           ADMIN_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
 
