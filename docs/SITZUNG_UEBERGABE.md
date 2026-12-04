@@ -33,16 +33,12 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Gemergt am 04.12.:** Aequitas #711 (Kern 1), Aequitas-App #163 (keine
-  Android-Sicherung), #164 bis #166 (Nachzüge zu den Prüfungen). Einzelheiten
+  Android-Sicherung), #164 bis #167 (Nachzüge zu den Prüfungen). Einzelheiten
   und der 03.12.: `docs/archiv/`.
 - **Offen:**
   - Aequitas #712 = Kern 2, Kopf `e47c998163677919f2f04a93e0c0684750eda7d8`:
     CI grün (16/16), Prüfkommentar ohne hohen oder mittleren Befund. Merge
     frühestens am 05.12. (UTC). Befunde: Fehler beheben, Punkt 4, und B2.
-  - Aequitas-App #167, Kopf `4c7ab8a99b74381226e45b36ee7d745ccfe90bdc`:
-    Nachzug zu Befund 1 der Prüfung von #166 (Ausnahme `sockets.add(s)` nur
-    als eigene Anweisung), CI grün. Die erste Prüfsitzung brach am
-    Nutzungslimit ohne Kommentar ab. Merge nach D5, sobald der Kommentar da ist.
   - Dieser Doku-PR. Er geht über den Sitzungszweig, sobald #712 gemergt ist.
 - Von hier aus nicht erreichbar: `aequitas.digital`. Live-Werte liefern die
   Workflows (`wache.yml`, `pruefstand-live.yml`).
@@ -104,6 +100,10 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
    je Stichtag ein Kern-PR samt Wächter, Test, `ci.yml`-Zeile und `/api/status`-
    Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Nach Kern 1–9.
 7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
+   - App: Nachzug zur Prüfung von #167. Befund 1 (niedrig): `foo {} sockets.add(s)`
+     auf einer Zeile ist eine Befehlskette mit Empfänger, der Wächter lässt sie
+     durch. `}` nur mit Zeilenumbruch gelten lassen oder streichen, Missbrauchsfall
+     dazu. Hinweis 2: Kopf des Tests so vollständig wie der Kommentar an `alsAnweisung`.
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
    - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org` im
