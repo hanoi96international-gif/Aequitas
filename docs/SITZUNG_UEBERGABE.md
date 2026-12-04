@@ -65,8 +65,10 @@ Stand: 04.12.2026 abends, nach #716 (Zweig `claude/wonderful-gates-tmdapw` in al
    Ein `defer` reicht, weil nach einer Panik kein halber Zustand bleibt, bei
    `prefetchParentsFromDB`, `prefetchMergeSetFromDB` (fertige Blöcke in den
    Cache), `gemeinsameAuftragsNonce` (Konto laden), `ExportSnapshot` (liest
-   nur), `registerAndDiscover` (je ein Map-Eintrag) und `flushPoolAccountsIfDirty`
-   (`defer` schon da, nur nach der Zeitmessung). Als eigener Commit dazu der
+   nur) und `registerAndDiscover` (je ein Map-Eintrag). Nicht bei
+   `flushPoolAccountsIfDirty`: Das `defer` steht schon da, aber nach dem
+   Speichern setzt der Code die `Version` der Konten im Speicher; eine Panik
+   dazwischen ließe sie hinter der Datenbank. Als eigener Commit dazu der
    niedrige Befund der Prüfung von #716 (Kommentare in `replayTransactions`,
    `OFFEN.md`).
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
