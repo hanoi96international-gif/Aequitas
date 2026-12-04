@@ -15,7 +15,9 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt
   der **Feature-Stopp** aus AGENTS.md bis zur externen, menschlichen Prüfung
-  (Grund: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`).
+  (Grund: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`). **Danach Quantengeld und
+  Quantensicherheit, außerhalb des Kerns** (`forschung/`): „ja ist mir recht“
+  (04.12.) auf diesen Vorschlag. PQ Stufe 1 braucht weiter eine Ausnahme.
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
   Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund,
   „Squash and merge“ mit der vollen SHA. Kern-PRs zusätzlich nach Regel 3.
@@ -28,8 +30,8 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
   Validator (C1 mit `7bbb98c` seit 01.12.; später Gemergtes hat keinen
   Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. App v1.35.0.
 - **App 1.35.1 (74):** Release-Bau Lauf 47287012757 auf `aequitas-app` `767c761`
-  (mit #160 bis #164): `build` grün, `signieren` wartet auf die Freigabe
-  (Betreiberliste E8). #165 bis #167 ändern nur einen Test, nicht die APK.
+  (mit #160 bis #164): gebaut und am 04.12. signiert. Veröffentlicht wird nur
+  auf das Wort des Betreibers (E8). #165 bis #167 ändern nur einen Test.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Gemergt am 04.12.:** Aequitas #711 (Kern 1), Aequitas-App #163 (keine
@@ -40,8 +42,7 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
     CI grün (16/16), Prüfkommentar ohne hohen oder mittleren Befund. Merge
     frühestens am 05.12. (UTC). Befunde: Fehler beheben, Punkt 4, und B2.
   - Dieser Doku-PR. Er geht über den Sitzungszweig, sobald #712 gemergt ist.
-- Von hier aus nicht erreichbar: `aequitas.digital`. Live-Werte liefern die
-  Workflows (`wache.yml`, `pruefstand-live.yml`).
+- `aequitas.digital` ist von hier nicht erreichbar; Live-Werte: `wache.yml`, `pruefstand-live.yml`.
 
 ## Kern-PRs, je einzeln in dieser Reihenfolge
 
