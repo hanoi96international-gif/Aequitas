@@ -29,18 +29,16 @@ Stand: 04.12.2026 abends (Zweig `claude/sharp-hypatia-ty2r8f` in allen vier Repo
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein
   Validator (C1 mit `7bbb98c` seit 01.12.; später Gemergtes hat keinen
   Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. **App 1.35.1 (74)**,
-  veröffentlicht am 04.12. (Archiv); #165 bis #170 ändern nur Tests und Kommentare.
+  veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. und 04.12.** (zuletzt #713 und App #170): Liste in `docs/archiv/`.
+- **Gemergt am 03. und 04.12.** (zuletzt #713, App #170 und #171): Liste in `docs/archiv/`.
 - **Offen:**
   - Aequitas #712 = Kern 2, Kopf `e47c998163677919f2f04a93e0c0684750eda7d8`:
     CI grün (16/16), Prüfkommentar ohne hohen oder mittleren Befund. Merge
     frühestens am 05.12. (UTC). Befunde: Fehler beheben, Punkt 4, und B2.
-  - Aequitas-App #171, Nachzug zu #170 (Hinweis der Prüfung): Der Zeittest des
-    Wächters prüft lange Zeichenketten mit vielen `$`-Stellen. Prüfung läuft.
-  - Nachzug zu #713 (Befund niedrig 1, Hinweis 1; kein Kern) auf dem Zweig der
-    Sitzung: Prüfsitzung, CI, Merge nach D5. Erst danach Kern 3 dorthin.
+  - Aequitas #714, Nachzug zu #713 (kein Kern), Zweig der Sitzung: Prüfsitzung,
+    CI, Merge nach D5. Erst danach Kern 3 auf denselben Zweig.
 
 ## Kern-PRs, je einzeln in dieser Reihenfolge
 
@@ -141,7 +139,8 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken. `rest` am Ende nimmt
   jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
   herausnimmt, muss eine andere Gruppe nehmen. Am Ende prüft der Schritt, dass
-  jeder Test in einer Gruppe lief. Neue Gruppen vor `rest`, ohne „/“.
+  jeder Test in einer Gruppe lief. Neue Gruppen vor `rest`, ohne „/“. Jede
+  Gruppe läuft mit `-count=1`: Ein Ergebnis aus dem Go-Cache macht den Job rot.
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
   von Actions-Läufen sind aus der Sitzung nicht erreichbar. `dl.google.com`
   (Googles Maven) ist seit 03.12. im Netz der Sitzung frei. `aequitas.digital`

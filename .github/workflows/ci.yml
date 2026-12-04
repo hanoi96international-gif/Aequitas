@@ -318,9 +318,13 @@ jobs:
             done
             echo "::group::${name}"
             set +e
+            # -count=1: Ohne das gibt go test ein gespeichertes Ergebnis wieder,
+            # wenn Testprogramm, Flags und gelesene Umgebung gleich sind
+            # ("(cached)"), samt "=== RUN" und "--- PASS", ohne die Datenbank
+            # zu fragen. setup-go stellt den Go-Cache in jedem Lauf wieder her.
             DATABASE_URL="postgres://postgres:postgres@localhost:5432/${db}?sslmode=disable" \
             AEQUITAS_DB_B="postgres://postgres:postgres@localhost:5432/${db}_b?sslmode=disable" \
-              go test ./x/humanity/keeper/ "${args[@]}" -v -timeout 10m 2>&1 | tee "out_${name}.txt"
+              go test ./x/humanity/keeper/ "${args[@]}" -count=1 -v -timeout 10m 2>&1 | tee "out_${name}.txt"
             rc=${PIPESTATUS[0]}
             set -e
             echo "::endgroup::"
@@ -337,6 +341,13 @@ jobs:
               echo "===== ${name}: letzte Testmeldungen ====="
               grep -E '^\s+[A-Za-z0-9_]+_test\.go:[0-9]+: ' "out_${name}.txt" | tail -60 | cut -c1-400 || true
               exit "$rc"
+            fi
+            # Ein Ergebnis aus dem Cache beweist nicht, dass die Tests jetzt
+            # gegen die Datenbank liefen. -count=1 verhindert es; steht es
+            # trotzdem in der Ausgabe, ist der Aufruf oben falsch.
+            if grep -qE '^ok .*\(cached\)' "out_${name}.txt"; then
+              echo "::error title=db-tests ${name}::Ergebnis aus dem Test-Cache, die Tests liefen nicht"
+              exit 1
             fi
             # A group where everything skipped is a green tick that proves
             # nothing — the exact failure mode this job exists to end.
