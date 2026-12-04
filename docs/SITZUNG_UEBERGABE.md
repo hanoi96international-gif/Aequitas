@@ -36,7 +36,7 @@ Stand: 04.12.2026 (Prüfsitzung zu App #169). Die Abschnitte ab „Zweig
   Zeichenketten): zwei Prüfungen anderer Sitzungen als Kommentar. Befund 1
   (mittel) der ersten ist in `ab533a6` behoben, die Nachprüfung fand keinen
   hohen oder mittleren Befund (Differenzprüfung mit Groovy 3.0.24, 56.512
-  Fälle). Gemergt nur bei grüner, fertiger CI, nur „Squash and merge“.
+  Fälle). Am 04.12. mit „Squash and merge“ gemergt (`17467b3b`), CI grün.
   Offen als Hinweis: ein Gutfall mit `"""` und vier oder fünf
   Anführungszeichen fehlt.
 - biometric #134 und proof-server #37: Stand am 04.12. nicht nachgesehen
