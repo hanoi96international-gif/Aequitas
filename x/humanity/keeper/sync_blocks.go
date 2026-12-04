@@ -3063,17 +3063,22 @@ func (dag *BlockDAG) registerAndDiscover(selfURL, primaryURL string) bool {
 	// Ab dem Stichtag nicht mehr (wie syncValidatorsFromPeer): die Liste des
 	// Seeds ist nicht unterschrieben, und wer erzeugt, sagt das Register.
 	abgleichZu := dag.abgleichBeendet(nowUnix())
-	dag.mu.Lock()
-	for _, addr := range result.Validators {
-		addr = strings.ToLower(strings.TrimSpace(addr))
-		if addr != "" && !abgleichZu && !dag.authorizedValidators[addr] && dag.nimmProduzentAufLocked(addr) {
-			fmt.Printf("[PEERS] Auto-authorized validator: %s\n", addr)
+	// defer: Jeder Schritt nimmt hoechstens einen Produzenten auf (ein
+	// Map-Eintrag) und setzt validatorBestaetigt atomar. Nach einer Panik
+	// sind also nur weniger Produzenten aufgenommen, als die Liste nennt.
+	func() {
+		dag.mu.Lock()
+		defer dag.mu.Unlock()
+		for _, addr := range result.Validators {
+			addr = strings.ToLower(strings.TrimSpace(addr))
+			if addr != "" && !abgleichZu && !dag.authorizedValidators[addr] && dag.nimmProduzentAufLocked(addr) {
+				fmt.Printf("[PEERS] Auto-authorized validator: %s\n", addr)
+			}
+			if addr != "" && addr == signerAddr && !dag.validatorBestaetigt.Swap(true) {
+				fmt.Printf("[PEERS] ✓ %s nennt diesen Knoten als Validator — Produktion freigegeben\n", primaryURL)
+			}
 		}
-		if addr != "" && addr == signerAddr && !dag.validatorBestaetigt.Swap(true) {
-			fmt.Printf("[PEERS] ✓ %s nennt diesen Knoten als Validator — Produktion freigegeben\n", primaryURL)
-		}
-	}
-	dag.mu.Unlock()
+	}()
 
 	for _, peer := range result.Peers {
 		peer = strings.TrimRight(peer, "/")

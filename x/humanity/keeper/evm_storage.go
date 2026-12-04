@@ -2431,13 +2431,17 @@ func (cs *ChainState) gemeinsameAuftragsNonce(wallet string) int64 {
 		}
 	}()
 	if !ok && cs.db != nil {
-		// Kaltes Konto: laden (verlangt die Schreibsperre).
-		cs.mu.Lock()
-		cs.ensureAccountLoaded(wallet)
-		if acc, ok := cs.accounts.Get(wallet); ok {
-			n = acc.NaechsteAuftragsNonce
-		}
-		cs.mu.Unlock()
+		// Kaltes Konto: laden (verlangt die Schreibsperre). defer: Nach einer
+		// Panik ist das Konto entweder ganz geladen oder gar nicht
+		// (ensureAccountLoaded setzt es als Letztes in cs.accounts).
+		func() {
+			cs.mu.Lock()
+			defer cs.mu.Unlock()
+			cs.ensureAccountLoaded(wallet)
+			if acc, ok := cs.accounts.Get(wallet); ok {
+				n = acc.NaechsteAuftragsNonce
+			}
+		}()
 	}
 	return n
 }
