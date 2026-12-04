@@ -31,11 +31,11 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
   Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. App v1.35.0.
 - **App 1.35.1 (74):** Release-Bau Lauf 47287012757 auf `aequitas-app` `767c761`
   (mit #160 bis #164): gebaut und am 04.12. signiert. Veröffentlicht wird nur
-  auf das Wort des Betreibers (E8). #165 bis #167 ändern nur einen Test.
+  auf das Wort des Betreibers (E8). #165 bis #168 ändern nur einen Test.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Gemergt am 04.12.:** Aequitas #711 (Kern 1), Aequitas-App #163 (keine
-  Android-Sicherung), #164 bis #167 (Nachzüge zu den Prüfungen). Einzelheiten
+  Android-Sicherung), #164 bis #168 (Nachzüge zu den Prüfungen). Einzelheiten
   und der 03.12.: `docs/archiv/`.
 - **Offen:**
   - Aequitas #712 = Kern 2, Kopf `e47c998163677919f2f04a93e0c0684750eda7d8`:
@@ -101,10 +101,9 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
    je Stichtag ein Kern-PR samt Wächter, Test, `ci.yml`-Zeile und `/api/status`-
    Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Nach Kern 1–9.
 7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
-   - App: Nachzug zur Prüfung von #167. Befund 1 (niedrig): `foo {} sockets.add(s)`
-     auf einer Zeile ist eine Befehlskette mit Empfänger, der Wächter lässt sie
-     durch. `}` nur mit Zeilenumbruch gelten lassen oder streichen, Missbrauchsfall
-     dazu. Hinweis 2: Kopf des Tests so vollständig wie der Kommentar an `alsAnweisung`.
+   - App: `ohneKommentare` im Wächter für feste Versionen kennt keine Slashy-Strings
+     (Prüfung von #168, Befund 1, `OFFEN.md`): `def a = /'/;` leert den Rest der
+     Zeile. Dort abschließen (Fund), die drei Fälle der Prüfung als Missbrauchstests.
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
    - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org` im

@@ -17,6 +17,7 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
 | Aequitas-App | #165 | Nachzug zur Prüfung von #164 (Wächter für feste Versionen) |
 | Aequitas-App | #166 | Nachzug zur Prüfung von #165: Der Wächter weist `add` auch auf einem Empfänger ab; seine Laufzeit wächst nicht mehr mit dem Quadrat der Länge |
 | Aequitas-App | #167 | Nachzug zur Prüfung von #166: Die Ausnahme `sockets.add(s)` gilt nur als eigene Anweisung |
+| Aequitas-App | #168 | Nachzug zur Prüfung von #167: „}“ vor `sockets.add(s)` zählt nicht (Befehlskette `foo {} sockets.add(s)`) |
 
 ## App-Bau 1.35.1
 
