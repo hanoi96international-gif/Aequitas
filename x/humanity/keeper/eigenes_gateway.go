@@ -16,9 +16,9 @@ import (
 // DEM EIGENEN GATEWAY KEIN X-FORWARDED-FOR GLAUBEN (Pruefung von #324,
 // MEDIUM-5).
 //
-// clientIP glaubt X-Forwarded-For, wenn die TCP-Verbindung von einer privaten
-// Adresse kommt -- dem eigenen Proxy (Caddy, ein anderer Container im
-// Docker-Netz). Von einer privaten Adresse kommt aber auch docker-proxy: Er
+// clientIP glaubt X-Forwarded-For, wenn die TCP-Verbindung vom eigenen Proxy
+// kommt (Caddy, ein Container im Docker-Netz, vertrauter_proxy.go). Von einer
+// privaten Adresse kommt aber auch docker-proxy: Er
 // nimmt an veroeffentlichten Ports an, was iptables nicht umleitet (IPv6 an
 // [::]:8080, Hairpin vom eigenen Rechner), und reicht es OHNE eigenen Kopf von
 // der Gateway-Adresse des Docker-Netzes weiter (172.x.0.1). Dort setzt der
@@ -139,8 +139,9 @@ func eigeneGateways() *gatewayStand {
 }
 
 // kopfQuelleVertrauenswuerdig: darf clientIP dem X-Forwarded-For einer
-// Verbindung von host glauben? Nur einer privaten oder Loopback-Adresse, die
-// nicht das Gateway der eigenen Routen ist -- und nie einer aus CGNAT
+// Verbindung von host glauben? Nur Loopback oder einer privaten Adresse des
+// eigenen Proxys (istEigenerProxy), die nicht das Gateway der eigenen Routen
+// ist -- und nie einer aus CGNAT
 // (100.64.0.0/10). Dort stand bis 21.11.2026 Railways Edge (abgeschaltet);
 // heute kaeme von dort nur ein fremdes Netz (Provider-NAT, ein geteiltes
 // Tailscale-Netz), dessen Gegenstelle sich per Kopf jede Adresse aussuchen und
@@ -155,6 +156,11 @@ func kopfQuelleVertrauenswuerdig(host string) bool {
 	}
 	if ip.IsLoopback() {
 		return true // dieser Rechner selbst, nie ein Gateway
+	}
+	// Nur der eigene Proxy (vertrauter_proxy.go), kein anderer Container im
+	// selben Netz.
+	if !istEigenerProxy(ip) {
+		return false
 	}
 	st := eigeneGateways()
 	if st.fehler != nil {

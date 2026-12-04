@@ -194,9 +194,10 @@ func isPrivateOrLoopback(ipStr string) bool {
 // clientIP: die Adresse, unter der eine Anfrage zaehlt (Grenzen je
 // Absender, Block-Push-Schutz, Weiterleitungsnachweis).
 //
-// X-Forwarded-For gilt nur, wenn die TCP-Verbindung von einer privaten oder
-// Loopback-Adresse kommt (der eigene Proxy) -- ein Client aus dem Netz darf
-// seine Adresse nicht selbst angeben --, und nie vom Gateway der eigenen
+// X-Forwarded-For gilt nur, wenn die TCP-Verbindung von Loopback oder vom
+// eigenen Proxy kommt (VERTRAUTER_PROXY, vertrauter_proxy.go) -- weder ein
+// Client aus dem Netz noch ein anderer Container darf seine Adresse selbst
+// angeben --, und nie vom Gateway der eigenen
 // Routen, ueber das docker-proxy ohne Kopf weiterreicht
 // (kopfQuelleVertrauenswuerdig, eigenes_gateway.go). Und dann der LETZTE Eintrag der letzten
 // Kopfzeile: den hat der eigene Proxy angehaengt, die frueheren schreibt der
