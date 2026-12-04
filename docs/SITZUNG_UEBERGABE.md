@@ -5,8 +5,9 @@
 pushen. Erledigtes steht in `docs/archiv/` (bis 02.12.2026 und vom 03.12.).
 Was nur der Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 03.12.2026 (Sitzung „Weiter“, Zweig `claude/weiter-2ttz7w` in allen
-vier Repos).
+Stand: 04.12.2026 (Prüfsitzung zu App #169). Die Abschnitte ab „Zweig
+`claude/weiter-2ttz7w`“ sind vom 03.12.; was seitdem gemergt ist, steht unter
+„Live“.
 
 ## Auftrag des Betreibers (02.12.2026)
 
@@ -27,16 +28,25 @@ vier Repos).
 - Der Standardzweig ist geschützt in Aequitas (`main`) und Aequitas-App
   (`aequitas-app`), `docs/github/MAIN_SCHUTZ.md`. In biometric und proof-server
   erst mit einem bezahlten Plan (A2).
-- **Offene PRs (03.12.):** Aequitas-App #159, biometric #134, proof-server #37,
-  Doku-PR Aequitas #710. Alle vier haben die Sicherheitsprüfung einer anderen
-  Sitzung als Kommentar, ohne hohe oder mittlere Befunde. Die niedrigen
-  Befunde sind in den PRs behoben (Archiv vom 03.12.); je eine neue
-  Prüfsitzung hat das nachgeprüft. **Fertig** (CI grün, Nachprüfung ohne
-  hohen, mittleren oder niedrigen Befund): #37, #134, #159. Bei #710 ist
-  Befund N1 der dritten Prüfung eingebaut (nur Squash, A14); deren
-  Nachprüfung steht noch aus. **Nur „Squash and merge“:** #710 und #159
-  tragen Commits mit eigenem späteren PR nur in der Historie. **Mergen
-  verweigert der Auto-Modus der Sitzung** (03.12.), Betreiberliste D5.
+- **Gemergt seit 03.12.:** Aequitas #710 (Doku und Regeln), #711 (Kern 1),
+  App #159 und #161 bis #168 (Android-Bau: tasks-vision fest auf 1.2.3,
+  Handmodell geprüft, Wächter für feste Versionen; #163: keine Sicherung der
+  App-Daten).
+- **App #169** (Wächter zerlegt wie Groovy: Slashy-Strings, `\r`, dreifache
+  Zeichenketten): zwei Prüfungen anderer Sitzungen als Kommentar. Befund 1
+  (mittel) der ersten ist in `ab533a6` behoben, die Nachprüfung fand keinen
+  hohen oder mittleren Befund (Differenzprüfung mit Groovy 3.0.24, 56.512
+  Fälle). Gemergt nur bei grüner, fertiger CI, nur „Squash and merge“.
+  Offen als Hinweis: ein Gutfall mit `"""` und vier oder fünf
+  Anführungszeichen fehlt.
+- biometric #134 und proof-server #37: Stand am 04.12. nicht nachgesehen
+  (diese Sitzung hatte keinen Zugriff auf die beiden Repos).
+- **Nächster App-PR:** Code in `"${...}"` (GString) prüft der Wächter in
+  `lib/__tests__/androidBau.test.ts` wie Text; `ependenc`- und `add`-Regeln
+  greifen dort nicht. Eigener PR mit eigener Prüfung.
+- **Offen: Aequitas #712 (Kern 2,** Neustart, wenn das Zurückrollen
+  scheitert), geöffnet 04.12., Prüfkommentar vorhanden. Merge frühestens
+  05.12. (höchstens ein Kern-PR pro Tag), dann Kern 3 bis 7 je einzeln.
 - Von hier aus nicht erreichbar: `aequitas.digital`. Live-Werte liefern die
   Workflows (`wache.yml`, `pruefstand-live.yml`).
 
