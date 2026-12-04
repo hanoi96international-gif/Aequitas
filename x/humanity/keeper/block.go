@@ -8886,8 +8886,11 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// (ErrZustandLehntAb, zustand_ablehnung.go) UEBERSPRINGT die Transaktion,
 	// und der Block laeuft weiter -- bei transfer, vorbehalt,
 	// vorbehalt_ausfuehrung, kappung, validator_bindung und
-	// checkpoint_zertifikat. Zwei Knoten, die verschieden ueberspringen,
-	// bleiben verschieden; sichtbar macht das nur dieser Vergleich. Mit
+	// checkpoint_zertifikat. Die uebrigen Stellen, die ueberspringen, nennt
+	// die Liste im Zweig unten (fehlende Felder, register_human, schon
+	// angewandte Ausschuettungsrunden und Strafen). Zwei Knoten, die
+	// verschieden ueberspringen, bleiben verschieden; sichtbar macht das nur
+	// dieser Vergleich. Mit
 	// einem einzigen annehmenden Knoten (annahme_tor.go) entsteht das nicht.
 	// Vor einem zweiten annehmenden Knoten muss die Grundursache behoben
 	// sein (zwei_produzenten_realdb_test.go,
@@ -8921,7 +8924,10 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			//
 			// Durchgesetzt wird nur, was weiter oben je Transaktion geprueft wird:
 			//   - register_human: Groth16-Beweis geprueft (Fall register_human
-			//     in dieser Funktion)
+			//     in dieser Funktion). Uebersprungen, der Block laeuft weiter:
+			//     Wallet oder Nullifier fehlt, der Nullifier ist schon
+			//     beansprucht, die Wallet ist schon Mensch
+			//     (nachspielRegistrierungUeberspringen).
 			//   - transfer: Deckung gegen den EIGENEN Zustand; nicht gedeckt =
 			//     uebersprungen (ErrZustandLehntAb), der Block laeuft weiter
 			//     (mit Quantennote stattdessen hardFailure).
@@ -8929,7 +8935,15 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			//     zurueck. Ebenso vorbehalt, vorbehalt_ausfuehrung, kappung,
 			//     validator_bindung und checkpoint_zertifikat.
 			//   - swap_aeq_tusd, swap_tusd_aeq, add_liquidity, remove_liquidity,
-			//     faucet: jeder Fehler = hardFailure, ganzer Block zurueck.
+			//     faucet: ein Fehler der Anwendung = hardFailure, ganzer Block
+			//     zurueck.
+			//   - Fehlende Felder (oder ein Betrag <= 0) bei transfer, den
+			//     Tauschen, der Liquiditaet, faucet und slash_equivocation:
+			//     uebersprungen, der Block laeuft weiter.
+			//   - Transaktionen einer Ausschuettungsrunde, die schon angewandt
+			//     ist (distributionRoundToSkip, isDistributionRoundTxType),
+			//     und eine Strafe, die schon abgezogen ist
+			//     (slash_equivocation): uebersprungen.
 			//   - unbekannte Transaktionsarten: hardFailure (nicht still
 			//     uebersprungen)
 			//
