@@ -8799,9 +8799,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 
 	if hardFailure {
 		commitOrRollback(false) // real SQL ROLLBACK — see commitOrRollback's comment
-		if rbErr := dag.state.restoreFromRollbackLocked(rollbackSnap); rbErr != nil {
-			fmt.Printf("[REPLAY] CRITICAL: rollback persistence failed for block #%d — memory/DB may now disagree: %v\n", block.Height, rbErr)
-		}
+		dag.state.zurueckrollenOderNeustart(rollbackSnap, fmt.Sprintf("Nachspielen Block #%d nach hardFailure", block.Height))
 		// context.Background() is correct: commitOrRollback already cleared
 		// dag.state.activeTx above, so there is no transaction left to join
 		// regardless (same as before this migration — cs.dbExec() already
@@ -8841,9 +8839,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			fmt.Printf("[REPLAY] ✗ Block #%d: konnte %d gesammelte Konten nicht schreiben: %v — Block wird zurueckgerollt\n",
 				block.Height, kontenSammlung.anzahl(), sammlerErr)
 			commitOrRollback(false)
-			if rbErr := dag.state.restoreFromRollbackLocked(rollbackSnap); rbErr != nil {
-				fmt.Printf("[REPLAY] CRITICAL: rollback persistence failed for block #%d — memory/DB may now disagree: %v\n", block.Height, rbErr)
-			}
+			dag.state.zurueckrollenOderNeustart(rollbackSnap, fmt.Sprintf("Nachspielen Block #%d nach Fehler beim Kontenschreiben", block.Height))
 			for _, n := range claimedNullifiers {
 				dag.state.releaseNullifierLocked(context.Background(), n)
 			}
@@ -9072,9 +9068,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	merkeReplayPhase(&rpCommitNanos, phMarkCommit)
 	phBlock.commit = time.Since(phMarkCommit)
 	if commitErr := commitErrReplay; commitErr != nil {
-		if rbErr := dag.state.restoreFromRollbackLocked(rollbackSnap); rbErr != nil {
-			fmt.Printf("[REPLAY] CRITICAL: rollback persistence failed for block #%d — memory/DB may now disagree: %v\n", block.Height, rbErr)
-		}
+		dag.state.zurueckrollenOderNeustart(rollbackSnap, fmt.Sprintf("Nachspielen Block #%d nach gescheitertem Commit", block.Height))
 		// context.Background() is correct — see the hardFailure branch's
 		// matching comment above: commitOrRollback already cleared
 		// dag.state.activeTx.

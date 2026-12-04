@@ -5308,9 +5308,7 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 	if fnErr != nil || outboxErr != nil {
 		cs.setActiveTx(nil)
 		tx.Rollback()
-		if rbErr := cs.restoreFromRollbackLocked(snap); rbErr != nil {
-			fmt.Printf("[ATOMIC] CRITICAL: rollback persistence failed after operation failure — memory/DB may now disagree: %v\n", rbErr)
-		}
+		cs.zurueckrollenOderNeustart(snap, "runAtomicWithOutbox nach Fehler")
 		ab.entsperren()
 		if fnErr != nil {
 			return fnErr
@@ -5324,9 +5322,7 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 	atomicPhasenStand.notiere(&atomicPhasenStand.commitNs, phCommit)
 	if err := commitFehler; err != nil {
 		cs.setActiveTx(nil)
-		if rbErr := cs.restoreFromRollbackLocked(snap); rbErr != nil {
-			fmt.Printf("[ATOMIC] CRITICAL: rollback persistence failed after commit failure — memory/DB may now disagree: %v\n", rbErr)
-		}
+		cs.zurueckrollenOderNeustart(snap, "runAtomicWithOutbox nach gescheitertem Commit")
 		ab.entsperren()
 		return fmt.Errorf("commit failed (state mutation rolled back): %w", err)
 	}
@@ -5429,9 +5425,7 @@ func (cs *ChainState) runAtomicDistributionWithOutbox(fn func(ctx context.Contex
 	if fnErr != nil || outboxErr != nil {
 		cs.setActiveTx(nil)
 		tx.Rollback()
-		if rbErr := cs.restoreFromRollbackLocked(snap); rbErr != nil {
-			fmt.Printf("[ATOMIC] CRITICAL: distribution rollback persistence failed — memory/DB may now disagree: %v\n", rbErr)
-		}
+		cs.zurueckrollenOderNeustart(snap, "runAtomicDistributionWithOutbox nach Fehler")
 		ab.entsperren()
 		if fnErr != nil {
 			return fnErr
@@ -5442,9 +5436,7 @@ func (cs *ChainState) runAtomicDistributionWithOutbox(fn func(ctx context.Contex
 	ab.imCommit = true
 	if err := tx.Commit(); err != nil {
 		cs.setActiveTx(nil)
-		if rbErr := cs.restoreFromRollbackLocked(snap); rbErr != nil {
-			fmt.Printf("[ATOMIC] CRITICAL: distribution rollback persistence failed after commit failure — memory/DB may now disagree: %v\n", rbErr)
-		}
+		cs.zurueckrollenOderNeustart(snap, "runAtomicDistributionWithOutbox nach gescheitertem Commit")
 		ab.entsperren()
 		return fmt.Errorf("commit failed (state mutation rolled back): %w", err)
 	}
@@ -8956,12 +8948,12 @@ func (cs *ChainState) kontoNachtragenLocked(ctx context.Context, snap *blockRoll
 // "restored" again after a restart (DB wins over memory on reload). Returns
 // the first persistence error encountered, after still attempting every
 // other write (best-effort, matching the existing DELETE query's behavior
-// just below) — callers surface this loudly since it means the in-memory
-// and DB states are now known to disagree, which a later replay/StateRoot
-// check may not otherwise explain. This does not (yet) force the node into
-// a halt/resync state, which is the audit's suggested deeper fix — that
-// needs the authoritative-resync mode tracked separately (task #65); for
-// now, making the failure visible is the honest, scoped improvement.
+// just below). Such an error means the in-memory and DB states may now
+// disagree. The callers that hold cs.mu on an error path therefore go
+// through zurueckrollenOderNeustart (atomic_abschluss.go): an error there
+// restarts the node, and the state then comes from the DB -- the same as
+// after a panic (atomicAbschluss.beiPanik). This public, self-locking form
+// is only used by tests.
 func (cs *ChainState) restoreFromRollback(snap *blockRollbackSnapshot) error {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
