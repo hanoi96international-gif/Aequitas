@@ -1,6 +1,6 @@
 # Betreiberliste – was nur du tun kannst
 
-Stand 03.12.2026. Das ist die **einzige** Liste der Punkte, die nur der Betreiber
+Stand 04.12.2026. Das ist die **einzige** Liste der Punkte, die nur der Betreiber
 erledigen kann (AGENTS.md). Sie ersetzt die Betreiber-Abschnitte in `OFFEN.md`,
 `ERINNERUNG.md`, `WAS_DU_NOCH_TUN_MUSST.md`, `BETA_BEREITSCHAFT.md` und
 `LAUNCH_CHECKLISTE.md`. Diese Dateien bleiben als Geschichte.
@@ -34,7 +34,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | A3 | Umgebung `produktion` in allen vier Repos: dich als Prüfer eintragen, nur `main` zulassen, SSH-Schlüssel nur als Umgebungs-Secrets, Repo-Secrets und `CONTABO2_SSH_KEY` löschen | 14.10.2026 | teilweise | In Aequitas warten Deploys auf deine Freigabe. Für App, proof-server und biometric war die Prüferregel am 27.11. noch offen. Ob die Secrets umgezogen sind, kann eine Sitzung nicht sehen. `docs/SERVER_FREIGABE.md` |
 | A4 | Railway-Token in Railway widerrufen und das Secret löschen | 14.09.2026 | prüfen | Railway ist seit dem 14.09. abgeschaltet. `docs/SERVER_FREIGABE.md`, Abschnitt „Offen“ |
 | A5 | GitHub-Organisation mit zwei Inhabern und Pflicht-2FA | 03.11.2026 | offen | Alles hängt heute an einem Konto (Befund H4). `docs/GITHUB_ORGANISATION.md` |
-| A6 | Notfallplan ausfüllen: Vertrauensperson, Ort der versiegelten Schlüssel und Codes | 02.12.2026 | offen | Entwurf seit 03.12.: `docs/NOTFALLPLAN.md` (noch auf dem Zweig `claude/weiter-2ttz7w`). Die Lücken füllst nur du, nicht im Repo. |
+| A6 | Notfallplan ausfüllen: Vertrauensperson, Ort der versiegelten Schlüssel und Codes | 02.12.2026 | offen | Entwurf: `docs/NOTFALLPLAN.md`, seit #710 auf `main`. Die Lücken füllst nur du, nicht im Repo. |
 | A7 | Signierschlüssel des Validators von deiner persönlichen Wallet trennen (`RELAYER_PRIVATE_KEY`) | 01.09.2026 | prüfen | Am 24.10. war es derselbe Schlüssel. Seit dem Neustart vom 15.11. nicht neu geprüft. Wechsel ändert die Identität des Erzeugers, also nicht kurz vor einem Start. |
 | A8 | IPv6 und docker-proxy auf C1: `ss -ltnp 'sport = :8080'`. Steht dort `docker-proxy` auf `[::]:8080`, Port 8080 nur auf IPv4 veröffentlichen. Für 80/443 gilt dasselbe: Nimmt docker-proxy IPv6 an, zählen alle IPv6-Nutzer unter einer Adresse und bremsen einander aus. Abhilfe: IPv6 im Docker-Netz einschalten oder `"userland-proxy": false` in `/etc/docker/daemon.json` | 08.10.2026 | prüfen | `docs/OFFEN.md`, Abschnitte „Ratenbegrenzung“ (MEDIUM-5) und „Betrieb – bei dir“ |
 | A9 | `coordinator_keys` und `validator_keys` auf C1 auf Schlüssel kleiner Ordnung prüfen | 08.10.2026 | prüfen | wie A8 |
@@ -49,6 +49,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | # | Punkt | Seit | Status | Fertig heißt, Anleitung |
 |---|---|---|---|---|
 | B1 | Externer Dienst fragt `https://aequitas.digital/api/wache` alle 5 Minuten ab und alarmiert dich unabhängig von GitHub | 14.10.2026 | offen | Die Wache auf GitHub läuft im Mittel nur 3,4-mal am Tag (Befund M1). Ein Totalausfall von C1 kann sonst einen halben Tag unbemerkt bleiben. Die Seite antwortet bei Rot mit 503. |
+| B2 | Den Knoten auf wiederholte Neustarts mit `[ROLLBACK] ✗` im Log überwachen | 04.12.2026 | offen | Gilt nach einem Deploy mit Kern 2 (#712): Scheitert nach einem Fehler das Zurückrollen, startet der Knoten unter der Sperre neu. Unter Datenbankdruck kann schon ein gewöhnlicher Fehlerfall so einen Neustart auslösen (Prüfung von #712, Befund 2). Vorher hieß der Log-Text `[ATOMIC] CRITICAL` oder `[REPLAY] CRITICAL`; eine Überwachung auf die alten Texte muss angepasst werden (Hinweis 4). Fertig heißt: Mehrere Neustarts hintereinander lösen einen Alarm aus. |
 
 ## C. Recht und Datenschutz
 
@@ -69,7 +70,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | D2 | Ein zweiter, technisch fähiger Mensch liest Kern-PRs vor dem Merge | 02.12.2026 | offen | Zum Beispiel eine bezahlte Go-Entwicklerin für ein paar Stunden pro Woche. |
 | D3 | Eine Ökonomin oder ein Ökonom liest die Wirtschaftsregeln gegen | 03.10.2026 | offen | `WIRTSCHAFT_ZAHLENPRUEFUNG.md`, `GRUNDPFEILER.md` |
 | D4 | Über die PRs der Fehlerbehebung entscheiden | 02.12.2026 | erledigt 03.12.2026 | Antwort: „Alles ausdrücklich erlauben“. PRs offen: Aequitas-App #159, biometric #134, proof-server #37, Doku-PR in Aequitas. Die sechs Kern-Commits folgen je einzeln, ein PR pro Tag (Übergabe). |
-| D5 | Fertige PRs mergen oder der Sitzung das Mergen erlauben | 03.12.2026 | offen | Trotz „Alles ausdrücklich erlauben“ verweigert der Auto-Modus der Sitzung den Merge-Befehl (03.12., proof-server #37). Empfohlen: Du mergst selbst, **immer mit „Squash and merge“** (nie „Create a merge commit“ oder „Rebase and merge“, siehe A14), nur bei grüner, fertiger CI und mit Prüfkommentar. Bei Kern-PRs gilt zusätzlich Regel 3 aus `AGENTS.md`: höchstens einer pro Tag, frühestens am Kalendertag nach dem Öffnen, nie zwei zusammen. Welche PRs bereit sind, steht in der Übergabe. Erlaubst du stattdessen der Sitzung das Mergen, dann so eng wie möglich: nur den Squash-Merge dieses einen Repos, als Regel unter `permissions.allow` in `.claude/settings.json` des Repos. Sie wirkt nur in Sitzungen mit genau einem Repo, und die Regeln 2 und 3 hängen dann allein an der Sitzung. Jede Änderung an `.claude/settings.json` bekommt wie eine Regeländerung eine eigene Prüfung. |
+| D5 | Fertige PRs mergen oder der Sitzung das Mergen erlauben | 03.12.2026 | erledigt 03.12.2026 | Deine Antwort: „Mergen und App bauen sobald fertig“. Seitdem mergt die Sitzung selbst, **immer mit „Squash and merge“** und der vollen SHA (A14), nur bei grüner, fertiger CI und mit einem Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund. Bei Kern-PRs gilt zusätzlich Regel 3 aus `AGENTS.md`: höchstens einer pro Tag, frühestens am Kalendertag nach dem Öffnen, nie zwei zusammen. Veröffentlicht wird weiter nur auf dein ausdrückliches Wort. |
 
 ## E. Betrieb und Netz
 
@@ -82,6 +83,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | E5 | Play Store: Konto, 12 Tester über 14 Tage, Bildschirmfotos | 13.09.2026 | offen | Texte und Anleitung liegen in der App: `store/PLAY_STORE.md`, `store/play/`. |
 | E6 | Eintrag der Chain-ID 19260930 bei ethereum-lists einreichen | 17.10.2026 | prüfen | `docs/ETHEREUM_LISTS_PR.md` |
 | E7 | **Umzug von C1 auf einen kleineren Server am 23.12.2026** | 22.11.2026 | offen | Ablauf, Abnahme und Rückweg: `docs/UMZUG_C1_2026-12-23.md`. Bis 22.12.: messen, bestellen, prüfen, proben, DNS-TTL senken, Sicherungen. Der Ziel-PR ändert auch Kern-Dateien (`p2p.go`, `sync_blocks.go`). Deshalb gilt Regel 3 aus AGENTS.md: spätestens am 22.12. öffnen, eigene Sicherheitsprüfung, am 23.12. kein anderer Kern-PR. |
+| E8 | App 1.35.1 signieren und veröffentlichen | 04.12.2026 | offen | Release-Bau Lauf 47287012757 auf `aequitas-app` `767c761`: `build` grün, `signieren` wartet auf deine Freigabe der Umgebung `app-signatur`: https://github.com/hanoi96international-gif/Aequitas-App/actions/runs/47287012757. Danach veröffentlicht `release-apk.yml` nur auf dein ausdrückliches Wort. |
 
 ## F. Geparkt, bis die Fehler behoben sind (Auftrag vom 02.12.2026)
 
