@@ -44,10 +44,14 @@ Stand: 04.12.2026 abends, nach #716 (Zweig `claude/wonderful-gates-tmdapw` in al
 - **Gemergt am 03. und 04.12.** (zuletzt #715, #716 = Kern 3 bis 9, biometric
   #135 und #136): Liste in `docs/archiv/`. Damit sind alle Kern-Commits aus
   `claude/weiter-2ttz7w` (Kern 1 bis 9) auf `main`.
-- **Offen:**
-  - dieser PR (kein Kern): Nachzug zur Prüfung von #714 (CI `db-tests`) und
-    Doku. Prüfsitzung, CI, Merge (D5).
-  - biometric, proof-server, App: nichts offen (biometric #135 und #136 gemergt).
+- **Offen,** nacheinander über den Zweig der Sitzung:
+  1. #717 (kein Kern): Nachzug zur Prüfung von #714 (CI `db-tests`) und diese
+     Übergabe. Prüfsitzung, CI, Merge (D5).
+  2. Danach der Kern-PR „Schreibsperren, Teil 1“ (Schritt 1 unten): zwei Commits,
+     +101/−65, lokal grün. Merge frühestens am Kalendertag nach dem Öffnen
+     (Regel 3). Fehlt er auf GitHub, hat ihn der Betreiber als Patch
+     `kern_sperren_teil1.patch` (04.12., `git am` auf `main` nach #717).
+  - biometric, proof-server, App: nichts offen.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
   am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen.
@@ -56,21 +60,17 @@ Stand: 04.12.2026 abends, nach #716 (Zweig `claude/wonderful-gates-tmdapw` in al
 
 1. **17 Schreibsperren ohne `defer`** (`sperreOhneDefer`, 15 Funktionen). Kein
    bloßes `defer` (nach einer Panik gäbe es einen halben Zustand frei): Ändert der
-   Code unter der Sperre nichts, was andere lesen, reicht `defer` (Nachweis wie
-   Kern 3), sonst Neustart unter der Sperre (`cs.mu`: `zustandAendern` in
-   `atomic_abschluss.go`; für `dag.mu` fehlt das Gegenstück). `AddPeerBlock` (2
-   Stellen, „Fix 2“) zuletzt und vorsichtig. Missbrauchstest je Muster: Panik
-   unter der Sperre, dann Neustart (wie `zurueckrollen_neustart_test.go`).
-   Erster Kern-PR nach der Ausnahme: Regel 3 gilt wieder. Gelesen (04.12.):
-   Ein `defer` reicht, weil nach einer Panik kein halber Zustand bleibt, bei
-   `prefetchParentsFromDB`, `prefetchMergeSetFromDB` (fertige Blöcke in den
-   Cache), `gemeinsameAuftragsNonce` (Konto laden), `ExportSnapshot` (liest
-   nur) und `registerAndDiscover` (je ein Map-Eintrag). Nicht bei
-   `flushPoolAccountsIfDirty`: Das `defer` steht schon da, aber nach dem
-   Speichern setzt der Code die `Version` der Konten im Speicher; eine Panik
-   dazwischen ließe sie hinter der Datenbank. Als eigener Commit dazu der
-   niedrige Befund der Prüfung von #716 (Kommentare in `replayTransactions`,
-   `OFFEN.md`).
+   Code unter der Sperre nichts, was andere lesen, oder bleibt nach einer Panik
+   kein halber Zustand, reicht `defer` (Nachweis wie Kern 3), sonst Neustart unter
+   der Sperre (`cs.mu`: `zustandAendern` in `atomic_abschluss.go`; für `dag.mu`
+   fehlt das Gegenstück). `AddPeerBlock` (2 Stellen, „Fix 2“) zuletzt und
+   vorsichtig. Missbrauchstest je Muster: Panik unter der Sperre, dann Neustart
+   (wie `zurueckrollen_neustart_test.go`). **Teil 1** („Offen“ oben): `defer` bei
+   `prefetchParentsFromDB`, `prefetchMergeSetFromDB`, `gemeinsameAuftragsNonce`,
+   `ExportSnapshot` und `registerAndDiscover`, dazu die Kommentare in
+   `replayTransactions` (Prüfung von #716, niedrig 1). Nicht bei
+   `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die `Version`
+   der Konten im Speicher; eine Panik dazwischen ließe sie hinter der Datenbank.
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
    „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer dem
    Gateway. Zuerst klären, wie der Knoten seinen Proxy sicher erkennt (Caddy in
