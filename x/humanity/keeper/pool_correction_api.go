@@ -14,6 +14,10 @@ import (
 // freigeben laesst. Ihn zu setzen verlangt Zugriff auf die Datenbank der Box.
 const poolCorrectionAllowKey = "allow_pool_correction"
 
+// poolCorrectionRumpfGrenze: so viele Byte liest handlePoolCorrection
+// hoechstens aus dem Rumpf der Anfrage.
+const poolCorrectionRumpfGrenze = 4 << 10
+
 // handlePoolCorrection loest die einmalige Korrektur eines Ueberschusses aus,
 // der vor den Reihenfolge-Korrekturen vom 20.08.2026 entstanden ist.
 //
@@ -82,6 +86,8 @@ func (a *APIServer) handlePoolCorrection(w http.ResponseWriter, r *http.Request)
 		BurnTUSD float64 `json:"burn_tusd"`
 		Confirm  string  `json:"confirm"`
 	}
+	// Der Rumpf traegt nur drei kurze Felder; ein laengerer ist unlesbar.
+	r.Body = http.MaxBytesReader(w, r.Body, poolCorrectionRumpfGrenze)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"unlesbarer Rumpf"}`, http.StatusBadRequest)
 		return

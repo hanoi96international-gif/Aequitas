@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -1351,9 +1353,15 @@ func schnappschussAdresseAusPeer() string {
 	return u.Scheme + "://" + u.Host + "/api/snapshot"
 }
 
+// signieradresseAntwortGrenze: so viele Byte liest signieradresseVomPeer
+// hoechstens aus /api/status des Peers (wie antwortGrenzeStatus im keeper).
+const signieradresseAntwortGrenze = 1 << 20
+
 // signieradresseVomPeer fragt beim konfigurierten Peer nach, mit welcher
 // Adresse er Bloecke signiert. Nur fuer den Erststart eines leeren Knotens;
-// ein gesetztes BOOTSTRAP_SIGNER wird davon nie angefasst.
+// ein gesetztes BOOTSTRAP_SIGNER wird davon nie angefasst. Die Antwort liest
+// es hoechstens signieradresseAntwortGrenze Byte weit; eine laengere oder
+// abgebrochene Antwort ergibt "" wie eine unlesbare.
 func signieradresseVomPeer() string {
 	basis := schnappschussAdresseAusPeer()
 	if basis == "" {
@@ -1366,12 +1374,16 @@ func signieradresseVomPeer() string {
 		return ""
 	}
 	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, signieradresseAntwortGrenze+1))
+	if err != nil || len(body) > signieradresseAntwortGrenze {
+		return ""
+	}
 	var st struct {
 		Proposer  string `json:"proposer"`
 		Validator string `json:"validator_address"`
 		NodeAddr  string `json:"node_address"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&st) != nil {
+	if json.NewDecoder(bytes.NewReader(body)).Decode(&st) != nil {
 		return ""
 	}
 	for _, k := range []string{st.Proposer, st.Validator, st.NodeAddr} {
