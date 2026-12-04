@@ -8888,7 +8888,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// vorbehalt_ausfuehrung, kappung, validator_bindung und
 	// checkpoint_zertifikat. Die uebrigen Stellen, die ueberspringen, nennt
 	// die Liste im Zweig unten (fehlende Felder, register_human, schon
-	// angewandte Ausschuettungsrunden und Strafen). Zwei Knoten, die
+	// angewandte Ausschuettungsrunden, Strafen und Abrechnungen). Zwei Knoten, die
 	// verschieden ueberspringen, bleiben verschieden; sichtbar macht das nur
 	// dieser Vergleich. Mit
 	// einem einzigen annehmenden Knoten (annahme_tor.go) entsteht das nicht.
@@ -8942,8 +8942,9 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			//     uebersprungen, der Block laeuft weiter.
 			//   - Transaktionen einer Ausschuettungsrunde, die schon angewandt
 			//     ist (distributionRoundToSkip, isDistributionRoundTxType),
-			//     und eine Strafe, die schon abgezogen ist
-			//     (slash_equivocation): uebersprungen.
+			//     eine Strafe, die schon abgezogen ist (slash_equivocation),
+			//     und eine Abrechnung, die schon erledigt ist (slash_abrechnung,
+			//     errAbrechnungSchonErledigt): uebersprungen.
 			//   - unbekannte Transaktionsarten: hardFailure (nicht still
 			//     uebersprungen)
 			//
