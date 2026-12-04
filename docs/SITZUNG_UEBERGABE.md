@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tmdapw` in allen vier Repos).
+Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
 
 ## Aufträge des Betreibers
 
@@ -24,12 +24,12 @@ Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tm
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
   Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund,
   „Squash and merge“ mit der vollen SHA. Kern-PRs zusätzlich nach Regel 3.
-- **Die Ausnahme von Regel 3 ist verbraucht** (04.12., Wortlaut oben, D5): Kern 2
-  ging als #712 am Tag des Öffnens, Kern 3 bis 9 als **ein** PR (#716, ein
-  Commit je Kern, ohne Abkühlzeit und über dem Richtwert von 400 Zeilen). Für
-  jeden weiteren Kern-PR gilt Regel 3 wieder: einzeln, höchstens einer pro Tag,
-  Merge frühestens am Kalendertag nach dem Öffnen, etwa 400 Zeilen; außer der
-  Betreiber sagt es anders.
+- **Neue Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen
+  und du darfst bis wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne
+  abkühlpjase“. Die Kern-PRs der Fehlerbehebung (Schritte unten) brauchen keine
+  Abkühlzeit mehr und dürfen am selben Tag gemergt werden. Es bleiben: ein
+  Kern-PR je Thema, etwa 400 Zeilen, CI grün und fertig, Prüfkommentar einer
+  anderen Sitzung ohne hohen oder mittleren Befund, Wortlaut im PR.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
@@ -44,16 +44,9 @@ Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tm
 - **Gemergt am 03. und 04.12.** (zuletzt #715, #716 = Kern 3 bis 9, biometric
   #135 und #136): Liste in `docs/archiv/`. Damit sind alle Kern-Commits aus
   `claude/weiter-2ttz7w` (Kern 1 bis 9) auf `main`.
-- **Offen,** nacheinander über den Zweig der Sitzung:
-  1. #717 (kein Kern): Nachzug zur Prüfung von #714 (CI `db-tests`) und diese
-     Übergabe. Um 20:55 UTC: CI von `ac070a8a` grün bis auf `db-tests` (lief
-     noch), kein Prüfkommentar. Der Kopf danach ändert nur Übergabe und `OFFEN.md`.
-     CI und Prüfkommentar zum letzten Kopf abwarten (fehlt er: neue Prüfsitzung).
-  2. Danach der Kern-PR „Schreibsperren, Teil 1“ (Schritt 1 unten): zwei Commits,
-     +101/−65, lokal grün. Merge frühestens am Kalendertag nach dem Öffnen
-     (Regel 3). Er ist nicht auf GitHub: Der Betreiber hat ihn als Patch
-     `kern_sperren_teil1.patch` (`git am` auf `main` nach #717), PR-Text und
-     Prüfauftrag als `kern_sperren_teil1_pr.md` (04.12.).
+- **Offen:** nichts. #717 (Nachzug zu #714) und #718 (Kern „Schreibsperren,
+  Teil 1“, Prüfung ohne hohen oder mittleren Befund; niedrig 1: `slash_abrechnung`
+  fehlt in der Kommentarliste von `replayTransactions`) sind am 04.12. gemergt.
   - biometric, proof-server, App: nichts offen.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
@@ -61,21 +54,22 @@ Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tm
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-1. **17 Schreibsperren ohne `defer`** (`sperreOhneDefer`, 15 Funktionen). Kein
+1. **Schreibsperren ohne `defer`** (`sperreOhneDefer`: nach #718 noch 12 Stellen in
+   10 Funktionen). Kein
    bloßes `defer` (nach einer Panik gäbe es einen halben Zustand frei): Ändert der
    Code unter der Sperre nichts, was andere lesen, oder bleibt nach einer Panik
    kein halber Zustand, reicht `defer` (Nachweis wie Kern 3), sonst Neustart unter
    der Sperre (`cs.mu`: `zustandAendern` in `atomic_abschluss.go`; für `dag.mu`
    fehlt das Gegenstück). `AddPeerBlock` (2 Stellen, „Fix 2“) zuletzt und
    vorsichtig. Missbrauchstest je Muster: Panik unter der Sperre, dann Neustart
-   (wie `zurueckrollen_neustart_test.go`). **Teil 1** („Offen“ oben): `defer` bei
-   `prefetchParentsFromDB`, `prefetchMergeSetFromDB`, `gemeinsameAuftragsNonce`,
-   `ExportSnapshot` und `registerAndDiscover`, dazu die Kommentare in
-   `replayTransactions` (Prüfung von #716, niedrig 1). Nicht bei
+   (wie `zurueckrollen_neustart_test.go`). **Teil 1 ist gemergt** (#718).
+   Nicht bei
    `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die `Version`
    der Konten im Speicher; eine Panik dazwischen ließe sie hinter der Datenbank.
    Schon vorher da: `shardedAccounts.Range` gibt die Sperre eines Shards ohne
-   `defer` frei (`OFFEN.md`, Code 7b); im PR-Text von Teil 1 unter „Nicht hier“.
+   `defer` frei (`OFFEN.md`, Code 7b).
+   Dazu aus #718 („Nicht hier“): `io.ReadAll` ohne Größengrenze in
+   `registerAndDiscover` und `proofServerStatusRunde`.
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
    „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer dem
    Gateway. Zuerst klären, wie der Knoten seinen Proxy sicher erkennt (Caddy in
