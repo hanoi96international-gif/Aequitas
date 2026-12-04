@@ -44,9 +44,13 @@ Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
 - **Gemergt am 03. und 04.12.** (zuletzt #715, #716 = Kern 3 bis 9, biometric
   #135 und #136): Liste in `docs/archiv/`. Damit sind alle Kern-Commits aus
   `claude/weiter-2ttz7w` (Kern 1 bis 9) auf `main`.
-- **Offen:** nichts. #717 (Nachzug zu #714) und #718 (Kern „Schreibsperren,
-  Teil 1“, Prüfung ohne hohen oder mittleren Befund; niedrig 1: `slash_abrechnung`
-  fehlt in der Kommentarliste von `replayTransactions`) sind am 04.12. gemergt.
+- **Offen** (04.12., 22:40 UTC, Sitzung am Limit): beide brauchen eine
+  **Prüfsitzung** (andere Sitzung) und grüne CI, dann Merge ohne Abkühlzeit.
+  1. #719 (kein Kern): Ausnahme von Regel 3 in D5, diese Übergabe.
+  2. #720 (Kern, Zweig `claude/kern-antwortgrenze`): Antworten anderer Dienste
+     nur bis zu einer festen Größe (`antwort_grenze.go`, 8 Stellen, Quelltext-
+     Wache), dazu Kommentar `slash_abrechnung` (niedrig 1 aus #718). Lokal grün.
+  #717 und #718 sind am 04.12. gemergt.
   - biometric, proof-server, App: nichts offen.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
@@ -72,8 +76,19 @@ Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
    `registerAndDiscover` und `proofServerStatusRunde`.
 2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
    „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer dem
-   Gateway. Zuerst klären, wie der Knoten seinen Proxy sicher erkennt (Caddy in
-   `aequitas-net`, `deploy/`); Angriffstest: ein anderer Container setzt den Kopf.
+   Gateway. Entwurf (noch nicht im Repo): neue Datei `vertrauter_proxy.go`,
+   `VERTRAUTER_PROXY` (Komma-Liste aus Namen oder IPs, ohne Variable
+   `aequitas-caddy`, der Container in `deploy/caddy-neuer-server.sh`), per
+   Docker-DNS aufgelöst, Stand 30 s gültig, genau eine Anfrage löst neu auf
+   (`TryLock`), höchstens 8 Namen und 64 Adressen, Aufloesen mit 2 s Frist.
+   `kopfQuelleVertrauenswuerdig` verlangt zusätzlich Loopback oder eine Adresse
+   des Proxys. Fail-closed: nicht auflösbar → Kopf nur von Loopback und festen
+   IPs, Wechsel gemeldet. Für die alten Tests in einer `init()` des Tests
+   `istEigenerProxy` auf „alle“ setzen (sie prüfen CGNAT und Gateway), neue Tests
+   setzen echte Adressen; Angriffstest: Container 10.0.0.6 setzt den Kopf, der
+   Proxy ist 10.0.0.5. Vor dem Deploy prüfen, dass der Knoten im Netz
+   `aequitas-net` den Namen `aequitas-caddy` auflöst, sonst zählen alle Nutzer
+   unter Caddy.
 3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
    Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
    Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
