@@ -123,3 +123,31 @@ func TestVertrauterProxy_Grenzen(t *testing.T) {
 		t.Fatalf("Stand nicht wiederverwendet: %d Aufloesungen", n)
 	}
 }
+
+// Ein Kopf vom Gateway wird mit der echten Pruefung gezaehlt, auch wenn das
+// Gateway nicht in VERTRAUTER_PROXY steht (Pruefung von #721, niedrig 1).
+// Ein fremder Container zaehlt nicht als Gateway, der eigene Proxy weiter
+// als Proxy.
+func TestVertrauterProxy_KopfVomGatewayWirdGezaehlt(t *testing.T) {
+	echterProxy(t, "10.0.0.5", func(context.Context, string) ([]net.IPAddr, error) {
+		t.Error("eine feste Adresse darf kein DNS ausloesen")
+		return nil, errors.New("unerwartet")
+	})
+	gatewaysSetzen(t, testGateways)
+	vorher := xffVomGatewayVerworfen.Load()
+	if got := anfrageVon("172.18.0.1:4711", "203.0.113.9"); got != "172.18.0.1" {
+		t.Fatalf("Gateway: clientIP = %q, erwartet 172.18.0.1", got)
+	}
+	if n := xffVomGatewayVerworfen.Load() - vorher; n != 1 {
+		t.Fatalf("Kopf vom Gateway: %d gezaehlt, erwartet 1", n)
+	}
+	if got := anfrageVon("10.0.0.6:4711", "203.0.113.9"); got != "10.0.0.6" {
+		t.Fatalf("fremder Container: clientIP = %q, erwartet 10.0.0.6", got)
+	}
+	if got := anfrageVon("10.0.0.5:4711", "203.0.113.9"); got != "203.0.113.9" {
+		t.Fatalf("eigener Proxy: clientIP = %q, erwartet 203.0.113.9", got)
+	}
+	if n := xffVomGatewayVerworfen.Load() - vorher; n != 1 {
+		t.Fatalf("nach fremdem Container und eigenem Proxy: %d gezaehlt, erwartet 1", n)
+	}
+}

@@ -588,6 +588,7 @@ func TestWeiterleitungNachweis_GescheiterteSperrenGueltigeNicht(t *testing.T) {
 // Leitung): drei Schreibweisen derselben Adresse zaehlen zusammen (Pruefung
 // von #319, INFO-27).
 func TestErneuerung_AbsenderNormalisiertLokal(t *testing.T) {
+	jederPrivateIstProxy(t)
 	stagedGrantActivationOverride.Store(1)
 	t.Cleanup(func() { stagedGrantActivationOverride.Store(0) })
 	mux := (&APIServer{state: newTestState()}).buildMux()
@@ -673,6 +674,7 @@ func TestWeiterleitungNachweis_VorDemStichtagNichtWeitergeleitet(t *testing.T) {
 // Proxy), nie unter dem Folger allein (Pruefung von #319, INFO-23). Ein
 // Absender ohne IP wird nicht weitergeleitet (400, INFO-25).
 func TestWeiterleitungNachweis_AbsenderNormalisiert(t *testing.T) {
+	jederPrivateIstProxy(t)
 	p := neuesFolgerPaar(t, true)
 	tcp := "172.18.0.5"
 	p.leeren(t, tcp, "203.0.113.152")
