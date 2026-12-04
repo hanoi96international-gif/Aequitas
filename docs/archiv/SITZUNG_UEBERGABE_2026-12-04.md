@@ -18,6 +18,12 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
 | Aequitas-App | #166 | Nachzug zur Prüfung von #165: Der Wächter weist `add` auch auf einem Empfänger ab; seine Laufzeit wächst nicht mehr mit dem Quadrat der Länge |
 | Aequitas-App | #167 | Nachzug zur Prüfung von #166: Die Ausnahme `sockets.add(s)` gilt nur als eigene Anweisung |
 | Aequitas-App | #168 | Nachzug zur Prüfung von #167: „}“ vor `sockets.add(s)` zählt nicht (Befehlskette `foo {} sockets.add(s)`) |
+| Aequitas-App | #169 | Nachzug zur Prüfung von #168: Der Wächter zerlegt wie Groovy (Slashy-Strings, `\r`, dreifache Zeichenketten). Befund 1 (mittel) der ersten Prüfung in `ab533a6` behoben. Gemergt hat die Prüfsitzung des Nachtrags auf das Wort des Betreibers, nach grüner CI (`17467b3b`) |
+
+Die Übergabe, die diese Prüfsitzung auf dasselbe Wort schrieb, wurde
+Aequitas #713. Auf dessen Zweig kam danach, auf das Wort des Betreibers, der
+vollständige Doku-Stand dieser Sitzung (bis dahin nur als Patch beim
+Betreiber).
 
 ## App-Bau 1.35.1
 

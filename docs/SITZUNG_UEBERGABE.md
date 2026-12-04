@@ -38,10 +38,9 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
   - Aequitas #712 = Kern 2, Kopf `e47c998163677919f2f04a93e0c0684750eda7d8`:
     CI grün (16/16), Prüfkommentar ohne hohen oder mittleren Befund. Merge
     frühestens am 05.12. (UTC). Befunde: Fehler beheben, Punkt 4, und B2.
-  - Aequitas-App #169 (Wächter zerlegt wie Groovy, Befund 1 aus #168): mittlerer
-    Befund der Prüfung von `e63d8a0` behoben in `ab533a6`. Kopf jetzt
-    `ab533a686175f2e1e5d92fa74d14da900ee484c6`, Prüfsitzung zum Nachtrag läuft.
-  - Dieser Doku-PR. Er geht über den Sitzungszweig, sobald #712 gemergt ist.
+  - Dieser Doku-PR, Aequitas #713, Zweig `claude/uebergabe-0412-1796397935`
+    (auf Wort des Betreibers vom 04.12., nicht der Sitzungszweig): Prüfsitzung,
+    CI, Merge nach D5.
 
 ## Kern-PRs, je einzeln in dieser Reihenfolge
 
@@ -97,10 +96,11 @@ Stand: 04.12.2026 (Zweig `claude/great-cerf-hpnx5e` in allen vier Repos).
    je Stichtag ein Kern-PR samt Wächter, Test, `ci.yml`-Zeile und `/api/status`-
    Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Nach Kern 1–9.
 7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
-   - App, nach #169: GString-Lücke im Wächter (`OFFEN.md`). Der Code liegt als
-     `gstring-wip.patch` beim Betreiber (auf `ab533a6`, Jest grün); es fehlen
-     Groovy-Nachprüfung, Gegenproben und die ganze CI. Dazu: `release-apk.yml`
-     nennt im Kommentar ~85 MB, die APK hat seit 1.34.0 265 MB.
+   - App: GString-Lücke im Wächter (`OFFEN.md`), der nächste App-PR. Der Code
+     ist fertig und nachgeprüft (Groovy 3.0.24, sechs Gegenproben, lokale CI
+     grün); dazu der Hinweis der Prüfung von #169 (Gutfall mit `"""` und vier
+     oder fünf Anführungszeichen). Dazu: `release-apk.yml` nennt im Kommentar
+     ~85 MB, die APK hat seit 1.34.0 265 MB.
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
    - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org` im
