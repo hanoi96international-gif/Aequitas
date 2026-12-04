@@ -19,8 +19,13 @@ func testGateways() (map[string]bool, error) {
 	return map[string]bool{"172.18.0.1": true, "fd00::1": true}, nil
 }
 
+// Die alten Tests pruefen CGNAT, Gateway und die Auswahl des Eintrags; fuer
+// sie gilt jede private Adresse als eigener Proxy. Welche Adresse der eigene
+// Proxy ist, pruefen die Tests in vertrauter_proxy_test.go mit der echten
+// Funktion.
 func init() {
 	eigeneGatewaysLesen = testGateways
+	istEigenerProxy = func(net.IP) bool { return true }
 }
 
 func gatewaysSetzen(t *testing.T, f func() (map[string]bool, error)) {
