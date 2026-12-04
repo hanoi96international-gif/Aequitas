@@ -1,7 +1,6 @@
 package keeper
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -1020,7 +1019,7 @@ func fetchPrimaryHeight(primaryURL string) (int64, bool) {
 		return 0, false
 	}
 	var status primaryStatusResponse
-	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
+	if err := antwortDekodieren(resp.Body, antwortGrenzeStatus, &status); err != nil {
 		return 0, false
 	}
 	return status.Height, true
@@ -1037,7 +1036,7 @@ func fetchPrimaryBlockHash(primaryURL string, height int64) (string, bool) {
 		return "", false
 	}
 	var block Block
-	if err := json.NewDecoder(resp.Body).Decode(&block); err != nil {
+	if err := antwortDekodieren(resp.Body, antwortGrenzeBlock, &block); err != nil {
 		return "", false
 	}
 	return block.Hash, true

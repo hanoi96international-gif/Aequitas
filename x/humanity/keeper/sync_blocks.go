@@ -3020,7 +3020,13 @@ func (dag *BlockDAG) registerAndDiscover(selfURL, primaryURL string) bool {
 	// validator" check forever — visible only as "stuck at block 1", with no
 	// indication why, since the actual rejection reason (this 403) was never
 	// logged on the secondary's side at all.
-	bodyBytes, _ := io.ReadAll(resp.Body)
+	bodyBytes, lesErr := antwortLesen(resp.Body, antwortGrenzeStatus)
+	if lesErr != nil {
+		// Zu gross oder abgebrochen: wie eine abgelehnte Registrierung, der
+		// Wiederholungslauf von StartPeerDiscovery versucht es spaeter.
+		fmt.Printf("[PEERS] ✗ Antwort von %s auf die Registrierung nicht lesbar: %v — neuer Versuch spaeter\n", primaryURL, lesErr)
+		return false
+	}
 	if resp.StatusCode != http.StatusOK {
 		// FIX (durable fix, 2026-07-09): this used to be a one-shot attempt
 		// with no retry anywhere — a transient failure (rate limit, brief
@@ -3236,7 +3242,7 @@ func (dag *BlockDAG) fetchAndSetSyncTarget(seeds []string) {
 			continue
 		}
 		var h healthResp
-		if err := json.NewDecoder(resp.Body).Decode(&h); err != nil {
+		if err := antwortDekodieren(resp.Body, antwortGrenzeStatus, &h); err != nil {
 			// Same reasoning as the unreachable case above: a seed that
 			// answered with something this node cannot parse has told it
 			// nothing about its height, so it cannot count as "caught up".
