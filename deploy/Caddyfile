@@ -57,9 +57,13 @@ aequitas.digital, www.aequitas.digital {
 	#
 	# X-Forwarded-For: Caddy sets it, and the node's clientIP()
 	# (x/humanity/keeper/register.go) only trusts that header when the TCP peer
-	# is private/loopback — i.e. exactly this proxy. That pairing is what makes
-	# the per-IP rate limits count real client IPs instead of filing every
-	# request under one address. Do not widen it.
+	# is loopback or an address of its own proxy: the entries of
+	# VERTRAUTER_PROXY, by default the container name `aequitas-caddy`
+	# (x/humanity/keeper/vertrauter_proxy.go), never another container on
+	# `aequitas-net`. So this container must keep that name, or the node must
+	# set VERTRAUTER_PROXY. That pairing is what makes the per-IP rate limits
+	# count real client IPs instead of filing every request under one address.
+	# Do not widen it.
 	reverse_proxy aequitas-node:8080
 
 	# Compression is deliberately NOT enabled. The node already spends

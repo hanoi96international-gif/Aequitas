@@ -5,7 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
+Stand: 04.12.2026, 23:50 UTC. Kein PR offen, in keinem der vier Repos. Weiter mit
+Schritt 1 unten.
 
 ## Aufträge des Betreibers
 
@@ -24,10 +25,9 @@ Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
   Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund,
   „Squash and merge“ mit der vollen SHA. Kern-PRs zusätzlich nach Regel 3.
-- **Neue Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen
-  und du darfst bis wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne
-  abkühlpjase“. Die Kern-PRs der Fehlerbehebung (Schritte unten) brauchen keine
-  Abkühlzeit mehr und dürfen am selben Tag gemergt werden. Es bleiben: ein
+- **Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen und
+  du darfst bis wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne
+  abkühlpjase“. Kern-PRs der Fehlerbehebung ohne Abkühlzeit. Es bleiben: ein
   Kern-PR je Thema, etwa 400 Zeilen, CI grün und fertig, Prüfkommentar einer
   anderen Sitzung ohne hohen oder mittleren Befund, Wortlaut im PR.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
@@ -41,21 +41,11 @@ Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. und 04.12.** (zuletzt #715, #716 = Kern 3 bis 9, biometric
-  #135 und #136): Liste in `docs/archiv/`. Damit sind alle Kern-Commits aus
-  `claude/weiter-2ttz7w` (Kern 1 bis 9) auf `main`.
-- **Offen** (04.12., 22:40 UTC, Sitzung am Limit): beide brauchen eine
-  **Prüfsitzung** (andere Sitzung) und grüne CI, dann Merge ohne Abkühlzeit.
-  1. #719 (kein Kern): Ausnahme von Regel 3 in D5, diese Übergabe.
-  2. #720 (Kern, Zweig `claude/kern-antwortgrenze`): Antworten anderer Dienste
-     nur bis zu einer festen Größe (`antwort_grenze.go`, 8 Stellen, Quelltext-
-     Wache), dazu Kommentar `slash_abrechnung` (niedrig 1 aus #718). Lokal grün.
-  3. #721 (Kern, Zweig `claude/kern-xff-proxy`): `X-Forwarded-For` nur vom
-     eigenen Proxy (`vertrauter_proxy.go`, Schritt 2 unten erledigt). Lokal grün.
-     **Vor dem Deploy:** Knoten muss `aequitas-caddy` auflösen (PR-Text).
-  Prüfsitzung für alle drei läuft: `session_013bRLzECGJgjwrCWhgu9zmX`.
-  #717 und #718 sind am 04.12. gemergt.
-  - biometric, proof-server, App: nichts offen.
+- **Gemergt am 03. bis 05.12.** (Archiv vom 04.12.): zuletzt Kern #720, #723
+  (= #721), #724 und #725, dann der Doku-PR mit #719 und #722 (geschlossen).
+- **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
+  der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
+  `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
   am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen.
@@ -70,15 +60,16 @@ Stand: 04.12.2026, 22:10 UTC. #717 und #718 sind gemergt, kein PR offen.
    der Sperre (`cs.mu`: `zustandAendern` in `atomic_abschluss.go`; für `dag.mu`
    fehlt das Gegenstück). `AddPeerBlock` (2 Stellen, „Fix 2“) zuletzt und
    vorsichtig. Missbrauchstest je Muster: Panik unter der Sperre, dann Neustart
-   (wie `zurueckrollen_neustart_test.go`). **Teil 1 ist gemergt** (#718).
-   Nicht bei
-   `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die `Version`
-   der Konten im Speicher; eine Panik dazwischen ließe sie hinter der Datenbank.
+   (wie `zurueckrollen_neustart_test.go`). **Teil 1 ist gemergt** (#718). Nicht
+   bei `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die
+   `Version` der Konten im Speicher; eine Panik dazwischen ließe sie hinter der
+   Datenbank.
    Schon vorher da: `shardedAccounts.Range` gibt die Sperre eines Shards ohne
    `defer` frei (`OFFEN.md`, Code 7b).
-   Dazu aus #718 („Nicht hier“): `io.ReadAll` ohne Größengrenze in
-   `registerAndDiscover` und `proofServerStatusRunde`.
-2. **`X-Forwarded-For`:** erledigt mit #721 (offen, siehe oben).
+2. **Antwort des Seeds und `PeerRegistry`** (`OFFEN.md`, schon vorher da):
+   Eine Antwort ohne gültiges JSON gilt als Anmeldung mit leeren Listen;
+   `PeerRegistry` hat keine Obergrenze, räumt nie auf und nimmt Adressen aus
+   der Antwort des Seeds ohne `isAllowedPeerURL`. Ein Kern-PR.
 3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
    Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
    Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
@@ -153,3 +144,8 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Groovy-Fälle in echtem Groovy nachprüfen (`/opt/gradle-8.14.3/lib/groovy-3.0.24.jar`,
   wie im App-Bau), Testdateien mit node oder python erzeugen: Escapes aus
   Backslash, u und vier Hexziffern wandelt das Werkzeug vor bash um.
+- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR nach
+  einem Merge `main`: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
+  Prüfung gilt weiter), den alten mit Verweis schließen (#721 → #723).
+- **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe
+  an der Grenze): eine Prüfsitzung für mehrere PRs, im Hintergrund warten.
