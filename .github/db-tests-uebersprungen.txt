@@ -1,0 +1,24 @@
+# Tests des Pakets x/humanity/keeper, die sich im CI-Job db-tests mit t.Skip
+# ueberspringen duerfen (.github/workflows/ci.yml, scripts/db_tests_pruefen.sh).
+# Jeder andere Uebersprung macht den Job rot, ebenso ein Eintrag hier, der sich
+# nicht mehr ueberspringt. Ein Testname je Zeile, nach "#" der Grund.
+# Stand 04.12.2026: 13 Tests, jeder mit eigenem Opt-in.
+
+# Messungen, langsam und abhaengig von der Hardware
+TestBlockCostAtScale                          # AEQUITAS_BLOCK_SIZE_BENCH=1
+TestCompressedPayloadInsertCost               # AEQUITAS_BLOCK_SAVE_BENCH=1
+TestSaveBlockCostAtScale                      # AEQUITAS_BLOCK_SAVE_BENCH=1
+TestScalingUnknown_Ed25519BatchVerification   # AEQUITAS_SCALING_BENCH=1
+TestScalingUnknown_Ed25519VsSecp256k1         # AEQUITAS_SCALING_BENCH=1
+TestScalingUnknown_GCUnderAllocationLoad      # AEQUITAS_SCALING_BENCH=1
+TestScalingUnknown_SignatureVerification      # AEQUITAS_SCALING_BENCH=1
+TestScalingUnknown_WALFsyncOnThisHost         # AEQUITAS_SCALING_BENCH=1
+TestSustainedWAL_QueueConvergence             # AEQUITAS_WAL_SUSTAINED_BENCH=1 (Dauerlauf)
+TestVerteiltBreit                             # VERTEILT_BREIT=1 (120 Simulationslaeufe, rund 2 min)
+
+# Laeuft in einem eigenen Workflow
+TestWiederherstellung_Sicherung               # nur in wiederherstellung-ueben.yml (braucht die zurueckgespielte Sicherung)
+
+# Zeigen einen offenen Fehler (zwei Erzeuger, docs/ANALYSE_UEBERBLICK_2026-12-02.md, H3)
+TestZweiProduzenten_RealDB_KontenLaufenLeer   # AEQUITAS_REPRODUZIERE_DIVERGENZ=1
+TestZweiProduzenten_RealDB_VolleKonten        # AEQUITAS_REPRODUZIERE_DIVERGENZ=1
