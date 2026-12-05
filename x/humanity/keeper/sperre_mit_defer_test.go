@@ -54,6 +54,12 @@ import (
 // Geklammerte Aufrufe zaehlen wie ungeklammerte: (cs.mu.Lock)(),
 // (cs.mu).Lock() und defer (s.beiPanik)() (aufrufSelektor, ausdruck).
 //
+// Lock, Unlock, RLock, RUnlock, TryLock und TryRLock jeder Sperre stehen nur
+// als Aufruf ohne Argument. Ein Methodenwert (`u := cs.mu.Unlock; defer
+// u()`) oder Methodenausdruck (`(*sync.Mutex).Unlock(&cs.mu)`) ist ein Fund
+// "Funktion (Methodenwert)": Ueber ihn liefe eine Freigabe an allen Regeln
+// oben vorbei (Pruefung von #733, Hinweis 2).
+//
 // TryLock und TryRLock prueft die Regel bei jeder Sperre, nicht nur bei den
 // Sperren oben: Ihre Freigabe haengt an einer Bedingung und geht leicht
 // verloren. Erlaubt sind nur die zwei Formen aus tryForm; jeder andere
@@ -113,7 +119,7 @@ func TestSperre_ImmerMitDefer(t *testing.T) {
 // Bedarf mit Zusatz: Lock/RLock einer Sperre aus gepruefteSperre ohne
 // passendes defer (ohne Zusatz), "(doppelt)", "(beiPanik)", "(beiPanik ohne
 // Lock)", "(entsperren ohne beiPanik)", "(Lock ausserhalb einer Liste)",
-// "(Try)". Funktionsliterale zaehlen zu ihrer Funktion.
+// "(Try)", "(Methodenwert)". Funktionsliterale zaehlen zu ihrer Funktion.
 func sperrenOhneDefer(f *ast.File) []string {
 	var aus []string
 	for _, d := range f.Decls {
@@ -170,10 +176,23 @@ func sperrenOhneDefer(f *ast.File) []string {
 		// Erst wenn alle Formen gesammelt sind: jeder uebrige Try-Aufruf,
 		// jedes uebrige Lock einer gepruefteSperre und jedes uebrige
 		// beiPanik-defer ist ein Fund, auch in einem Funktionsliteral, in
-		// einem anderen defer oder mit Marke.
+		// einem anderen defer oder mit Marke. Ebenso jede Sperrmethode, die
+		// nicht ohne Argument aufgerufen wird (der Aufruf kommt vor seinem
+		// Selektor an die Reihe).
+		gerufen := map[*ast.SelectorExpr]bool{}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch k := n.(type) {
+			case *ast.SelectorExpr:
+				if sperrMethoden[k.Sel.Name] && !gerufen[k] {
+					aus = append(aus, name+" (Methodenwert)")
+				}
 			case *ast.CallExpr:
+				if sel, ok := aufrufSelektor(k.Fun); ok && sperrMethoden[sel.Sel.Name] {
+					gerufen[sel] = true
+					if len(k.Args) != 0 {
+						aus = append(aus, name+" (Methodenwert)")
+					}
+				}
 				if mu, _ := trySperre(k); mu != "" && !tryRichtig[k] {
 					aus = append(aus, name+" (Try)")
 				}
@@ -192,6 +211,12 @@ func sperrenOhneDefer(f *ast.File) []string {
 		}
 	}
 	return aus
+}
+
+// sperrMethoden: die Methoden einer Sperre, die nur als Aufruf ohne
+// Argument stehen duerfen, nie als Methodenwert.
+var sperrMethoden = map[string]bool{
+	"Lock": true, "Unlock": true, "RLock": true, "RUnlock": true, "TryLock": true, "TryRLock": true,
 }
 
 // funktionsName: "Typ.Methode" bei einer Methode mit Zeiger-Empfaenger,
@@ -304,9 +329,10 @@ func istSperrAufruf(c *ast.CallExpr) bool {
 // auf. Einen Empfaenger, den ausdruck nicht ganz wiedergibt ("?", etwa
 // x[0]), ordnet sie nie zu: entsperren darauf ist immer ein Fund. Ebenso
 // jedes entsperren, das nicht selbst ohne Argument aufgerufen wird: einen
-// Methodenwert (`frei := s.entsperren; frei()`) oder Methodenausdruck
-// (`(*neustartSperre).entsperren(s)`) koennte sie keinem beiPanik zuordnen
-// (Vierte Nachpruefung von #735, Hinweis 1).
+// Methodenwert (`frei := s.entsperren; frei()`) oder einen Aufruf mit
+// Argument koennte sie keinem beiPanik zuordnen (Vierte Nachpruefung von
+// #735, Hinweis 1). Ein Methodenausdruck wie
+// `(*neustartSperre).entsperren(s)` faellt schon ueber "?" auf.
 func entsperrenOhneBeiPanik(rumpf *ast.BlockStmt, name string, panikRichtig map[*ast.DeferStmt]bool) []string {
 	var aus []string
 	aufgerufen := map[*ast.SelectorExpr]bool{}
@@ -898,7 +924,16 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`cs.mu.Lock(); defer s.beiPanik(); fertig(s.entsperren)`,
 		`cs.mu.Lock(); defer s.beiPanik(); go fertig(s.entsperren)`,
 		`cs.mu.Lock(); defer s.beiPanik(); (*neustartSperre).entsperren(s)`,
+		`cs.mu.Lock(); defer s.beiPanik(); s.entsperren(nil)`,
 		`cs.mu.Lock(); defer s.beiPanik(); func() { f := s.entsperren; f() }()`,
+		// Sperrmethoden nie als Methodenwert (Pruefung von #733, Hinweis 2)
+		`cs.mu.Lock(); defer s.beiPanik(); u := cs.mu.Unlock; defer u()`,
+		`cs.mu.Lock(); defer cs.mu.Unlock(); u := cs.mu.Unlock; u()`,
+		`l := dag.mu.RLock; l(); defer dag.mu.RUnlock()`,
+		`cs.mu.Lock(); defer func(u func()) { u() }(cs.mu.Unlock)`,
+		`ok := x.mu.TryLock; if ok() { x.mu.Unlock() }`,
+		`(*sync.Mutex).Lock(&cs.mu); defer cs.mu.Unlock()`,
+		`u := andere.sperre.Unlock; andere.sperre.Lock(); u()`,
 		// bewusst grob (Pruefung von #733, Hinweis 1): richtig, aber gemeldet
 		`dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren(); dag.mu.Lock(); defer dag.mu.Unlock()`,
 		// Try-Formen, bei jeder Sperre
@@ -939,6 +974,7 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`for _, x := range xs { func() { cs.mu.Unlock(); defer cs.mu.Lock(); arbeit(x) }() }`,
 		`func() { dag.mu.Unlock(); defer dag.mu.Lock(); for a { arbeit() } }()`,
 		`cs.mu.Lock(); defer s.beiPanik(); arbeit(); (s.entsperren)()`,
+		`cs.mu.Lock(); defer (cs.mu.Unlock)(); arbeit()`,
 		`cs.mu.Lock(); defer s.beiPanik(); fail := func() { s.entsperren() }; if a { fail(); return }; s.entsperren()`,
 		`cs.mu.Lock(); defer s.beiPanik(); s.entsperren(); dag.mu.Lock(); defer e.beiPanikDag(); func() { e.entsperren() }()`,
 		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer ab.beiPanik(); ab.entsperren()`,
