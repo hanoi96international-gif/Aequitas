@@ -104,8 +104,12 @@ func (pr *PeerRegistry) RegisterWithMPC(url, signingAddress string, mpcReady boo
 //
 // Die Liste ist begrenzt: Kommt eine neue Adresse, raeumt register zuerst
 // Eintraege weg, die laenger als peerVergessenNach nichts gemeldet haben.
-// Haelt die Liste danach noch peerRegistryMax Adressen, bleibt die neue
-// draussen; bekannte Adressen melden sich weiter.
+// Haelt die Liste danach noch peerRegistryMax Adressen, verdraengt eine
+// Anmeldung mit Signieradresse den am laengsten stillen Eintrag ohne
+// Signieradresse; sonst bleibt die neue Adresse draussen. So kann eine Liste
+// voller Adressen ohne Nachweis (etwa aus der Antwort eines Seeds) keinen
+// Validator aussperren, der sich mit seiner Adresse anmeldet. Bekannte
+// Adressen melden sich weiter.
 func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	if url == "" {
 		return
@@ -115,7 +119,7 @@ func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	defer pr.mu.Unlock()
 	if _, bekannt := pr.peers[url]; !bekannt {
 		pr.alteWegraeumenLocked(time.Now())
-		if len(pr.peers) >= peerRegistryMax {
+		if len(pr.peers) >= peerRegistryMax && (signingAddress == "" || !pr.ohneAdresseVerdraengenLocked()) {
 			return
 		}
 	}
@@ -142,6 +146,27 @@ const peerRegistryMax = 256
 // peerVergessenNach: ein Eintrag, der so lange nichts gemeldet hat, wird beim
 // naechsten neuen Eintrag weggeraeumt.
 const peerVergessenNach = time.Hour
+
+// ohneAdresseVerdraengenLocked entfernt den am laengsten stillen Eintrag
+// ohne Signieradresse, samt MPC-Angabe. false, wenn jeder Eintrag eine
+// Signieradresse hat. pr.mu gehalten.
+func (pr *PeerRegistry) ohneAdresseVerdraengenLocked() bool {
+	opfer, aeltester := "", time.Time{}
+	for url, zuletzt := range pr.peers {
+		if pr.signingAddr[url] != "" {
+			continue
+		}
+		if opfer == "" || zuletzt.Before(aeltester) {
+			opfer, aeltester = url, zuletzt
+		}
+	}
+	if opfer == "" {
+		return false
+	}
+	delete(pr.peers, opfer)
+	delete(pr.mpcReady, opfer)
+	return true
+}
 
 // alteWegraeumenLocked entfernt Eintraege, die laenger als peerVergessenNach
 // nichts gemeldet haben, samt Signieradresse und MPC-Angabe. pr.mu gehalten.

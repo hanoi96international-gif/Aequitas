@@ -125,3 +125,53 @@ func TestRegisterAndDiscover_SeedAdressenGeprueftUndBegrenzt(t *testing.T) {
 		t.Fatalf("%d Adressen vom Seed uebernommen, Grenze %d", ausSeed, seedPeersJeAntwort)
 	}
 }
+
+// Missbrauch: Eine Liste voller Adressen ohne Nachweis (etwa aus der Antwort
+// eines uebernommenen Seeds) sperrt keinen Validator aus, der sich mit
+// Signieradresse anmeldet. Er verdraengt den am laengsten stillen Eintrag
+// ohne Signieradresse. Eine weitere Adresse ohne Nachweis bleibt draussen.
+func TestPeerRegistry_VolleListeSperrtValidatorNichtAus(t *testing.T) {
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < peerRegistryMax; i++ {
+		pr.Register(fmt.Sprintf("https://schrott%d.invalid", i))
+	}
+	pr.mu.Lock()
+	pr.peers["https://schrott7.invalid"] = time.Now().Add(-time.Minute) // am laengsten still
+	pr.mu.Unlock()
+
+	pr.Register("https://noch-ein-schrott.invalid")
+	pr.RegisterWithMPC("https://validator.invalid", "0x00000000000000000000000000000000000000aa", true)
+
+	pr.mu.RLock()
+	defer pr.mu.RUnlock()
+	if len(pr.peers) != peerRegistryMax {
+		t.Fatalf("%d Adressen, Grenze %d", len(pr.peers), peerRegistryMax)
+	}
+	if _, ok := pr.peers["https://noch-ein-schrott.invalid"]; ok {
+		t.Fatal("eine Adresse ohne Nachweis kam in die volle Liste")
+	}
+	if pr.signingAddr["https://validator.invalid"] == "" || !pr.mpcReady["https://validator.invalid"] {
+		t.Fatal("der Validator mit Signieradresse wurde von der vollen Liste ausgesperrt")
+	}
+	if _, ok := pr.peers["https://schrott7.invalid"]; ok {
+		t.Fatal("verdraengt wurde nicht der am laengsten stille Eintrag ohne Signieradresse")
+	}
+}
+
+// Ist jeder Eintrag ein Validator mit Signieradresse, verdraengt ein neuer
+// Validator niemanden: Er bleibt draussen.
+func TestPeerRegistry_VolleListeNurValidatoren(t *testing.T) {
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < peerRegistryMax; i++ {
+		pr.RegisterWithAddress(fmt.Sprintf("https://v%d.invalid", i), fmt.Sprintf("0x%040x", i+1))
+	}
+	pr.RegisterWithAddress("https://v-neu.invalid", "0x00000000000000000000000000000000000000bb")
+	pr.mu.RLock()
+	defer pr.mu.RUnlock()
+	if len(pr.peers) != peerRegistryMax {
+		t.Fatalf("%d Adressen, Grenze %d", len(pr.peers), peerRegistryMax)
+	}
+	if _, ok := pr.peers["https://v-neu.invalid"]; ok {
+		t.Fatal("ein Validator hat einen anderen Validator verdraengt")
+	}
+}
