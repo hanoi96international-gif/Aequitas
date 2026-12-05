@@ -5,8 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 05.12.2026, 08:06 UTC. Kein PR offen, in keinem der vier Repos. Weiter mit
-Schritt 1 unten (das Wochenlimit stand am 05.12. morgens bei 94 %).
+Stand: 05.12.2026, 10:10 UTC. Offen ist nur der Doku-PR nach #733, in keinem
+anderen Repo ein PR. Weiter mit Schritt 1 unten (das Wochenlimit stand am 05.12.
+morgens bei 94 %).
 
 ## Aufträge des Betreibers
 
@@ -41,8 +42,8 @@ Schritt 1 unten (das Wochenlimit stand am 05.12. morgens bei 94 %).
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 05.12.** (Archive vom 04. und 05.12.): zuletzt Kern #727
-  bis #730 (Schreibsperren, `PeerRegistry`, Wache), dann der Doku-PR.
+- **Gemergt am 03. bis 05.12.** (Archive vom 04. und 05.12.): zuletzt Kern #732
+  (`PeerRegistry`, N1a/H4) und #733 (Schreibsperren, Teil 3: `AddPeerBlock`).
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -52,21 +53,13 @@ Schritt 1 unten (das Wochenlimit stand am 05.12. morgens bei 94 %).
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-1. **Nachzug N1a und H4 (`PeerRegistry`, Prüfung von #729):** Meldet sich eine
-   bekannte URL ohne Adresse oder mit einer anderen, fällt `angelegtMit` weg.
-   Sonst kann ein gebundener Schlüssel die URL des Seeds anlegen, bevor sich
-   der Seed meldet, und sie mit einem Wechsel löschen. Dazu ein fester Test für
-   den Schutz `alt == url` (ein Herzschlag behält die MPC-Angabe). Fertig und
-   lokal geprüft (Gegenproben 8 von 8) auf dem lokalen Zweig `lokal/n1a-h4`; den
-   Patch hat der Betreiber. Ein Kern-PR, Prüfung wie bei #729.
-2. **Schreibsperren, Teil 3: `AddPeerBlock`** (`sperreOhneDefer`, 2 Stellen;
-   Teil 1 #718, Teil 2 #727). Vorsichtig, der Weg nimmt Blöcke von Peers an.
-   Sichtung vom 05.12.: Die erste Stelle prüft fast nur, hat über 20 Ausgänge
-   mit `dag.mu.Unlock()` und schreibt nur in den neuen Block, kleine Merker und
-   ganze Blöcke aus der Datenbank: ein `defer` reicht (Nachweis im PR). Die
-   zweite hängt den Block ein und braucht den Neustart unter der Sperre wie
-   `replayTransactions`. Missbrauchstest mit echter Panik. Dazu die Wache:
-   `defer cs.mu.Unlock()` nach `defer X.beiPanik()` erkennen (Prüfung von #730).
+1. **Nachzug zur Prüfung von #733** (Wache, `sperre_mit_defer_test.go`): N1 (niedrig),
+   ein freigebendes `defer` *vor* `defer X.beiPanik()` rutscht durch; jedes solche
+   `defer` werten, egal in welcher Reihenfolge. H1: Satz zum Fehlalarm. H3 (schon
+   vorher da): `penaltyMu` (Strafen-Cache) ohne `defer`, beim Prüfen in
+   `AddPeerBlock` unter `dag.mu` erreichbar.
+2. **`replayMu`** erfasst die Wache nicht (Panik in `replayInCanonicalOrder`
+   außerhalb von `replayTransactions`, `repairUnreplayedBlocks`; `OFFEN.md` 7b).
 3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
    Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
    Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
@@ -89,6 +82,11 @@ Schritt 1 unten (das Wochenlimit stand am 05.12. morgens bei 94 %).
    - Kern, reiht sich ein: `pushSchlangen` ohne Obergrenze, Website (`aktiv_ab`),
      Nachweis, dass eine angemeldete URL zum Schlüssel gehört (`PeerRegistry`).
 8. **`dbExec()` entfernen:** später, rein mechanisch (bewusst stehen gelassen).
+
+**Bis zum Quantengeld** (Antwort an den Betreiber, 05.12.): die Schritte 1 bis 4
+und 7, dort ohne den Nachweis für `PeerRegistry` (M-Punkt). Die Stichtage (6,
+kein Sicherheitsfehler) und `dbExec()` (8) sind Aufräumen; die M-Punkte in
+`OFFEN.md` gelten vor E1. SDK (5) bis 01.03.2027.
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,
 externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
