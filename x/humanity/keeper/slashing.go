@@ -320,9 +320,9 @@ func (cs *ChainState) loadPenaltyCacheLockedCtx(ctx context.Context) {
 // bookkeeping for correctness-per-line.
 func (cs *ChainState) invalidatePenaltyCache() {
 	cs.penaltyMu.Lock()
+	defer cs.penaltyMu.Unlock()
 	cs.penaltyCacheLoaded = false
 	cs.penaltyCache = nil
-	cs.penaltyMu.Unlock()
 }
 
 // IsValidatorSuspended reports whether addr is currently barred from
@@ -349,17 +349,10 @@ func (cs *ChainState) IsValidatorSuspended(addr string, blockTimestamp int64) (s
 	if cs.db == nil {
 		return false, ""
 	}
-	cs.penaltyMu.RLock()
-	loaded := cs.penaltyCacheLoaded
-	p, exists := cs.penaltyCache[strings.ToLower(addr)]
-	cs.penaltyMu.RUnlock()
+	key := strings.ToLower(addr)
+	p, exists, loaded := cs.penaltyGelesen(key)
 	if !loaded {
-		cs.penaltyMu.Lock()
-		if !cs.penaltyCacheLoaded { // another goroutine may have won the load race
-			cs.loadPenaltyCacheLocked()
-		}
-		p, exists = cs.penaltyCache[strings.ToLower(addr)]
-		cs.penaltyMu.Unlock()
+		p, exists = cs.penaltyGeladen(key)
 	}
 	if !exists {
 		return false, "" // no penalty record: fail open (same as ErrNoRows before)
@@ -376,6 +369,29 @@ func (cs *ChainState) IsValidatorSuspended(addr string, blockTimestamp int64) (s
 			time.Unix(p.suspendedUntil, 0).UTC().Format("2006-01-02 15:04 UTC"))
 	}
 	return false, ""
+}
+
+// penaltyGelesen: der Eintrag zu key aus dem Zwischenspeicher und ob er
+// geladen ist, unter penaltyMu (lesend).
+func (cs *ChainState) penaltyGelesen(key string) (p validatorPenalty, exists, loaded bool) {
+	cs.penaltyMu.RLock()
+	defer cs.penaltyMu.RUnlock()
+	p, exists = cs.penaltyCache[key]
+	return p, exists, cs.penaltyCacheLoaded
+}
+
+// penaltyGeladen: der Eintrag zu key; laedt den Zwischenspeicher vorher, wenn
+// ihn noch keine andere Goroutine geladen hat. penaltyMu wird mit defer
+// freigegeben, auch wenn das Laden paniert -- sonst bliebe die Sperre
+// liegen, und der naechste AddPeerBlock wartete unter dag.mu auf sie.
+func (cs *ChainState) penaltyGeladen(key string) (validatorPenalty, bool) {
+	cs.penaltyMu.Lock()
+	defer cs.penaltyMu.Unlock()
+	if !cs.penaltyCacheLoaded { // another goroutine may have won the load race
+		cs.loadPenaltyCacheLocked()
+	}
+	p, exists := cs.penaltyCache[key]
+	return p, exists
 }
 
 // vermerkeDoppelsignaturImBlock: eine Doppelsignatur beim Nachspielen

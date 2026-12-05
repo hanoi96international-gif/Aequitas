@@ -10,7 +10,8 @@ import (
 	"testing"
 )
 
-// Jede Sperre von cs.mu und dag.mu wird mit defer freigegeben (OFFEN 7b).
+// Jede Sperre von cs.mu, dag.mu und den weiteren Sperren aus
+// gepruefteSperre wird mit defer freigegeben (OFFEN 7b).
 //
 // Paniert etwas zwischen Lock und einem Unlock ohne defer, bleibt die Sperre
 // liegen: ein recover weiter oben (HTTP-Handler, SafeCall) faengt die Panik,
@@ -24,7 +25,7 @@ import (
 // Nach cs.mu.Lock() darf statt dessen `defer X.beiPanik()` stehen, nach
 // dag.mu.Lock() `defer X.beiPanikDag()` (panikFreigaben). Dann gibt die
 // Funktion diese Sperre nur mit X.entsperren() frei, nie direkt und nie in
-// einem spaeteren defer (freigabenNebenBeiPanik).
+// einem weiteren defer auf demselben Weg (freigabenNebenBeiPanik).
 //
 // TryLock und TryRLock prueft die Regel bei jeder Sperre, nicht nur bei den
 // Sperren oben: Ihre Freigabe haengt an einer Bedingung und geht leicht
@@ -273,9 +274,14 @@ var panikFreigaben = map[string]string{"beiPanik": "cs.mu", "beiPanikDag": "dag.
 //     fail-Abschluss), nicht in einem defer: Eine eigene Sperre mit eigenem
 //     defer (etwa der Weg ohne Datenbank in runAtomicWithOutbox) bleibt
 //     erlaubt.
-//   - ein defer, das die Sperre freigibt und in derselben Funktion nach
-//     dem beiPanik-defer steht (Pruefung von #730, niedrig 1). Es liefe
-//     zuerst (LIFO), mit derselben Wirkung.
+//   - ein defer, das die Sperre freigibt und in derselben Funktion auf
+//     einem Weg mit dem beiPanik-defer liegt (deferNebenBeiPanik). Es gaebe
+//     die Sperre auf jedem regulaeren Weg ein zweites Mal frei.
+//
+// Die Regel ist bewusst grob: Auch eine neue Sperre mit eigenem
+// `defer X.Unlock()` nach X.entsperren() zaehlt, obwohl sie richtig waere
+// (Pruefung von #733, Hinweis 1). Dafuer eine zweite Sperre mit eigenem
+// beiPanik nehmen, wie die zwei dagSperre in AddPeerBlock.
 func freigabenNebenBeiPanik(rumpf *ast.BlockStmt, name string) []string {
 	var aus []string
 	for methode, mu := range panikFreigaben {
@@ -300,28 +306,47 @@ func freigabenNebenBeiPanik(rumpf *ast.BlockStmt, name string) []string {
 			}
 			return true
 		})
-		for i := deferNachBeiPanik(rumpf, methode, mu); i > 0; i-- {
+		for i := deferNebenBeiPanik(rumpf, methode, mu); i > 0; i-- {
 			aus = append(aus, name+" (beiPanik)")
 		}
 	}
 	return aus
 }
 
-// deferNachBeiPanik: Zahl der defers, die mu freigeben und in derselben
-// Funktion nach dem ersten `defer X.methode()` stehen. Jede
+// deferNebenBeiPanik: Zahl der defers, die mu freigeben und in derselben
+// Funktion auf einem Weg mit `defer X.methode()` liegen. Jede
 // Funktionsliteral ist eine eigene Funktion mit eigenen defers.
-func deferNachBeiPanik(rumpf *ast.BlockStmt, methode, mu string) int {
-	n := 0
+//   - Steht das defer nach dem ersten beiPanik-defer, zaehlt es immer
+//     (Pruefung von #730, niedrig 1). Es liefe zuerst (LIFO), mit derselben
+//     Wirkung wie eine direkte Freigabe.
+//   - Steht es davor, zaehlt es ebenso (Pruefung von #733, niedrig 1), es
+//     sei denn, jeder Weg durch dieses defer verlaesst die Funktion, bevor
+//     ein beiPanik-defer angemeldet wird (wegEndetVorher). So bleibt der
+//     Weg ohne Datenbank in runAtomicWithOutbox erlaubt.
+func deferNebenBeiPanik(rumpf *ast.BlockStmt, methode, mu string) int {
+	type eintrag struct {
+		pfad []ast.Node // von rumpf bis zum defer
+		frei bool       // gibt mu frei; sonst das beiPanik-defer
+	}
+	var defers []eintrag
 	var eigene []*ast.BlockStmt
-	gesehen := false
+	var stapel []ast.Node
+	hatGoto := false
 	ast.Inspect(rumpf, func(m ast.Node) bool {
+		if m == nil {
+			stapel = stapel[:len(stapel)-1]
+			return true
+		}
 		switch k := m.(type) {
 		case *ast.FuncLit:
 			eigene = append(eigene, k.Body)
 			return false
+		case *ast.BranchStmt:
+			hatGoto = hatGoto || k.Tok == token.GOTO
 		case *ast.DeferStmt:
+			pfad := append(append([]ast.Node(nil), stapel...), k)
 			if istPanikDefer(k, methode) {
-				gesehen = true
+				defers = append(defers, eintrag{pfad: pfad})
 				return false
 			}
 			frei := false
@@ -329,22 +354,89 @@ func deferNachBeiPanik(rumpf *ast.BlockStmt, methode, mu string) int {
 				if c, ok := x.(*ast.CallExpr); ok && gibtFrei(c, mu) {
 					frei = true
 				}
+				return true
+			})
+			ast.Inspect(k.Call, func(x ast.Node) bool {
 				if f, ok := x.(*ast.FuncLit); ok {
 					eigene = append(eigene, f.Body)
+					return false
 				}
 				return true
 			})
-			if gesehen && frei {
-				n++
+			if frei {
+				defers = append(defers, eintrag{pfad: pfad, frei: true})
 			}
 			return false
 		}
+		stapel = append(stapel, m)
 		return true
 	})
+	n := 0
+	gesehen := false // ast.Inspect geht in Quelltextfolge
+	for _, e := range defers {
+		switch {
+		case !e.frei:
+			gesehen = true
+		case gesehen || hatGoto || !wegEndetVorher(e.pfad, methode):
+			n++
+		}
+	}
+	if !gesehen {
+		n = 0 // kein beiPanik-defer in dieser Funktion
+	}
 	for _, b := range eigene {
-		n += deferNachBeiPanik(b, methode, mu)
+		n += deferNebenBeiPanik(b, methode, mu)
 	}
 	return n
+}
+
+// wegEndetVorher: pfad (von der Funktion bis zu einem defer, das vor jedem
+// beiPanik-defer steht) liegt in einem Block, der mit return oder panic
+// endet, kein `defer X.methode()` und kein break, continue, goto oder
+// fallthrough enthaelt und in keiner Schleife steht. Wer diesen Block
+// betritt, verlaesst die Funktion also, ohne beiPanik anzumelden. Goto
+// prueft der Aufrufer fuer die ganze Funktion.
+func wegEndetVorher(pfad []ast.Node, methode string) bool {
+	for _, n := range pfad {
+		switch b := n.(type) {
+		case *ast.ForStmt, *ast.RangeStmt:
+			return false
+		case *ast.BlockStmt:
+			if blockEndetOhneBeiPanik(b, b.List, methode) {
+				return true
+			}
+		case *ast.CaseClause:
+			if blockEndetOhneBeiPanik(b, b.Body, methode) {
+				return true
+			}
+		case *ast.CommClause:
+			if blockEndetOhneBeiPanik(b, b.Body, methode) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func blockEndetOhneBeiPanik(block ast.Node, liste []ast.Stmt, methode string) bool {
+	if !endetMitRueckkehr(&ast.BlockStmt{List: liste}) {
+		return false
+	}
+	sauber := true
+	ast.Inspect(block, func(m ast.Node) bool {
+		switch k := m.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.BranchStmt:
+			sauber = false
+		case *ast.DeferStmt:
+			if istPanikDefer(k, methode) {
+				sauber = false
+			}
+		}
+		return sauber
+	})
+	return sauber
 }
 
 // istPanikDefer: d ist `defer X.methode()`.
@@ -382,9 +474,10 @@ func sperrAufruf(st ast.Stmt) (string, string) {
 
 // gepruefteSperre: die Sperren, die die Regel abdeckt -- cs.mu, dag.mu (auch
 // als d.mu), x.state.mu, die Buchfuehrung (w.mu; das Zuruecksetzen nach einer
-// Panik wartet auf sie) und offeneVorbehalteMu.
+// Panik wartet auf sie), offeneVorbehalteMu und cs.penaltyMu (AddPeerBlock
+// nimmt sie beim Pruefen unter dag.mu, ueber IsValidatorSuspended).
 func gepruefteSperre(mu string) bool {
-	for _, endung := range []string{"cs.mu", "dag.mu", "state.mu"} {
+	for _, endung := range []string{"cs.mu", "dag.mu", "state.mu", "cs.penaltyMu"} {
 		if strings.HasSuffix(mu, endung) {
 			return true
 		}
@@ -449,6 +542,8 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`d.mu.Lock(); d.computeGHOSTDAGState(b); d.mu.Unlock()`,
 		`w.mu.Lock(); arbeit(); w.mu.Unlock()`,
 		`offeneVorbehalteMu.Lock(); arbeit(); offeneVorbehalteMu.Unlock()`,
+		`cs.penaltyMu.Lock(); cs.loadPenaltyCacheLocked(); cs.penaltyMu.Unlock()`,
+		`cs.penaltyMu.RLock(); p := cs.penaltyCache[k]; cs.penaltyMu.RUnlock(); _ = p`,
 		`cs.mu.Lock(); defer cs.mu.Unlock(); if a { cs.mu.Unlock() }`, // doppelt
 		`dag.mu.Lock(); defer ab.beiPanik()`,                          // beiPanik nur fuer cs.mu
 		`cs.mu.Lock(); defer ab.beiPanikDag()`,                        // beiPanikDag nur fuer dag.mu
@@ -464,6 +559,19 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`cs.mu.Lock(); defer s.beiPanik(); if a { defer cs.mu.Unlock() }`,
 		`dag.mu.Lock(); defer s.beiPanikDag(); defer dag.mu.Unlock()`,
 		`func() { cs.mu.Lock(); defer s.beiPanik(); defer cs.mu.Unlock() }()`,
+		// ... und nicht in einem defer davor auf demselben Weg (Pruefung von #733)
+		`cs.mu.Lock(); defer cs.mu.Unlock(); defer s.beiPanik(); s.entsperren()`,
+		`dag.mu.Lock(); defer dag.mu.Unlock(); defer s.beiPanikDag(); s.entsperren()`,
+		`cs.mu.Lock(); defer func() { cs.mu.Unlock() }(); defer s.beiPanik(); s.entsperren()`,
+		`if a { defer cs.mu.Unlock() }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren()`,
+		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); if b { return } }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren()`,
+		`switch { case a: cs.mu.Lock(); defer cs.mu.Unlock(); if b { break }; return }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren()`,
+		`for { if a { cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren() }`,
+		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); defer s.beiPanik(); return }`,
+		`L: if a { cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren(); goto L`,
+		`func() { cs.mu.Lock(); defer cs.mu.Unlock(); defer s.beiPanik(); s.entsperren() }()`,
+		// bewusst grob (Pruefung von #733, Hinweis 1): richtig, aber gemeldet
+		`dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren(); dag.mu.Lock(); defer dag.mu.Unlock()`,
 		// Try-Formen, bei jeder Sperre
 		`if dag.mu.TryRLock() { arbeit(); dag.mu.RUnlock() }`,
 		`if !cs.mu.TryLock() { return }; arbeit(); cs.mu.Unlock()`,
@@ -487,10 +595,16 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 	erlaubt := []string{
 		`cs.mu.Lock(); defer cs.mu.Unlock(); arbeit()`,
 		`dag.mu.RLock(); defer dag.mu.RUnlock()`,
+		`cs.penaltyMu.Lock(); defer cs.penaltyMu.Unlock(); cs.loadPenaltyCacheLocked()`,
 		`cs.mu.Lock(); defer func() { r := recover(); cs.mu.Unlock(); _ = r }()`,
 		`cs.mu.Lock(); defer ab.beiPanik()`,
 		`cs.mu.Lock(); defer s.beiPanik(); arbeit(); s.entsperren()`,
 		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer ab.beiPanik(); ab.entsperren()`,
+		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); x, err := fn(); if err == nil { y(x) }; return err }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren()`,
+		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); panic("x") }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren()`,
+		`switch { case a: cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer s.beiPanik(); s.entsperren()`,
+		`select { case <-c: dag.mu.Lock(); defer dag.mu.Unlock(); return }; dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren()`,
+		`func() { cs.mu.Lock(); defer cs.mu.Unlock() }(); cs.mu.Lock(); defer s.beiPanik(); s.entsperren()`,
 		`dag.mu.Lock(); defer s.beiPanikDag(); arbeit(); s.entsperren()`,
 		`dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren(); func() { dag.mu.RLock(); defer dag.mu.RUnlock() }()`,
 		`dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren(); dag.mu.Lock(); defer e.beiPanikDag(); e.entsperren()`,
