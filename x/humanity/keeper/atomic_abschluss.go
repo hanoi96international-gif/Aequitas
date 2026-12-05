@@ -192,3 +192,53 @@ func (s *neustartSperre) beiPanik() {
 		panic(r)
 	}
 }
+
+// dagSperre: dag.mu fuer AddPeerBlock. Es gibt die Sperre an vielen
+// Ausgaengen selbst frei und arbeitet danach ohne sie weiter; ein defer
+// dag.mu.Unlock() liefe erst am Ende der ganzen Funktion. So geht es:
+// s := &dagSperre{dag: dag}, dann dag.mu.Lock(), direkt danach
+// defer s.beiPanikDag(). Jeder regulaere Ausgang ruft genau einmal
+// s.entsperren() statt dag.mu.Unlock(). Das defer laeuft erst am Ende der
+// Funktion; nach entsperren() tut es nichts, auch bei einer spaeteren Panik.
+//
+// Verlaesst die Funktion die Sperre anders, durch eine Panik oder
+// runtime.Goexit:
+//   - neustart == false: beiPanikDag gibt die Sperre frei wie ein defer
+//     dag.mu.Unlock(). Nur fuer Abschnitte, nach denen kein halber Zustand
+//     bleibt (der Nachweis steht an der Stelle).
+//   - neustart == true: Neustart unter der Sperre wie bei neustartSperre
+//     (wo nennt die Stelle im Log). Weitere Sperren, die der Aufrufer
+//     haelt, bleiben dabei gehalten.
+//
+// In beiden Faellen geht eine Panik danach weiter nach oben.
+type dagSperre struct {
+	dag      *BlockDAG
+	wo       string
+	neustart bool
+	frei     bool
+}
+
+// entsperren: der regulaere Ausgang -- markiert und gibt frei.
+func (s *dagSperre) entsperren() {
+	s.frei = true
+	s.dag.mu.Unlock()
+}
+
+// beiPanikDag: als defer direkt nach dag.mu.Lock(). War die Sperre regulaer
+// freigegeben, tut es nichts. Sonst, mit neustart, Neustart unter der
+// Sperre; dann die Sperre frei.
+func (s *dagSperre) beiPanikDag() {
+	if s.frei {
+		return
+	}
+	if !s.neustart {
+		s.entsperren() // eine Panik laeuft danach von selbst weiter
+		return
+	}
+	r := recover()
+	panikNeustart(s.wo, r)
+	s.entsperren()
+	if r != nil {
+		panic(r) // nur erreicht, wenn atomicNeustart im Test ersetzt ist
+	}
+}

@@ -5346,9 +5346,19 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	}
 	dag.prefetchParentsFromDB(block)
 	dag.prefetchMergeSetFromDB(block)
+	// Pruefen unter dag.mu. Jeder Ausgang dieses Abschnitts gibt die Sperre
+	// mit pruefung.entsperren() frei, der letzte vor dem Nachspielen (das
+	// laeuft ohne dag.mu). Paniert etwas, gibt pruefung.beiPanikDag() sie
+	// frei, ohne Neustart: Nach einer Panik bleibt hier kein halber Zustand.
+	// Der Abschnitt schreibt nur Merker (warnedUnknownProposers,
+	// unknownProposerLastRecovery), ganze Bloecke aus chain_blocks in
+	// dag.blocks, nur wo ihr Hash fehlt (ghostdagBlockLookup,
+	// ghostdagBatchPrefetch), und die GHOSTDAG-Felder des neuen Blocks. Der
+	// ist noch nirgends eingehaengt, und computeGHOSTDAGState setzt die
+	// Felder bei jedem Versuch neu.
+	pruefung := &dagSperre{dag: dag}
 	dag.mu.Lock()
-	// NOTE: no defer — we manually unlock before the channel send below (Fix 2).
-	// All early-return paths must call dag.mu.Unlock() explicitly.
+	defer pruefung.beiPanikDag()
 
 	// Skip if already known — UNLESS the existing entry is a
 	// synthetic-checkpoint stub (see BridgeHistoricalGap/queueOrphan's
@@ -5367,7 +5377,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// normally for the incoming block — this only removes the short-circuit
 	// that prevented it from ever being attempted.
 	if existing, exists := dag.blocks[block.Hash]; exists && existing.Proposer != "synthetic-checkpoint" {
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	} else if exists {
 		fmt.Printf("[BLOCK] ⚕ Healing synthetic-checkpoint stub at height %d (%s...) with real block from peer\n", existing.Height, block.Hash[:min(16, len(block.Hash))])
@@ -5389,7 +5399,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	dag.degradedMu.Unlock()
 	if dr != "" {
 		fmt.Printf("[DAG] ✗ Rejected peer block #%d: node is degraded (%s) — restart to recover\n", block.Height, dr)
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	}
 
@@ -5408,7 +5418,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// both the signature check and the parent check below.
 	if block.IsGenesis {
 		fmt.Printf("[DAG] ✗ Rejected peer genesis: genesis can only be created locally\n")
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	}
 
@@ -5417,7 +5427,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	if expectedHash != block.Hash {
 		fmt.Printf("[DAG] ✗ Rejected peer block #%d: hash mismatch (claimed %s..., computed %s...)\n",
 			block.Height, block.Hash[:min(16, len(block.Hash))], expectedHash[:16])
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	}
 
@@ -5427,7 +5437,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	if !block.IsGenesis && block.Signature == "" {
 		fmt.Printf("[DAG] ✗ Rejected peer block #%d from %s: missing signature\n",
 			block.Height, block.Proposer)
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	}
 	proposer := strings.ToLower(block.Proposer)
@@ -5435,20 +5445,20 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 		sigBytes, sigErr := hex.DecodeString(block.Signature)
 		if sigErr != nil || len(sigBytes) != 65 {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d: malformed signature\n", block.Height)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 		hashBytes := common.HexToHash(block.Hash)
 		pubkeyBytes, recErr := crypto.Ecrecover(hashBytes[:], sigBytes)
 		if recErr != nil {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d: signature recovery failed: %v\n", block.Height, recErr)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 		pubkey, parseErr := crypto.UnmarshalPubkey(pubkeyBytes)
 		if parseErr != nil {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d: invalid public key: %v\n", block.Height, parseErr)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 		recoveredAddr := strings.ToLower(crypto.PubkeyToAddress(*pubkey).Hex())
@@ -5458,7 +5468,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 		if recoveredAddr != proposer {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d: signature mismatch (signer %s, proposer %s)\n",
 				block.Height, recoveredAddr, proposer)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 		// Quantensicherer Stempel (pq_stempel.go): erst nach der secp256k1-
@@ -5467,7 +5477,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 		// Stichtag Pflicht auf jeder Stempelhoehe -- fail-closed.
 		if err := pruefePQStempel(block); err != nil {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d from %s: %v\n", block.Height, proposer, err)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 		// Proposer must be in the authorized validator set. Without this check
@@ -5524,7 +5534,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 				}
 			}
 			hash := block.Hash
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			// Prune the orphan queue for this hash immediately: any block waiting
 			// on this rejected block as a parent can never be resolved either, so
 			// keeping them only burns through orphan-buffer space and delays the
@@ -5591,7 +5601,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 				block.Height, fH, finalityHeightSlack)
 		}
 		hash := block.Hash
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		// FIX (P0, 2026-07-10): finalizedHeight only ever advances (never
 		// retreats — see the "HARD FINALITY CHECKPOINTS" header comment,
 		// finality.go), so a block rejected here can never stop being a
@@ -5644,7 +5654,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	if dag.state != nil && !dag.sperrpruefungEntfaellt(block) {
 		if suspended, reason := dag.state.IsValidatorSuspended(proposer, block.Timestamp); suspended {
 			fmt.Printf("[SLASHING] ✗ Rejected block #%d from %s: %s\n", block.Height, proposer, reason)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 	}
@@ -5674,19 +5684,19 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// instead of permanently orphaning an entire branch.
 	if len(block.ParentHashes) == 0 {
 		fmt.Printf("[DAG] ✗ Rejected peer block #%d: no parent hashes\n", block.Height)
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	}
 	if grund := zeitstempelZukunft(block.Timestamp, time.Now().Unix()); grund != "" {
 		fmt.Printf("[DAG] ✗ Rejected peer block #%d: %s\n", block.Height, grund)
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	}
 	// spaet_eingehaengt.go (L1): kein zurueckgehaltener Block mit Bindung
 	// oder Beweis -- seine Zeile wirkte sonst rueckwirkend.
 	if grund := spaetEingehaengt(block, dag.neuesteSpitzenzeitLocked); grund != "" {
 		fmt.Printf("[DAG] ✗ Rejected peer block #%d: %s\n", block.Height, grund)
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		return false
 	}
 	if block.Height > 1 {
@@ -5731,7 +5741,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			}
 		}
 		if missingParent != "" {
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			dag.queueOrphan(missingParent, block)
 			// Feed the circuit breaker: a block that orphans on a missing parent did not
 			// attach. A proposer on a diverged fork does this every block (its fork-parents
@@ -5788,7 +5798,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 		}
 		if grund := zeitstempelRueckdatiert(block.Timestamp, maxParentZeit); grund != "" {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d: %s\n", block.Height, grund)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 		if maxParentHeight >= 0 && block.Height != maxParentHeight+1 {
@@ -5811,7 +5821,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			} else {
 				fmt.Printf("[DAG] ✗ Rejected peer block #%d: invalid height (parent max %d)\n",
 					block.Height, maxParentHeight)
-				dag.mu.Unlock()
+				pruefung.entsperren()
 				return false
 			}
 		}
@@ -5822,14 +5832,14 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	for _, tx := range block.Transactions {
 		if !bekannteTxArt(tx.Type, block.Timestamp) {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d: unknown tx type %q\n", block.Height, tx.Type)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 		// Das Zertifikat nur an checkpoint_zertifikat (checkpoint_tx.go) --
 		// sonst Ballast in jeder Transaktion.
 		if err := checkpointFeldErlaubt(&tx); err != nil {
 			fmt.Printf("[DAG] ✗ Rejected peer block #%d: %v\n", block.Height, err)
-			dag.mu.Unlock()
+			pruefung.entsperren()
 			return false
 		}
 	}
@@ -5878,7 +5888,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// on the specific missing hash and retry once it arrives, rather than
 	// attaching now with a BlueScore this node cannot yet compute correctly.
 	if missing, ok := dag.computeGHOSTDAGState(block); !ok {
-		dag.mu.Unlock()
+		pruefung.entsperren()
 		dag.queueOrphan(missing, block)
 		return false
 	}
@@ -5887,7 +5897,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// uses dag.state's own lock (cs.mu), not dag.mu, and must never run while
 	// holding dag.mu (ProduceBlock and other dag.mu users would block for the
 	// duration of every peer block's replay otherwise).
-	dag.mu.Unlock()
+	pruefung.entsperren()
 
 	// P2-05 (audit): persist the block header BEFORE state replay.  Old order
 	// was replay-then-save, which could commit account-balance changes to
@@ -5949,7 +5959,8 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// P0-01 (audit): do NOT release replayMu here on success — hold it through the
 	// dag.mu section below so ProduceBlock (which also takes replayMu before dag.mu)
 	// cannot read a post-replay state while this block is still absent from
-	// dag.blocks/dag.tips. Released on the failure path and after dag.mu.Unlock().
+	// dag.blocks/dag.tips. Released on the failure path and after
+	// einhaengen.entsperren().
 
 	// FIX (block-level atomicity): replayTransactions rolls back and returns
 	// false if any of this block's transactions hit a genuine
@@ -6002,7 +6013,15 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 		return false
 	}
 
+	// Einhaengen unter dag.mu, replayMu ist noch gehalten. Paniert etwas
+	// hier, ist der Block womoeglich halb eingehaengt (etwa in dag.blocks,
+	// aber nicht unter den Spitzen), und sein Zustand ist schon nachgespielt
+	// und gespeichert. Dann Neustart unter beiden Sperren
+	// (einhaengen.beiPanikDag), wie bei einer Panik im Nachspielen; der
+	// Zustand kommt danach aus der Datenbank.
+	einhaengen := &dagSperre{dag: dag, wo: fmt.Sprintf("Einhaengen Block #%d", block.Height), neustart: true}
 	dag.mu.Lock()
+	defer einhaengen.beiPanikDag()
 	// War der Block schon im Speicher-DAG, bevor er hier eingehaengt wird?
 	// Siehe spitzeNurOhneKind unten.
 	_, vorherImSpeicher := dag.blocks[block.Hash]
@@ -6213,7 +6232,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	}
 
 	tipCount := len(dag.tips)
-	dag.mu.Unlock()
+	einhaengen.entsperren()
 	dag.replayMu.Unlock() // P0-01: released here, after block is fully visible in DAG
 	// Zeitreihe je angenommenem Block -- siehe produktion_protokoll.go.
 	merkeAnnahmeProtokoll(annahmeEintrag{
