@@ -5,7 +5,7 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
 ## Gemergt
 
 Am 05.12., jeweils mit „Squash and merge“ und der vollen SHA, der Baum danach
-gleich dem des geprüften Kopfs. Alle vier Kern-PRs auf das Wort des Betreibers
+gleich dem des geprüften Kopfs. Alle Kern-PRs auf das Wort des Betreibers
 vom 04.12. abends ohne Abkühlzeit (Ausnahme von Regel 3, Wortlaut in D5 und in
 jedem PR):
 
@@ -15,7 +15,10 @@ jedem PR):
 | Aequitas | #728 | Kern: Eine Antwort des Seeds ohne gültiges JSON ist keine Anmeldung; Adressen daraus nur mit `isAllowedPeerURL`, höchstens 64 je Antwort; `PeerRegistry` höchstens 256 Einträge, Aufräumen nach 1 h, Vorrang für Anmeldungen mit Signieradresse. Die erste Prüfung (Kopf `8be7c6d`) fand, dass ein Schlüssel mit wechselnden URLs viele Plätze belegt; behoben im PR (je Signieradresse eine URL). Die zweite Prüfung ohne hohen oder mittleren Befund (ein niedriger, N1: Nachzug #729; drei Hinweise, `OFFEN.md`), CI grün (`ca97f227`) |
 | Aequitas | #729 | Kern: Wechselt eine Signieradresse die URL, fällt nur ein Eintrag weg, den sie selbst angelegt hat (`angelegtMit`); ein fremder, nur beanspruchter Eintrag verliert nur die Adresse (Prüfung von #728, N1). Prüfung ohne hohen oder mittleren Befund (ein niedriger, N1a, und ein Hinweis, H4: Nachzug, Übergabe Schritt 1), CI grün (`582c056e`) |
 | Aequitas | #730 | Test: Neben `defer X.beiPanik()` gibt nur `X.entsperren()` `cs.mu` frei (Prüfung von #727, niedrig 1). Prüfung ohne hohen oder mittleren Befund (ein niedriger: `defer cs.mu.Unlock()` nach `defer X.beiPanik()` bleibt unerkannt, Übergabe Schritt 2; ein Hinweis), CI grün (`3e224d9b`) |
-| Aequitas | dieser PR | Doku nach #727 bis #730: Übergabe, `OFFEN.md`, dieses Archiv |
+| Aequitas | #731 | Doku nach #727 bis #730: Übergabe, `OFFEN.md`, dieses Archiv. Prüfung ohne Befund (`a05870b0`) |
+| Aequitas | #732 | Kern: `angelegtMit` fällt weg, sobald sich eine URL ohne Adresse oder mit einer anderen meldet; fester Test für den Herzschlag (Prüfung von #729, N1a und H4). Prüfung ohne Befund (ein Hinweis, `OFFEN.md`), CI grün (`0b09ed69`) |
+| Aequitas | #733 | Kern: Schreibsperren, Teil 3. `AddPeerBlock` mit `dagSperre`: Panik beim Prüfen gibt `dag.mu` frei, Panik beim Einhängen startet unter `dag.mu` und `replayMu` neu; die Wache meldet ein freigebendes `defer` nach `beiPanik` (Prüfung von #730, niedrig 1). Missbrauchstests mit echten Paniken, 15 Gegenproben. Prüfung ohne hohen oder mittleren Befund (ein niedriger, N1, und vier Hinweise: Übergabe, Schritt 1), CI grün (`4fe471c6`) |
+| Aequitas | dieser PR | Doku nach #732 und #733: Übergabe, `OFFEN.md`, dieses Archiv |
 
 ## Prüfkommentare weitergereicht
 
