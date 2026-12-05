@@ -137,6 +137,7 @@ func TestPeerRegistry_VolleListeSperrtValidatorNichtAus(t *testing.T) {
 	}
 	pr.mu.Lock()
 	pr.peers["https://schrott7.invalid"] = time.Now().Add(-time.Minute) // am laengsten still
+	pr.mpcReady = map[string]bool{"https://schrott7.invalid": true}
 	pr.mu.Unlock()
 
 	pr.Register("https://noch-ein-schrott.invalid")
@@ -156,6 +157,43 @@ func TestPeerRegistry_VolleListeSperrtValidatorNichtAus(t *testing.T) {
 	if _, ok := pr.peers["https://schrott7.invalid"]; ok {
 		t.Fatal("verdraengt wurde nicht der am laengsten stille Eintrag ohne Signieradresse")
 	}
+	if _, ok := pr.mpcReady["https://schrott7.invalid"]; ok {
+		t.Fatal("die MPC-Angabe des verdraengten Eintrags blieb stehen")
+	}
+}
+
+// Missbrauch (Pruefung von #728, niedrig 1): Zwei gebundene Schluessel
+// melden sich immer wieder unter neuen URLs an. Je Signieradresse bleibt nur
+// die letzte URL; die Liste fuellt sich nicht, ein weiterer Validator kommt
+// hinein, und MPCCandidates nennt jede Adresse einmal.
+func TestPeerRegistry_EineURLJeSignieradresse(t *testing.T) {
+	const a = "0x00000000000000000000000000000000000000a1"
+	const b = "0x00000000000000000000000000000000000000b2"
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < 2*peerRegistryMax; i++ {
+		pr.RegisterWithMPC(fmt.Sprintf("https://a%d.invalid", i), a, true)
+		pr.RegisterWithMPC(fmt.Sprintf("https://b%d.invalid", i), strings.ToUpper(b[:2])+b[2:], true)
+	}
+	pr.RegisterWithMPC("https://ehrlich.invalid", "0x00000000000000000000000000000000000000c3", true)
+
+	pr.mu.RLock()
+	n, letzteA := len(pr.peers), pr.signingAddr[fmt.Sprintf("https://a%d.invalid", 2*peerRegistryMax-1)]
+	_, alteA := pr.peers["https://a0.invalid"]
+	_, mpcAlt := pr.mpcReady["https://a0.invalid"]
+	pr.mu.RUnlock()
+	if n != 3 {
+		t.Fatalf("%d Eintraege, erwartet 3 (je Signieradresse eine URL)", n)
+	}
+	if letzteA != a || alteA || mpcAlt {
+		t.Fatalf("je Signieradresse muss die letzte URL bleiben (letzte %q, alte noch da %v, alte MPC-Angabe %v)", letzteA, alteA, mpcAlt)
+	}
+	je := map[string]int{}
+	for _, p := range pr.MPCCandidates("", "") {
+		je[p.Address]++
+	}
+	if je[a] != 1 || je[b] != 1 || je["0x00000000000000000000000000000000000000c3"] != 1 {
+		t.Fatalf("MPCCandidates je Adresse: %v -- erwartet je 1", je)
+	}
 }
 
 // Ist jeder Eintrag ein Validator mit Signieradresse, verdraengt ein neuer
@@ -165,7 +203,8 @@ func TestPeerRegistry_VolleListeNurValidatoren(t *testing.T) {
 	for i := 0; i < peerRegistryMax; i++ {
 		pr.RegisterWithAddress(fmt.Sprintf("https://v%d.invalid", i), fmt.Sprintf("0x%040x", i+1))
 	}
-	pr.RegisterWithAddress("https://v-neu.invalid", "0x00000000000000000000000000000000000000bb")
+	// Eine Adresse, die keiner der Eintraege hat (die haben 0x...001 bis 0x...100).
+	pr.RegisterWithAddress("https://v-neu.invalid", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
 	pr.mu.RLock()
 	defer pr.mu.RUnlock()
 	if len(pr.peers) != peerRegistryMax {

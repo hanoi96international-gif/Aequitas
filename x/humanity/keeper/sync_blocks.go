@@ -110,6 +110,13 @@ func (pr *PeerRegistry) RegisterWithMPC(url, signingAddress string, mpcReady boo
 // voller Adressen ohne Nachweis (etwa aus der Antwort eines Seeds) keinen
 // Validator aussperren, der sich mit seiner Adresse anmeldet. Bekannte
 // Adressen melden sich weiter.
+//
+// Je Signieradresse gilt hoechstens eine URL: Meldet sich eine Signieradresse
+// unter einer neuen URL an, faellt ihr alter Eintrag weg, samt MPC-Angabe.
+// Sonst belegte ein einzelner gebundener Schluessel mit wechselnden URLs
+// (eine Anmeldung je registrationRateLimitWindow) Platz um Platz, den nichts
+// verdraengt, bis kein anderer Validator mehr hineinkommt (Pruefung von
+// #728, niedrig 1). MPCCandidates zaehlte ihn dann auch mehrfach.
 func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	if url == "" {
 		return
@@ -117,6 +124,15 @@ func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	url = strings.TrimRight(url, "/")
 	pr.mu.Lock()
 	defer pr.mu.Unlock()
+	if addr := strings.ToLower(signingAddress); addr != "" {
+		for alt, a := range pr.signingAddr {
+			if a == addr && alt != url {
+				delete(pr.peers, alt)
+				delete(pr.signingAddr, alt)
+				delete(pr.mpcReady, alt)
+			}
+		}
+	}
 	if _, bekannt := pr.peers[url]; !bekannt {
 		pr.alteWegraeumenLocked(time.Now())
 		if len(pr.peers) >= peerRegistryMax && (signingAddress == "" || !pr.ohneAdresseVerdraengenLocked()) {
