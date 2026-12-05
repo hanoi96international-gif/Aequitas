@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026, 23:50 UTC. Kein PR offen, in keinem der vier Repos. Weiter mit
-Schritt 1 unten.
+Stand: 05.12.2026, 08:06 UTC. Kein PR offen, in keinem der vier Repos. Weiter mit
+Schritt 1 unten (das Wochenlimit stand am 05.12. morgens bei 94 %).
 
 ## Aufträge des Betreibers
 
@@ -41,8 +41,8 @@ Schritt 1 unten.
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 05.12.** (Archiv vom 04.12.): zuletzt Kern #720, #723
-  (= #721), #724 und #725, dann der Doku-PR mit #719 und #722 (geschlossen).
+- **Gemergt am 03. bis 05.12.** (Archive vom 04. und 05.12.): zuletzt Kern #727
+  bis #730 (Schreibsperren, `PeerRegistry`, Wache), dann der Doku-PR.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -52,24 +52,21 @@ Schritt 1 unten.
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-1. **Schreibsperren ohne `defer`** (`sperreOhneDefer`: nach #718 noch 12 Stellen in
-   10 Funktionen). Kein
-   bloßes `defer` (nach einer Panik gäbe es einen halben Zustand frei): Ändert der
-   Code unter der Sperre nichts, was andere lesen, oder bleibt nach einer Panik
-   kein halber Zustand, reicht `defer` (Nachweis wie Kern 3), sonst Neustart unter
-   der Sperre (`cs.mu`: `zustandAendern` in `atomic_abschluss.go`; für `dag.mu`
-   fehlt das Gegenstück). `AddPeerBlock` (2 Stellen, „Fix 2“) zuletzt und
-   vorsichtig. Missbrauchstest je Muster: Panik unter der Sperre, dann Neustart
-   (wie `zurueckrollen_neustart_test.go`). **Teil 1 ist gemergt** (#718). Nicht
-   bei `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die
-   `Version` der Konten im Speicher; eine Panik dazwischen ließe sie hinter der
-   Datenbank.
-   Schon vorher da: `shardedAccounts.Range` gibt die Sperre eines Shards ohne
-   `defer` frei (`OFFEN.md`, Code 7b).
-2. **Antwort des Seeds und `PeerRegistry`** (`OFFEN.md`, schon vorher da):
-   Eine Antwort ohne gültiges JSON gilt als Anmeldung mit leeren Listen;
-   `PeerRegistry` hat keine Obergrenze, räumt nie auf und nimmt Adressen aus
-   der Antwort des Seeds ohne `isAllowedPeerURL`. Ein Kern-PR.
+1. **Nachzug N1a und H4 (`PeerRegistry`, Prüfung von #729):** Meldet sich eine
+   bekannte URL ohne Adresse oder mit einer anderen, fällt `angelegtMit` weg.
+   Sonst kann ein gebundener Schlüssel die URL des Seeds anlegen, bevor sich
+   der Seed meldet, und sie mit einem Wechsel löschen. Dazu ein fester Test für
+   den Schutz `alt == url` (ein Herzschlag behält die MPC-Angabe). Fertig und
+   lokal geprüft (Gegenproben 8 von 8) auf dem lokalen Zweig `lokal/n1a-h4`; den
+   Patch hat der Betreiber. Ein Kern-PR, Prüfung wie bei #729.
+2. **Schreibsperren, Teil 3: `AddPeerBlock`** (`sperreOhneDefer`, 2 Stellen;
+   Teil 1 #718, Teil 2 #727). Vorsichtig, der Weg nimmt Blöcke von Peers an.
+   Sichtung vom 05.12.: Die erste Stelle prüft fast nur, hat über 20 Ausgänge
+   mit `dag.mu.Unlock()` und schreibt nur in den neuen Block, kleine Merker und
+   ganze Blöcke aus der Datenbank: ein `defer` reicht (Nachweis im PR). Die
+   zweite hängt den Block ein und braucht den Neustart unter der Sperre wie
+   `replayTransactions`. Missbrauchstest mit echter Panik. Dazu die Wache:
+   `defer cs.mu.Unlock()` nach `defer X.beiPanik()` erkennen (Prüfung von #730).
 3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
    Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
    Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
@@ -89,7 +86,8 @@ Schritt 1 unten.
    - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
      `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
    - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org`).
-   - Kern, reiht sich ein: `pushSchlangen` ohne Obergrenze, Website (`aktiv_ab`).
+   - Kern, reiht sich ein: `pushSchlangen` ohne Obergrenze, Website (`aktiv_ab`),
+     Nachweis, dass eine angemeldete URL zum Schlüssel gehört (`PeerRegistry`).
 8. **`dbExec()` entfernen:** später, rein mechanisch (bewusst stehen gelassen).
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,
@@ -120,6 +118,9 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Niedrige Befunde einer Prüfung gehen in einen Nachzug-PR mit neuer Prüfung.
   Lokale Commits, die nicht auf den Zweig können, sofort als Patch an den
   Betreiber. Prüfsitzungen können am Nutzungslimit abbrechen (`get_session`).
+- **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
+  Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
+  schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
 - Toten Code und Umbauten nachweisen: Syntaxbaum ohne Kommentare vergleichen
   (`go/parser` mit Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.4`.
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,

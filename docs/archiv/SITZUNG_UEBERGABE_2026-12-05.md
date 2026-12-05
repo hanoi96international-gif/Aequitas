@@ -1,0 +1,28 @@
+# Archiv der Übergabe: 05.12.2026
+
+Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
+
+## Gemergt
+
+Am 05.12., jeweils mit „Squash and merge“ und der vollen SHA, der Baum danach
+gleich dem des geprüften Kopfs. Alle vier Kern-PRs auf das Wort des Betreibers
+vom 04.12. abends ohne Abkühlzeit (Ausnahme von Regel 3, Wortlaut in D5 und in
+jedem PR):
+
+| Repo | PR | Inhalt |
+|---|---|---|
+| Aequitas | #727 | Kern: Schreibsperren, Teil 2. Zehn der zwölf Schreibstellen aus `sperreOhneDefer`: Neustart unter der Sperre, wo nach einer Panik ein halber Zustand bleiben kann (`zustandAendern`; neu `neustartSperre` für Import und Resync mit Datenbank; `replayTransactions` mit `recover` und `panikNeustart`), sonst `defer` mit Nachweis. Prüfung ohne hohen oder mittleren Befund (ein niedriger: Die Wache sah ein `cs.mu.Unlock()` neben `beiPanik` nicht, Nachzug #730; drei Hinweise, `OFFEN.md`), CI grün (`1247cd37`) |
+| Aequitas | #728 | Kern: Eine Antwort des Seeds ohne gültiges JSON ist keine Anmeldung; Adressen daraus nur mit `isAllowedPeerURL`, höchstens 64 je Antwort; `PeerRegistry` höchstens 256 Einträge, Aufräumen nach 1 h, Vorrang für Anmeldungen mit Signieradresse. Die erste Prüfung (Kopf `8be7c6d`) fand, dass ein Schlüssel mit wechselnden URLs viele Plätze belegt; behoben im PR (je Signieradresse eine URL). Die zweite Prüfung ohne hohen oder mittleren Befund (ein niedriger, N1: Nachzug #729; drei Hinweise, `OFFEN.md`), CI grün (`ca97f227`) |
+| Aequitas | #729 | Kern: Wechselt eine Signieradresse die URL, fällt nur ein Eintrag weg, den sie selbst angelegt hat (`angelegtMit`); ein fremder, nur beanspruchter Eintrag verliert nur die Adresse (Prüfung von #728, N1). Prüfung ohne hohen oder mittleren Befund (ein niedriger, N1a, und ein Hinweis, H4: Nachzug, Übergabe Schritt 1), CI grün (`582c056e`) |
+| Aequitas | #730 | Test: Neben `defer X.beiPanik()` gibt nur `X.entsperren()` `cs.mu` frei (Prüfung von #727, niedrig 1). Prüfung ohne hohen oder mittleren Befund (ein niedriger: `defer cs.mu.Unlock()` nach `defer X.beiPanik()` bleibt unerkannt, Übergabe Schritt 2; ein Hinweis), CI grün (`3e224d9b`) |
+| Aequitas | dieser PR | Doku nach #727 bis #730: Übergabe, `OFFEN.md`, dieses Archiv |
+
+## Prüfkommentare weitergereicht
+
+Die Prüfsitzungen von #728 posteten ihr Ergebnis nicht selbst: Der Auftrag kam
+von der schreibenden Sitzung, nicht vom Betreiber, und ein Kommentar erscheint
+unter seinem Namen. Der Text der ersten Prüfung von #728 blieb deshalb
+ungepostet; ihr Befund ist im PR behoben und in seiner Beschreibung genannt.
+Seit der zweiten Prüfung reicht die schreibende Sitzung den Text unverändert
+weiter, mit Herkunftsangabe und Link auf das Transkript der Prüfsitzung. Seit
+#729 verlangt der Prüfauftrag den Text zwischen Markern in der Antwort.
