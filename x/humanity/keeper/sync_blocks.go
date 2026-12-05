@@ -67,6 +67,13 @@ type PeerRegistry struct {
 	// address is known, because peers authenticate its contributions against
 	// that address.
 	signingAddr map[string]string
+
+	// angelegtMit: URL -> Signieradresse, mit der der Eintrag neu angelegt
+	// wurde. Fehlt, wenn er ohne Adresse neu kam. register braucht das, wenn
+	// eine Signieradresse die URL wechselt: Einen Eintrag, den sie selbst
+	// angelegt hat, entfernt sie ganz; einen fremden, den sie nur beansprucht
+	// hat, laesst sie ohne Adresse stehen.
+	angelegtMit map[string]string
 }
 
 func (pr *PeerRegistry) Register(url string) {
@@ -112,11 +119,18 @@ func (pr *PeerRegistry) RegisterWithMPC(url, signingAddress string, mpcReady boo
 // Adressen melden sich weiter.
 //
 // Je Signieradresse gilt hoechstens eine URL: Meldet sich eine Signieradresse
-// unter einer neuen URL an, faellt ihr alter Eintrag weg, samt MPC-Angabe.
-// Sonst belegte ein einzelner gebundener Schluessel mit wechselnden URLs
-// (eine Anmeldung je registrationRateLimitWindow) Platz um Platz, den nichts
-// verdraengt, bis kein anderer Validator mehr hineinkommt (Pruefung von
-// #728, niedrig 1). MPCCandidates zaehlte ihn dann auch mehrfach.
+// unter einer neuen URL an, verliert ihr alter Eintrag die Signieradresse und
+// die MPC-Angabe. Sonst belegte ein einzelner gebundener Schluessel mit
+// wechselnden URLs (eine Anmeldung je registrationRateLimitWindow) Platz um
+// Platz, den nichts verdraengt, bis kein anderer Validator mehr hineinkommt
+// (erste Pruefung von #728, niedrig 1). MPCCandidates zaehlte ihn dann auch
+// mehrfach. Hat die Signieradresse den alten Eintrag selbst angelegt
+// (angelegtMit), faellt er ganz weg. Einen fremden Eintrag, den sie nur
+// beansprucht hat, laesst sie ohne Adresse stehen: /api/peers/register
+// prueft nicht, wem eine URL gehoert. Sonst koennte ein gebundener
+// Schluessel erst die URL eines anderen Peers beanspruchen und dann mit einem
+// Wechsel dessen Eintrag loeschen, etwa den des Seeds, der bei voller Liste
+// ohne Adresse nicht zurueckkaeme (zweite Pruefung von #728, N1).
 func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	if url == "" {
 		return
@@ -126,17 +140,27 @@ func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	defer pr.mu.Unlock()
 	if addr := strings.ToLower(signingAddress); addr != "" {
 		for alt, a := range pr.signingAddr {
-			if a == addr && alt != url {
-				delete(pr.peers, alt)
-				delete(pr.signingAddr, alt)
-				delete(pr.mpcReady, alt)
+			if a != addr || alt == url {
+				continue
 			}
+			if pr.angelegtMit[alt] == addr {
+				pr.entfernenLocked(alt)
+				continue
+			}
+			delete(pr.signingAddr, alt)
+			delete(pr.mpcReady, alt)
 		}
 	}
 	if _, bekannt := pr.peers[url]; !bekannt {
 		pr.alteWegraeumenLocked(time.Now())
 		if len(pr.peers) >= peerRegistryMax && (signingAddress == "" || !pr.ohneAdresseVerdraengenLocked()) {
 			return
+		}
+		if signingAddress != "" {
+			if pr.angelegtMit == nil {
+				pr.angelegtMit = map[string]string{}
+			}
+			pr.angelegtMit[url] = strings.ToLower(signingAddress)
 		}
 	}
 	pr.peers[url] = time.Now()
@@ -164,7 +188,7 @@ const peerRegistryMax = 256
 const peerVergessenNach = time.Hour
 
 // ohneAdresseVerdraengenLocked entfernt den am laengsten stillen Eintrag
-// ohne Signieradresse, samt MPC-Angabe. false, wenn jeder Eintrag eine
+// ohne Signieradresse ganz (entfernenLocked). false, wenn jeder Eintrag eine
 // Signieradresse hat. pr.mu gehalten.
 func (pr *PeerRegistry) ohneAdresseVerdraengenLocked() bool {
 	opfer, aeltester := "", time.Time{}
@@ -179,21 +203,27 @@ func (pr *PeerRegistry) ohneAdresseVerdraengenLocked() bool {
 	if opfer == "" {
 		return false
 	}
-	delete(pr.peers, opfer)
-	delete(pr.mpcReady, opfer)
+	pr.entfernenLocked(opfer)
 	return true
 }
 
 // alteWegraeumenLocked entfernt Eintraege, die laenger als peerVergessenNach
-// nichts gemeldet haben, samt Signieradresse und MPC-Angabe. pr.mu gehalten.
+// nichts gemeldet haben, ganz (entfernenLocked). pr.mu gehalten.
 func (pr *PeerRegistry) alteWegraeumenLocked(jetzt time.Time) {
 	for url, zuletzt := range pr.peers {
 		if jetzt.Sub(zuletzt) > peerVergessenNach {
-			delete(pr.peers, url)
-			delete(pr.signingAddr, url)
-			delete(pr.mpcReady, url)
+			pr.entfernenLocked(url)
 		}
 	}
+}
+
+// entfernenLocked entfernt einen Eintrag ganz: Zeitpunkt, Signieradresse,
+// MPC-Angabe und angelegtMit. pr.mu gehalten.
+func (pr *PeerRegistry) entfernenLocked(url string) {
+	delete(pr.peers, url)
+	delete(pr.signingAddr, url)
+	delete(pr.mpcReady, url)
+	delete(pr.angelegtMit, url)
 }
 
 // MPCCandidates returns peers that advertise both an endpoint and a verified

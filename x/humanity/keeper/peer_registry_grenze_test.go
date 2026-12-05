@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"fmt"
+	"math/rand"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,9 +44,9 @@ func TestPeerRegistry_GrenzeUndAufraeumen(t *testing.T) {
 	pr.Register("https://neu.invalid")
 	pr.mu.RLock()
 	defer pr.mu.RUnlock()
-	if len(pr.peers) != 2 || len(pr.signingAddr) != 1 || len(pr.mpcReady) != 1 {
-		t.Fatalf("nach dem Aufraeumen: %d Adressen, %d Signieradressen, %d MPC-Angaben -- erwartet 2, 1, 1",
-			len(pr.peers), len(pr.signingAddr), len(pr.mpcReady))
+	if len(pr.peers) != 2 || len(pr.signingAddr) != 1 || len(pr.mpcReady) != 1 || len(pr.angelegtMit) != 1 {
+		t.Fatalf("nach dem Aufraeumen: %d Adressen, %d Signieradressen, %d MPC-Angaben, %d angelegtMit -- erwartet 2, 1, 1, 1",
+			len(pr.peers), len(pr.signingAddr), len(pr.mpcReady), len(pr.angelegtMit))
 	}
 	if _, ok := pr.peers["https://neu.invalid"]; !ok {
 		t.Fatal("die neue Adresse fehlt nach dem Aufraeumen")
@@ -129,7 +130,10 @@ func TestRegisterAndDiscover_SeedAdressenGeprueftUndBegrenzt(t *testing.T) {
 // Missbrauch: Eine Liste voller Adressen ohne Nachweis (etwa aus der Antwort
 // eines uebernommenen Seeds) sperrt keinen Validator aus, der sich mit
 // Signieradresse anmeldet. Er verdraengt den am laengsten stillen Eintrag
-// ohne Signieradresse. Eine weitere Adresse ohne Nachweis bleibt draussen.
+// ohne Signieradresse, ganz (auch MPC-Angabe und angelegtMit; einen Eintrag
+// ohne Signieradresse mit angelegtMit hinterlaesst eine Adresse, die eine
+// fremde URL beansprucht und wieder verlassen hat). Eine weitere Adresse
+// ohne Nachweis bleibt draussen.
 func TestPeerRegistry_VolleListeSperrtValidatorNichtAus(t *testing.T) {
 	pr := &PeerRegistry{peers: make(map[string]time.Time)}
 	for i := 0; i < peerRegistryMax; i++ {
@@ -138,10 +142,12 @@ func TestPeerRegistry_VolleListeSperrtValidatorNichtAus(t *testing.T) {
 	pr.mu.Lock()
 	pr.peers["https://schrott7.invalid"] = time.Now().Add(-time.Minute) // am laengsten still
 	pr.mpcReady = map[string]bool{"https://schrott7.invalid": true}
+	pr.angelegtMit = map[string]string{"https://schrott7.invalid": "0x00000000000000000000000000000000000000b2"}
 	pr.mu.Unlock()
 
 	pr.Register("https://noch-ein-schrott.invalid")
 	pr.RegisterWithMPC("https://validator.invalid", "0x00000000000000000000000000000000000000aa", true)
+	stimmig(t, pr, "nach dem Verdraengen")
 
 	pr.mu.RLock()
 	defer pr.mu.RUnlock()
@@ -212,5 +218,119 @@ func TestPeerRegistry_VolleListeNurValidatoren(t *testing.T) {
 	}
 	if _, ok := pr.peers["https://v-neu.invalid"]; ok {
 		t.Fatal("ein Validator hat einen anderen Validator verdraengt")
+	}
+}
+
+// Missbrauch (zweite Pruefung von #728, N1): Ein gebundener Schluessel
+// beansprucht die URL des Seeds (/api/peers/register prueft nicht, wem eine
+// URL gehoert) und meldet sich danach unter einer eigenen URL an. Der Seed
+// bleibt in der vollen Liste, nur ohne die fremde Signieradresse und
+// MPC-Angabe, und meldet sich weiter. Vorher loeschte der Wechsel seinen
+// Eintrag, und ohne Adresse kam er nicht zurueck.
+func TestPeerRegistry_FremdeURLBeanspruchenUndWechseln(t *testing.T) {
+	const seed = "https://seed.invalid"
+	const a = "0x00000000000000000000000000000000000000a1"
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	pr.Register(seed)
+	for i := 0; i < peerRegistryMax-1; i++ {
+		pr.Register(fmt.Sprintf("https://f%d.invalid", i))
+	}
+	pr.RegisterWithMPC(seed, a, true) // beansprucht die URL des Seeds
+	pr.mu.Lock()
+	for url := range pr.peers {
+		if url != seed {
+			pr.peers[url] = time.Now().Add(-time.Minute) // still, aber nicht vergessen
+		}
+	}
+	pr.mu.Unlock()
+	pr.RegisterWithMPC("https://eigen.invalid", a, true) // wechselt
+
+	pr.mu.RLock()
+	_, seedDa := pr.peers[seed]
+	seedAdr, seedMPC := pr.signingAddr[seed], pr.mpcReady[seed]
+	eigen, n := pr.signingAddr["https://eigen.invalid"], len(pr.peers)
+	pr.mu.RUnlock()
+	if !seedDa {
+		t.Fatal("ein fremder Schluessel hat den Eintrag des Seeds geloescht")
+	}
+	if seedAdr != "" || seedMPC {
+		t.Fatalf("der Seed behaelt die fremde Signieradresse %q (MPC %v)", seedAdr, seedMPC)
+	}
+	if eigen != a || n != peerRegistryMax {
+		t.Fatalf("eigene URL mit %q, %d Eintraege -- erwartet %s, %d", eigen, n, a, peerRegistryMax)
+	}
+	if k := pr.MPCCandidates("", ""); len(k) != 1 || k[0].URL != "https://eigen.invalid" {
+		t.Fatalf("MPCCandidates: %v -- erwartet nur die eigene URL", k)
+	}
+	pr.Register(seed)
+	pr.mu.RLock()
+	gemeldet := pr.peers[seed]
+	pr.mu.RUnlock()
+	if time.Since(gemeldet) > time.Minute {
+		t.Fatal("der Seed kann sich nicht mehr melden")
+	}
+	stimmig(t, pr, "Ende")
+}
+
+// Eine feste Zufallsfolge von Anmeldungen (mit und ohne Signieradresse und
+// MPC-Angabe, alternde Eintraege, volle Liste). Nach jedem Schritt hat jede
+// Signieradresse hoechstens eine URL, und Signieradresse, MPC-Angabe und
+// angelegtMit gibt es nur zu Eintraegen, die es gibt.
+func TestPeerRegistry_ZufallsfolgeBleibtStimmig(t *testing.T) {
+	r := rand.New(rand.NewSource(728))
+	adressen := []string{"", "0x00000000000000000000000000000000000000a1", "0x00000000000000000000000000000000000000b2",
+		"0x00000000000000000000000000000000000000C3", "0x00000000000000000000000000000000000000d4"}
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < 20000; i++ {
+		url := fmt.Sprintf("https://u%d.invalid", r.Intn(peerRegistryMax+40))
+		adr := adressen[r.Intn(len(adressen))]
+		switch r.Intn(10) {
+		case 0:
+			pr.mu.Lock()
+			for u := range pr.peers {
+				if r.Intn(4) == 0 {
+					pr.peers[u] = pr.peers[u].Add(-peerVergessenNach / 2)
+				}
+			}
+			pr.mu.Unlock()
+		case 1, 2:
+			pr.RegisterWithMPC(url, adr, r.Intn(2) == 0)
+		default:
+			pr.RegisterWithAddress(url, adr)
+		}
+		stimmig(t, pr, fmt.Sprintf("Schritt %d", i))
+	}
+}
+
+// stimmig: je Signieradresse hoechstens eine URL; signingAddr, mpcReady und
+// angelegtMit nur zu vorhandenen Eintraegen; hoechstens peerRegistryMax.
+func stimmig(t *testing.T, pr *PeerRegistry, wo string) {
+	t.Helper()
+	pr.mu.RLock()
+	defer pr.mu.RUnlock()
+	if len(pr.peers) > peerRegistryMax {
+		t.Fatalf("%s: %d Eintraege, Grenze %d", wo, len(pr.peers), peerRegistryMax)
+	}
+	je := map[string]int{}
+	for url, a := range pr.signingAddr {
+		je[a]++
+		if _, ok := pr.peers[url]; !ok {
+			t.Fatalf("%s: Signieradresse zu %s ohne Eintrag", wo, url)
+		}
+	}
+	for a, n := range je {
+		if n > 1 {
+			t.Fatalf("%s: Signieradresse %s hat %d URLs", wo, a, n)
+		}
+	}
+	for url := range pr.mpcReady {
+		if _, ok := pr.peers[url]; !ok {
+			t.Fatalf("%s: MPC-Angabe zu %s ohne Eintrag", wo, url)
+		}
+	}
+	for url := range pr.angelegtMit {
+		if _, ok := pr.peers[url]; !ok {
+			t.Fatalf("%s: angelegtMit zu %s ohne Eintrag", wo, url)
+		}
 	}
 }
