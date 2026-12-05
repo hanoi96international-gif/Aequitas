@@ -69,10 +69,12 @@ type PeerRegistry struct {
 	signingAddr map[string]string
 
 	// angelegtMit: URL -> Signieradresse, mit der der Eintrag neu angelegt
-	// wurde. Fehlt, wenn er ohne Adresse neu kam. register braucht das, wenn
-	// eine Signieradresse die URL wechselt: Einen Eintrag, den sie selbst
-	// angelegt hat, entfernt sie ganz; einen fremden, den sie nur beansprucht
-	// hat, laesst sie ohne Adresse stehen.
+	// wurde, solange sich die URL seitdem nur mit dieser Adresse gemeldet
+	// hat. Fehlt, wenn er ohne Adresse neu kam; faellt weg, sobald sich die
+	// URL ohne Adresse oder mit einer anderen meldet. register braucht das,
+	// wenn eine Signieradresse die URL wechselt: Einen Eintrag, den sie
+	// selbst angelegt hat und den sonst niemand meldet, entfernt sie ganz;
+	// jeden anderen laesst sie ohne Adresse stehen.
 	angelegtMit map[string]string
 }
 
@@ -124,13 +126,18 @@ func (pr *PeerRegistry) RegisterWithMPC(url, signingAddress string, mpcReady boo
 // wechselnden URLs (eine Anmeldung je registrationRateLimitWindow) Platz um
 // Platz, den nichts verdraengt, bis kein anderer Validator mehr hineinkommt
 // (erste Pruefung von #728, niedrig 1). MPCCandidates zaehlte ihn dann auch
-// mehrfach. Hat die Signieradresse den alten Eintrag selbst angelegt
-// (angelegtMit), faellt er ganz weg. Einen fremden Eintrag, den sie nur
-// beansprucht hat, laesst sie ohne Adresse stehen: /api/peers/register
-// prueft nicht, wem eine URL gehoert. Sonst koennte ein gebundener
-// Schluessel erst die URL eines anderen Peers beanspruchen und dann mit einem
-// Wechsel dessen Eintrag loeschen, etwa den des Seeds, der bei voller Liste
-// ohne Adresse nicht zurueckkaeme (zweite Pruefung von #728, N1).
+// mehrfach. Hat die Signieradresse den alten Eintrag selbst angelegt und hat
+// sich die URL seitdem nur mit ihr gemeldet (angelegtMit), faellt er ganz
+// weg. Jeden anderen Eintrag laesst sie ohne Adresse stehen:
+// /api/peers/register prueft nicht, wem eine URL gehoert. Sonst koennte ein
+// gebundener Schluessel erst die URL eines anderen Peers beanspruchen und
+// dann mit einem Wechsel dessen Eintrag loeschen, etwa den des Seeds, der bei
+// voller Liste ohne Adresse nicht zurueckkaeme (zweite Pruefung von #728,
+// N1). Aus demselben Grund faellt angelegtMit weg, sobald sich eine bekannte
+// URL ohne Adresse oder mit einer anderen meldet: Ein Schluessel kann eine
+// URL anlegen, bevor sich der echte Peer meldet, etwa der Seed, den
+// registerAndDiscover erst nach der Anmeldung bei ihm eintraegt (Pruefung von
+// #729, N1a).
 func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	if url == "" {
 		return
@@ -162,6 +169,8 @@ func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 			}
 			pr.angelegtMit[url] = strings.ToLower(signingAddress)
 		}
+	} else if pr.angelegtMit[url] != strings.ToLower(signingAddress) {
+		delete(pr.angelegtMit, url)
 	}
 	pr.peers[url] = time.Now()
 	if signingAddress != "" {
