@@ -132,9 +132,7 @@ func (cs *ChainState) zustandAendern(label string, fn func()) {
 		if r != nil {
 			// Unter der Sperre: niemand sonst sieht oder speichert den halben
 			// Zustand, bevor der Prozess endet (Pruefung #339).
-			fmt.Printf("[ZUSTAND] ✗ Panik in %s (%v) -- der Zustand kann halb geschrieben sein; Neustart\n%s\n", label, r, debug.Stack())
-			os.Stdout.Sync()
-			atomicNeustart(9)
+			panikNeustart(label, r)
 		}
 		cs.mu.Unlock()
 		if r != nil {
@@ -142,4 +140,55 @@ func (cs *ChainState) zustandAendern(label string, fn func()) {
 		}
 	}()
 	fn()
+}
+
+// panikNeustart: meldet die Panik r in wo mit Stack und startet neu. Der
+// Aufrufer haelt die Sperre, unter der die Panik geschah, und gibt sie erst
+// danach frei: Niemand sonst sieht oder speichert den halben Zustand, bevor
+// der Prozess endet. Kehrt nur zurueck, wenn atomicNeustart im Test ersetzt
+// ist.
+func panikNeustart(wo string, r interface{}) {
+	fmt.Printf("[ZUSTAND] ✗ Panik in %s (%v) -- der Zustand kann halb geschrieben sein; Neustart\n%s\n", wo, r, debug.Stack())
+	os.Stdout.Sync()
+	atomicNeustart(9)
+}
+
+// neustartSperre: cs.mu fuer Wege, die die Sperre an mehreren Ausgaengen
+// selbst freigeben (ImportSnapshotFromURL, wendeResyncSnapshotAn). So geht
+// es: s := &neustartSperre{cs: cs, wo: "..."}, dann cs.mu.Lock(), direkt
+// danach defer s.beiPanik(). Jeder regulaere Ausgang ruft s.entsperren()
+// statt cs.mu.Unlock().
+//
+// Verlaesst die Funktion die Sperre anders, durch eine Panik oder
+// runtime.Goexit, kann der Zustand im Speicher halb ersetzt sein, und kein
+// Schnappschuss deckt alles ab, was diese Wege aendern. Dann Neustart unter
+// der Sperre wie bei zustandAendern; der Zustand kommt danach aus der
+// Datenbank. Eine offene Transaktion verwirft die Datenbank, wenn der
+// Prozess endet.
+type neustartSperre struct {
+	cs   *ChainState
+	wo   string
+	frei bool
+}
+
+// entsperren: der regulaere Ausgang -- markiert und gibt frei.
+func (s *neustartSperre) entsperren() {
+	s.frei = true
+	s.cs.mu.Unlock()
+}
+
+// beiPanik: als defer direkt nach cs.mu.Lock(). War die Sperre regulaer
+// freigegeben, tut es nichts. Sonst Neustart unter der Sperre, dann
+// activeTx leer und die Sperre frei; die Panik geht weiter nach oben.
+func (s *neustartSperre) beiPanik() {
+	if s.frei {
+		return
+	}
+	r := recover()
+	panikNeustart(s.wo, r)
+	s.cs.setActiveTx(nil)
+	s.entsperren()
+	if r != nil {
+		panic(r)
+	}
 }

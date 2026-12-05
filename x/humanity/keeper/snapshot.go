@@ -590,7 +590,11 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 		}
 	}
 
+	// Eine Panik unter der Sperre startet neu (neustartSperre): Konten,
+	// Nullifier, Pool und Register koennen dann halb ergaenzt sein.
+	sperre := &neustartSperre{cs: cs, wo: "Snapshot-Import"}
 	cs.mu.Lock()
+	defer sperre.beiPanik()
 	cs.setActiveTx(tx)
 	// See processTransferBatch's own comment for why capturing cs.activeTx
 	// into ctx here (cs.mu held throughout) is safe.
@@ -786,12 +790,12 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 				fmt.Printf("[SNAPSHOT] CRITICAL: rollback after failed merge-persist also failed: %v\n", rbErr)
 			}
 			revertInMemory()
-			cs.mu.Unlock()
+			sperre.entsperren()
 			return fmt.Errorf("snapshot import: merge-persist failed, rolled back: %w", persistErr)
 		}
 		if err := tx.Commit(); err != nil {
 			revertInMemory()
-			cs.mu.Unlock()
+			sperre.entsperren()
 			return fmt.Errorf("snapshot import: merge-persist commit failed: %w", err)
 		}
 	}
@@ -806,7 +810,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 	// replaced along with it. See markWALSupersededByStateReplacement for the
 	// live corruption this prevents.
 	cs.markWALSupersededByStateReplacement()
-	cs.mu.Unlock()
+	sperre.entsperren()
 
 	// FIX (audit 2026-06-28 recheck 5, P1-3): this used to only log the
 	// error and still return nil — a fresh or merging node could report a
@@ -971,9 +975,10 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 
 	if cs.db == nil {
 		// No DB — nothing to make atomic with; replace in-memory only.
-		cs.mu.Lock()
-		cs.replaceInMemoryFromSnapshotLocked(&snap)
-		cs.mu.Unlock()
+		// Eine Panik startet neu: der Speicher kann halb ersetzt sein.
+		cs.zustandAendern("Resync ohne Datenbank", func() {
+			cs.replaceInMemoryFromSnapshotLocked(&snap)
+		})
 		// Der Resync ist der Vorgang, der die Divergenz behebt, die der
 		// Uebersprungen-Zaehler meldet -- also ist er auch die einzige Stelle,
 		// an der der Zaehler abgeraeumt gehoert. Siehe zustand_ablehnung.go.
@@ -1003,7 +1008,12 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		return fmt.Errorf("resync: could not begin transaction: %w", err)
 	}
 
+	// Eine Panik unter der Sperre startet neu (neustartSperre): Der Speicher
+	// kann dann halb ersetzt sein. restoreInMemory laeuft nur auf den
+	// Fehlerwegen unten, nicht nach einer Panik.
+	sperre := &neustartSperre{cs: cs, wo: "Resync"}
 	cs.mu.Lock()
+	defer sperre.beiPanik()
 	backupAccounts := cs.accounts.Clone()
 	var backupPool *PoolState
 	if cs.pool != nil {
@@ -1031,7 +1041,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	fail := func(stepErr error) error {
 		restoreInMemory()
 		cs.setActiveTx(nil)
-		cs.mu.Unlock()
+		sperre.entsperren()
 		tx.Rollback()
 		return stepErr
 	}
@@ -1373,7 +1383,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		// in-memory (already replaced above) must be reverted too, or this
 		// node would believe it resynced while the DB never did.
 		restoreInMemory()
-		cs.mu.Unlock()
+		sperre.entsperren()
 		return fmt.Errorf("resync: commit failed, state fully reverted: %w", err)
 	}
 	// Reseed the state-root accumulators from the authoritative post-resync DB:
@@ -1388,7 +1398,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	// (confirmed live on Contabo2: 153,429 records, 74 accounts driven
 	// negative, permanent StateRoot divergence).
 	cs.markWALSupersededByStateReplacement()
-	cs.mu.Unlock()
+	sperre.entsperren()
 
 	// FIX (audit recheck3, P0 #1): used to only log this and return success
 	// regardless — a resync could report "done" while the EVM mirror, which

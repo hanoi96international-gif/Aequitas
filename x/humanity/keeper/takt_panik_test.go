@@ -165,9 +165,14 @@ func TestPoolFlush_PanikStartetNeu(t *testing.T) {
 	// Ein Pool-Konto im Speicher, useDB an, aber keine Datenbank: das
 	// Speichern paniert mitten im Ablauf (nil *sql.DB).
 	cs := &ChainState{accounts: newShardedAccounts(), useDB: true}
+	// Der erste Neustart geschieht unter cs.mu (zustandAendern).
+	codeSperre, unterSperre := neustartMerken(t, cs)
 	cs.accounts.Set(validatorsPoolAddr, &AccountState{Address: validatorsPoolAddr, Balance: NewDecimal(1)})
 	cs.poolFlushDirty.Store(true)
 	SafeCall("poolFlush-test", cs.poolFlushTakt)
+	if *codeSperre != 9 || !*unterSperre {
+		t.Fatalf("Neustart unter der Sperre: Code %d, unter der Sperre %v -- erwartet 9, true", *codeSperre, *unterSperre)
+	}
 	if code != 9 {
 		t.Fatalf("Neustart-Code %d, erwartet 9", code)
 	}

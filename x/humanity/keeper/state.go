@@ -4354,18 +4354,22 @@ func (cs *ChainState) distributeLPPoolLocked(ctx context.Context, verteiltAm int
 // Public wrapper kept for direct callers (tests) outside the atomic
 // distribution path — see DistributeValidatorsPool's comment for why
 // production distribution uses distributeUBIPoolLocked instead.
+//
+// Unter zustandAendern: Eine Panik in distributeUBIPoolLocked kann die
+// Verteilung halb geschrieben lassen; dann Neustart unter der Sperre.
 func (cs *ChainState) DistributeUBIPool() []DistributionShare {
-	cs.mu.Lock()
-	acquired := time.Now()
-	defer trackExclusiveHold(acquired, "UBI distribution")
-	defer cs.mu.Unlock()
-	// cs.mu-only path, never runs inside runAtomicWithOutbox/
-	// runAtomicDistributionWithOutbox — see RegisterHuman's comment.
-	shares, err := cs.distributeUBIPoolLocked(context.Background(), 0)
-	if err != nil {
-		fmt.Printf("[UBI] Error: %v\n", err)
-		return nil
-	}
+	var shares []DistributionShare
+	cs.zustandAendern("UBI distribution", func() {
+		defer trackExclusiveHold(time.Now(), "UBI distribution")
+		// cs.mu-only path, never runs inside runAtomicWithOutbox/
+		// runAtomicDistributionWithOutbox — see RegisterHuman's comment.
+		var err error
+		shares, err = cs.distributeUBIPoolLocked(context.Background(), 0)
+		if err != nil {
+			fmt.Printf("[UBI] Error: %v\n", err)
+			shares = nil
+		}
+	})
 	return shares
 }
 

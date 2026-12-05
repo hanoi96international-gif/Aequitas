@@ -60,7 +60,9 @@ func (cs *ChainState) poolFlushTakt() {
 	// weiterzulaufen hiesse, mit einem moeglicherweise falschen
 	// Zustand Bloecke zu bauen -- darum neu starten (wie der Totmann;
 	// Docker startet neu), der Zustand kommt dann aus der Datenbank
-	// (Pruefung #337).
+	// (Pruefung #337). Unter cs.mu startet flushPoolAccountsIfDirty selbst
+	// neu (zustandAendern), noch unter der Sperre; dieses recover ist das
+	// Netz fuer alles ausserhalb.
 	defer func() {
 		if r := recover(); r != nil {
 			cs.poolFlushDirty.Store(true)
@@ -98,32 +100,35 @@ func (cs *ChainState) flushPoolAccountsIfDirty() {
 	}
 	// Same reasoning as the EVM mirror flush: a periodic worker holding the
 	// global write lock, previously invisible to exclusive_lock_stats.
-	cs.mu.Lock()
-	// AFTER the Lock, not before: trackExclusiveHold measures how long other
-	// goroutines are shut out, not how long this worker queued. Timing from
-	// the attempt would inflate busy_pct and make it incomparable with the
-	// block-replay figure it sits next to.
-	exclusiveAcquired := time.Now()
-	defer trackExclusiveHold(exclusiveAcquired, "pool flush")
-	defer cs.mu.Unlock()
-	accs := make([]*AccountState, 0, 4)
-	for _, addr := range []string{validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr} {
-		if acc, ok := cs.accounts.Get(addr); ok {
-			accs = append(accs, acc)
+	//
+	// Unter zustandAendern: saveAccountsToDBBatch setzt nach dem Schreiben
+	// die Version der Konten im Speicher. Eine Panik dazwischen liesse den
+	// Speicher hinter der Datenbank zurueck; dann Neustart unter der Sperre.
+	cs.zustandAendern("pool flush", func() {
+		// AFTER the Lock, not before: trackExclusiveHold measures how long other
+		// goroutines are shut out, not how long this worker queued. Timing from
+		// the attempt would inflate busy_pct and make it incomparable with the
+		// block-replay figure it sits next to.
+		defer trackExclusiveHold(time.Now(), "pool flush")
+		accs := make([]*AccountState, 0, 4)
+		for _, addr := range []string{validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr} {
+			if acc, ok := cs.accounts.Get(addr); ok {
+				accs = append(accs, acc)
+			}
 		}
-	}
-	if len(accs) == 0 {
-		return
-	}
-	if err := cs.saveAccountsToDBBatch(accs); err != nil {
-		// Persistence failed (transient DB issue) -- re-mark dirty so the
-		// NEXT tick retries. The in-memory balances (and accountSetXOR) are
-		// already correct regardless of this failure, since
-		// updateAccountLeafLocked ran synchronously at credit time; only
-		// Postgres durability is delayed further.
-		cs.poolFlushDirty.Store(true)
-		fmt.Printf("[POOL-FLUSH] ✗ could not persist pending pool credits (will retry next tick): %v\n", err)
-	}
+		if len(accs) == 0 {
+			return
+		}
+		if err := cs.saveAccountsToDBBatch(accs); err != nil {
+			// Persistence failed (transient DB issue) -- re-mark dirty so the
+			// NEXT tick retries. The in-memory balances (and accountSetXOR) are
+			// already correct regardless of this failure, since
+			// updateAccountLeafLocked ran synchronously at credit time; only
+			// Postgres durability is delayed further.
+			cs.poolFlushDirty.Store(true)
+			fmt.Printf("[POOL-FLUSH] ✗ could not persist pending pool credits (will retry next tick): %v\n", err)
+		}
+	})
 }
 
 // FlushPoolAccountsNow forces an immediate flush of any pending pool-address

@@ -109,19 +109,24 @@ func (dag *BlockDAG) ausduennenEinmal() {
 
 	// 3. Ausduennen -- unter der Schreibsperre, kurz: nur Zeiger loeschen.
 	var bloecke, txs int64
-	dag.mu.Lock()
-	for hash := range bestaetigt {
-		b := dag.blocks[hash]
-		if b == nil || b.ausgeduennt || len(b.Transactions) == 0 {
-			continue
+	// defer reicht: Je Block stehen nur Zuweisungen, die nicht paniken
+	// koennen. Nach einer Panik sind einige Bloecke ausgeduennt und die
+	// uebrigen nicht; beides ist ein gueltiger Stand.
+	func() {
+		dag.mu.Lock()
+		defer dag.mu.Unlock()
+		for hash := range bestaetigt {
+			b := dag.blocks[hash]
+			if b == nil || b.ausgeduennt || len(b.Transactions) == 0 {
+				continue
+			}
+			txs += int64(len(b.Transactions))
+			b.Transactions = nil
+			b.txsJSON, b.txsJSONFuer = nil, 0
+			b.ausgeduennt = true
+			bloecke++
 		}
-		txs += int64(len(b.Transactions))
-		b.Transactions = nil
-		b.txsJSON, b.txsJSONFuer = nil, 0
-		b.ausgeduennt = true
-		bloecke++
-	}
-	dag.mu.Unlock()
+	}()
 	ausduennBloecke.Add(bloecke)
 	ausduennTransakt.Add(txs)
 	ausduennLetzteDauerNs.Store(int64(time.Since(start)))

@@ -289,8 +289,9 @@ func freigabeImDefer(st ast.Stmt, mu, art string) bool {
 	if !ok {
 		return false
 	}
-	// atomicAbschluss.beiPanik gibt die Sperre bei einer Panik frei (die
-	// regulaeren Wege entsperren selbst und markieren das).
+	// atomicAbschluss.beiPanik und neustartSperre.beiPanik geben die Sperre
+	// bei einer Panik frei (die regulaeren Wege entsperren selbst und
+	// markieren das).
 	if sel, ok := d.Call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "beiPanik" && art == "Lock" && strings.HasSuffix(mu, "cs.mu") {
 		return true
 	}
@@ -319,25 +320,17 @@ func ausdruck(e ast.Expr) string {
 }
 
 // sperreOhneDefer: Datei:Funktion -> Zahl der Stellen, die die Regel noch
-// nicht erfuellen. Nur kuerzer werden lassen. Seit dem 03.12.2026 stehen hier
-// nur noch Schreibsperren (Lock): Unter ihnen aendert der Code den Zustand,
-// und ein blosses defer gaebe nach einer Panik einen halben Zustand frei.
-// Dort gehoert ein Neustart unter der Sperre hin (wie zustandAendern).
+// nicht erfuellen. Nur kuerzer werden lassen. Es stehen hier nur noch die
+// zwei Schreibsperren in AddPeerBlock: Unter ihnen aendert der Code den
+// Zustand, und ein blosses defer gaebe nach einer Panik einen halben Zustand
+// frei. Dort gehoert ein Neustart unter der Sperre hin (wie zustandAendern
+// oder neustartSperre).
 // Ausnahme ist TryLockAddrs: Es nimmt mehrere Sperren nacheinander, gibt bei
 // einem Fehlschlag die schon genommenen selbst frei und reicht sonst eine
 // Freigabefunktion an den Aufrufer.
 var sperreOhneDefer = map[string]int{
 	"block.go:BlockDAG.AddPeerBlock":                         2,
-	"block.go:BlockDAG.pruneOldDAGBlocks":                    1,
-	"block.go:BlockDAG.queueOrphan":                          1,
-	"block.go:BlockDAG.repairUnreplayedBlocks":               1,
-	"block.go:BlockDAG.replayTransactions":                   1,
-	"dag_ausduennen.go:BlockDAG.ausduennenEinmal":            1,
-	"pool_flush.go:ChainState.flushPoolAccountsIfDirty":      1,
-	"snapshot.go:ChainState.ImportSnapshotFromURL":           1,
-	"snapshot.go:ChainState.wendeResyncSnapshotAn":           2,
 	"sharded_accounts.go:shardedAccounts.TryLockAddrs (Try)": 1,
-	"state.go:ChainState.DistributeUBIPool":                  1,
 }
 
 func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
