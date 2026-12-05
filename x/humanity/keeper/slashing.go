@@ -387,7 +387,7 @@ func (cs *ChainState) penaltyGelesen(key string) (p validatorPenalty, exists, lo
 func (cs *ChainState) penaltyGeladen(key string) (validatorPenalty, bool) {
 	cs.penaltyMu.Lock()
 	defer cs.penaltyMu.Unlock()
-	if !cs.penaltyCacheLoaded { // another goroutine may have won the load race
+	if !cs.penaltyCacheLoaded { // eine andere Goroutine kann schon geladen haben
 		cs.loadPenaltyCacheLocked()
 	}
 	p, exists := cs.penaltyCache[key]
