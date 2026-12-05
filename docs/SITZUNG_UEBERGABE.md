@@ -5,17 +5,16 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 05.12.2026, 20:01 UTC. Offen ist nur der Doku-PR nach #735, in den drei
-anderen Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, Schritt 2.
+Stand: 05.12.2026, 20:21 UTC. Offen ist nur Doku-PR #736, in den drei anderen
+Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, danach Schritt 2.
 
 ## Aufträge des Betreibers
 
 > „Alle Fehler müssen behoben werden bevor wir weiter machen mit Quantengeld etc“ (02.12.)
 
-> „Mergen und App bauen sobald fertig“ (03.12.)
-
-> „Alles Kerne auf einmal nicht ein pro Tag“ (04.12.), dazu: „Ja, gilt auch für
-> die 400 Zeilen, alles in einem PR“ (04.12., in der Prüfsitzung von #715)
+> „Mergen und App bauen sobald fertig“ (03.12.); „Alles Kerne auf einmal nicht
+> ein pro Tag“ (04.12.), dazu: „Ja, gilt auch für die 400 Zeilen, alles in einem
+> PR“ (04.12., in der Prüfsitzung von #715)
 
 > „Auch kleine und niedrige Befunde direkt lösen wenn sie auftreten nicht
 > tolerieren“ (05.12.), dazu „1-9 erstmal fixen“ (05.12., Liste unten)
@@ -44,8 +43,7 @@ anderen Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, Schrit
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 05.12.** (Archive vom 04. und 05.12.): zuletzt Kern #733
-  (`AddPeerBlock`) und #735 (Wache vor `beiPanik`, `penaltyMu`, Methodenwerte).
+- **Gemergt am 03. bis 05.12.:** Archive vom 04. und 05.12., zuletzt Kern #735.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -55,37 +53,39 @@ anderen Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, Schrit
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“: 1 (#735 und der Doku-PR danach) und 9a
-(Methodenwerte, mit #735). **Zuerst der Nachzug zu #735** (`lokal/nachzug-735`),
-H1 und H2 der fünften Nachprüfung: `RLocker`, `NewCond`, `sync.Locker` und
-`sync.Cond` umgehen die Wache; die Kommentare nennen die Namensregel nicht.
-#735 ging vorher auf das Wort des Betreibers („Mergen“). Dann je ein Kern-PR,
-in dieser Reihenfolge. Lokal vorbereitet (Zweige `lokal/…`, Patch beim
-Betreiber): der Nachzug, 2 bis 4 (gestapelt, nach #735 neu aufsetzen), 7 und 8.
+Erledigt aus „1-9 erstmal fixen“: 1 (#735 und der Doku-PR danach) und die
+Methodenwerte aus 9 (mit #735). **Zuerst der Nachzug zu #735**
+(`lokal/nachzug-735`), H1 und H2 der fünften Nachprüfung: `RLocker`, `NewCond`,
+`sync.Locker` und `sync.Cond` umgehen die Wache; die Kommentare nennen die
+Namensregel nicht. Dann je ein Kern-PR, in dieser Reihenfolge. Lokal
+vorbereitet (Zweige `lokal/…`, Patch beim Betreiber): der Nachzug, 2 (auf #735
+aufgesetzt), 3 und 4 (gestapelt, neu aufsetzen), 7 und 8.
 
 2. **Nachspiel-Sperren:** `replayMu` (Panik außerhalb von `replayTransactions`:
    Neustart unter der Sperre) und `replayedMu`.
-3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (#734, N1);
-   `LockAddrs`/`TryLockAddrs` als Sperr-Primitive, deren Aufrufer die Wache prüft.
-4. **Die Wache prüft jede Sperre;** die übrigen Stellen (`OFFEN.md`, 221 an 76
-   Sperren) kommen in `sperreOhneDefer`, danach dateiweise Umbau.
-5. **Zurückrollen nach einem Commit, der als gescheitert galt, aber geschah**
-   (#712, Befund 1): erst prüfen, ob er geschah (Kontoversionen), sonst neu starten.
+3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
+   #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
+4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
+   (`OFFEN.md`: 221 an 76 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
+   in `sperreOhneDefer`, danach dateiweise Umbau.
+5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung
+   von #712, Befund 1): erst prüfen, ob er geschah (Kontoversionen), sonst neu starten.
 6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für
    den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
-9. **Goexit einheitlich** (#727, H1): `zustandAendern`, `replayTransactions`.
+9. **Goexit einheitlich** (Prüfung von #727, H1; Rest von Punkt 9, die
+   Methodenwerte sind mit #735 erledigt): `zustandAendern`, `replayTransactions`.
 
-Danach, ohne Sicherheitsfehler: Expo SDK heben (App, vor dem 01.03.2027; dann
-laufen die Ausnahmen in `audit-ausnahmen.json` ab); Stichtage vor der Genesis
-entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR mit
-Nachspielen ab Block 1); neben dem Kern (`OFFEN.md`): WalletConnect-Daten der
-App in SecureStore, iOS-Einträge ohne `THIS_DEVICE_ONLY` (#163, Befund 2),
-biometric `torch` mit Hash, Nachweis für `PeerRegistry`; später `dbExec()`.
-
-**Bis zum Quantengeld** (05.12.): der Nachzug, 2 bis 9 und App/biometric neben
-dem Kern; der Nachweis für `PeerRegistry` ist ein M-Punkt vor E1.
+**Bis zum Quantengeld** (05.12.): der Nachzug, 2 bis 9 und neben dem Kern
+(`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge
+ohne `THIS_DEVICE_ONLY` (Prüfung von #163, Befund 2); biometric: pip und Pakete
+mit Hash (`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht
+`download.pytorch.org`). Die M-Punkte in `OFFEN.md` (Nachweis für `PeerRegistry`,
+Sperrprüfung nach einem Ladefehler) gelten vor E1. Ohne Sicherheitsfehler und
+nicht vor dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann
+laufen die Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis
+entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,
 externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
