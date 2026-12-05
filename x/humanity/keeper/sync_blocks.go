@@ -101,12 +101,24 @@ func (pr *PeerRegistry) RegisterWithMPC(url, signingAddress string, mpcReady boo
 
 // register is the one writer. mpcReady == nil means "this caller does not know",
 // which leaves any previously recorded answer untouched.
+//
+// Die Liste ist begrenzt: Kommt eine neue Adresse, raeumt register zuerst
+// Eintraege weg, die laenger als peerVergessenNach nichts gemeldet haben.
+// Haelt die Liste danach noch peerRegistryMax Adressen, bleibt die neue
+// draussen; bekannte Adressen melden sich weiter.
 func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 	if url == "" {
 		return
 	}
 	url = strings.TrimRight(url, "/")
 	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	if _, bekannt := pr.peers[url]; !bekannt {
+		pr.alteWegraeumenLocked(time.Now())
+		if len(pr.peers) >= peerRegistryMax {
+			return
+		}
+	}
 	pr.peers[url] = time.Now()
 	if signingAddress != "" {
 		if pr.signingAddr == nil {
@@ -120,7 +132,27 @@ func (pr *PeerRegistry) register(url, signingAddress string, mpcReady *bool) {
 		}
 		pr.mpcReady[url] = *mpcReady
 	}
-	pr.mu.Unlock()
+}
+
+// peerRegistryMax: so viele Adressen haelt PeerRegistry hoechstens.
+// ActivePeers zaehlt nur Eintraege der letzten 5 Minuten; synchronisiert wird
+// mit hoechstens maxSyncPeers davon.
+const peerRegistryMax = 256
+
+// peerVergessenNach: ein Eintrag, der so lange nichts gemeldet hat, wird beim
+// naechsten neuen Eintrag weggeraeumt.
+const peerVergessenNach = time.Hour
+
+// alteWegraeumenLocked entfernt Eintraege, die laenger als peerVergessenNach
+// nichts gemeldet haben, samt Signieradresse und MPC-Angabe. pr.mu gehalten.
+func (pr *PeerRegistry) alteWegraeumenLocked(jetzt time.Time) {
+	for url, zuletzt := range pr.peers {
+		if jetzt.Sub(zuletzt) > peerVergessenNach {
+			delete(pr.peers, url)
+			delete(pr.signingAddr, url)
+			delete(pr.mpcReady, url)
+		}
+	}
 }
 
 // MPCCandidates returns peers that advertise both an endpoint and a verified
@@ -3049,7 +3081,12 @@ func (dag *BlockDAG) registerAndDiscover(selfURL, primaryURL string) bool {
 		Peers      []string `json:"peers"`
 		Validators []string `json:"validators"`
 	}
-	json.Unmarshal(bodyBytes, &result)
+	// Ohne gueltiges JSON ist die Anmeldung nicht bestaetigt: neuer Versuch
+	// spaeter, wie bei einer abgelehnten Anmeldung.
+	if err := json.Unmarshal(bodyBytes, &result); err != nil {
+		fmt.Printf("[PEERS] ✗ Antwort von %s auf die Registrierung ist kein gueltiges JSON: %v — neuer Versuch spaeter\n", primaryURL, err)
+		return false
+	}
 
 	// FIX (audit 2026-07-06): a seed never lists itself in its own /api/peers
 	// response (see StartPeerDiscovery's comment — that response only
@@ -3086,16 +3123,28 @@ func (dag *BlockDAG) registerAndDiscover(selfURL, primaryURL string) bool {
 		}
 	}()
 
+	// Adressen aus der Antwort des Seeds: nur oeffentliche (isAllowedPeerURL,
+	// wie bei einer direkten Anmeldung) und hoechstens seedPeersJeAntwort
+	// davon. Die Liste kommt von aussen und darf PeerRegistry nicht fuellen.
+	uebernommen := 0
 	for _, peer := range result.Peers {
+		if uebernommen >= seedPeersJeAntwort {
+			break
+		}
 		peer = strings.TrimRight(peer, "/")
-		if peer == selfURL {
+		if peer == selfURL || !isAllowedPeerURL(peer) {
 			continue
 		}
+		uebernommen++
 		GlobalPeerRegistry.Register(peer)
 		dag.startSyncForPeer(peer)
 	}
 	return true
 }
+
+// seedPeersJeAntwort: so viele Adressen nimmt registerAndDiscover hoechstens
+// aus einer Antwort des Seeds.
+const seedPeersJeAntwort = 64
 
 // isAllowedPeerURL returns true for URLs pointing to public IP addresses.
 // HTTPS is preferred; HTTP is accepted for literal public IP addresses

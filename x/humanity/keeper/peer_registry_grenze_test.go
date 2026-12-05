@@ -1,0 +1,127 @@
+package keeper
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Missbrauch: Wer viele Adressen anmeldet (oder ein Seed, der sie nennt),
+// fuellt PeerRegistry hoechstens bis peerRegistryMax. Bekannte Adressen
+// melden sich weiter; alte Eintraege raeumt der naechste neue weg, samt
+// Signieradresse und MPC-Angabe.
+func TestPeerRegistry_GrenzeUndAufraeumen(t *testing.T) {
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < peerRegistryMax+50; i++ {
+		pr.RegisterWithMPC(fmt.Sprintf("https://p%d.invalid", i), fmt.Sprintf("0x%040x", i), true)
+	}
+	if n := len(pr.AllPeers()); n != peerRegistryMax {
+		t.Fatalf("PeerRegistry haelt %d Adressen, Grenze %d", n, peerRegistryMax)
+	}
+	if !strings.Contains(strings.Join(pr.AllPeers(), " "), "https://p0.invalid") {
+		t.Fatal("eine bekannte Adresse fehlt")
+	}
+	pr.Register("https://p0.invalid") // bekannt: meldet sich weiter
+	pr.mu.Lock()
+	gemeldet := pr.peers["https://p0.invalid"]
+	pr.mu.Unlock()
+	if time.Since(gemeldet) > time.Minute {
+		t.Fatal("eine bekannte Adresse kann sich bei voller Liste nicht mehr melden")
+	}
+
+	// Alle bis auf p0 sind seit ueber peerVergessenNach still.
+	pr.mu.Lock()
+	for url := range pr.peers {
+		if url != "https://p0.invalid" {
+			pr.peers[url] = time.Now().Add(-peerVergessenNach - time.Minute)
+		}
+	}
+	pr.mu.Unlock()
+	pr.Register("https://neu.invalid")
+	pr.mu.RLock()
+	defer pr.mu.RUnlock()
+	if len(pr.peers) != 2 || len(pr.signingAddr) != 1 || len(pr.mpcReady) != 1 {
+		t.Fatalf("nach dem Aufraeumen: %d Adressen, %d Signieradressen, %d MPC-Angaben -- erwartet 2, 1, 1",
+			len(pr.peers), len(pr.signingAddr), len(pr.mpcReady))
+	}
+	if _, ok := pr.peers["https://neu.invalid"]; !ok {
+		t.Fatal("die neue Adresse fehlt nach dem Aufraeumen")
+	}
+}
+
+// seedServer antwortet auf die Registrierung mit body.
+func seedServer(t *testing.T, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// registerAndDiscoverMitLeererRegistry: eigene PeerRegistry, und kein Sync
+// startet (alle Plaetze in activeSyncPeers belegt), damit der Test keine
+// Goroutinen ins Netz schickt.
+func registerAndDiscoverMitLeererRegistry(t *testing.T, seedURL string) (bool, *PeerRegistry) {
+	t.Helper()
+	syncClientFuerTest(t)
+	echt := GlobalPeerRegistry
+	GlobalPeerRegistry = &PeerRegistry{peers: make(map[string]time.Time)}
+	t.Cleanup(func() { GlobalPeerRegistry = echt })
+	dag := newGhostdagTestDAG()
+	dag.syncPeerMu.Lock()
+	if dag.activeSyncPeers == nil {
+		dag.activeSyncPeers = map[string]bool{}
+	}
+	for i := 0; i < maxSyncPeers; i++ {
+		dag.activeSyncPeers[fmt.Sprintf("belegt-%d", i)] = true
+	}
+	dag.syncPeerMu.Unlock()
+	ok := dag.registerAndDiscover("http://self.invalid:8080", seedURL)
+	return ok, GlobalPeerRegistry
+}
+
+// Missbrauch: Eine Antwort des Seeds ohne gueltiges JSON ist keine
+// Anmeldung. Vorher galt sie als Erfolg mit leeren Listen.
+func TestRegisterAndDiscover_KaputteAntwortIstKeineAnmeldung(t *testing.T) {
+	ok, _ := registerAndDiscoverMitLeererRegistry(t, seedServer(t, `{"peers":[`).URL)
+	if ok {
+		t.Fatal("Antwort ohne gueltiges JSON als Anmeldung gewertet")
+	}
+}
+
+// Missbrauch: Ein Seed nennt viele Adressen, darunter nicht oeffentliche.
+// Uebernommen werden nur oeffentliche, hoechstens seedPeersJeAntwort.
+func TestRegisterAndDiscover_SeedAdressenGeprueftUndBegrenzt(t *testing.T) {
+	var peers []string
+	verboten := []string{"http://127.0.0.1:8080", "http://10.0.0.1", "http://192.168.1.2", "ftp://x.invalid", "http://ohne-tls.invalid"}
+	peers = append(peers, verboten...)
+	for i := 0; i < 3*seedPeersJeAntwort; i++ {
+		peers = append(peers, fmt.Sprintf("https://s%d.invalid", i))
+	}
+	body := `{"peers":["` + strings.Join(peers, `","`) + `"],"validators":[]}`
+	srv := seedServer(t, body)
+	ok, pr := registerAndDiscoverMitLeererRegistry(t, srv.URL)
+	if !ok {
+		t.Fatal("Gutfall: Anmeldung abgewiesen")
+	}
+	alle := pr.AllPeers()
+	ausSeed := 0
+	for _, u := range alle {
+		for _, v := range verboten {
+			if u == v {
+				t.Errorf("nicht oeffentliche Adresse vom Seed uebernommen: %s", u)
+			}
+		}
+		if strings.HasPrefix(u, "https://s") {
+			ausSeed++
+		}
+	}
+	if ausSeed != seedPeersJeAntwort {
+		t.Fatalf("%d Adressen vom Seed uebernommen, Grenze %d", ausSeed, seedPeersJeAntwort)
+	}
+}
