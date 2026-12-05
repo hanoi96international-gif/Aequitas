@@ -1,0 +1,216 @@
+package keeper
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Missbrauch: Wer viele Adressen anmeldet (oder ein Seed, der sie nennt),
+// fuellt PeerRegistry hoechstens bis peerRegistryMax. Bekannte Adressen
+// melden sich weiter; alte Eintraege raeumt der naechste neue weg, samt
+// Signieradresse und MPC-Angabe.
+func TestPeerRegistry_GrenzeUndAufraeumen(t *testing.T) {
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < peerRegistryMax+50; i++ {
+		pr.RegisterWithMPC(fmt.Sprintf("https://p%d.invalid", i), fmt.Sprintf("0x%040x", i), true)
+	}
+	if n := len(pr.AllPeers()); n != peerRegistryMax {
+		t.Fatalf("PeerRegistry haelt %d Adressen, Grenze %d", n, peerRegistryMax)
+	}
+	if !strings.Contains(strings.Join(pr.AllPeers(), " "), "https://p0.invalid") {
+		t.Fatal("eine bekannte Adresse fehlt")
+	}
+	pr.Register("https://p0.invalid") // bekannt: meldet sich weiter
+	pr.mu.Lock()
+	gemeldet := pr.peers["https://p0.invalid"]
+	pr.mu.Unlock()
+	if time.Since(gemeldet) > time.Minute {
+		t.Fatal("eine bekannte Adresse kann sich bei voller Liste nicht mehr melden")
+	}
+
+	// Alle bis auf p0 sind seit ueber peerVergessenNach still.
+	pr.mu.Lock()
+	for url := range pr.peers {
+		if url != "https://p0.invalid" {
+			pr.peers[url] = time.Now().Add(-peerVergessenNach - time.Minute)
+		}
+	}
+	pr.mu.Unlock()
+	pr.Register("https://neu.invalid")
+	pr.mu.RLock()
+	defer pr.mu.RUnlock()
+	if len(pr.peers) != 2 || len(pr.signingAddr) != 1 || len(pr.mpcReady) != 1 {
+		t.Fatalf("nach dem Aufraeumen: %d Adressen, %d Signieradressen, %d MPC-Angaben -- erwartet 2, 1, 1",
+			len(pr.peers), len(pr.signingAddr), len(pr.mpcReady))
+	}
+	if _, ok := pr.peers["https://neu.invalid"]; !ok {
+		t.Fatal("die neue Adresse fehlt nach dem Aufraeumen")
+	}
+}
+
+// seedServer antwortet auf die Registrierung mit body.
+func seedServer(t *testing.T, body string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// registerAndDiscoverMitLeererRegistry: eigene PeerRegistry, und kein Sync
+// startet (alle Plaetze in activeSyncPeers belegt), damit der Test keine
+// Goroutinen ins Netz schickt.
+func registerAndDiscoverMitLeererRegistry(t *testing.T, seedURL string) (bool, *PeerRegistry) {
+	t.Helper()
+	syncClientFuerTest(t)
+	echt := GlobalPeerRegistry
+	GlobalPeerRegistry = &PeerRegistry{peers: make(map[string]time.Time)}
+	t.Cleanup(func() { GlobalPeerRegistry = echt })
+	dag := newGhostdagTestDAG()
+	dag.syncPeerMu.Lock()
+	if dag.activeSyncPeers == nil {
+		dag.activeSyncPeers = map[string]bool{}
+	}
+	for i := 0; i < maxSyncPeers; i++ {
+		dag.activeSyncPeers[fmt.Sprintf("belegt-%d", i)] = true
+	}
+	dag.syncPeerMu.Unlock()
+	ok := dag.registerAndDiscover("http://self.invalid:8080", seedURL)
+	return ok, GlobalPeerRegistry
+}
+
+// Missbrauch: Eine Antwort des Seeds ohne gueltiges JSON ist keine
+// Anmeldung. Vorher galt sie als Erfolg mit leeren Listen.
+func TestRegisterAndDiscover_KaputteAntwortIstKeineAnmeldung(t *testing.T) {
+	ok, _ := registerAndDiscoverMitLeererRegistry(t, seedServer(t, `{"peers":[`).URL)
+	if ok {
+		t.Fatal("Antwort ohne gueltiges JSON als Anmeldung gewertet")
+	}
+}
+
+// Missbrauch: Ein Seed nennt viele Adressen, darunter nicht oeffentliche.
+// Uebernommen werden nur oeffentliche, hoechstens seedPeersJeAntwort.
+func TestRegisterAndDiscover_SeedAdressenGeprueftUndBegrenzt(t *testing.T) {
+	var peers []string
+	verboten := []string{"http://127.0.0.1:8080", "http://10.0.0.1", "http://192.168.1.2", "ftp://x.invalid", "http://ohne-tls.invalid"}
+	peers = append(peers, verboten...)
+	for i := 0; i < 3*seedPeersJeAntwort; i++ {
+		peers = append(peers, fmt.Sprintf("https://s%d.invalid", i))
+	}
+	body := `{"peers":["` + strings.Join(peers, `","`) + `"],"validators":[]}`
+	srv := seedServer(t, body)
+	ok, pr := registerAndDiscoverMitLeererRegistry(t, srv.URL)
+	if !ok {
+		t.Fatal("Gutfall: Anmeldung abgewiesen")
+	}
+	alle := pr.AllPeers()
+	ausSeed := 0
+	for _, u := range alle {
+		for _, v := range verboten {
+			if u == v {
+				t.Errorf("nicht oeffentliche Adresse vom Seed uebernommen: %s", u)
+			}
+		}
+		if strings.HasPrefix(u, "https://s") {
+			ausSeed++
+		}
+	}
+	if ausSeed != seedPeersJeAntwort {
+		t.Fatalf("%d Adressen vom Seed uebernommen, Grenze %d", ausSeed, seedPeersJeAntwort)
+	}
+}
+
+// Missbrauch: Eine Liste voller Adressen ohne Nachweis (etwa aus der Antwort
+// eines uebernommenen Seeds) sperrt keinen Validator aus, der sich mit
+// Signieradresse anmeldet. Er verdraengt den am laengsten stillen Eintrag
+// ohne Signieradresse. Eine weitere Adresse ohne Nachweis bleibt draussen.
+func TestPeerRegistry_VolleListeSperrtValidatorNichtAus(t *testing.T) {
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < peerRegistryMax; i++ {
+		pr.Register(fmt.Sprintf("https://schrott%d.invalid", i))
+	}
+	pr.mu.Lock()
+	pr.peers["https://schrott7.invalid"] = time.Now().Add(-time.Minute) // am laengsten still
+	pr.mpcReady = map[string]bool{"https://schrott7.invalid": true}
+	pr.mu.Unlock()
+
+	pr.Register("https://noch-ein-schrott.invalid")
+	pr.RegisterWithMPC("https://validator.invalid", "0x00000000000000000000000000000000000000aa", true)
+
+	pr.mu.RLock()
+	defer pr.mu.RUnlock()
+	if len(pr.peers) != peerRegistryMax {
+		t.Fatalf("%d Adressen, Grenze %d", len(pr.peers), peerRegistryMax)
+	}
+	if _, ok := pr.peers["https://noch-ein-schrott.invalid"]; ok {
+		t.Fatal("eine Adresse ohne Nachweis kam in die volle Liste")
+	}
+	if pr.signingAddr["https://validator.invalid"] == "" || !pr.mpcReady["https://validator.invalid"] {
+		t.Fatal("der Validator mit Signieradresse wurde von der vollen Liste ausgesperrt")
+	}
+	if _, ok := pr.peers["https://schrott7.invalid"]; ok {
+		t.Fatal("verdraengt wurde nicht der am laengsten stille Eintrag ohne Signieradresse")
+	}
+	if _, ok := pr.mpcReady["https://schrott7.invalid"]; ok {
+		t.Fatal("die MPC-Angabe des verdraengten Eintrags blieb stehen")
+	}
+}
+
+// Missbrauch (Pruefung von #728, niedrig 1): Zwei gebundene Schluessel
+// melden sich immer wieder unter neuen URLs an. Je Signieradresse bleibt nur
+// die letzte URL; die Liste fuellt sich nicht, ein weiterer Validator kommt
+// hinein, und MPCCandidates nennt jede Adresse einmal.
+func TestPeerRegistry_EineURLJeSignieradresse(t *testing.T) {
+	const a = "0x00000000000000000000000000000000000000a1"
+	const b = "0x00000000000000000000000000000000000000b2"
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < 2*peerRegistryMax; i++ {
+		pr.RegisterWithMPC(fmt.Sprintf("https://a%d.invalid", i), a, true)
+		pr.RegisterWithMPC(fmt.Sprintf("https://b%d.invalid", i), strings.ToUpper(b[:2])+b[2:], true)
+	}
+	pr.RegisterWithMPC("https://ehrlich.invalid", "0x00000000000000000000000000000000000000c3", true)
+
+	pr.mu.RLock()
+	n, letzteA := len(pr.peers), pr.signingAddr[fmt.Sprintf("https://a%d.invalid", 2*peerRegistryMax-1)]
+	_, alteA := pr.peers["https://a0.invalid"]
+	_, mpcAlt := pr.mpcReady["https://a0.invalid"]
+	pr.mu.RUnlock()
+	if n != 3 {
+		t.Fatalf("%d Eintraege, erwartet 3 (je Signieradresse eine URL)", n)
+	}
+	if letzteA != a || alteA || mpcAlt {
+		t.Fatalf("je Signieradresse muss die letzte URL bleiben (letzte %q, alte noch da %v, alte MPC-Angabe %v)", letzteA, alteA, mpcAlt)
+	}
+	je := map[string]int{}
+	for _, p := range pr.MPCCandidates("", "") {
+		je[p.Address]++
+	}
+	if je[a] != 1 || je[b] != 1 || je["0x00000000000000000000000000000000000000c3"] != 1 {
+		t.Fatalf("MPCCandidates je Adresse: %v -- erwartet je 1", je)
+	}
+}
+
+// Ist jeder Eintrag ein Validator mit Signieradresse, verdraengt ein neuer
+// Validator niemanden: Er bleibt draussen.
+func TestPeerRegistry_VolleListeNurValidatoren(t *testing.T) {
+	pr := &PeerRegistry{peers: make(map[string]time.Time)}
+	for i := 0; i < peerRegistryMax; i++ {
+		pr.RegisterWithAddress(fmt.Sprintf("https://v%d.invalid", i), fmt.Sprintf("0x%040x", i+1))
+	}
+	// Eine Adresse, die keiner der Eintraege hat (die haben 0x...001 bis 0x...100).
+	pr.RegisterWithAddress("https://v-neu.invalid", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
+	pr.mu.RLock()
+	defer pr.mu.RUnlock()
+	if len(pr.peers) != peerRegistryMax {
+		t.Fatalf("%d Adressen, Grenze %d", len(pr.peers), peerRegistryMax)
+	}
+	if _, ok := pr.peers["https://v-neu.invalid"]; ok {
+		t.Fatal("ein Validator hat einen anderen Validator verdraengt")
+	}
+}
