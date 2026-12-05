@@ -4131,50 +4131,55 @@ func (dag *BlockDAG) queueOrphan(missingParent string, block *Block) {
 			if stubH < 0 {
 				stubH = 0
 			}
-			dag.mu.Lock()
+			// defer reicht: Der Stumpf ist fertig gebaut, bevor er in dag.blocks
+			// steht (safeStubBlueScoreLocked laeuft vorher). Danach folgen nur
+			// Zaehler und ein Eintrag in eine angelegte Map, die nicht paniken.
 			stubInserted := false
-			if _, exists := dag.blocks[missingParent]; !exists {
-				// FIX (P0, 2026-07-10 — found live via the explorer UI
-				// within minutes of an equivalent hardcoded-0 bridge
-				// shipping in ProduceBlock, same underlying hazard here):
-				// BlueScore=0 made this stub look like it belonged at the
-				// very start of the chain's history. Any real block built
-				// with it as an ancestor computed its own BlueScore as
-				// roughly stub.BlueScore+1 -- silently replacing this
-				// node's canonical chain with a permanently wrong-scored
-				// fork built on fabricated history. See
-				// safeStubBlueScoreLocked's own comment for why frontier-1,
-				// not 0 and not a height-derived estimate (that direction
-				// was already tried and reverted for BridgeHistoricalGap,
-				// see its own comment) is the fix for this MID-CHAIN case.
-				dag.blocks[missingParent] = &Block{
-					Hash:         missingParent,
-					Height:       stubH,
-					BlueScore:    dag.safeStubBlueScoreLocked(),
-					Proposer:     "synthetic-checkpoint",
-					ParentHashes: []string{},
+			func() {
+				dag.mu.Lock()
+				defer dag.mu.Unlock()
+				if _, exists := dag.blocks[missingParent]; !exists {
+					// FIX (P0, 2026-07-10 — found live via the explorer UI
+					// within minutes of an equivalent hardcoded-0 bridge
+					// shipping in ProduceBlock, same underlying hazard here):
+					// BlueScore=0 made this stub look like it belonged at the
+					// very start of the chain's history. Any real block built
+					// with it as an ancestor computed its own BlueScore as
+					// roughly stub.BlueScore+1 -- silently replacing this
+					// node's canonical chain with a permanently wrong-scored
+					// fork built on fabricated history. See
+					// safeStubBlueScoreLocked's own comment for why frontier-1,
+					// not 0 and not a height-derived estimate (that direction
+					// was already tried and reverted for BridgeHistoricalGap,
+					// see its own comment) is the fix for this MID-CHAIN case.
+					dag.blocks[missingParent] = &Block{
+						Hash:         missingParent,
+						Height:       stubH,
+						BlueScore:    dag.safeStubBlueScoreLocked(),
+						Proposer:     "synthetic-checkpoint",
+						ParentHashes: []string{},
+					}
+					// FIX (2026-06-30, confirmed live in production): deliberately
+					// NOT added to dag.tips — see BridgeHistoricalGap's identical
+					// fix/comment for why an accumulating stub-as-tip bloats every
+					// future ProduceBlock's merge-set computation enough to starve
+					// the whole node. The stub only needs to exist in dag.blocks to
+					// satisfy AddPeerBlock's parent-existence check.
+					stubInserted = true
+					dag.syntheticCheckpointCount.Add(1)
+					// A runtime-orphan-bridge stub is created during normal operation
+					// (past catch-up), so it sits above bootHeight and represents a
+					// genuine mid-chain gap that DOES gate production — see
+					// unverifiedSyntheticCheckpointCount's comment. Same bootHeight
+					// comparison as BridgeHistoricalGap; raw field (not BootHeight(),
+					// which takes RLock) because dag.mu is held here — which is also
+					// what makes the unverifiedStubHeights write race-free.
+					if stubH > dag.bootHeight {
+						dag.unverifiedSyntheticCheckpointCount.Add(1)
+						dag.unverifiedStubHeights[missingParent] = stubH
+					}
 				}
-				// FIX (2026-06-30, confirmed live in production): deliberately
-				// NOT added to dag.tips — see BridgeHistoricalGap's identical
-				// fix/comment for why an accumulating stub-as-tip bloats every
-				// future ProduceBlock's merge-set computation enough to starve
-				// the whole node. The stub only needs to exist in dag.blocks to
-				// satisfy AddPeerBlock's parent-existence check.
-				stubInserted = true
-				dag.syntheticCheckpointCount.Add(1)
-				// A runtime-orphan-bridge stub is created during normal operation
-				// (past catch-up), so it sits above bootHeight and represents a
-				// genuine mid-chain gap that DOES gate production — see
-				// unverifiedSyntheticCheckpointCount's comment. Same bootHeight
-				// comparison as BridgeHistoricalGap; raw field (not BootHeight(),
-				// which takes RLock) because dag.mu is held here — which is also
-				// what makes the unverifiedStubHeights write race-free.
-				if stubH > dag.bootHeight {
-					dag.unverifiedSyntheticCheckpointCount.Add(1)
-					dag.unverifiedStubHeights[missingParent] = stubH
-				}
-			}
-			dag.mu.Unlock()
+			}()
 			fmt.Printf("[DAG] (housekeeping) bridged permanently-unresolvable parent %s... (height ~%d) with a synthetic checkpoint — retrying %d block(s) that were waiting on it in the background, no effect on account balances\n",
 				missingParent[:min(16, len(missingParent))], stubH, len(waiting))
 			if stubInserted {
@@ -7548,29 +7553,44 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	if signierteUeberweisungenPflicht(block.Timestamp) {
 		sigVorab = holeSignaturVorpruefung(block)
 	}
-	dag.state.mu.Lock()
-	// Measures how long every concurrent transfer is shut out by this replay.
-	// Deferred BEFORE the Unlock so it runs after it — see
-	// exclusive_lock_stats.go for why this number decides whether the
-	// deliberately-atomic scope below is worth reworking.
-	exclusiveAcquired := time.Now()
-	defer trackExclusiveHold(exclusiveAcquired, "block replay")
-	// Phasenuhr fuer genau diesen Halt -- siehe replay_phasen_stats.go. Vor
-	// dem Unlock registriert, damit sie NACH ihm laeuft (defers sind LIFO)
-	// und die gemessene Haltezeit die ganze Sperre umfasst, exakt wie
-	// trackExclusiveHold darueber.
 	// Phasenwerte DIESES Blocks, zusaetzlich zu den laufenden Summen -- nur so
 	// laesst sich der teuerste Halt aufschluesseln (siehe
 	// ReplaySchlimmsterStand). Ein Mittelwert verschluckt genau den Ausreisser,
 	// der die Blockproduktion anhaelt.
 	var phBlock replayBlockPhasen
+	var exclusiveAcquired time.Time
+	dag.state.mu.Lock()
+	// Freigabe, danach die Uhren. Als erstes defer registriert, laeuft es
+	// als letztes (defers sind LIFO): nach dem Zuruecksetzen von
+	// nachspielZeit unten.
+	//
+	// Paniert etwas unter der Sperre, kann der Zustand halb nachgespielt sein
+	// (Speicher veraendert, Transaktion offen, activeTx gesetzt). Dann
+	// Neustart unter der Sperre wie bei zustandAendern; der Zustand kommt
+	// danach aus der Datenbank.
+	//
+	// Die Uhren laufen NACH der Freigabe, damit die gemessene Haltezeit die
+	// ganze Sperre umfasst. trackExclusiveHold misst, wie lange jede
+	// gleichzeitige Ueberweisung durch dieses Nachspielen ausgesperrt ist --
+	// siehe exclusive_lock_stats.go, warum diese Zahl entscheidet, ob sich ein
+	// Umbau des bewusst atomaren Bereichs unten lohnt. Die Phasenuhr gilt
+	// genau diesem Halt (replay_phasen_stats.go).
 	defer func() {
+		r := recover()
+		if r != nil {
+			panikNeustart(fmt.Sprintf("Nachspielen Block #%d", block.Height), r)
+		}
+		dag.state.mu.Unlock()
 		halt := time.Since(exclusiveAcquired)
 		merkeReplayBlock(halt)
 		merkeReplayZusatzphasen(phBlock)
 		merkeReplayBlockDetail(halt, block.Height, len(block.Transactions), phBlock)
+		trackExclusiveHold(exclusiveAcquired, "block replay")
+		if r != nil {
+			panic(r) // nur erreicht, wenn atomicNeustart im Test ersetzt ist
+		}
 	}()
-	defer dag.state.mu.Unlock()
+	exclusiveAcquired = time.Now()
 	// Blockzeit fuer Regeln, die tief unten nach ihr entscheiden
 	// (kappung_verteilt.go). Vor dem Unlock zurueckgesetzt (defers LIFO).
 	dag.state.nachspielZeit = block.Timestamp
@@ -10577,48 +10597,52 @@ func (dag *BlockDAG) pruneOldDAGBlocks() {
 		return
 	}
 	cutoff := finalizedHeight - dag.pruneBuffer()
-	dag.mu.Lock()
-	pruned := 0
-	for hash, b := range dag.blocks {
-		if !b.IsGenesis && b.Height < cutoff && !dag.tips[hash] {
-			delete(dag.blocks, hash)
-			pruned++
+	var pruned, evicted int
+	func() {
+		dag.mu.Lock()
+		// defer reicht: Nach einer Panik sind nur einige der Bloecke unter
+		// cutoff entfernt und einige Eintraege in equivocationIndex nicht.
+		// Beides ist ein gueltiger Stand; der naechste Lauf raeumt den Rest.
+		defer dag.mu.Unlock()
+		for hash, b := range dag.blocks {
+			if !b.IsGenesis && b.Height < cutoff && !dag.tips[hash] {
+				delete(dag.blocks, hash)
+				pruned++
+			}
 		}
-	}
-	// FIX (P2-b, audit 2026-07-06): equivocationIndex has no cap or eviction
-	// anywhere — unlike every other bookkeeping map in BlockDAG (replayedBlocks
-	// at 50,000, warnedUnknownProposers at 500, orphans at maxOrphans), it
-	// grows with the chain's entire lifetime, a slow but permanent memory leak
-	// under sustained production. A blind size-based wipe (the
-	// warnedUnknownProposers pattern) isn't safe here — it would forget a
-	// proposer's earlier block for a still-relevant parent set, weakening
-	// equivocation detection for history that hasn't been finalized yet.
-	// Instead, evict in lockstep with the prune above: an entry whose
-	// recorded hash no longer exists in dag.blocks refers to a block that's
-	// already finalized-and-pruned, so checkAndIndexEquivocation's own
-	// dag.blocks[existingHash] lookup already treats it as "no conflict"
-	// (slashing.go) — the entry is dead weight, not a detection gap, once
-	// evicted.
-	// producedHeights only needs to cover the window where a redeploy overlap
-	// could still be in flight; anything below the finalized checkpoint is
-	// long settled. Trimming it here keeps the map bounded on a node that
-	// runs for months without a restart.
-	dag.producedHeightsMu.Lock()
-	for h := range dag.producedHeights {
-		if h < cutoff {
-			delete(dag.producedHeights, h)
+		// FIX (P2-b, audit 2026-07-06): equivocationIndex has no cap or eviction
+		// anywhere — unlike every other bookkeeping map in BlockDAG (replayedBlocks
+		// at 50,000, warnedUnknownProposers at 500, orphans at maxOrphans), it
+		// grows with the chain's entire lifetime, a slow but permanent memory leak
+		// under sustained production. A blind size-based wipe (the
+		// warnedUnknownProposers pattern) isn't safe here — it would forget a
+		// proposer's earlier block for a still-relevant parent set, weakening
+		// equivocation detection for history that hasn't been finalized yet.
+		// Instead, evict in lockstep with the prune above: an entry whose
+		// recorded hash no longer exists in dag.blocks refers to a block that's
+		// already finalized-and-pruned, so checkAndIndexEquivocation's own
+		// dag.blocks[existingHash] lookup already treats it as "no conflict"
+		// (slashing.go) — the entry is dead weight, not a detection gap, once
+		// evicted.
+		// producedHeights only needs to cover the window where a redeploy overlap
+		// could still be in flight; anything below the finalized checkpoint is
+		// long settled. Trimming it here keeps the map bounded on a node that
+		// runs for months without a restart.
+		dag.producedHeightsMu.Lock()
+		for h := range dag.producedHeights {
+			if h < cutoff {
+				delete(dag.producedHeights, h)
+			}
 		}
-	}
-	dag.producedHeightsMu.Unlock()
+		dag.producedHeightsMu.Unlock()
 
-	evicted := 0
-	for key, hash := range dag.equivocationIndex {
-		if _, stillPresent := dag.blocks[hash]; !stillPresent {
-			delete(dag.equivocationIndex, key)
-			evicted++
+		for key, hash := range dag.equivocationIndex {
+			if _, stillPresent := dag.blocks[hash]; !stillPresent {
+				delete(dag.equivocationIndex, key)
+				evicted++
+			}
 		}
-	}
-	dag.mu.Unlock()
+	}()
 	if pruned > 0 {
 		fmt.Printf("[DAG] 🧹 Pruned %d finalized blocks from in-memory DAG (below height %d); DB retains full history\n", pruned, cutoff)
 	}
@@ -10731,10 +10755,15 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 // chain_blocks and is retried again on the next restart — never silently
 // dropped.
 func (dag *BlockDAG) repairUnreplayedBlocks() {
-	dag.mu.Lock()
-	gap := dag.unreplayedAtBoot
-	dag.unreplayedAtBoot = nil
-	dag.mu.Unlock()
+	// defer reicht: Unter der Sperre stehen nur eine Zuweisung und ein
+	// Leeren, ohne halben Zwischenstand.
+	gap := func() []*Block {
+		dag.mu.Lock()
+		defer dag.mu.Unlock()
+		g := dag.unreplayedAtBoot
+		dag.unreplayedAtBoot = nil
+		return g
+	}()
 	if len(gap) == 0 {
 		return
 	}
