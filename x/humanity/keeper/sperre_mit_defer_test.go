@@ -34,9 +34,11 @@ import (
 // X.entsperren() steht nur nach einem solchen richtig platzierten
 // `defer X.beiPanik()` mit demselben X, in derselben oder einer umgebenden
 // Funktion; sonst ist es ein Fund "Funktion (entsperren ohne beiPanik)".
-// Ausgenommen sind nur die beiPanik-Methoden selbst, mit vollem Namen
-// (panikMethoden). Die Regel vergleicht Empfaenger und Stelle im
-// Quelltext, keine Wege (Grenzen bei entsperrenOhneBeiPanik).
+// Ebenso jedes entsperren, das nicht selbst ohne Argument aufgerufen wird
+// (Methodenwert wie `frei := s.entsperren`, Methodenausdruck). Ausgenommen
+// sind nur die beiPanik-Methoden selbst, mit vollem Namen (panikMethoden).
+// Die Regel vergleicht Empfaenger und Stelle im Quelltext, keine Wege
+// (Grenzen bei entsperrenOhneBeiPanik).
 //
 // Ein Lock/RLock einer Sperre aus gepruefteSperre steht als eigene
 // Anweisung in einer Anweisungsliste, wo die Regel oben es sieht. Steht es
@@ -45,6 +47,9 @@ import (
 // `X.Unlock(); defer X.Lock()` (bzw. RUnlock/RLock) mit demselben X direkt
 // hintereinander in derselben Liste: Die Funktion gibt die Sperre fuer
 // einen Abschnitt ab und nimmt sie beim Verlassen wieder (sperrtWieder).
+// Das gilt nicht im Rumpf einer Schleife derselben Funktion und nicht in
+// einer Funktion mit goto: Das defer laeuft erst beim Verlassen der
+// Funktion, und der zweite Durchlauf gaebe eine freie Sperre frei.
 //
 // Geklammerte Aufrufe zaehlen wie ungeklammerte: (cs.mu.Lock)(),
 // (cs.mu).Lock() und defer (s.beiPanik)() (aufrufSelektor, ausdruck).
@@ -125,6 +130,7 @@ func sperrenOhneDefer(f *ast.File) []string {
 		tryRichtig := map[*ast.CallExpr]bool{}
 		panikRichtig := map[*ast.DeferStmt]bool{}
 		lockGesehen := map[*ast.CallExpr]bool{}
+		inSchleife, mitGoto := schleifenUndGoto(fd.Body)
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			var liste []ast.Stmt
 			switch b := n.(type) {
@@ -142,7 +148,7 @@ func sperrenOhneDefer(f *ast.File) []string {
 					tryRichtig[c] = true
 				}
 				if d, ok := st.(*ast.DeferStmt); ok {
-					if i > 0 && sperrtWieder(liste[i-1], d.Call) {
+					if i > 0 && !inSchleife[n] && !mitGoto && sperrtWieder(liste[i-1], d.Call) {
 						lockGesehen[d.Call] = true // `X.Unlock(); defer X.Lock()`
 					}
 					if panikDeferNachLock(liste, i, d) {
@@ -217,7 +223,9 @@ var panikMethoden = map[string]bool{
 // wieder der Aufruf X.Lock() (bzw. X.RLock()) mit demselben X, beide ohne
 // Argument, auch geklammert. Gibt ausdruck X nicht ganz wieder ("?"), passt
 // es nie: x[0].mu und x[1].mu saehen gleich aus. Nur in dieser Form darf ein
-// defer eine Sperre nehmen (Dritte Nachpruefung von #735, niedrig 1).
+// defer eine Sperre nehmen (Dritte Nachpruefung von #735, niedrig 1), und
+// nur ausserhalb von Schleifen in einer Funktion ohne goto -- das prueft der
+// Aufrufer mit schleifenUndGoto (Vierte Nachpruefung von #735, niedrig 1).
 func sperrtWieder(vorher ast.Stmt, wieder *ast.CallExpr) bool {
 	e, ok := vorher.(*ast.ExprStmt)
 	if !ok {
@@ -236,6 +244,40 @@ func sperrtWieder(vorher ast.Stmt, wieder *ast.CallExpr) bool {
 		return false
 	}
 	return (f.Sel.Name == "Unlock" && w.Sel.Name == "Lock") || (f.Sel.Name == "RUnlock" && w.Sel.Name == "RLock")
+}
+
+// schleifenUndGoto: inSchleife enthaelt jeden Knoten im Rumpf einer for- oder
+// range-Schleife des Rumpfs, ohne den Inhalt von Funktionsliteralen in der
+// Schleife (deren defer laeuft am Ende des Literals, also je Durchlauf).
+// mitGoto: der Rumpf, Funktionsliterale eingeschlossen, enthaelt ein goto;
+// ein goto zurueck bildet auch eine Schleife.
+func schleifenUndGoto(rumpf *ast.BlockStmt) (inSchleife map[ast.Node]bool, mitGoto bool) {
+	inSchleife = map[ast.Node]bool{}
+	ast.Inspect(rumpf, func(n ast.Node) bool {
+		var schleife *ast.BlockStmt
+		switch s := n.(type) {
+		case *ast.BranchStmt:
+			if s.Tok == token.GOTO {
+				mitGoto = true
+			}
+			return true
+		case *ast.ForStmt:
+			schleife = s.Body
+		case *ast.RangeStmt:
+			schleife = s.Body
+		default:
+			return true
+		}
+		ast.Inspect(schleife, func(m ast.Node) bool {
+			if _, ok := m.(*ast.FuncLit); ok {
+				return false
+			}
+			inSchleife[m] = true
+			return true
+		})
+		return true
+	})
+	return inSchleife, mitGoto
 }
 
 // istSperrAufruf: c ist X.Lock() oder X.RLock() (auch geklammert) auf einer
@@ -260,9 +302,14 @@ func istSperrAufruf(c *ast.CallExpr) bool {
 // anderen Zweig als das Lock und ein gleichnamiger, anders gebundener
 // Empfaenger (etwa ein Parameter eines Funktionsliterals) fallen ihr nicht
 // auf. Einen Empfaenger, den ausdruck nicht ganz wiedergibt ("?", etwa
-// x[0]), ordnet sie nie zu: entsperren darauf ist immer ein Fund.
+// x[0]), ordnet sie nie zu: entsperren darauf ist immer ein Fund. Ebenso
+// jedes entsperren, das nicht selbst ohne Argument aufgerufen wird: einen
+// Methodenwert (`frei := s.entsperren; frei()`) oder Methodenausdruck
+// (`(*neustartSperre).entsperren(s)`) koennte sie keinem beiPanik zuordnen
+// (Vierte Nachpruefung von #735, Hinweis 1).
 func entsperrenOhneBeiPanik(rumpf *ast.BlockStmt, name string, panikRichtig map[*ast.DeferStmt]bool) []string {
 	var aus []string
+	aufgerufen := map[*ast.SelectorExpr]bool{}
 	var gehe func(n ast.Node, umgebend map[string]token.Pos)
 	gehe = func(n ast.Node, umgebend map[string]token.Pos) {
 		eigene := map[string]token.Pos{}
@@ -290,10 +337,16 @@ func entsperrenOhneBeiPanik(rumpf *ast.BlockStmt, name string, panikRichtig map[
 				}
 			case *ast.CallExpr:
 				sel, ok := aufrufSelektor(k.Fun)
-				if !ok || sel.Sel.Name != "entsperren" || len(k.Args) != 0 {
+				if !ok || sel.Sel.Name != "entsperren" {
 					return true
 				}
-				if x := ausdruck(sel.X); strings.Contains(x, "?") || eigene[x] == token.NoPos || eigene[x] > k.Pos() {
+				aufgerufen[sel] = true
+				if x := ausdruck(sel.X); len(k.Args) != 0 || strings.Contains(x, "?") || eigene[x] == token.NoPos || eigene[x] > k.Pos() {
+					aus = append(aus, name+" (entsperren ohne beiPanik)")
+				}
+			case *ast.SelectorExpr:
+				// Der Aufruf oben kommt vor seinem Selektor an die Reihe.
+				if k.Sel.Name == "entsperren" && !aufgerufen[k] {
 					aus = append(aus, name+" (entsperren ohne beiPanik)")
 				}
 			}
@@ -820,6 +873,13 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`if a { defer cs.penaltyMu.RLock() }`,
 		`cs.mu.Unlock(); arbeit(); defer cs.mu.Lock()`,
 		`x[0].cs.mu.Unlock(); defer x[1].cs.mu.Lock()`,
+		// ... und nicht in einer Schleife oder neben goto (Vierte Nachpruefung
+		// von #735, niedrig 1)
+		`for { cs.mu.Unlock(); defer cs.mu.Lock() }`,
+		`for _, x := range xs { if a { dag.mu.Unlock(); defer dag.mu.Lock() } }`,
+		`func() { for a { dag.mu.RUnlock(); defer dag.mu.RLock() } }()`,
+		`L: arbeit(); cs.mu.Unlock(); defer cs.mu.Lock(); goto L`,
+		`cs.mu.Unlock(); defer cs.mu.Lock(); func() { goto M; M: arbeit() }()`,
 		// entsperren nur nach seinem beiPanik-defer (Zweite Nachpruefung von
 		// #735, Hinweis 1)
 		`cs.mu.Lock(); defer cs.mu.Unlock(); s.entsperren()`,
@@ -831,6 +891,14 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		// #735, Hinweis 2)
 		`cs.mu.Lock(); defer x[0].beiPanik(); y[1].entsperren()`,
 		`cs.mu.Lock(); defer x[0].beiPanik(); x[0].entsperren()`,
+		// ... und nie als Methodenwert oder Methodenausdruck (Vierte
+		// Nachpruefung von #735, Hinweis 1)
+		`cs.mu.Lock(); defer s.beiPanik(); frei := s.entsperren; frei()`,
+		`frei := s.entsperren; frei()`,
+		`cs.mu.Lock(); defer s.beiPanik(); fertig(s.entsperren)`,
+		`cs.mu.Lock(); defer s.beiPanik(); go fertig(s.entsperren)`,
+		`cs.mu.Lock(); defer s.beiPanik(); (*neustartSperre).entsperren(s)`,
+		`cs.mu.Lock(); defer s.beiPanik(); func() { f := s.entsperren; f() }()`,
 		// bewusst grob (Pruefung von #733, Hinweis 1): richtig, aber gemeldet
 		`dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren(); dag.mu.Lock(); defer dag.mu.Unlock()`,
 		// Try-Formen, bei jeder Sperre
@@ -867,6 +935,10 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`func() { dag.mu.Unlock(); defer dag.mu.Lock(); arbeit() }()`,
 		`func() { dag.mu.RUnlock(); defer dag.mu.RLock(); arbeit() }()`,
 		`func() { (dag.mu).Unlock(); defer (dag.mu.Lock)(); arbeit() }()`,
+		`for a { func() { dag.mu.Unlock(); defer dag.mu.Lock(); arbeit() }() }`,
+		`for _, x := range xs { func() { cs.mu.Unlock(); defer cs.mu.Lock(); arbeit(x) }() }`,
+		`func() { dag.mu.Unlock(); defer dag.mu.Lock(); for a { arbeit() } }()`,
+		`cs.mu.Lock(); defer s.beiPanik(); arbeit(); (s.entsperren)()`,
 		`cs.mu.Lock(); defer s.beiPanik(); fail := func() { s.entsperren() }; if a { fail(); return }; s.entsperren()`,
 		`cs.mu.Lock(); defer s.beiPanik(); s.entsperren(); dag.mu.Lock(); defer e.beiPanikDag(); func() { e.entsperren() }()`,
 		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer ab.beiPanik(); ab.entsperren()`,
