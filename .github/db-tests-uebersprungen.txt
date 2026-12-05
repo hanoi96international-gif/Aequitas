@@ -17,7 +17,7 @@ TestSustainedWAL_QueueConvergence             # AEQUITAS_WAL_SUSTAINED_BENCH=1 (
 TestVerteiltBreit                             # VERTEILT_BREIT=1 (120 Simulationslaeufe, rund 2 min)
 
 # Laeuft in einem eigenen Workflow
-TestWiederherstellung_Sicherung               # nur in wiederherstellung-ueben.yml (braucht die zurueckgespielte Sicherung)
+TestWiederherstellung_Sicherung               # AEQUITAS_WIEDERHERSTELLUNG=1, nur in wiederherstellung-ueben.yml (braucht die zurueckgespielte Sicherung)
 
 # Zeigen einen offenen Fehler (zwei Erzeuger, docs/ANALYSE_UEBERBLICK_2026-12-02.md, H3)
 TestZweiProduzenten_RealDB_KontenLaufenLeer   # AEQUITAS_REPRODUZIERE_DIVERGENZ=1

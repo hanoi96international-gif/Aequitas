@@ -86,9 +86,23 @@ printf '%s\n' TestA TestB TestC FuzzF TestÄnderung TestErlaubt TestNirgends > "
 lauf rot "Test in keiner Gruppe" "TestNirgends lief in keiner Gruppe" \
   bash "$P" abschluss "$D/alle_mehr.txt" "$E" "$D/out_eins.txt" "$D/out_zwei.txt"
 
-# Nur ein Teiltest von TestC lief (etwa -run 'TestC/x'): TestC zaehlt nicht.
-sed 's/^=== RUN   TestC$/=== RUN   TestC\/x/' "$D/out_zwei.txt" > "$D/out_zwei_teil.txt"
-lauf rot "nur ein Teiltest lief" "TestC lief in keiner Gruppe" \
+# Nur ein Teiltest von TestC lief (etwa mit -run 'TestC/x'), TestC/y nicht.
+# go test schreibt dann auch "=== RUN   TestC", und abschluss zaehlt TestC als
+# gelaufen: Welche Teiltests es gibt, weiss abschluss nicht, denn go test
+# -list nennt nur die oberste Ebene. Davor schuetzt allein "muster" (kein "/"
+# in MUSTER oder AUSSER, Faelle oben). Der Fall haelt fest, dass abschluss
+# hier gruen ist, damit niemand eine zweite Sicherung annimmt (Pruefung von
+# #717, niedrig 1: der fruehere Fall nahm eine Ausgabe ohne die Elternzeile
+# an, die go test nie schreibt).
+awk '{ print }
+     /^=== RUN   TestC$/ { print "=== RUN   TestC/x" }
+     /^--- PASS: TestC \(0\.01s\)$/ { print "    --- PASS: TestC/x (0.00s)" }' \
+  "$D/out_zwei.txt" > "$D/out_zwei_teil.txt"
+grep -q '^=== RUN   TestC$' "$D/out_zwei_teil.txt"
+grep -q '^=== RUN   TestC/x$' "$D/out_zwei_teil.txt"
+grep -q '^    --- PASS: TestC/x ' "$D/out_zwei_teil.txt"
+lauf gruen "nur ein Teiltest lief (abschluss sieht es nicht, nur muster schuetzt)" \
+  "Alle 6 Tests liefen in einer Gruppe" \
   bash "$P" abschluss "$A" "$E" "$D/out_eins.txt" "$D/out_zwei_teil.txt"
 
 # Der Fall aus der Pruefung von #714: TestC ueberspringt sich (etwa ohne

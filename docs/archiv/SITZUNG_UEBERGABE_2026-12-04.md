@@ -27,13 +27,30 @@ Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
 | Aequitas | #714 | Nachzug zur Prüfung von #713: In `db-tests` läuft jeder Test in einer Gruppe (am Ende geprüft) und nie aus dem Go-Cache (`-count=1`). Prüfung ohne hohen oder mittleren Befund, CI grün. Der Zweig enthielt #712 nicht; der Merge bringt genau den Diff des PR (`2e632cbe`) |
 | Aequitas | #715 | Doku nach #714 (Übergabe, Archiv, Betreiberliste D5, `OFFEN.md`). Prüfung ohne hohen oder mittleren Befund; ihr niedriger Befund (Richtwert von 400 Zeilen gegen „ein PR für Kern 3 bis 9“) ist in #716 und D5 geklärt. CI grün (`1a3491d4`) |
 | Aequitas | #716 | Kern 3 bis 9 als ein PR, ein Commit je Kern (Abschnitt unten), auf das Wort des Betreibers ohne Abkühlzeit. Prüfung Commit für Commit ohne hohen oder mittleren Befund; ihr niedriger Befund (Kern 5: die Kommentare in `replayTransactions` nennen nicht alle Stellen, die überspringen) kommt mit dem nächsten Kern-PR. CI grün (`4ec7f9fa`) |
+| Aequitas | #717 | Nachzug zur Prüfung von #714: In `db-tests` dürfen sich nur Tests aus `.github/db-tests-uebersprungen.txt` überspringen, jeder Eintrag muss sich überspringen, MUSTER und AUSSER ohne „/“ (`scripts/db_tests_pruefen.sh`); dazu die Doku nach #716. Prüfung ohne hohen oder mittleren Befund (ein niedriger, vier Hinweise: Nachzug nach #718), CI grün. Squash-Nachricht nur aus den fünf eigenen Commits (ohne die über `-s ours` angehängten Kern-Commits); Baum gleich dem geprüften Kopf `72bc0b73` (`837555b1`) |
+| Aequitas | #718 | Kern: Schreibsperren, Teil 1 (fünf Stellen mit `defer`, wo nach einer Panik kein halber Zustand bleibt; Kommentare in `replayTransactions`). Prüfung ohne hohen oder mittleren Befund (ein niedriger: `slash_abrechnung` fehlte in der Kommentarliste, Fix in #720; zwei Hinweise), CI 16/16 grün. Gemergt 30 Minuten nach dem Öffnen von der Prüfsitzung, auf das Wort des Betreibers in jener Sitzung (Ausnahme von Regel 3, Wortlaut in #719); Baum gleich dem geprüften Kopf `9e1b9229` (`4e993238`) |
 | biometric | #135 | Dependabot: uvicorn 0.54.0 → 0.55.0 im Coordinator. Prüfung ohne hohen oder mittleren Befund (drei Hinweise, keiner verlangt eine Änderung), CI grün (`dacacbea`) |
 | biometric | #136 | Dependabot: httpx 0.28.1 → 0.29.0 im Coordinator. Prüfung ohne hohen oder mittleren Befund (ein Hinweis), CI grün. Gemergt nach grüner CI von `main` mit #135; der Merge bringt genau den Diff des PR (`ca256958`) |
+| biometric | #137 | `scripts/pytest_bericht_pruefen.py` liest den pytest-Bericht höchstens `GROESSTE + 1` Bytes weit, für jede Art von Datei (vorher `getsize`, dann alles; Hinweis aus der Nachprüfung von #134). Prüfung ohne hohen oder mittleren Befund (ein niedriger: `main()` ungetestet; zwei Hinweise), CI grün (`53c8ca08`) |
+| biometric | #138 | Nachzug zur Prüfung von #137: Der Selbsttest ruft `main()` mit sieben Fällen auf, die Mindestzahl nimmt nur ASCII-Ziffern. Prüfung ohne Befund (vier Hinweise, keiner verlangt eine Änderung), CI 3/3 grün. Baum gleich dem geprüften Kopf `162aa1fc` (`784c8462`) |
+| Aequitas | #720 | Kern: Antworten anderer Dienste nur bis zu einer festen Größe lesen (`antwort_grenze.go`, acht Stellen, Quelltext-Wache), Kommentar `slash_abrechnung` (Prüfung von #718, niedrig 1). Prüfung ohne hohen oder mittleren Befund, CI grün (`d75d5220`) |
+| Aequitas | #723 | Kern: `X-Forwarded-For` nur vom eigenen Proxy (`VERTRAUTER_PROXY`, ohne Variable `aequitas-caddy`). Unverändert aus #721 (gleiche `patch-id`), neu über den Sitzungszweig, weil der Zweig von #721 nach #720 nicht mehr den aktuellen `main` enthielt; #721 geschlossen. Prüfung ohne hohen oder mittleren Befund, CI grün (`fe5e350d`) |
+| Aequitas | #724 | Kern: Lesegrenzen nachgezogen (Prüfung von #720, niedrig 1 und 2): Test für den Lesestopp und die abgebrochene Antwort, `signieradresseVomPeer`, `attemptStoreBio`, `handlePoolCorrection`, Quelltext-Wache für den ganzen Kern. Prüfung ohne Befund (zwei Hinweise), CI grün (`de6f155a`) |
+| Aequitas | #725 | Kern: Kopf vom Gateway wieder zählen und melden (Prüfung von #721, niedrig 1); die Abkürzung „jede private Adresse ist der Proxy“ nur noch in den sieben Tests, die sie brauchen (Hinweis 3). Prüfung mit einem niedrigen Befund (ein Test hatte ohne die Abkürzung keinen Zahn mehr), im PR behoben, Nachprüfung ohne Befund, CI grün (`c62d04ac`) |
+| Aequitas | dieser PR | Doku: Inhalt von #719 (Ausnahme in D5) und #722 (CI-Testfall, `OFFEN.md`, Archiv), beide geschlossen; neue Übergabe, Betreiberliste E9, Kommentar im `deploy/Caddyfile` (Prüfung von #721, Hinweis 2) |
 
 Die Übergabe, die diese Prüfsitzung auf dasselbe Wort schrieb, wurde
 Aequitas #713. Auf dessen Zweig kam danach, auf das Wort des Betreibers, der
 vollständige Doku-Stand dieser Sitzung (bis dahin nur als Patch beim
 Betreiber).
+
+## Schreibsperren, Teil 1: vom Patch zu #718
+
+Die Sitzung von #717 schrieb den Kern-PR „Schreibsperren, Teil 1“ und gab
+ihn am Nutzungslimit als Patch an den Betreiber. Der Betreiber lud ihn in
+die nächste Sitzung hoch; sie setzte ihn unverändert mit `git am` auf `main`
+nach #717 und öffnete ihn als #718 (04.12., 21:21 UTC). So ging nichts
+verloren.
 
 ## Kern 3 bis 9 (#716)
 

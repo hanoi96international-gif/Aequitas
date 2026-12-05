@@ -5,7 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tmdapw` in allen vier Repos).
+Stand: 04.12.2026, 23:50 UTC. Kein PR offen, in keinem der vier Repos. Weiter mit
+Schritt 1 unten.
 
 ## Aufträge des Betreibers
 
@@ -24,12 +25,11 @@ Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tm
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
   Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund,
   „Squash and merge“ mit der vollen SHA. Kern-PRs zusätzlich nach Regel 3.
-- **Die Ausnahme von Regel 3 ist verbraucht** (04.12., Wortlaut oben, D5): Kern 2
-  ging als #712 am Tag des Öffnens, Kern 3 bis 9 als **ein** PR (#716, ein
-  Commit je Kern, ohne Abkühlzeit und über dem Richtwert von 400 Zeilen). Für
-  jeden weiteren Kern-PR gilt Regel 3 wieder: einzeln, höchstens einer pro Tag,
-  Merge frühestens am Kalendertag nach dem Öffnen, etwa 400 Zeilen; außer der
-  Betreiber sagt es anders.
+- **Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen und
+  du darfst bis wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne
+  abkühlpjase“. Kern-PRs der Fehlerbehebung ohne Abkühlzeit. Es bleiben: ein
+  Kern-PR je Thema, etwa 400 Zeilen, CI grün und fertig, Prüfkommentar einer
+  anderen Sitzung ohne hohen oder mittleren Befund, Wortlaut im PR.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
@@ -41,45 +41,35 @@ Stand: 04.12.2026, 20:55 UTC, am Nutzungslimit (Zweig `claude/wonderful-gates-tm
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. und 04.12.** (zuletzt #715, #716 = Kern 3 bis 9, biometric
-  #135 und #136): Liste in `docs/archiv/`. Damit sind alle Kern-Commits aus
-  `claude/weiter-2ttz7w` (Kern 1 bis 9) auf `main`.
-- **Offen,** nacheinander über den Zweig der Sitzung:
-  1. #717 (kein Kern): Nachzug zur Prüfung von #714 (CI `db-tests`) und diese
-     Übergabe. Um 20:55 UTC: CI von `ac070a8a` grün bis auf `db-tests` (lief
-     noch), kein Prüfkommentar. Der Kopf danach ändert nur Übergabe und `OFFEN.md`.
-     CI und Prüfkommentar zum letzten Kopf abwarten (fehlt er: neue Prüfsitzung).
-  2. Danach der Kern-PR „Schreibsperren, Teil 1“ (Schritt 1 unten): zwei Commits,
-     +101/−65, lokal grün. Merge frühestens am Kalendertag nach dem Öffnen
-     (Regel 3). Er ist nicht auf GitHub: Der Betreiber hat ihn als Patch
-     `kern_sperren_teil1.patch` (`git am` auf `main` nach #717), PR-Text und
-     Prüfauftrag als `kern_sperren_teil1_pr.md` (04.12.).
-  - biometric, proof-server, App: nichts offen.
+- **Gemergt am 03. bis 05.12.** (Archiv vom 04.12.): zuletzt Kern #720, #723
+  (= #721), #724 und #725, dann der Doku-PR mit #719 und #722 (geschlossen).
+- **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
+  der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
+  `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
   am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen.
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-1. **17 Schreibsperren ohne `defer`** (`sperreOhneDefer`, 15 Funktionen). Kein
+1. **Schreibsperren ohne `defer`** (`sperreOhneDefer`: nach #718 noch 12 Stellen in
+   10 Funktionen). Kein
    bloßes `defer` (nach einer Panik gäbe es einen halben Zustand frei): Ändert der
    Code unter der Sperre nichts, was andere lesen, oder bleibt nach einer Panik
    kein halber Zustand, reicht `defer` (Nachweis wie Kern 3), sonst Neustart unter
    der Sperre (`cs.mu`: `zustandAendern` in `atomic_abschluss.go`; für `dag.mu`
    fehlt das Gegenstück). `AddPeerBlock` (2 Stellen, „Fix 2“) zuletzt und
    vorsichtig. Missbrauchstest je Muster: Panik unter der Sperre, dann Neustart
-   (wie `zurueckrollen_neustart_test.go`). **Teil 1** („Offen“ oben): `defer` bei
-   `prefetchParentsFromDB`, `prefetchMergeSetFromDB`, `gemeinsameAuftragsNonce`,
-   `ExportSnapshot` und `registerAndDiscover`, dazu die Kommentare in
-   `replayTransactions` (Prüfung von #716, niedrig 1). Nicht bei
-   `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die `Version`
-   der Konten im Speicher; eine Panik dazwischen ließe sie hinter der Datenbank.
+   (wie `zurueckrollen_neustart_test.go`). **Teil 1 ist gemergt** (#718). Nicht
+   bei `flushPoolAccountsIfDirty`: Nach dem Speichern setzt der Code die
+   `Version` der Konten im Speicher; eine Panik dazwischen ließe sie hinter der
+   Datenbank.
    Schon vorher da: `shardedAccounts.Range` gibt die Sperre eines Shards ohne
-   `defer` frei (`OFFEN.md`, Code 7b); im PR-Text von Teil 1 unter „Nicht hier“.
-2. **`X-Forwarded-For` nur vom eigenen Proxy glauben** (`OFFEN.md`,
-   „Ratenbegrenzung“). Heute glaubt `clientIP` jeder privaten Adresse außer dem
-   Gateway. Zuerst klären, wie der Knoten seinen Proxy sicher erkennt (Caddy in
-   `aequitas-net`, `deploy/`); Angriffstest: ein anderer Container setzt den Kopf.
+   `defer` frei (`OFFEN.md`, Code 7b).
+2. **Antwort des Seeds und `PeerRegistry`** (`OFFEN.md`, schon vorher da):
+   Eine Antwort ohne gültiges JSON gilt als Anmeldung mit leeren Listen;
+   `PeerRegistry` hat keine Obergrenze, räumt nie auf und nimmt Adressen aus
+   der Antwort des Seeds ohne `isAllowedPeerURL`. Ein Kern-PR.
 3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
    Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
    Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
@@ -154,3 +144,8 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Groovy-Fälle in echtem Groovy nachprüfen (`/opt/gradle-8.14.3/lib/groovy-3.0.24.jar`,
   wie im App-Bau), Testdateien mit node oder python erzeugen: Escapes aus
   Backslash, u und vier Hexziffern wandelt das Werkzeug vor bash um.
+- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR nach
+  einem Merge `main`: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
+  Prüfung gilt weiter), den alten mit Verweis schließen (#721 → #723).
+- **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe
+  an der Grenze): eine Prüfsitzung für mehrere PRs, im Hintergrund warten.
