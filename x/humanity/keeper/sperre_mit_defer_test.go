@@ -58,7 +58,16 @@ import (
 // als Aufruf ohne Argument. Ein Methodenwert (`u := cs.mu.Unlock; defer
 // u()`) oder Methodenausdruck (`(*sync.Mutex).Unlock(&cs.mu)`) ist ein Fund
 // "Funktion (Methodenwert)": Ueber ihn liefe eine Freigabe an allen Regeln
-// oben vorbei (Pruefung von #733, Hinweis 2).
+// oben vorbei (Pruefung von #733, Hinweis 2). Die Regel vergleicht nur den
+// Namen: Jeder Selektor mit diesem Namen, auch ein Feld oder die Methode
+// eines anderen Typs, ist ein Fund, wenn er nicht ohne Argument aufgerufen
+// wird.
+//
+// Ebenso reichen RLocker, NewCond, Locker und Cond (aus sync) eine Sperre
+// unter einem anderen Namen weiter, als sync.Locker, an dem keine Regel oben
+// greift. Jeder Selektor mit einem dieser Namen ist ein Fund "Funktion
+// (Locker)", auch ein Aufruf und ebenfalls nur am Namen (fuenfte
+// Nachpruefung von #735, Hinweis 1).
 //
 // TryLock und TryRLock prueft die Regel bei jeder Sperre, nicht nur bei den
 // Sperren oben: Ihre Freigabe haengt an einer Bedingung und geht leicht
@@ -119,7 +128,8 @@ func TestSperre_ImmerMitDefer(t *testing.T) {
 // Bedarf mit Zusatz: Lock/RLock einer Sperre aus gepruefteSperre ohne
 // passendes defer (ohne Zusatz), "(doppelt)", "(beiPanik)", "(beiPanik ohne
 // Lock)", "(entsperren ohne beiPanik)", "(Lock ausserhalb einer Liste)",
-// "(Try)", "(Methodenwert)". Funktionsliterale zaehlen zu ihrer Funktion.
+// "(Try)", "(Methodenwert)", "(Locker)". Funktionsliterale zaehlen zu ihrer
+// Funktion.
 func sperrenOhneDefer(f *ast.File) []string {
 	var aus []string
 	for _, d := range f.Decls {
@@ -178,13 +188,16 @@ func sperrenOhneDefer(f *ast.File) []string {
 		// beiPanik-defer ist ein Fund, auch in einem Funktionsliteral, in
 		// einem anderen defer oder mit Marke. Ebenso jede Sperrmethode, die
 		// nicht ohne Argument aufgerufen wird (der Aufruf kommt vor seinem
-		// Selektor an die Reihe).
+		// Selektor an die Reihe), und jeder Selektor aus lockerNamen.
 		gerufen := map[*ast.SelectorExpr]bool{}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch k := n.(type) {
 			case *ast.SelectorExpr:
 				if sperrMethoden[k.Sel.Name] && !gerufen[k] {
 					aus = append(aus, name+" (Methodenwert)")
+				}
+				if lockerNamen[k.Sel.Name] {
+					aus = append(aus, name+" (Locker)")
 				}
 			case *ast.CallExpr:
 				if sel, ok := aufrufSelektor(k.Fun); ok && sperrMethoden[sel.Sel.Name] {
@@ -214,9 +227,20 @@ func sperrenOhneDefer(f *ast.File) []string {
 }
 
 // sperrMethoden: die Methoden einer Sperre, die nur als Aufruf ohne
-// Argument stehen duerfen, nie als Methodenwert.
+// Argument stehen duerfen, nie als Methodenwert. Die Regel vergleicht nur den
+// Namen: Jeder Selektor mit diesem Namen, auch ein Feld oder die Methode
+// eines anderen Typs, ist ein Fund, wenn er nicht ohne Argument aufgerufen
+// wird.
 var sperrMethoden = map[string]bool{
 	"Lock": true, "Unlock": true, "RLock": true, "RUnlock": true, "TryLock": true, "TryRLock": true,
+}
+
+// lockerNamen: Namen aus sync, ueber die eine Sperre als sync.Locker unter
+// einem anderen Namen weiterginge (RLocker, NewCond, Locker, Cond). Jeder
+// Selektor mit einem dieser Namen ist ein Fund, auch ein Aufruf; die Regel
+// vergleicht nur den Namen.
+var lockerNamen = map[string]bool{
+	"RLocker": true, "NewCond": true, "Locker": true, "Cond": true,
 }
 
 // funktionsName: "Typ.Methode" bei einer Methode mit Zeiger-Empfaenger,
@@ -934,6 +958,15 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`ok := x.mu.TryLock; if ok() { x.mu.Unlock() }`,
 		`(*sync.Mutex).Lock(&cs.mu); defer cs.mu.Unlock()`,
 		`u := andere.sperre.Unlock; andere.sperre.Lock(); u()`,
+		// nur am Namen: auch ein Feld gleichen Namens (fuenfte Nachpruefung
+		// von #735, Hinweis 2; grob, sichere Richtung)
+		`_ = t.Lock`,
+		// Sperre als sync.Locker unter anderem Namen (fuenfte Nachpruefung
+		// von #735, Hinweis 1)
+		`r := cs.mu.RLocker(); r.Lock(); arbeit(); r.Unlock()`,
+		`c := sync.NewCond(&cs.mu); c.L.Lock(); arbeit(); c.L.Unlock()`,
+		`var l sync.Locker = &dag.mu; l.Lock(); defer l.Unlock()`,
+		`c := sync.Cond{L: &cs.mu}; c.L.Lock(); defer c.L.Unlock()`,
 		// bewusst grob (Pruefung von #733, Hinweis 1): richtig, aber gemeldet
 		`dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren(); dag.mu.Lock(); defer dag.mu.Unlock()`,
 		// Try-Formen, bei jeder Sperre
@@ -975,6 +1008,7 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`func() { dag.mu.Unlock(); defer dag.mu.Lock(); for a { arbeit() } }()`,
 		`cs.mu.Lock(); defer s.beiPanik(); arbeit(); (s.entsperren)()`,
 		`cs.mu.Lock(); defer (cs.mu.Unlock)(); arbeit()`,
+		`var mu sync.RWMutex; mu.RLock(); defer mu.RUnlock(); arbeit()`,
 		`cs.mu.Lock(); defer s.beiPanik(); fail := func() { s.entsperren() }; if a { fail(); return }; s.entsperren()`,
 		`cs.mu.Lock(); defer s.beiPanik(); s.entsperren(); dag.mu.Lock(); defer e.beiPanikDag(); func() { e.entsperren() }()`,
 		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer ab.beiPanik(); ab.entsperren()`,
