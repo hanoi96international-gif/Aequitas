@@ -101,7 +101,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 (Kommentare, Messdatei; B1 bis B3 in `OFFEN.md`, Entscheidungen E10, E11; Entwurf der Abhilfe
 in `forschung/quantengeld/OFFEN.md`, Abschnitt F). Prüfung gepostet (Kommentar auf #748,
 Sitzung `session_011TNNxCj8cezvJJDnKUBaG5`): kein hoher, kein mittlerer Befund. Offen in #748:
-N1 bis N3 und H1 bis H6 aus dem Kommentar beheben, dann Nachprüfung, CI grün, mergen.
+N1 bis N3 und H1 bis H6 aus dem Kommentar beheben, Abschnitt E von `forschung/quantengeld/OFFEN.md`
+(Punkte für den Betreiber) in die Betreiberliste überführen, dann Nachprüfung, CI grün, mergen.
 Weiter in `forschung/`: W8, Weg C (C2b-2b-3c Teil 2), Preprint. Kern und App nur als
 Fehlerkorrektur oder mit Ausnahme vom Feature-Stopp.
 
