@@ -24,9 +24,10 @@ import (
 // behobene muss aus der Liste.
 //
 // Nach cs.mu.Lock() darf statt dessen `defer X.beiPanik()` stehen, nach
-// dag.mu.Lock() `defer X.beiPanikDag()` (panikFreigaben). Dann gibt die
-// Funktion diese Sperre nur mit X.entsperren() frei, nie direkt und nie in
-// einem weiteren defer auf demselben Weg (freigabenNebenBeiPanik). Ein
+// dag.mu.Lock() `defer X.beiPanikDag()`, nach dag.replayMu.Lock()
+// `defer X.beiPanikNachspiel()` (panikFreigaben). Dann gibt die Funktion
+// diese Sperre nur mit X.entsperren() frei, nie direkt und nie in einem
+// weiteren defer auf demselben Weg (freigabenNebenBeiPanik). Ein
 // solches defer steht nur als naechste Anweisung nach dem Lock einer Sperre
 // aus gepruefteSperre, in derselben Anweisungsliste und ohne Marke. Jedes
 // andere, auch in einem Funktionsliteral oder einem anderen defer, ist ein
@@ -74,8 +75,9 @@ import (
 // Ausserhalb der Funktionen (Paketebene: type, var, const, auch in einem
 // Funktionsliteral dort) sperrt der Kern nichts, und die Regeln oben greifen
 // dort nicht. Deshalb ist dort jeder Selektor aus sperrMethoden oder
-// lockerNamen und jedes entsperren, beiPanik oder beiPanikDag ein Fund,
-// aufgerufen oder nicht: "Paketebene (Sperre)" oder "Paketebene (Locker)".
+// lockerNamen und jedes entsperren, beiPanik, beiPanikDag oder
+// beiPanikNachspiel ein Fund, aufgerufen oder nicht: "Paketebene (Sperre)"
+// oder "Paketebene (Locker)".
 // Ein Punkt-Import von sync ist ein Fund "Paketebene (Punkt-Import von
 // sync)", auch mit dem Pfad als Rohtext: Mit ihm stuenden NewCond, Locker
 // und Cond ohne Selektor da (Pruefung von #737, N1, H1, H2; Nachpruefung,
@@ -151,7 +153,7 @@ func abhilfe(fund string) string {
 	case strings.HasSuffix(fund, "(beiPanik)"):
 		return "neben `defer X.beiPanik()` nur mit X.entsperren() freigeben, nie direkt und nie in einem weiteren defer"
 	case strings.HasSuffix(fund, "(beiPanik ohne Lock)"):
-		return "`defer X.beiPanik()` nur als naechste Anweisung nach cs.mu.Lock(), `defer X.beiPanikDag()` nach dag.mu.Lock()"
+		return "`defer X.beiPanik()` nur als naechste Anweisung nach cs.mu.Lock(), `defer X.beiPanikDag()` nach dag.mu.Lock(), `defer X.beiPanikNachspiel()` nach dag.replayMu.Lock()"
 	case strings.HasSuffix(fund, "(entsperren ohne beiPanik)"):
 		return "X.entsperren() nur als Aufruf und nur nach einem richtig platzierten `defer X.beiPanik()` mit demselben X"
 	case strings.HasSuffix(fund, "(Lock ausserhalb einer Liste)"):
@@ -280,12 +282,13 @@ func sperrenOhneDefer(f *ast.File) []string {
 // lockerNamen ein Fund "Funktion (Locker)". In einer Deklaration auf
 // Paketebene (type, var, const, auch in einem Funktionsliteral dort) ist
 // jeder Selektor aus lockerNamen ein Fund "Paketebene (Locker)", jeder aus
-// sperrMethoden und jedes entsperren, beiPanik oder beiPanikDag ein Fund
-// "Paketebene (Sperre)", aufgerufen oder nicht. Ein Punkt-Import von sync
-// ist ein Fund "Paketebene (Punkt-Import von sync)"; verglichen wird der
-// entpackte Pfad, auch als Rohtext, und ein Pfad, der sich nicht entpacken
-// laesst, ist ebenfalls ein Fund. Den Empfaenger liest die Regel nicht: Er
-// nennt nur einen Typ dieses Pakets, nie einen aus sync.
+// sperrMethoden und jedes entsperren, beiPanik, beiPanikDag oder
+// beiPanikNachspiel ein Fund "Paketebene (Sperre)", aufgerufen oder nicht.
+// Ein Punkt-Import von sync ist ein Fund "Paketebene (Punkt-Import von
+// sync)"; verglichen wird der entpackte Pfad, auch als Rohtext, und ein
+// Pfad, der sich nicht entpacken laesst, ist ebenfalls ein Fund. Den
+// Empfaenger liest die Regel nicht: Er nennt nur einen Typ dieses Pakets,
+// nie einen aus sync.
 func paketebene(f *ast.File) []string {
 	var aus []string
 	for _, imp := range f.Imports {
@@ -364,9 +367,10 @@ func funktionsName(fd *ast.FuncDecl) string {
 // gleichen Namens ist keine (Dritte Nachpruefung von #735, Hinweis 1).
 // TestSperre_ImmerMitDefer prueft, dass es jede gibt.
 var panikMethoden = map[string]bool{
-	"atomicAbschluss.beiPanik": true,
-	"neustartSperre.beiPanik":  true,
-	"dagSperre.beiPanikDag":    true,
+	"atomicAbschluss.beiPanik":          true,
+	"neustartSperre.beiPanik":           true,
+	"dagSperre.beiPanikDag":             true,
+	"nachspielSperre.beiPanikNachspiel": true,
 }
 
 // sperrtWieder: vorher ist die Anweisung X.Unlock() (bzw. X.RUnlock()),
@@ -634,12 +638,13 @@ func doppelteFreigaben(rumpf *ast.BlockStmt, name string) []string {
 // panikFreigaben: Methode, die als defer direkt nach dem Lock stehen darf,
 // und die Sperre, die sie bei einer Panik freigibt -- beiPanik
 // (atomicAbschluss, neustartSperre) fuer cs.mu, beiPanikDag (dagSperre) fuer
-// dag.mu.
-var panikFreigaben = map[string]string{"beiPanik": "cs.mu", "beiPanikDag": "dag.mu"}
+// dag.mu, beiPanikNachspiel (nachspielSperre) fuer replayMu.
+var panikFreigaben = map[string]string{"beiPanik": "cs.mu", "beiPanikDag": "dag.mu", "beiPanikNachspiel": "replayMu"}
 
 // freigabenNebenBeiPanik: Hat der Rumpf ein `defer X.beiPanik()` (bzw.
-// beiPanikDag), geben die regulaeren Wege die Sperre mit X.entsperren()
-// frei, das die Freigabe vermerkt. Je Verstoss ein Eintrag "name (beiPanik)":
+// beiPanikDag, beiPanikNachspiel), geben die regulaeren Wege die Sperre mit
+// X.entsperren() frei, das die Freigabe vermerkt. Je Verstoss ein Eintrag
+// "name (beiPanik)":
 //   - eine direkte Freigabe (Pruefung von #727, niedrig 1). Sie vermerkt
 //     nichts: beiPanik hielte die Sperre fuer noch gehalten, startete den
 //     Knoten nach jedem erfolgreichen Durchlauf neu bzw. gaebe sie ein
@@ -887,11 +892,13 @@ func sperrAufruf(st ast.Stmt) (string, string) {
 // gepruefteSperre: die Sperren, die die Regel abdeckt -- cs.mu, dag.mu (auch
 // als d.mu), x.state.mu, die Buchfuehrung (w.mu; das Zuruecksetzen nach einer
 // Panik wartet auf sie), offeneVorbehalteMu, cs.penaltyMu (AddPeerBlock
-// nimmt sie beim Pruefen unter dag.mu, ueber IsValidatorSuspended) und
+// nimmt sie beim Pruefen unter dag.mu, ueber IsValidatorSuspended),
 // replayedMu (replayedBlocks, replayFailures; das Nachspielen und die
-// Annahme fremder Bloecke nehmen sie).
+// Annahme fremder Bloecke nehmen sie) und replayMu (die Annahme fremder
+// Bloecke haelt sie vom Nachspielen bis nach dem Einhaengen, die Reparatur
+// nach dem Start je Block, ProduceBlock bis zu seinem Ende).
 func gepruefteSperre(mu string) bool {
-	for _, endung := range []string{"cs.mu", "dag.mu", "state.mu", "cs.penaltyMu", "replayedMu"} {
+	for _, endung := range []string{"cs.mu", "dag.mu", "state.mu", "cs.penaltyMu", "replayedMu", "replayMu"} {
 		if strings.HasSuffix(mu, endung) {
 			return true
 		}
@@ -904,9 +911,10 @@ func freigabeImDefer(st ast.Stmt, mu, art string) bool {
 	if !ok {
 		return false
 	}
-	// atomicAbschluss.beiPanik und neustartSperre.beiPanik (cs.mu) sowie
-	// dagSperre.beiPanikDag (dag.mu) geben die Sperre bei einer Panik frei;
-	// die regulaeren Wege entsperren selbst und markieren das.
+	// atomicAbschluss.beiPanik und neustartSperre.beiPanik (cs.mu),
+	// dagSperre.beiPanikDag (dag.mu) und nachspielSperre.beiPanikNachspiel
+	// (replayMu) geben die Sperre bei einer Panik frei; die regulaeren Wege
+	// entsperren selbst und markieren das.
 	if sel, ok := aufrufSelektor(d.Call.Fun); ok && art == "Lock" {
 		if gesperrt, ok := panikFreigaben[sel.Sel.Name]; ok && strings.HasSuffix(mu, gesperrt) {
 			return true
@@ -1098,6 +1106,28 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`dag.replayedMu.Lock(); defer s.beiPanik()`,    // beiPanik nur fuer cs.mu
 		`dag.replayedMu.Lock(); defer s.beiPanikDag()`, // beiPanikDag nur fuer dag.mu
 		`defer func() { dag.replayedMu.Lock(); arbeit(); dag.replayedMu.Unlock() }()`,
+		// replayMu (Uebergabe, Schritt 2b): die alten Formen in
+		// repairUnreplayedBlocks und AddPeerBlock
+		`dag.replayMu.Lock(); ok := dag.replayTransactions(b, true); dag.replayMu.Unlock(); _ = ok`,
+		`for _, b := range gap { dag.replayMu.Lock(); arbeit(b); dag.replayMu.Unlock() }`,
+		`dag.replayMu.Lock(); if !dag.replayInCanonicalOrder(b) { dag.replayMu.Unlock(); return }; dag.replayMu.Unlock()`,
+		// ... beiPanikNachspiel nur fuer replayMu, und replayMu nur mit ihm
+		`dag.replayMu.Lock(); defer s.beiPanik()`,
+		`dag.replayMu.Lock(); defer s.beiPanikDag()`,
+		`cs.mu.Lock(); defer s.beiPanikNachspiel()`,
+		`dag.mu.Lock(); defer s.beiPanikNachspiel()`,
+		`dag.replayedMu.Lock(); defer s.beiPanikNachspiel()`, // replayedMu ist eine andere Sperre
+		// ... neben beiPanikNachspiel gibt nur entsperren frei
+		`dag.replayMu.Lock(); defer s.beiPanikNachspiel(); arbeit(); dag.replayMu.Unlock()`,
+		`dag.replayMu.Lock(); defer s.beiPanikNachspiel(); if a { s.entsperren(); return }; dag.replayMu.Unlock()`,
+		`dag.replayMu.Lock(); defer s.beiPanikNachspiel(); defer dag.replayMu.Unlock()`,
+		`dag.replayMu.Lock(); defer dag.replayMu.Unlock(); defer s.beiPanikNachspiel(); s.entsperren()`,
+		// ... nur direkt nach dem Lock, und entsperren nur danach
+		`defer s.beiPanikNachspiel(); arbeit()`,
+		`dag.replayMu.Lock(); arbeit(); defer s.beiPanikNachspiel(); s.entsperren()`,
+		`dag.replayMu.Lock(); defer dag.replayMu.Unlock(); func() { defer s.beiPanikNachspiel(); s.entsperren() }()`,
+		`dag.replayMu.Lock(); defer dag.replayMu.Unlock(); s.entsperren()`,
+		`dag.replayMu.Lock(); defer s.beiPanikNachspiel(); t.entsperren()`,
 	}
 	erlaubt := []string{
 		`cs.mu.Lock(); defer cs.mu.Unlock(); arbeit()`,
@@ -1146,6 +1176,12 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		// und replayFailures, die Suche in collectUnreplayedAncestors
 		`dag.replayedMu.Lock(); defer dag.replayedMu.Unlock(); return dag.replayedBlocks[h]`,
 		`func() { dag.replayedMu.Lock(); defer dag.replayedMu.Unlock(); dfs(t) }()`,
+		// replayMu (Uebergabe, Schritt 2b): ProduceBlock, AddPeerBlock und
+		// repairUnreplayedBlocks
+		`dag.replayMu.Lock(); defer dag.replayMu.Unlock(); arbeit()`,
+		`dag.replayMu.Lock(); defer s.beiPanikNachspiel(); arbeit(); s.entsperren()`,
+		`dag.replayMu.Lock(); defer s.beiPanikNachspiel(); if !ok { s.entsperren(); return }; dag.mu.Lock(); defer e.beiPanikDag(); arbeit(); e.entsperren(); s.entsperren()`,
+		`for _, b := range gap { ok := func() bool { s := neu(b); dag.replayMu.Lock(); defer s.beiPanikNachspiel(); ok := arbeit(b); s.entsperren(); return ok }(); _ = ok }`,
 	}
 	// Jeder Fund, den ein Fall hier erzeugt, hat eine Abhilfe zu seinem
 	// Zusatz (Nachpruefung von #737, H3).
@@ -1182,6 +1218,8 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`func (x *anders) beiPanik() { x.entsperren() }`,
 		`func (s *neustartSperre) beiPanikDag() { s.entsperren() }`,
 		`func (s neustartSperre) beiPanik() { s.entsperren() }`,
+		`func (x *anders) beiPanikNachspiel() { x.entsperren() }`,
+		`func (s *nachspielSperre) beiPanikDag() { s.entsperren() }`,
 	} {
 		if pruefeQuelle(q) == 0 {
 			t.Errorf("nicht erkannt: %s", q)
@@ -1191,6 +1229,7 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`func (a *atomicAbschluss) beiPanik() { a.entsperren() }`,
 		`func (s *neustartSperre) beiPanik() { if s.frei { return }; s.entsperren() }`,
 		`func (s *dagSperre) beiPanikDag() { s.entsperren() }`,
+		`func (s *nachspielSperre) beiPanikNachspiel() { if s.frei { return }; s.entsperren() }`,
 	} {
 		if n := pruefeQuelle(q); n != 0 {
 			t.Errorf("faelschlich gemeldet: %s", q)
@@ -1213,6 +1252,8 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`var e = s.entsperren`,
 		`var p = func(s *neustartSperre) { defer s.beiPanik() }`,
 		`var q = func(s *dagSperre) { defer s.beiPanikDag() }`,
+		`var n = func(s *nachspielSperre) { defer s.beiPanikNachspiel() }`,
+		`var m = dag.replayMu.Unlock`,
 		"import . \"sync\"\nfunc f() { c := NewCond(&cs.mu); _ = c }",
 		"import . `sync`\nfunc f() { c := NewCond(&cs.mu); _ = c }",
 	} {
@@ -1241,6 +1282,7 @@ func TestSperre_AbhilfeJeFund(t *testing.T) {
 		"state.go:ChainState.f (doppelt)":                   "nicht noch selbst freigeben",
 		"state.go:ChainState.f (beiPanik)":                  "nur mit X.entsperren() freigeben",
 		"state.go:ChainState.f (beiPanik ohne Lock)":        "naechste Anweisung nach cs.mu.Lock()",
+		"block.go:BlockDAG.g (beiPanik ohne Lock)":          "`defer X.beiPanikNachspiel()` nach dag.replayMu.Lock()",
 		"state.go:ChainState.f (entsperren ohne beiPanik)":  "nach einem richtig platzierten",
 		"block.go:BlockDAG.g (Lock ausserhalb einer Liste)": "eigene Anweisung",
 		"state.go:ChainState.f (Try)":                       "tryForm",

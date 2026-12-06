@@ -125,9 +125,11 @@ func TestAddPeerBlock_PanikBeimEinhaengenStartetNeuUnterSperre(t *testing.T) {
 	if !*dagGehalten || !*replayGehalten {
 		t.Fatalf("Neustart ohne gehaltene Sperren (dag.mu %v, replayMu %v) -- eine andere Goroutine koennte den halb eingehaengten Block sehen oder darauf bauen", *dagGehalten, *replayGehalten)
 	}
+	// Danach sind beide Sperren frei: Die Panik laeuft weiter durch
+	// nachspiel.beiPanikNachspiel, das replayMu freigibt (ausserhalb des
+	// Tests endet der Prozess schon beim ersten Neustart).
 	dagSperreFrei(t, dag)
-	// replayMu bleibt gehalten: Ausserhalb des Tests endet der Prozess.
-	dag.replayMu.Unlock()
+	replayFrei(t, dag)
 }
 
 func TestDagSperre_PanikGibtFreiOhneNeustart(t *testing.T) {
