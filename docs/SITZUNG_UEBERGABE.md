@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 09:30 UTC. Offen ist nur dieser Doku-PR, in den drei anderen
+Stand: 06.12.2026, 09:38 UTC. Offen ist nur dieser Doku-PR, in den drei anderen
 Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (unten).
 
 ## Aufträge des Betreibers
@@ -59,7 +59,7 @@ vom 06.12. (`flush-test-fest`), 2 (`replaymu-auf-1b`), 9 (`goexit`), 5a bis 5c
 (`commit-neustart`, `commit-schnellpfade`, `commit-schnappschuss`). Danach die
 übrigen Befunde vom 06.12. (`OFFEN.md`; Wurzel: `wurzel-wettlauf`), 5d (nur V7),
 3, 4, 6, 7, 8. **Die Zweige `lokal/…` dazu sind weg** (nur im Container der
-Sitzung vom 06.12. früh): Patch beim Betreiber, sonst neu bauen (Testbefunde: in Arbeit).
+Sitzung vom 06.12. früh): Patch beim Betreiber (D6), sonst neu bauen (Testbefunde: in Arbeit).
 
 2. **Nachspiel-Sperren:** `replayMu` (Panik außerhalb von `replayTransactions`:
    Neustart unter der Sperre) und `replayedMu`.
