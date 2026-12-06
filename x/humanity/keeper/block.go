@@ -3632,6 +3632,19 @@ func (dag *BlockDAG) ProduceBlock() *Block {
 	// mehr laufen -- sie wuerde Ueberweisungen freigeben, die gerade in einem
 	// Block gelandet sind, und sie ein zweites Mal in einen naechsten bringen.
 	blockGespeichert = true
+	// Ab hier steht der Block in der Datenbank, im Speicher-DAG aber erst,
+	// wenn unten blocks, replayedBlocks, tips, Hoehe und Checkpoint
+	// eingetragen sind. Bis dahin startet eine Panik oder runtime.Goexit den
+	// Knoten neu, waehrend replayMu und dag.mu noch gehalten sind
+	// (neustartFenster: sein defer laeuft vor ihren aufgeschobenen
+	// Freigaben). Sonst gaeben die Freigaben einen halben Speicher-DAG frei
+	// (etwa den Block in blocks, aber nicht in tips), und SafeCall im Takt
+	// finge die Panik ohne Neustart. Geschlossen wird das Fenster erst nach
+	// dem Checkpoint; der Abschnitt hat kein return. Was danach kommt,
+	// aendert den Speicher-DAG nicht, und eine Panik dort geht wie bisher
+	// ohne Neustart nach oben.
+	imSpeicher := &neustartFenster{wo: fmt.Sprintf("ProduceBlock nach dem Speichern von Block #%d", block.Height)}
+	defer imSpeicher.neustartBeiAbbruch()
 	if korbGehalten {
 		dag.state.korbBis.Store(korbNeuBis)
 		dag.state.korbFreigeben()
@@ -3727,6 +3740,8 @@ func (dag *BlockDAG) ProduceBlock() *Block {
 		fmt.Printf("[FINALITY] ⏸ Self-produced checkpoint advance paused at height %d — no other authorized validator's block merged in over %s despite %d known validator(s); this node may be isolated. Checkpoint will resume advancing the moment a peer block merges again.\n",
 			block.Height, isolatedFinalityPauseWindow, len(dag.authorizedValidators))
 	}
+	// Der Speicher-DAG traegt den Block jetzt ganz (siehe imSpeicher oben).
+	imSpeicher.schliessen()
 
 	// Post-commit bookkeeping (block-count reward weighting + the max_block_height
 	// restart hint) — moved off the hot, lock-held path in ONE background write.
