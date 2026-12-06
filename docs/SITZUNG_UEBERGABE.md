@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 15:36 UTC. Offen nur #744 (Kern 2a, mit dieser Übergabe); in
-Aequitas-App, biometric, proof-server keiner. CI und Prüfung abwarten, Befunde
-beheben, mergen. Weiter: 2b, dann der Stapel (unten).
+Stand: 06.12.2026, 16:22 UTC. Offen nur #745 (Kern 2a, übernimmt #744, mit dieser
+Übergabe); in Aequitas-App, biometric, proof-server keiner. CI und Nachprüfung
+abwarten, Befunde beheben, mergen. Weiter: 2b, dann der Stapel (unten).
 
 ## Aufträge des Betreibers
 
@@ -61,11 +61,10 @@ Reihenfolge: 2a, 2b, `ProduceBlock` (`OFFEN.md`, 06.12.), 9 (`goexit`), 5a bis 5
 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
 weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut (a: `replayedMu` mit `defer`, #744; b:
-   Neustart unter `replayMu` nach Panik oder Goexit). Auf `main` nach #741 lokal grün
-   (06.12. nachmittags): `test`-Job, `db-tests`-Nachbau (a 2993, b 2999 Tests), `-race`;
-   Gegenproben rot (a 8 von 8, b 11 von 11). Patches mit fertigem Commit-Text und
-   `uebergabe_2a_2b.tar.gz` (Entwürfe, Skripte) beim Betreiber (D6). Nach #744: PR 2b.
+2. **Nachspiel-Sperren**, zwei Kern-PRs: a (`replayedMu` mit `defer`) ist #745,
+   übernimmt #744. b (Neustart unter `replayMu` nach Panik oder Goexit) hat die
+   Sitzung von #745 neu gebaut: lokal auf #744, Patch `schritt2b_neu.patch` beim
+   Betreiber (D6); damit weiter, nicht mit den alten Patches. Nach #745: PR 2b.
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -143,8 +142,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   auch nicht (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
 - **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main`
   oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
-  Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741).
+  Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
+  #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
-  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_011TNNxCcYk259UKwxKj7faN`, für
-  #743, 2a, 2b; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
+  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGduqNfhRn7AexcZ5VNr`,
+  für #745 und 2b; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
   neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent, Wortlaut in D5.
