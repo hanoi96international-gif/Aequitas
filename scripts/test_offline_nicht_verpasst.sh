@@ -10,8 +10,11 @@ TOPF=$(python3 -c 'import hashlib;print("0x"+hashlib.sha256(b"aequitas-offline-t
 grep -q "TOPF=$TOPF " "$WACHE" || { echo "FEHLER: Topf-Adresse im Waechter stimmt nicht"; exit 1; }
 D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
-PORT=$((20000 + RANDOM % 20000))
 # Antwortet auf /api/status und /api/balance?wallet=... mit festen Dateien.
+# Der Server bindet Port 0: Das System gibt einen freien Port, und der Server
+# schreibt ihn erst nach dem Binden nach $D/port. Ein fest oder zufaellig
+# gewaehlter Port konnte belegt sein; dann startete der Server nicht, und die
+# Faelle unten meldeten ein falsches Urteil der Wache statt des Startfehlers.
 cat > "$D/server.py" <<'PY'
 import http.server, sys, os
 d = sys.argv[2]
@@ -24,10 +27,24 @@ class H(http.server.BaseHTTPRequestHandler):
         b = open(f, "rb").read()
         self.send_response(200); self.end_headers(); self.wfile.write(b)
     def log_message(self, *a): pass
-http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1] + ".neu", "w") as f:
+    f.write(str(s.server_address[1]))
+os.replace(sys.argv[1] + ".neu", sys.argv[1])
+s.serve_forever()
 PY
-python3 -I "$D/server.py" "$PORT" "$D/api" & PID=$!
-sleep 1
+python3 -I "$D/server.py" "$D/port" "$D/api" & PID=$!
+# Hoechstens 10 s auf den Port warten; endet der Server vorher oder kommt kein
+# Port, bricht der Test mit eigener Meldung ab.
+for _ in $(seq 100); do
+  [ -s "$D/port" ] && break
+  kill -0 "$PID" 2>/dev/null || break
+  sleep 0.1
+done
+PORT=$(cat "$D/port" 2>/dev/null || true)
+case "$PORT" in
+  ''|*[!0-9]*) echo "FEHLER: Testserver startet nicht (kein Port)"; exit 1 ;;
+esac
 lauf() { # status-inhalt balance-inhalt jetzt erwartung
   printf '%s' "$1" > "$D/api/status"
   if [ -n "$2" ]; then printf '%s' "$2" > "$D/api/balance"; else rm -f "$D/api/balance"; fi
