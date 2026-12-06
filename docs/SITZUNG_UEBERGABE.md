@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 11:08 UTC. Offen nur #741 (Testbefunde, übernimmt #740, mit
-dieser Übergabe), sonst kein PR in den vier Repos. Ist #741 offen: CI und
-Nachprüfung abwarten, Befunde beheben, mergen. Weiter: 2a, dann der Stapel.
+Stand: 06.12.2026, 13:08 UTC. Offen nur #742 (Übergabe nach #741, nur Doku),
+sonst kein PR in Aequitas und Aequitas-App. Ist #742 offen: CI und Prüfung
+abwarten, Befunde beheben, mergen. Weiter: 2a, dann 2b, dann der Stapel (unten).
 
 ## Aufträge des Betreibers
 
@@ -44,7 +44,7 @@ Nachprüfung abwarten, Befunde beheben, mergen. Weiter: 2a, dann der Stapel.
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #738 und #739.
+- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #739 und #741.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -61,12 +61,11 @@ Reihenfolge: 2a, 2b, `ProduceBlock` (`OFFEN.md`, 06.12.), 9 (`goexit`), 5a bis 5
 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
 weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut; Patches am 06.12. vom Betreiber
-   zurück (D6: `schritt2a.patch` auf `7ccf6935`, `schritt2b.patch` darauf). Voller
-   Testlauf grün, Gegenproben rot (a 8 von 8, b 11 von 11); es fehlen CI-Nachbau
-   und PR. a (+206/−68): `replayedMu` überall mit `defer` (`nachgespielt_merken.go`).
-   b (+345/−34): Neustart unter `replayMu` nach Panik oder Goexit in `AddPeerBlock`
-   und der Reparatur (`nachspielSperre`). Die Wache kennt beide Sperren.
+2. **Nachspiel-Sperren**, zwei Kern-PRs, fertig bis auf PR, Prüfung und Merge.
+   Beim Betreiber (D6): `schritt2a.patch`, `schritt2b.patch`, `uebergabe_2a_2b.tar.gz`
+   (beide Commits auf `main` nach #741, PR-Entwürfe, Prüfauftrag, Gegenproben,
+   Läufe; `LIESMICH.txt`). a: `replayedMu` überall mit `defer`. b: Neustart unter
+   `replayMu` nach Panik oder Goexit in `AddPeerBlock` und der Reparatur.
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -131,7 +130,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   einem Neustart `pg_ctlcluster 16 main start`. Datenbank-Tests nur mit
   `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
   und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen;
-  `go test -race` wie in der CI ohne diese drei Variablen (sonst rot).
+  `go test -race` wie in der CI ohne diese drei Variablen (sonst rot). WAL-Tests
+  vor dem Abgleich oder mit Absturz ohne ihn: `walArbeiterAngehalten` (#741).
 - CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken und läuft mit
   `-count=1` (ein Ergebnis aus dem Go-Cache macht den Job rot). `rest` am Ende
   nimmt jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
