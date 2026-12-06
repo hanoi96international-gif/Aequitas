@@ -1,0 +1,213 @@
+# Übergang: Quantengeld, solange es keinen Quantenspeicher gibt
+
+Stand 06.12.2026. **Forschung und Plan, kein neuer Code im Kern.** Rechnung:
+`uebergang.py` (Selbsttest in der CI). Was nur du tun kannst, steht in
+`docs/BETREIBER_LISTE.md` (Abschnitt F).
+
+Deine Frage vom 06.12.2026:
+
+> „Das Problem ist ja weiterhin das ohne richten Quantenspeicher alles nur kurze Zeit
+> nachgewiesen werden kann. Über den IBM erfolgt ja ein Nachweis. Kann das nicht als
+> Template festhalten und als Beweis speichern um eine Übergangslösung zu bauen bis es
+> mehr Hardware gibt“
+
+## 1. Kurze Antwort
+
+1. **Ja, und das läuft schon.** Genau das ist Variante S: Der IBM-Lauf misst sofort, das
+   klassische Ergebnis x wird festgehalten, und x ist der Token. Einen Quantenspeicher
+   braucht das nicht. Im Hauptnetz läuft es seit 17.11.2026.
+2. **Was gespeichert ist, ist klassisch.** Vor dem Verdoppeln schützt dann nicht die Physik,
+   sondern zweierlei: Die Kette löst jeden Token nur einmal ein, und die Inhaberin kennt die
+   Präparation nicht. Wer den IBM-Auftrag absetzt, kennt sie, und der Anbieter auch.
+3. **Als Beweis für andere gibt es R7** (seit 20.11.2026): Nach dem Ende eines Tokens legen
+   die Validatoren die Präparation offen, und jeder rechnet sie gegen die Kette nach. R7
+   beweist nicht, dass ein Quantenrechner gemessen hat, und er wird heute nur 90 Tage
+   aufbewahrt. Dauerhaft speichern lässt er sich leicht (Abschnitt 5, P3).
+4. **Physik statt Geheimnis gibt es ohne Speicher:** Die Inhaberin, oder eine Kasse für
+   sie, misst selbst Photonen, deren Präparation sie nicht kennt (Weg C). Die Kette dafür
+   ist fertig und schläft. Die Bauteile gibt es zu kaufen, Handsender als Prototypen in
+   Laboren. Was fehlt, sind ein Partner für das Gerät und dein Wort für den Stichtag (eine
+   Ausnahme vom Feature-Stopp).
+5. **Nur Bargeld von Hand zu Hand braucht Speicher** (Variante W). Darauf wartet erst
+   Stufe 3.
+
+## 2. Drei Lesarten von „als Vorlage festhalten“
+
+| Lesart | Was gespeichert wird | Was gegen Verdoppeln schützt | Urteil |
+|---|---|---|---|
+| **V1 Zertifikat** (in der Rechnung: Zertifikat) | „Note N war echt, IBM-Auftrag J“, unterschrieben | Offline nichts: Eine Kopie ist bitgleich. Online die Kette, dann ist es eine Buchung | Kein Quantengeld. Nicht bauen |
+| **V2 Messergebnis als Token** (in der Rechnung: Cloud; Variante S heute) | x der Inhaberin, Bindungen auf der Kette | Kette und Geheimnis der Präparation | Läuft. Der Übergang, ehrlich benannt (Abschnitt 6) |
+| **V3 Präparation als Vorlage** für weitere Token | Basen und Werte eines Laufs | Nichts | Nie: Nach dem Ende legt R7 die Präparation offen. Eine wiederverwendete Vorlage gäbe den nächsten Token preis |
+
+## 3. Die Rechnung (`python3 -I uebergang.py`)
+
+Verglichen werden drei Wege: ein gespeichertes **Zertifikat**, ein S-Token aus einem
+**Cloud**-Auftrag (heute) und ein S-Token über **Photonen** (Weg C). Frage: Wie oft kommt
+der stärkste Angreifer eines Wegs mit **demselben** Token an einer
+**zweiten** Annahmestelle durch? Gerechnet mit den Regeln der Kette (Toleranz 4 %,
+Prüfgröße k aus `K_TABELLE`/`K_LEITUNG`, `MIN_TREFFER`, unentschieden darf er wiederholen).
+Ziel der Kette: höchstens 2⁻⁴⁰.
+
+| Weg | Angreifer | besteht |
+|---|---|---|
+| Zertifikat, offline | Kopie | **1 (immer)** |
+| Zertifikat, Kette prüft online | Kopie | 0 (eine Buchung) |
+| Cloud heute, 1 von 1, k 840 | Inhaberin allein | 2⁻²⁸² |
+| Cloud heute, 1 von 1, k 840 | mit dem einzigen Präparator (C1) oder dem Anbieter | **1 (immer)** |
+| Cloud, Abschnitte 3 von 5, k 3.472 | mit 2 von 5 Präparatorinnen | 2⁻⁵³² |
+| Cloud, Abschnitte 3 von 5, k 3.472 | mit dem Anbieter (sieht alle Aufträge) | **1 (immer)** |
+| Photonen ideal, 3 von 5, k 3.472 | Inhaberin allein, eigenes Gerät | 2⁻¹⁵⁵ |
+| Photonen ideal, 3 von 5, k 3.472 | Inhaberin mit der Kasse im Bund | 2⁻¹⁵⁵ |
+| Photonen ideal, 3 von 5, k 3.472 | mit 2 von 5 Sendern | 2⁻⁴⁸ |
+| Photonen ideal, 3 von 5, k 3.472 | mit 3 von 5 Sendern | **2⁻¹²** (Schwelle erreicht) |
+| Photonen über Leitung (θ 2°, 7 % Mehrphotonen-Pulse, Toleranz 4, k 7.320) | Inhaberin allein | 2⁻²³² |
+| Photonen über Leitung (wie oben) | mit 2 von 5 Sendern | 2⁻⁵⁰ |
+| Photonen über Leitung (wie oben) | mit 3 von 5 Sendern | **0,099** (Schwelle erreicht) |
+
+Die Leitung ist die aus `s3_geraet.py` (μ 0,05, η 0,5, Durchlass 0,9, Fehler 2 %,
+θ 2°, 1 MHz): angenommen, nicht gemessen.
+
+**Lesart:**
+- Das **Zertifikat** ist eine Buchung, kein Quantengeld.
+- Die **Cloud** schützt durch ein Geheimnis. Gegen die Inhaberin allein ist das sehr stark,
+  gegen den, der einen Auftrag absetzt, oder den Anbieter gar nicht.
+- **Photonen** schützen durch Physik. Weder ihr eigenes, manipuliertes Gerät noch eine Kasse
+  im Bund helfen der Inhaberin. Brechen können nur t Sender zusammen.
+
+**Wie die Zahlen geprüft sind:** Eine eigene Simulation rechnet Zustände und Messungen nach
+der Born-Regel. Die Fehlerraten 50 % (Cloud) und 14,64 % (Photonen, Breidbart) setzt sie
+nicht ein, sie entstehen dort. Formel und Simulation stimmen bei kleinen Prüfungen überein.
+Zehn Mutationen machen den Selbsttest rot, darunter: Breidbart-Winkel falsch, ≤ statt <,
+Anteil der Absprache vergessen, Kasse mit Wissen, Unterschrift ungeprüft, Mehrphotonen-Pulse
+oder Verkippung vergessen.
+
+**Grenzen:** „besteht“ ist die Wahrscheinlichkeit, **eine** Prüfung zu bestehen, wie in den
+Tabellen der Kette. Die strenge Schranke für „beide Vorlagen bestehen“, auch gegen
+verschränkte Angriffe, steht in `kohaerent.py`. Für Photonen gelten Kents Annahmen an das Gerät
+(Seitenkanäle gemessen und begrenzt, `ANALYSE.md` 5c).
+
+## 4. Warum die Cloud nie zur Physik wird
+
+Ein Cloud-Auftrag enthält Präparation **und** Messung. Wer ihn absetzt, schreibt die
+Präparation in den Schaltkreis, und der Anbieter führt ihn aus. Entsteht der Zufall der
+Präparation im Schaltkreis selbst, bekommt der Absender trotzdem alle Ergebnisse zurück.
+Daran ändert keine Kohärenzzeit etwas und kein besserer Chip, auch keine Ionenfalle.
+
+Gegen die Inhaberin allein schützt nur, dass sie die Präparation nicht kennt. Ein
+klassischer Zufallsgenerator mit demselben Geheimnis schützte genauso gut. Der IBM-Lauf
+zeigt, dass der Ablauf auf echter Hardware läuft. Unkopierbar macht er den Token nicht.
+
+Physik schützt erst, wenn der Quantenzustand selbst bei der Inhaberin ankommt: heute als
+Photonen über eine kurze Leitung (Weg C), später in ihren eigenen Speicher (Variante W).
+
+## 5. Die Hauptprobleme und was dagegen hilft
+
+| # | Problem | Lösung | Stand | Nächster Schritt | Wer |
+|---|---|---|---|---|---|
+| P1 | Kein Speicher: Ein Zustand lebt Mikrosekunden | Kein Bargeld von Hand zu Hand. Der Token wird an genau einer Annahmestelle eingelöst; weitergegeben wird über die Kette (normale Überweisung) | S läuft seit 17.11. | nichts zu bauen. Maßstab für künftige Hardware: Kohärenzzeit ≥ 2,5 bis 10 × Lagerzeit (`rauschen.py`) | – |
+| P2 | Geheimnis statt Physik | Weg C: Photonen, die Inhaberin oder eine Kasse misst selbst; Sender bei den Präparatorinnen | Kette fertig, schläft (`quantenS3AbUnix`); App liest die Messdatei des Empfängers (C3) | Partner für Sender und Empfänger (C4), Messung am Gerät (C5). In `forschung/`: C2b-2b-3c Teil 2 (Annahmestelle über Pfade) | du (C4), ich (Teil 2) |
+| P3 | Beweis für andere | R7 nach dem Ende, dazu ein **dauerhaftes Archiv** | R7 läuft; nur im Speicher (≤ 64) und 90 Tage als Artefakt | Workflow, der jeden R7-Nachweis nach dem Nachrechnen dauerhaft ablegt (außerhalb des Kerns). Dem Archiv muss niemand glauben: Jeder Nachweis lässt sich gegen Wurzel und Proben auf der Kette nachrechnen | ich, auf dein Wort |
+| P4 | Ein Präparator und ein Anbieter kennen alles | Weg B: ausgeloste Präparatorinnen mit eigenem IBM-Konto, Pfand, Schwelle t von v | aktiv seit 26.11.; es fehlen Menschen: mindestens 12 (3 von 4) bzw. 21 (4 von 7) | Präparatorinnen gewinnen (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`). Solange alle IBM nutzen, sieht IBM alle Abschnitte; ein zweiter Anbieter wäre neue App-Funktion, also erst nach den Fehlern | du |
+| P5 | Nur KI-geprüft | Preprint, Gutachten, externe Prüfung | Entwurf fertig (`EPRINT_ENTWURF.md`) | einreichen bei IACR ePrint (F1), dann Vorlage 4 an die Gruppe um Kent und Rarity | du |
+| P6 | Offene Befunde | B1 bis B3 (Fristen, Plätze je Mensch), N1 bis N3 und H1 bis H6 aus der Prüfung von #748 | Entwurf für B1 und B2 in `OFFEN.md` F; N1 bis H6 im Prüfkommentar von #748 | N1 bis N3, H1 bis H6 als Fehlerkorrektur im Kern (erlaubt); B1 und B2 brauchen deine Ausnahme (E10), B3 deine Wahl (E11) | ich, du |
+| P7 | Feature-Stopp im Kern | Stichtag von Weg C ist ein neuer Stichtag | gilt bis zur externen Prüfung | Ausnahme mit ausdrücklichen Worten, wenn Gerät und Partner da sind | du |
+
+## 6. Stufen und was jede sagen darf
+
+| Stufe | Was läuft | Darf gesagt werden | Darf **nicht** gesagt werden |
+|---|---|---|---|
+| **0 heute** | S über die Cloud, Präparation bei C1 oder bei Validatoren, R7 | „Token, auf echter Quantenhardware präpariert und gemessen; nach dem Ende öffentlich nachrechenbar“ | „unkopierbar“, „durch Physik geschützt“, „Quanten-Bargeld“ |
+| **1 Übergang** | Weg B mit genug Präparatorinnen (≥ 12), Pfand der Inhaberin und Betrugsnachweis (seit 27.11.), R7 im dauerhaften Archiv | zusätzlich: „verteilt präpariert, keine einzelne Präparatorin kennt den Token“ (mit dem Hinweis: der Anbieter sieht die Aufträge) | wie Stufe 0 |
+| **2 Physik** | Weg C an einer Kasse oder im Labor, mehrere Sender, Gerät gemessen (C5), erster Token im Hauptnetz mit Nachweis (C6), Gutachten | „Die Inhaberin kann ihren Token physikalisch nicht verdoppeln; gegen die Sender schützt die Schwelle“ | „Bargeld“, „offline weitergeben“ |
+| **3 Bargeld** | Variante W mit Speicher in der Hand | „Quanten-Bargeld“ | – |
+
+## 7. Weg C praktisch: die Kasse
+
+**Die Idee:** Ein Handy kann keine Einzelphotonen messen. Darum steht der Empfänger an einer
+**Kasse** (ein fester Ort wie ein Labor oder ein Laden, später ein Automat). Die Inhaberin
+kommt hin, die Kasse
+misst für sie, die Sender stehen bei den Präparatorinnen. Lowndes u. a. (Bristol, 2021)
+beschreiben feste Empfänger, zu denen Nutzer ihre Handsender bringen, und nennen sie
+Quanten-Geldautomaten. Für den Token heißt das: Die Sender der Präparatorinnen schicken an
+den festen Empfänger der Kasse.
+
+**Wem die Kasse was schuldet:**
+- **Fälschen kann sie nicht.** Im Bund mit der Inhaberin hat sie nur dieselben Photonen, und
+  jedes lässt sich nur einmal messen. Die Rechnung oben zeigt: 2⁻¹⁵⁵ wie die Inhaberin
+  allein.
+- **Stehlen kann sie nicht.** Binden, Wählen und die Vorlage unterschreibt nur die Inhaberin
+  mit ihrem Schlüssel (`quanten_s_rollen.go`). Die Kasse kennt x, aber sie kann den Token
+  nicht vorlegen.
+- **Stören kann sie.** Meldet sie falsche Messwerte, fällt der Token durch. Dafür vertraut
+  die Inhaberin der Kasse wie einem Geldautomaten. Das ist eine Frage der Richtigkeit, nicht
+  der Sicherheit des Geldes.
+- **Die Sender müssen versiegelt sein:** Ein Sender, der mehr verrät als sein Photon
+  (Seitenkanäle: Zeitpunkt, Spektrum, Mehrphotonen-Pulse), schwächt die Schranke. Das misst
+  C5.
+
+**Geräte, die es gibt (Recherche 06.12.2026, Preise vor einer Bestellung als Angebot
+einholen):**
+
+| Teil | Beispiel | Werte | Quelle |
+|---|---|---|---|
+| Handsender BB84 | LMU München | 100 MHz, Fehler 2,4 %, Kurzstrecke im Freiraum | Vest u. a., Phys. Rev. Applied 18, 024067 (2022) |
+| Handsender, billig | Bristol | 65 g, 3,15 W, 80 MHz, fester Empfänger als „Quanten-Geldautomat“ | Lowndes u. a., EPJ Quantum Technology 8 (2021) |
+| Detektor beim Empfänger | Si-SPAD, Excelitas SPCM-AQRH | ab etwa 2.700 € je Stück (Klasse -10), etwa 9.400 € (Klasse -16), Lieferzeit etwa 23 Wochen | DigiKey, Stand 06.12.2026 |
+| Lehraufbau | Lissabon, abgeschwächter Laser, Zeitmultiplex spart Detektoren | **nur drei Zustände**: für Token braucht es vier, also nur als Bauvorbild | arXiv 2403.02309 |
+
+**Schätzung, keine Zusage:** Ein Empfänger braucht zwei Detektoren (aktive Basiswahl) oder
+vier (passive), dazu Optik und Zeitmessung. Allein die Detektoren kosten damit etwa 5.400 bis
+11.600 €. Ein Sender ist billig (Laser, Abschwächer, Modulator). Der teure Teil ist nicht die
+Hardware, sondern **C5**: Fehler, Verkippung, Mehrphotonen-Anteil und Seitenkanäle messen.
+Darum ist ein Partner mit Labor besser als ein Eigenbau. Naheliegend sind Kent (Cambridge)
+und die Gruppe in Bristol (Rarity, Lowndes): Sie haben das Verfahren veröffentlicht, es im
+Labor getestet und den Handsender gebaut (Vorlage 4 in `ANSCHREIBEN.md`).
+
+**Wie viele Sender:** Mit einem Sender kennt sein Betreiber alles (t = 1 von 1). Gegen die
+Inhaberin schützt dann die Physik, gegen den Betreiber des Senders nur Vertrauen. Der erste
+Versuch darf so laufen, offen gekennzeichnet (deine Entscheidung vom 27.11.). Für 3 von 5
+braucht es fünf Sender.
+
+## 8. Beweis für andere: was geht, was nicht
+
+| Weg | Beweist | Beweist nicht | Stand |
+|---|---|---|---|
+| R7 nach dem Ende | Die Präparation war bei der Ausgabe festgelegt; Treffer und Fehler je Stelle | dass ein Quantenrechner gemessen hat | läuft |
+| Dauerhaftes Archiv der R7-Nachweise | dasselbe, auch nach 90 Tagen; jeder rechnet gegen die Kette nach | dasselbe | Vorschlag (P3) |
+| IBM-Auftragskennung auf der Kette | Es gab einen Auftrag | prüfbar nur mit Zugang zu dem IBM-Konto | läuft |
+| zkTLS (z. B. TLSNotary) | „IBM hat zu Auftrag J dieses Ergebnis geliefert“, ohne IBM zu fragen | dass Präparation und Messung ehrlich waren; TLSNotary kann heute nur TLS 1.2, TLS 1.3 ist in Arbeit | Forschungsoption, nicht jetzt |
+| Weg C mit gemessenem Gerät (C5, C6) | Die Inhaberin konnte nicht verdoppeln | – | Plan |
+
+**Ehrlich:** Kein gespeicherter Cloud-Nachweis macht aus einem Geheimnis Physik. Er macht
+nachprüfbar, dass sich niemand nachträglich etwas ausgedacht hat. Das ist für den Übergang
+viel wert, aber es ist etwas anderes.
+
+## 9. Was du entscheiden oder besorgen musst
+
+Diese Punkte stehen in `docs/BETREIBER_LISTE.md`, Abschnitt F, mit Datum und Status.
+Kurz:
+
+1. **Preprint einreichen** (F1): IACR ePrint, dann Vorlage 4 verschicken. Davon hängen
+   Partner, Gerät und Gutachten ab.
+2. **Partner und Gerät für Weg C** (F2): Bristol oder ein anderes Labor; Messung C5.
+3. **Präparatorinnen für Weg B** (F2): mindestens 12.
+4. **Dauerhaftes Archiv der R7-Nachweise** (neu, F7): ja oder nein. Mit ja baue ich es
+   außerhalb des Kerns, als eigenen PR. Wo es liegt (Anhang eines Releases im Repo oder ein
+   Archiv mit DOI), klären wir dabei.
+5. Später: die Ausnahme vom Feature-Stopp für den Stichtag von Weg C (P7), E10 und E11.
+
+## 10. Quellen
+
+- A. Kent, D. Lowndes, D. Pitalúa-García, J. Rarity, „Practical quantum tokens without
+  quantum memories and experimental tests“, npj Quantum Information 8, 28 (2022)
+- G. Vest u. a., „Quantum Key Distribution with a Hand-held Sender Unit“, Phys. Rev.
+  Applied 18, 024067 (2022): https://arxiv.org/abs/2207.12424
+- D. Lowndes u. a., „A low cost, short range quantum key distribution system“, EPJ Quantum
+  Technology 8 (2021): https://doi.org/10.1140/epjqt/s40507-021-00101-2
+- P. N. Mendes, P. André, E. Zambrini Cruzeiro, „Simple portable quantum key distribution
+  for science outreach“: https://arxiv.org/abs/2403.02309
+- Excelitas SPCM-AQRH bei DigiKey (Preise und Lieferzeit Stand 06.12.2026)
+- TLSNotary, Fragen und Antworten: https://docs.tlsnotary.org/faq.html; Stand des
+  Projekts: https://pse.dev/mastermap/tlsnotary
+- Im Repo: `DEZENTRAL.md` (R7, Weg B), `WEG_C.md`, `ANALYSE.md` 5b und 5c, `HEUTE.md` 3.3b,
+  `s3_geraet.py`, `rauschen.py`, `kohaerent.py`
