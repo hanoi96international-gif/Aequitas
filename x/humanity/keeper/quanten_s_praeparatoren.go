@@ -159,7 +159,8 @@ type quantenSPraepForm struct {
 	Pub        string `json:"pub"`
 	Gemeldet   int64  `json:"gemeldet"`
 	Abgemeldet int64  `json:"abgemeldet,omitempty"`
-	// P2: fehlen ohne Pfand -- vor dem Stichtag der Pfaender byte-gleich.
+	// P2: fehlen ohne Pfand -- solange das Pfand je Praeparatorin schlaeft
+	// (quantenSPraepPfandAb), byte-gleich.
 	Pfand int64  `json:"pfand,omitempty"`
 	N     string `json:"n,omitempty"`
 }
@@ -306,8 +307,9 @@ func (cs *ChainState) quantenSPraepBescheidLocked(ctx context.Context, tx *Trans
 		}
 		quantenSPraepAufraeumen(neu, zeit)
 		e, da := neu.Praep[q.K]
-		// P2: wer vor dem Stichtag ohne Pfand gemeldet ist, legt es mit einem
-		// neuen Melden nach (Meldezeit und Schluessel bleiben).
+		// P2: wer vor dem Stichtag des Pfands je Praeparatorin ohne Pfand
+		// gemeldet ist, legt es mit einem neuen Melden nach (Meldezeit und
+		// Schluessel bleiben).
 		nachlegen := da && e.Abgemeldet == 0 && e.Pfand == 0 && quantenSPraepPfandAktiv(zeit)
 		if da && !nachlegen {
 			if e.Abgemeldet != 0 {
@@ -365,7 +367,8 @@ func (cs *ChainState) quantenSPraepAbbildLocked(ctx context.Context, reg *quante
 		if sattAdd(e.Gemeldet, quantenSPraepVorlauf) > T || (e.Abgemeldet != 0 && e.Abgemeldet <= T) {
 			continue
 		}
-		// P2: ab dem Stichtag der Pfaender nur mit Pfand.
+		// P2: ab dem Stichtag des Pfands je Praeparatorin
+		// (quantenSPraepPfandAb) nur mit Pfand.
 		if e.Pfand == 0 && quantenSPraepPfandAktiv(T) {
 			continue
 		}

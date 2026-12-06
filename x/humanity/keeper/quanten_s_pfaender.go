@@ -3,14 +3,17 @@ package keeper
 // PFAND JE PRAEPARATORIN (P2, Plan Pfaender in forschung/quantengeld/DEZENTRAL.md;
 // Spezifikation forschung/quantengeld/s_pfaender.py, Regeln R-P1 bis R-P3)
 //
-// Ab dem Stichtag der Pfaender (quantenSPfaenderAbUnix; P3 und P4 kommen
-// hinter denselben Stichtag):
+// Melden mit Pfand (R-P1) und das Los nur mit Pfand gelten ab dem eigenen
+// Stichtag des Pfands je Praeparatorin (quantenSPraepPfandAbUnix, unten;
+// heute schlafend). Die Rueckgabe (R-P3) nimmt die Kette schon ab dem
+// Stichtag der Pfaender (quantenSPfaenderAbUnix, mit P3 und P4); solange P2
+// schlaeft, liegt kein Pfand, und jede Rueckgabe wird abgewiesen.
 //
 //   - R-P1 Melden kostet quantenSPraepPfand (10 AEQ) von der Wallet in den
 //     Pfandtopf (quantenWPfandAddr). Ohne Deckung: abgewiesen. Wer schon vor
-//     dem Stichtag gemeldet ist (ohne Pfand), legt es mit einem neuen Melden
-//     nach; der Eintrag behaelt seine Meldezeit. Ins Los (Abbild der
-//     Bestellung) kommt ab dem Stichtag nur, wer ein Pfand liegen hat.
+//     dem Stichtag des Pfands gemeldet ist (ohne Pfand), legt es mit einem
+//     neuen Melden nach; der Eintrag behaelt seine Meldezeit. Ins Los (Abbild
+//     der Bestellung) kommt ab diesem Stichtag nur, wer ein Pfand liegen hat.
 //   - R-P2 Das Pfand gehoert dem MENSCHEN: der Eintrag merkt sich den
 //     Nullifier N der Wallet beim Melden. Die Rueckgabe geht an die Wallet,
 //     der N DANN gehoert (nach einem Umzug die neue, nie die alte). Ein Mensch
@@ -28,13 +31,18 @@ package keeper
 // der Rueckgabe gilt fuer ihn der Nachlauf wie bisher.
 //
 // ZEIT: alle Bedingungen der Rueckgabe sind "fruehestens"; eine
-// zurueckdatierte Buchzeit (quantenWBuchSpiel) macht sie nur strenger.
+// zurueckdatierte Buchzeit der Rueckgabe (quantenWBuchSpiel) macht sie nur
+// strenger. Ihre Anfaenge sind aber selbst Buchzeiten: die Haltezeit beginnt
+// bei der Abmeldung, die Nachweis-Frist beim Ende des Tokens. Beide darf ein
+// Blockerzeuger bis quantenWBuchSpiel zurueckdatieren und die Frist so
+// verkuerzen (Befund B1 in docs/OFFEN.md).
 //
 // GELD BLEIBT ERHALTEN (R-P6): Melden bucht Wallet -> Pfandtopf, Rueckgabe
 // Pfandtopf -> Wallet des Menschen, je genau quantenSPraepPfand.
 //
-// SCHLAFEND bis quantenSPfaenderAbUnix (MaxInt64). Setzt "Los behalten"
-// (P2a) voraus: ohne Lose koennte kein Knoten R-P3 pruefen.
+// SCHLAFEND, solange quantenSPraepPfandAbUnix MaxInt64 ist. Setzt die
+// Pfaender und damit "Los behalten" (P2a) voraus: ohne Lose koennte kein
+// Knoten R-P3 pruefen.
 
 import (
 	"context"

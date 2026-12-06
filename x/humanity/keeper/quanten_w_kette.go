@@ -255,7 +255,7 @@ type QuantenWAngaben struct {
 	// ProbeArt 2 bei der Ausgabe; beim Anmelden je Abschnitt das Salz (hex).
 	ProbeArt int      `json:"probe_art,omitempty"`
 	Salze    []string `json:"salze,omitempty"`
-	// Weg B (quanten_s_bestellung.go, schlafend): Bestellen mit v
+	// Weg B (quanten_s_bestellung.go, aktiv seit quantenSWegBAbUnix): Bestellen mit v
 	// Praeparatoren (praep_zahl), Losen mit drand-Runde und ihrer Signatur.
 	PraepZahl int    `json:"praep_zahl,omitempty"`
 	Runde     uint64 `json:"runde,omitempty"`

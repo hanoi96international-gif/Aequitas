@@ -3,7 +3,7 @@ package keeper
 // PFAND DER INHABERIN (P3, Plan Pfaender in forschung/quantengeld/DEZENTRAL.md;
 // Spezifikation forschung/quantengeld/s_pfaender.py, Regel R-P4)
 //
-// Ab dem Stichtag der Pfaender (quantenSPfaenderAbUnix, wie P2):
+// Ab dem Stichtag der Pfaender (quantenSPfaenderAbUnix, wie P4):
 //
 //   - Die Bindung eines S-Tokens (quanten_w_s_binden) nimmt die Deckung D
 //     plus 10 % als Pfand in den Pfandtopf (quantenSIPfandFuer; Entscheidung
@@ -27,8 +27,11 @@ package keeper
 // quantenMindestDeckungMik) und braucht einen ausgegebenen Token, und jeder
 // darf ein faelliges Pfand zurueckgeben.
 //
-// ZEIT: "frueestens nach der Frist" -- eine zurueckdatierte Buchzeit macht
-// die Rueckgabe nur spaeter moeglich.
+// ZEIT: "fruehestens nach der Frist" -- eine zurueckdatierte Buchzeit der
+// Rueckgabe macht sie nur spaeter moeglich. Das Ende selbst ist aber die
+// Buchzeit der letzten Offenlegung (quanten_w_s_offenlegen) und darf
+// quantenWBuchSpiel vor dem Block liegen: ein Blockerzeuger kann die Sperre
+// damit verkuerzen oder aufheben (Befund B1 in docs/OFFEN.md).
 
 import (
 	"context"
