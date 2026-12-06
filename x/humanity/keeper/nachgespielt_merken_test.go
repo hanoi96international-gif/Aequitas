@@ -17,7 +17,7 @@ func replayedFrei(t *testing.T, dag *BlockDAG) {
 }
 
 // MISSBRAUCH: Paniert ein Zugriff unter replayedMu (hier an einer Map, die
-// fehlt, oder an einem Vorfahren ohne Block in dag.blocks), ist replayedMu
+// fehlt, oder an einem Eintrag in dag.blocks mit nil-Block), ist replayedMu
 // danach frei, und die Panik geht weiter nach oben. Vorher blieb die Sperre
 // liegen.
 func TestReplayedMu_PanikGibtFrei(t *testing.T) {
@@ -80,6 +80,31 @@ func TestReplayedMu_Zugriffe(t *testing.T) {
 	}
 	if dag.nachspielZurueckgestellt("nie-versucht") {
 		t.Fatal("ohne Versuch zurueckgestellt")
+	}
+	replayedFrei(t, dag)
+}
+
+// MISSBRAUCH: Die Reparatur nach dem Start (repairUnreplayedBlocks,
+// force=true) wird nie zurückgestellt. Ein Fehlschlag liegt erst eine
+// Sekunde zurück (Wartezeit bei einem Fehlschlag: 5 s), trotzdem macht
+// replayTransactions mit force einen echten Versuch: Der leere Block spielt
+// sauber nach, und der Eintrag in replayFailures verschwindet. Ohne force
+// bleibt er im selben Fenster unberührt (TestReplayBackoff_SkipDoesNotResetClock).
+func TestReplayedMu_ReparaturWirdNieZurueckgestellt(t *testing.T) {
+	dag, _ := newDeterminismTestDAG()
+	block := &Block{Hash: "0xreparatur", Height: 44}
+	dag.nachspielAusgangMerken(block.Hash, false)
+	if !dag.nachspielZurueckgestellt(block.Hash) {
+		t.Fatal("Testaufbau: der Fehlschlag liegt nicht im Wartefenster")
+	}
+	if !dag.replayTransactions(block, true) {
+		t.Fatal("die Reparatur (force) wurde zurückgestellt oder ist gescheitert -- sie muss im Wartefenster einen echten Versuch machen")
+	}
+	dag.replayedMu.Lock()
+	_, bleibt := dag.replayFailures[block.Hash]
+	dag.replayedMu.Unlock()
+	if bleibt {
+		t.Fatal("nach dem Versuch der Reparatur steht der Fehlschlag noch in replayFailures -- der Versuch fand nicht statt")
 	}
 	replayedFrei(t, dag)
 }

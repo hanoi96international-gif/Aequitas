@@ -10656,7 +10656,7 @@ func (dag *BlockDAG) collectUnreplayedAncestors(target *Block) []*Block {
 	// laenger zu halten kostet Mikrosekunden und spart 2N Erwerbe. Die
 	// Reihenfolge bleibt unveraendert (dag.mu -> replayedMu), es entsteht
 	// also keine neue Verschraenkung. Freigabe mit defer: Paniert die Suche
-	// (etwa an einem Eintrag ohne Block in dag.blocks), bleibt replayedMu
+	// (etwa an einem Eintrag in dag.blocks mit nil-Block), bleibt replayedMu
 	// nicht liegen.
 	var dfs func(b *Block)
 	dfs = func(b *Block) {

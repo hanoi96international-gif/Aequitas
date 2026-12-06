@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 15:36 UTC. Offen nur #744 (Kern 2a, mit dieser Übergabe); in
+Stand: 06.12.2026, 18:15 UTC. Offen nur #744 (Kern 2a, mit dieser Übergabe); in
 Aequitas-App, biometric, proof-server keiner. CI und Prüfung abwarten, Befunde
 beheben, mergen. Weiter: 2b, dann der Stapel (unten).
 
