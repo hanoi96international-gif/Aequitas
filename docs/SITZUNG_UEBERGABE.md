@@ -5,18 +5,19 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 05.12.2026, 10:10 UTC. Offen ist nur der Doku-PR nach #733, in keinem
-anderen Repo ein PR. Weiter mit Schritt 1 unten (das Wochenlimit stand am 05.12.
-morgens bei 94 %).
+Stand: 06.12.2026, 01:04 UTC. Offen ist nur Doku-PR #736, in den drei anderen
+Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, danach Schritt 2.
 
 ## Aufträge des Betreibers
 
 > „Alle Fehler müssen behoben werden bevor wir weiter machen mit Quantengeld etc“ (02.12.)
 
-> „Mergen und App bauen sobald fertig“ (03.12.)
+> „Mergen und App bauen sobald fertig“ (03.12.); „Alles Kerne auf einmal nicht
+> ein pro Tag“ (04.12.), dazu: „Ja, gilt auch für die 400 Zeilen, alles in einem
+> PR“ (04.12., in der Prüfsitzung von #715)
 
-> „Alles Kerne auf einmal nicht ein pro Tag“ (04.12.), dazu: „Ja, gilt auch für
-> die 400 Zeilen, alles in einem PR“ (04.12., in der Prüfsitzung von #715)
+> „Auch kleine und niedrige Befunde direkt lösen wenn sie auftreten nicht
+> tolerieren“ (05.12.), dazu „1-9 erstmal fixen“ (05.12., Liste unten)
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt
   der **Feature-Stopp** aus AGENTS.md bis zur externen, menschlichen Prüfung
@@ -24,13 +25,13 @@ morgens bei 94 %).
   Quantensicherheit, außerhalb des Kerns** (`forschung/`): „ja ist mir recht“
   (04.12.) auf diesen Vorschlag. PQ Stufe 1 braucht weiter eine Ausnahme.
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
-  Prüfkommentar einer anderen Sitzung ohne hohen oder mittleren Befund,
-  „Squash and merge“ mit der vollen SHA. Kern-PRs zusätzlich nach Regel 3.
+  Prüfkommentar einer anderen Sitzung, jeder Befund (auch niedrig und Hinweis) im
+  selben PR behoben und nachgeprüft, „Squash and merge“ mit der vollen SHA.
 - **Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen und
   du darfst bis wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne
   abkühlpjase“. Kern-PRs der Fehlerbehebung ohne Abkühlzeit. Es bleiben: ein
-  Kern-PR je Thema, etwa 400 Zeilen, CI grün und fertig, Prüfkommentar einer
-  anderen Sitzung ohne hohen oder mittleren Befund, Wortlaut im PR.
+  Kern-PR je Thema, etwa 400 Zeilen, CI grün und fertig, Prüfung nach D5
+  (oben), Wortlaut im PR.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
@@ -42,8 +43,7 @@ morgens bei 94 %).
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 05.12.** (Archive vom 04. und 05.12.): zuletzt Kern #732
-  (`PeerRegistry`, N1a/H4) und #733 (Schreibsperren, Teil 3: `AddPeerBlock`).
+- **Gemergt am 03. bis 05.12.:** Archive vom 04. und 05.12., zuletzt Kern #735.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -53,40 +53,39 @@ morgens bei 94 %).
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-1. **Nachzug zur Prüfung von #733** (Wache, `sperre_mit_defer_test.go`): N1 (niedrig),
-   ein freigebendes `defer` *vor* `defer X.beiPanik()` rutscht durch; jedes solche
-   `defer` werten, egal in welcher Reihenfolge. H1: Satz zum Fehlalarm. H3 (schon
-   vorher da): `penaltyMu` (Strafen-Cache) ohne `defer`, beim Prüfen in
-   `AddPeerBlock` unter `dag.mu` erreichbar.
-2. **`replayMu`** erfasst die Wache nicht (Panik in `replayInCanonicalOrder`
-   außerhalb von `replayTransactions`, `repairUnreplayedBlocks`; `OFFEN.md` 7b).
-3. **Registrierungs-Wiederholung** (`OFFEN.md`, Code 7): INFO-8 erledigt (#716,
-   Kern 9). Offen: INFO-7 (Rest). LOW-4 nur als Anleitung für den SQL-Weg: Eine neue
-   Admin-Aktion wäre ein zustandsändernder Endpunkt (Feature-Stopp).
-4. **Zurückrollen nach einem Commit, der als gescheitert gemeldet wurde, aber
-   geschah** (Prüfung von #712, Befund 1, `OFFEN.md`): Löschungen in
-   `chain_accounts` und Werte in `chain_config` gehen ohne Versionsprüfung
-   zurück. Erst prüfen, ob der Commit doch geschah (Kontoversionen), sonst
-   sofort neu starten. Eigener Kern-PR.
-5. **Expo SDK heben (App), vor dem 01.03.2027:** Dann laufen die Ausnahmen für
-   `tar` und `image-size` in `audit-ausnahmen.json` ab. Eigener, großer Schritt
-   mit vollem Testlauf und neuem Build; kein Kern.
-6. **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`):
-   je Stichtag ein Kern-PR samt Wächter, Test, `ci.yml`-Zeile und `/api/status`-
-   Feld; Nachweis: Nachspielen ab Block 1 mit derselben StateRoot. Kern 1 bis 9
-   sind gemergt; jeder Stichtag ist ein eigener Kern-PR nach Regel 3.
-7. **Neben dem Kern** (je ein eigener PR, `OFFEN.md`):
-   - App: WalletConnect-Daten in SecureStore; iOS-Einträge ohne
-     `THIS_DEVICE_ONLY` prüfen (Prüfung von #163, Befund 2).
-   - biometric: pip und `torch` ohne Hash (braucht `download.pytorch.org`).
-   - Kern, reiht sich ein: `pushSchlangen` ohne Obergrenze, Website (`aktiv_ab`),
-     Nachweis, dass eine angemeldete URL zum Schlüssel gehört (`PeerRegistry`).
-8. **`dbExec()` entfernen:** später, rein mechanisch (bewusst stehen gelassen).
+Erledigt aus „1-9 erstmal fixen“: 1 (#735 und der Doku-PR danach) und die
+Methodenwerte aus 9 (mit #735). **Zuerst der Nachzug zu #735**
+(`lokal/nachzug-735`), H1 und H2 der fünften Nachprüfung: `RLocker`, `NewCond`,
+`sync.Locker` und `sync.Cond` umgehen die Wache; die Kommentare nennen die
+Namensregel nicht. Dann je ein Kern-PR, in dieser Reihenfolge. Lokal
+vorbereitet (Zweige `lokal/…`, Patch beim Betreiber): der Nachzug, 2 (auf #735
+aufgesetzt), 3 und 4 (gestapelt, neu aufsetzen), 7 und 8.
 
-**Bis zum Quantengeld** (Antwort an den Betreiber, 05.12.): die Schritte 1 bis 4
-und 7, dort ohne den Nachweis für `PeerRegistry` (M-Punkt). Die Stichtage (6,
-kein Sicherheitsfehler) und `dbExec()` (8) sind Aufräumen; die M-Punkte in
-`OFFEN.md` gelten vor E1. SDK (5) bis 01.03.2027.
+2. **Nachspiel-Sperren:** `replayMu` (Panik außerhalb von `replayTransactions`:
+   Neustart unter der Sperre) und `replayedMu`.
+3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
+   #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
+4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
+   (`OFFEN.md`: 221 an 76 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
+   in `sperreOhneDefer`, danach dateiweise Umbau.
+5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung
+   von #712, Befund 1): erst prüfen, ob er geschah (Kontoversionen), sonst neu starten.
+6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für
+   den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
+7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
+8. **Website `aktiv_ab`:** nur gültige Daten.
+9. **Goexit einheitlich** (Prüfung von #727, H1; Rest von Punkt 9, die
+   Methodenwerte sind mit #735 erledigt): `zustandAendern`, `replayTransactions`.
+
+**Bis zum Quantengeld** (05.12.): der Nachzug, 2 bis 9 und neben dem Kern
+(`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
+`THIS_DEVICE_ONLY` (Prüfung von #163, Befund 2); biometric: pip und Pakete mit Hash
+(`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`).
+Alle M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der Nachweis für `PeerRegistry`
+und die Sperrprüfung nach einem Ladefehler. Ohne Sicherheitsfehler und nicht vor
+dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann laufen die
+Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
+(`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,
 externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
@@ -113,9 +112,10 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Jeder PR hat den Abschnitt **Sicherheit** (5 Fragen aus AGENTS.md). Zu jeder
   neuen Prüfung ein Missbrauchstest. Gegenprobe durch Mutation: die Regel
   zurückdrehen, dann muss der Test rot werden. Die Mutation muss bauen.
-- Niedrige Befunde einer Prüfung gehen in einen Nachzug-PR mit neuer Prüfung.
-  Lokale Commits, die nicht auf den Zweig können, sofort als Patch an den
-  Betreiber. Prüfsitzungen können am Nutzungslimit abbrechen (`get_session`).
+- Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR
+  behoben und nachgeprüft (05.12.). Lokale Commits, die nicht auf den Zweig
+  können, sofort als Patch an den Betreiber. Prüfsitzungen können am
+  Nutzungslimit abbrechen (`get_session`); dann per `send_message` fortsetzen.
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
