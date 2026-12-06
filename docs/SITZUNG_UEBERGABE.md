@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 08:25 UTC. Offen ist nur dieser Doku-PR, in den drei anderen
+Stand: 06.12.2026, 09:30 UTC. Offen ist nur dieser Doku-PR, in den drei anderen
 Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (unten).
 
 ## Aufträge des Betreibers
@@ -43,7 +43,7 @@ Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (u
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt Kern #737.
+- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #737 und #738.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -54,11 +54,12 @@ Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (u
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), die Methodenwerte aus 9 und
-der Nachzug zu #735 (#737). Lokal (Zweige `lokal/…`, Patch beim Betreiber), je
-ein Kern-PR in dieser Reihenfolge: Testbefunde vom 06.12. (`flush-test-fest`),
-2 (`replaymu-auf-1b`), 9 (`goexit`), 5a bis 5c (`commit-neustart`,
-`commit-schnellpfade`, `commit-schnappschuss`). Danach die übrigen Befunde vom
-06.12. (`OFFEN.md`; Wurzel: `wurzel-wettlauf`), 5d (nur V7), 3, 4, 6, 7, 8.
+der Nachzug zu #735 (#737). Je ein Kern-PR in dieser Reihenfolge: Testbefunde
+vom 06.12. (`flush-test-fest`), 2 (`replaymu-auf-1b`), 9 (`goexit`), 5a bis 5c
+(`commit-neustart`, `commit-schnellpfade`, `commit-schnappschuss`). Danach die
+übrigen Befunde vom 06.12. (`OFFEN.md`; Wurzel: `wurzel-wettlauf`), 5d (nur V7),
+3, 4, 6, 7, 8. **Die Zweige `lokal/…` dazu sind weg** (nur im Container der
+Sitzung vom 06.12. früh): Patch beim Betreiber, sonst neu bauen (Testbefunde: in Arbeit).
 
 2. **Nachspiel-Sperren:** `replayMu` (Panik außerhalb von `replayTransactions`:
    Neustart unter der Sperre) und `replayedMu`.
@@ -105,18 +106,17 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Nie Geheimnisse im Chat erfragen. Keine Impressum-Daten erfinden. Das Repo
   ist öffentlich: keine persönlichen Daten, keine Angriffsanleitungen.
 - Push nur auf den Zweig der Sitzung, **nie Force-Push**, keine Zweige löschen,
-  keine Historie umschreiben. Squash-Merge mit der vollen 40-stelligen SHA.
-  Danach prüfen, dass der Baum des Ergebnisses der des geprüften Kopfs ist.
-  Der nächste PR geht über denselben Zweig: `git checkout -B <Zweig>
-  origin/main`, `git merge -s ours --no-edit origin/<Zweig>`, dann die neuen
-  Commits, normal pushen.
+  keine Historie umschreiben. Squash-Merge mit der vollen 40-stelligen SHA, danach
+  prüfen, dass der Baum des Ergebnisses der des geprüften Kopfs ist. Der nächste
+  PR geht über denselben Zweig: `git checkout -B <Zweig> origin/main`, `git merge
+  -s ours --no-edit origin/<Zweig>`, dann die neuen Commits, normal pushen.
 - Jeder PR hat den Abschnitt **Sicherheit** (5 Fragen aus AGENTS.md). Zu jeder
   neuen Prüfung ein Missbrauchstest. Gegenprobe durch Mutation: die Regel
   zurückdrehen, dann muss der Test rot werden. Die Mutation muss bauen.
 - Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR
   behoben und nachgeprüft (05.12.). Lokale Commits, die nicht auf den Zweig
-  können, sofort als Patch an den Betreiber. Prüfsitzungen können am
-  Nutzungslimit abbrechen (`get_session`); dann per `send_message` fortsetzen.
+  können, sofort als Patch an den Betreiber (ein neuer Container hat sie nicht).
+  Prüfsitzungen am Nutzungslimit (`get_session`) per `send_message` fortsetzen.
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
