@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 10:29 UTC, am Nutzungslimit. Offen nur #740 (Testbefunde,
-mit dieser Übergabe), sonst kein PR in den vier Repos. Ist #740 offen: CI und
-Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, dann der Stapel (unten).
+Stand: 06.12.2026, 11:08 UTC. Offen nur #741 (Testbefunde, übernimmt #740, mit
+dieser Übergabe), sonst kein PR in den vier Repos. Ist #741 offen: CI und
+Nachprüfung abwarten, Befunde beheben, mergen. Weiter: 2a, dann der Stapel.
 
 ## Aufträge des Betreibers
 
@@ -55,18 +55,18 @@ Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, dann der Stapel (unten).
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und
-Nachzug (#737), Testbefunde vom 06.12. (#740). Je ein Kern-PR, in dieser
+Nachzug (#737), Testbefunde vom 06.12. (#741). Je ein Kern-PR, in dieser
 Reihenfolge: 2a, 2b, `ProduceBlock` (`OFFEN.md`, 06.12.), 9 (`goexit`), 5a bis 5c
 (`commit-neustart`, `-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom
 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
 weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut, gezielte Tests grün; Patches an
-   den Betreiber (D6: `schritt2a.patch` auf `7ccf6935`, `schritt2b.patch` darauf).
-   Es fehlen voller Testlauf, Gegenproben, CI-Nachbau, PR. a (+206/−68):
-   `replayedMu` überall mit `defer` (`nachgespielt_merken.go`). b (+345/−34):
-   Neustart unter `replayMu` nach Panik oder Goexit in `AddPeerBlock` und der
-   Reparatur (`nachspielSperre`). Die Wache kennt beide Sperren.
+2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut; Patches am 06.12. vom Betreiber
+   zurück (D6: `schritt2a.patch` auf `7ccf6935`, `schritt2b.patch` darauf). Voller
+   Testlauf grün, Gegenproben rot (a 8 von 8, b 11 von 11); es fehlen CI-Nachbau
+   und PR. a (+206/−68): `replayedMu` überall mit `defer` (`nachgespielt_merken.go`).
+   b (+345/−34): Neustart unter `replayMu` nach Panik oder Goexit in `AddPeerBlock`
+   und der Reparatur (`nachspielSperre`). Die Wache kennt beide Sperren.
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -142,9 +142,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
   von Actions-Läufen sind aus der Sitzung nicht erreichbar, `aequitas.digital`
   auch nicht (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
-- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR nach
-  einem Merge `main`: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
-  Prüfung gilt weiter), den alten mit Verweis schließen (#721 → #723).
+- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main`
+  oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
+  Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
-  der Grenze): eine Prüfsitzung (bisher `session_01TjisVyjmEXSHUTtKWXTNWA`) für
-  mehrere PRs, im Hintergrund warten.
+  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGdrA5CQd1snGvrWSG3X`;
+  nicht erreichbar: eine neue anlegen), im Hintergrund warten.
