@@ -96,15 +96,19 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 ## Quantengeld (eigene Sitzung, parallel seit 06.12.)
 
-„Eine andere Sitzung arbeitet parallel weiter / Wir kümmern uns ums Quantengeld“ (06.12.):
-`session_011TNNxD5f9V4UyDzEBuxwpQ`, Zweig `claude/quantengeld-o8l2yt`. Offen: #748
-(Kommentare, Messdatei; B1 bis B3 in `OFFEN.md`, Entscheidungen E10, E11; Entwurf der Abhilfe
-in `forschung/quantengeld/OFFEN.md`, Abschnitt F). Prüfung gepostet (Kommentar auf #748,
-Sitzung `session_011TNNxCj8cezvJJDnKUBaG5`): kein hoher, kein mittlerer Befund. Offen in #748:
-N1 bis N3 und H1 bis H6 aus dem Kommentar beheben, Abschnitt E von `forschung/quantengeld/OFFEN.md`
-(Punkte für den Betreiber) in die Betreiberliste überführen, dann Nachprüfung, CI grün, mergen.
-Weiter in `forschung/`: W8, Weg C (C2b-2b-3c Teil 2), Preprint. Kern und App nur als
-Fehlerkorrektur oder mit Ausnahme vom Feature-Stopp.
+> „Machen wir weiter beim Quantengeld […] Bitte Bau beim Quantengeld weiter und versuche
+> umsetzbare Lösungen für die Hauptprobleme zu finden damit das Quantengeld auch bald
+> gelauncht werden kann“ (06.12. abends), dazu „748 mergen“.
+
+- **#748 gemergt** (`a39e2d0`, 06.12. 21:10 UTC, auf das Wort des Betreibers, CI 16 von 16).
+  Offen aus seiner Prüfung (Kommentar auf #748): N1 bis N3 und H1 bis H6, als eigener PR;
+  dazu Abschnitt E von `forschung/quantengeld/OFFEN.md` in die Betreiberliste überführen.
+  Die Sitzung von #748 (`session_011TNNxD5f9V4UyDzEBuxwpQ`) ist pausiert.
+- **Weiter:** `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`:
+  Übergangslösung bis zu mehr Hardware (`forschung/quantengeld/UEBERGANG.md`, in Arbeit).
+  Danach in `forschung/`: W8, Weg C (C2b-2b-3c Teil 2), Preprint. Kern und App nur als
+  Fehlerkorrektur oder mit Ausnahme vom Feature-Stopp.
+- #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge `main` nach #748.
 
 ## Angehalten (nicht weiterbauen)
 
