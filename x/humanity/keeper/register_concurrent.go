@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -48,9 +49,14 @@ import (
 //     this case; nothing was attempted.
 //   - applied=true, err!=nil: the fast path genuinely ran and genuinely
 //     failed (already registered, nullifier reused by a different wallet,
-//     a real DB error) -- a real error for the caller to surface. "Already
-//     registered" is always errSchonRegistriert, as on the slow path;
-//     callers tell it apart with errors.Is, never by its text.
+//     a real DB error before the commit) -- a real error for the caller to
+//     surface. "Already registered" is always errSchonRegistriert, as on
+//     the slow path; callers tell it apart with errors.Is, never by its
+//     text. If the commit itself reports an error, the node restarts
+//     instead (commitOderNeustart); that error comes back only in tests.
+//     A commit that surely wrote nothing (errNichtFestgeschrieben) is the
+//     exception: it is undone like an error before the commit, and its
+//     error comes back.
 //   - applied=true, err==nil: success.
 //
 // NOT staging-validated, same status as every other Phase 5/7 fast path
@@ -99,6 +105,11 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		return false, nil
 	}
 	defer unlock()
+	// Nach unlock() angemeldet, laeuft es davor: Paniert es vom Beginn der
+	// Transaktion an, bis der Speicher wieder zur Datenbank passt, startet der
+	// Knoten unter der Shard-Sperre neu (schnellpfadFenster).
+	w := &schnellpfadFenster{wo: "registerHumanConcurrent"}
+	defer w.beiPanik()
 
 	acc, existed := cs.accounts.GetLocked(address)
 	if existed {
@@ -114,7 +125,11 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	// success" pattern transferConcurrent uses, for the same reason: unlike
 	// transferConcurrentWAL (whose durability point, a WAL append, comes
 	// BEFORE any mutation), this path's durability point is the Postgres
-	// commit below, which can still fail after real work is done.
+	// commit below, which can still fail after real work is done. Before
+	// the commit, and after a commit that surely wrote nothing
+	// (errNichtFestgeschrieben), abortWithRollback undoes accountSetXOR and a
+	// nullifier this call added; if the commit reports any other error, the
+	// node restarts (commitOderNeustart).
 	scratch := *acc
 	scratch.IsHuman = true
 	scratch.Balance = scratch.Balance.Add(NewDecimal(1000))
@@ -138,11 +153,29 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	if err != nil {
 		return true, fmt.Errorf("could not begin concurrent registration transaction: %w", err)
 	}
+	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 
 	leafBefore := acc.leafHash // zero value for a genuinely new account -- accountLeaf's own contract
 	saved := false
+	nullifierNeu := "" // kanonisch; nur gesetzt, wenn dieser Aufruf ihn neu eintrug
 	abortWithRollback := func() {
+		// Den neuen Nullifier vor dem Rollback aus nullifierSetXOR und
+		// cs.nullifiers nehmen: Solange die Transaktion offen ist, haelt ihre
+		// Zeile jede andere Registrierung mit demselben Nullifier in der
+		// Datenbank auf, und niemand sonst aendert ihn im Speicher. Nach einem
+		// Commit, der sicher nichts festschrieb (errNichtFestgeschrieben), ist
+		// die Transaktion schon verworfen, und eine andere Registrierung kann
+		// den Nullifier inzwischen eingetragen haben. nullifierSetXOR stimmt
+		// dann trotzdem: Jedes Eintragen und jedes Herausnehmen rechnet ihn
+		// einmal ein. Der geloeschte Eintrag in cs.nullifiers fuehrt nur dazu,
+		// dass die naechste Abfrage die Tabelle liest.
+		if nullifierNeu != "" {
+			cs.nullifiersMu.Lock()
+			xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifierNeu))
+			delete(cs.nullifiers, nullifierNeu)
+			cs.nullifiersMu.Unlock()
+		}
 		tx.Rollback()
 		if saved {
 			cs.accountSetXORMu.Lock()
@@ -150,6 +183,7 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 			xorInto(&cs.accountSetXOR, leafBefore)
 			cs.accountSetXORMu.Unlock()
 		}
+		w.schliessen()
 	}
 
 	if err := cs.saveAccountToDBCtx(ctx, &scratch); err != nil {
@@ -159,9 +193,13 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	saved = true
 
 	if pendingTx.Nullifier != "" {
-		if err := cs.SaveNullifier(ctx, pendingTx.Nullifier, address); err != nil {
+		kanon, neu, err := cs.saveNullifierNeu(ctx, pendingTx.Nullifier, address)
+		if err != nil {
 			abortWithRollback()
 			return true, err
+		}
+		if neu {
+			nullifierNeu = kanon
 		}
 	}
 
@@ -171,17 +209,19 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		return true, fmt.Errorf("could not queue outbox tx: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		// Postgres has already rolled back server-side on a failed commit
-		// (same reasoning as transferConcurrent's own commit-failure
-		// handling) -- no explicit tx.Rollback() here, but the accountSetXOR
-		// side effect of the successful scratch save above still needs
-		// undoing.
-		cs.accountSetXORMu.Lock()
-		xorInto(&cs.accountSetXOR, scratch.leafHash)
-		xorInto(&cs.accountSetXOR, leafBefore)
-		cs.accountSetXORMu.Unlock()
-		return true, fmt.Errorf("commit failed: %w", err)
+	// Meldet der Commit einen Fehler, ist sein Ausgang in der Regel
+	// unbekannt: commitOderNeustart startet den Knoten unter der Shard-Sperre
+	// neu, ohne accountSetXOR, den Nullifier oder die Datenbank anzufassen;
+	// der Zweig danach laeuft nur, wenn atomicNeustart im Test ersetzt ist.
+	// Mit errNichtFestgeschrieben ist sicher nichts festgeschrieben:
+	// zuruecknehmen wie vor dem Commit.
+	if err := commitOderNeustart(tx, "registerHumanConcurrent"); err != nil {
+		if errors.Is(err, errNichtFestgeschrieben) {
+			abortWithRollback()
+			return true, fmt.Errorf("commit failed, nothing committed (state mutation rolled back): %w", err)
+		}
+		w.schliessen()
+		return true, fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 
 	// Commit succeeded -- publish. Still holding the shard lock (unlock() is
@@ -199,6 +239,7 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	cs.humanCountMu.Unlock()
 
 	cs.markEVMMirrorDirtyLocked(v7ContractAddrLower, address)
+	w.schliessen()
 
 	fmt.Printf("[STATE] ✓ Human registered (concurrent path): %s | Balance: %.2f AEQ\n", address, acc.Balance.Float())
 	return true, nil

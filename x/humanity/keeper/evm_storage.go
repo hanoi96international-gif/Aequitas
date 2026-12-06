@@ -1690,12 +1690,22 @@ func (cs *ChainState) tryClaimNullifierLocked(ctx context.Context, nullifier, wa
 // transaction. See dbExecCtx's own comment for the migration this is part
 // of.
 func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddress string) error {
+	_, _, err := cs.saveNullifierNeu(ctx, nullifier, walletAddress)
+	return err
+}
+
+// saveNullifierNeu ist SaveNullifier und sagt dazu, welchen kanonischen
+// Nullifier es schrieb und ob dieser Aufruf ihn neu eingetragen hat. Nur dann
+// ist er in nullifierSetXOR eingerechnet. registerHumanConcurrent nimmt ihn
+// damit bei einem Abbruch vor dem Commit wieder aus dem Speicher. Mit einem
+// Fehler hat es den Speicher nicht veraendert.
+func (cs *ChainState) saveNullifierNeu(ctx context.Context, nullifier, walletAddress string) (kanon string, neu bool, err error) {
 	if nullifier == "" {
-		return nil
+		return "", false, nil
 	}
 	canon, err := canonicalNullifier(nullifier)
 	if err != nil {
-		return fmt.Errorf("refusing to save an unparseable nullifier: %w", err)
+		return "", false, fmt.Errorf("refusing to save an unparseable nullifier: %w", err)
 	}
 	nullifier = canon
 	walletAddress = strings.ToLower(walletAddress)
@@ -1714,21 +1724,21 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 		if owner, exists := cs.nullifiers[nullifier]; exists {
 			cs.nullifiersMu.Unlock()
 			if owner == walletAddress {
-				return nil // idempotent re-save by the same wallet
+				return nullifier, false, nil // idempotent re-save by the same wallet
 			}
-			return fmt.Errorf("nullifier already registered to %s", owner)
+			return "", false, fmt.Errorf("nullifier already registered to %s", owner)
 		}
 		cs.nullifiers[nullifier] = walletAddress
 		xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
 		cs.nullifiersMu.Unlock()
-		return nil
+		return nullifier, true, nil
 	}
 	res, err := cs.dbExecCtx(ctx).Exec(
 		`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2) ON CONFLICT (nullifier) DO NOTHING`,
 		nullifier, walletAddress,
 	)
 	if err != nil {
-		return fmt.Errorf("could not persist nullifier: %w", err)
+		return "", false, fmt.Errorf("could not persist nullifier: %w", err)
 	}
 	// Fold into the nullifier accumulator only on a genuine insert (RowsAffected
 	// > 0), never on a conflict no-op — otherwise a nullifier already counted by
@@ -1743,9 +1753,10 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 		cs.nullifiersMu.Lock()
 		xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
 		cs.nullifiersMu.Unlock()
+		neu = true
 	} else {
 		// SECURITY (P0, launch audit 2026-07-03): RowsAffected==0 means a row
-		// for this nullifier already existed. SaveNullifier's callers
+		// for this nullifier already existed. saveNullifierNeu's callers
 		// (RegisterHumanAtomic, registerHumanConcurrent) reach this line
 		// after already confirming walletAddress itself isn't registered
 		// yet — so an existing row here can only belong to a DIFFERENT
@@ -1760,10 +1771,10 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 		if scanErr := cs.dbExecCtx(ctx).QueryRow(
 			`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, nullifier,
 		).Scan(&existingWallet); scanErr != nil {
-			return fmt.Errorf("nullifier conflict but could not verify existing owner: %w", scanErr)
+			return "", false, fmt.Errorf("nullifier conflict but could not verify existing owner: %w", scanErr)
 		}
 		if existingWallet != walletAddress {
-			return fmt.Errorf("nullifier already used by a different wallet")
+			return "", false, fmt.Errorf("nullifier already used by a different wallet")
 		}
 	}
 	cs.nullifiersMu.Lock()
@@ -1771,7 +1782,7 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 		cs.nullifiers[nullifier] = walletAddress
 	}
 	cs.nullifiersMu.Unlock()
-	return nil
+	return nullifier, neu, nil
 }
 
 // ReleaseNullifier undoes a TryClaimNullifier claim. Used when a
