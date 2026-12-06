@@ -66,7 +66,8 @@ ein Kern-PR in dieser Reihenfolge: Testbefunde vom 06.12. (`flush-test-fest`),
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
    (`OFFEN.md`: 221 an 76 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
-   in `sperreOhneDefer`, danach dateiweise Umbau.
+   in `sperreOhneDefer`, danach dateiweise Umbau. Ihre Grenzen (eigenes
+   Interface, anderer Name; #737, „Nicht hier“) kommen in ihren Kommentar.
 5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung
    von #712, Befund 1): Neustart unter der Sperre, ohne den Speicher anzufassen.
    a: Wege unter `cs.mu`; b: Schnellpfade; c: Import und Resync, die
