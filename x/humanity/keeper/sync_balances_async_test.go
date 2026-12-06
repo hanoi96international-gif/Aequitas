@@ -1,7 +1,6 @@
 package keeper
 
 import (
-	"database/sql"
 	"testing"
 )
 
@@ -21,28 +20,58 @@ import (
 
 // newMirrorRoutingTestState builds the minimal ChainState these tests need.
 //
-// db must be non-nil to get past SyncBalancesToEVM's own guard, but is never
-// queried: marking the mirror dirty is in-memory, and the flush worker that
-// markEVMMirrorDirtyLocked lazily starts returns before touching the database
-// whenever the dirty set is empty. The cleanup empties it for exactly that
-// reason, so the worker started by this test can never reach a fake handle.
+// db must be non-nil to get past SyncBalancesToEVM's own guard. Marking the
+// mirror dirty is in-memory; the tests themselves never flush.
 //
-// Zuerst haelt die Aufraeumfunktion den Arbeiter an. Sonst lief er nach dem
+// Der Flush-Arbeiter, den markEVMMirrorDirtyLocked beim ersten Aufruf
+// startet, hat seinen ersten Takt erst nach evmMirrorFlushInterval. Meist ist
+// der Test lange vorher fertig, unter starker Last aber nicht sicher. Kommt
+// der Takt noch waehrend des Tests, sucht der Spiegel die offenen Adressen in
+// der leeren Kontenmenge, ueberspringt sie als kalte Konten und schreibt
+// nichts. Die Datenbank ist ein Anschluss, der nie verbindet (nieVerbindenDB):
+// Erreicht der Takt sie doch, scheitert er mit einem Fehler, und versuche
+// zaehlt den Zugriff. Vorher (sql.DB{}, keine Konten) panierte ein solcher
+// Takt an cs.accounts (nil), und SafeCall schrieb die Panik ins Log
+// (Pruefhinweis H6 zu #740). Siehe TestMirrorRoutingTestState_TaktImTest.
+//
+// Die Aufraeumfunktion haelt zuerst den Arbeiter an. Sonst lief er nach dem
 // Test weiter, alle evmMirrorFlushInterval ein Durchgang (beim Sichten der
 // Testbefunde vom 06.12.2026 gefunden, gleiches Muster wie sql.DB{} in den
-// pruneTxReceipts-Tests). Der Test ist nach Mikrosekunden fertig, der erste
-// Takt kommt erst nach evmMirrorFlushInterval: Der Arbeiter endet am Stopp,
-// bevor er die Datenbank erreichen kann.
-func newMirrorRoutingTestState(t *testing.T) *ChainState {
+// pruneTxReceipts-Tests). Danach leert sie die Menge der offenen Adressen.
+// Den Anschluss schliesst die Aufraeumfunktion von nieVerbindenDB, die als
+// erste eingetragen ist und darum zuletzt laeuft.
+func newMirrorRoutingTestState(t *testing.T) (*ChainState, *nieVerbinden) {
 	t.Helper()
-	cs := &ChainState{db: &sql.DB{}}
+	db, nie := nieVerbindenDB(t)
+	cs := &ChainState{db: db, accounts: newShardedAccounts()}
 	t.Cleanup(func() {
 		cs.stopEVMMirrorFlushWorkerForTest()
 		cs.evmMirrorDirtyMu.Lock()
 		cs.evmMirrorDirty = nil
 		cs.evmMirrorDirtyMu.Unlock()
 	})
-	return cs
+	return cs, nie
+}
+
+// Ein Takt des Flush-Arbeiters waehrend des Tests: Fuer die offenen Adressen
+// laeuft dann flushEVMMirrorChunk (im Arbeiter je Teil unter SafeCall). Hier
+// direkt und ohne SafeCall, damit eine Panik den Test rot macht. Der Zustand
+// aus newMirrorRoutingTestState darf dabei weder panieren noch die Datenbank
+// erreichen.
+func TestMirrorRoutingTestState_TaktImTest(t *testing.T) {
+	cs, nie := newMirrorRoutingTestState(t)
+	cs.SyncBalancesToEVM("0xCONTRACT", "0xAAA", "0xBBB")
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("ein Takt waehrend des Tests paniert: %v", r)
+			}
+		}()
+		cs.flushEVMMirrorChunk("0xcontract", []string{"0xaaa", "0xbbb"})
+	}()
+	if n := nie.versuche.Load(); n != 0 {
+		t.Fatalf("ein Takt waehrend des Tests erreicht die Datenbank: %d Verbindungsversuche", n)
+	}
 }
 
 // Die Aufraeumfunktion von newMirrorRoutingTestState haelt den Arbeiter an,
@@ -52,7 +81,7 @@ func newMirrorRoutingTestState(t *testing.T) *ChainState {
 func TestMirrorRoutingTestState_ArbeiterEndetMitDemTest(t *testing.T) {
 	var cs *ChainState
 	t.Run("routing", func(t *testing.T) {
-		cs = newMirrorRoutingTestState(t)
+		cs, _ = newMirrorRoutingTestState(t)
 		cs.SyncBalancesToEVM("0xCONTRACT", "0xAAA")
 	})
 	if cs == nil || cs.evmMirrorWorkerDone == nil {
@@ -68,7 +97,7 @@ func TestMirrorRoutingTestState_ArbeiterEndetMitDemTest(t *testing.T) {
 // The addresses must land in the dirty set — that is what proves the work was
 // handed to the flush worker rather than performed inline.
 func TestSyncBalancesToEVM_DefersInsteadOfWriting(t *testing.T) {
-	cs := newMirrorRoutingTestState(t)
+	cs, _ := newMirrorRoutingTestState(t)
 
 	cs.SyncBalancesToEVM("0xCONTRACT", "0xAAA", "0xBBB")
 
@@ -90,7 +119,7 @@ func TestSyncBalancesToEVM_DefersInsteadOfWriting(t *testing.T) {
 // Mixed case must collapse onto one key rather than queueing the same account
 // twice, since flushEVMMirrorDirty groups by this key.
 func TestSyncBalancesToEVM_NormalisesCase(t *testing.T) {
-	cs := newMirrorRoutingTestState(t)
+	cs, _ := newMirrorRoutingTestState(t)
 
 	cs.SyncBalancesToEVM("0xCoNtRaCt", "0xAbC", "0xaBc")
 
