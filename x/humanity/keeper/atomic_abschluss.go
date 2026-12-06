@@ -242,3 +242,52 @@ func (s *dagSperre) beiPanikDag() {
 		panic(r) // nur erreicht, wenn atomicNeustart im Test ersetzt ist
 	}
 }
+
+// nachspielSperre: dag.replayMu fuer AddPeerBlock und
+// repairUnreplayedBlocks. AddPeerBlock haelt die Sperre vom Nachspielen bis
+// nach dem Einhaengen und gibt sie an zwei Ausgaengen selbst frei (nach einem
+// gescheiterten Nachspielen und nach dem Einhaengen). So geht es:
+// s := &nachspielSperre{dag: dag, wo: "..."}, dann dag.replayMu.Lock(),
+// direkt danach defer s.beiPanikNachspiel(). Jeder regulaere Ausgang ruft
+// genau einmal s.entsperren() statt dag.replayMu.Unlock(). Das defer laeuft
+// erst am Ende der Funktion; nach entsperren() tut es nichts, auch bei einer
+// spaeteren Panik.
+//
+// Verlaesst die Funktion die Sperre anders, durch eine Panik oder
+// runtime.Goexit, kann ein Block schon nachgespielt und gespeichert sein,
+// ohne im Speicher-DAG zu stehen: etwa nach einer Panik im defer am Anfang
+// von replayTransactions, das nach dem Commit und ausserhalb von cs.mu
+// laeuft. Wuerde die Sperre dann nur frei, koennte ProduceBlock auf einem
+// Zustand bauen, der die Wirkung eines Blocks enthaelt, der nicht unter
+// seinen Eltern steht. Deshalb Neustart unter der Sperre wie bei
+// neustartSperre (wo nennt die Stelle im Log), gleich wo die Panik geschah,
+// auch dort, wo nichts halb bleibt (etwa in der Suche nach Vorfahren, vor
+// dem ersten Nachspielen): Die Sperre unterscheidet die Stellen nicht. Der
+// Zustand kommt danach aus der Datenbank. Weitere Sperren, die der Aufrufer
+// haelt, bleiben dabei gehalten. Eine Panik geht danach weiter nach oben.
+type nachspielSperre struct {
+	dag  *BlockDAG
+	wo   string
+	frei bool
+}
+
+// entsperren: der regulaere Ausgang -- markiert und gibt frei.
+func (s *nachspielSperre) entsperren() {
+	s.frei = true
+	s.dag.replayMu.Unlock()
+}
+
+// beiPanikNachspiel: als defer direkt nach dag.replayMu.Lock(). War die
+// Sperre regulaer freigegeben, tut es nichts. Sonst Neustart unter der
+// Sperre; dann die Sperre frei.
+func (s *nachspielSperre) beiPanikNachspiel() {
+	if s.frei {
+		return
+	}
+	r := recover()
+	panikNeustart(s.wo, r)
+	s.entsperren()
+	if r != nil {
+		panic(r) // nur erreicht, wenn atomicNeustart im Test ersetzt ist
+	}
+}

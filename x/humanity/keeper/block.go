@@ -2709,7 +2709,7 @@ func (dag *BlockDAG) ProduceBlock() *Block {
 	}()
 	// P0-01 (audit): acquire replayMu before dag.mu so ProduceBlock cannot
 	// interleave with an in-progress AddPeerBlock replay. AddPeerBlock holds
-	// replayMu from after its replay until after dag.mu.Unlock() on the success
+	// replayMu from before its replay until after dag.mu.Unlock() on the success
 	// path — both functions take locks in (replayMu, dag.mu) order, no deadlock.
 	pbSperrenStart := time.Now()
 	// Dem Sync mitteilen, dass hier jemand auf die Sperre wartet -- siehe
@@ -5947,7 +5947,16 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// signatur_vorab.go (62 % des Replay-Halts auf C2, 29.09.2026).
 	starteSignaturVorpruefung(block)
 	apbSperreStart := time.Now()
+	// Verlaesst AddPeerBlock replayMu durch eine Panik oder runtime.Goexit,
+	// bevor der Block eingehaengt ist (etwa im Nachspielen ausserhalb von
+	// cs.mu), kann sein Zustand schon gespeichert sein, ohne dass er im
+	// Speicher-DAG steht. Dann Neustart unter replayMu
+	// (nachspiel.beiPanikNachspiel), gleich wo die Panik geschah; der Zustand
+	// kommt danach aus der Datenbank. Die zwei regulaeren Ausgaenge unten
+	// geben mit nachspiel.entsperren() frei.
+	nachspiel := &nachspielSperre{dag: dag, wo: fmt.Sprintf("Nachspielen Block #%d", block.Height)}
 	dag.replayMu.Lock()
+	defer nachspiel.beiPanikNachspiel()
 	apbSperre := time.Since(apbSperreStart)
 	apbReplayStart := time.Now()
 	replayOK := dag.replayInCanonicalOrder(block)
@@ -5972,7 +5981,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	// first and Bob has 0, the old code permanently rejected Y).  Entries
 	// older than softRetryTTL (5 min) are abandoned by retryAndFlushSoftRetry.
 	if !replayOK {
-		dag.replayMu.Unlock() // P0-01: release on failure — block won't enter DAG
+		nachspiel.entsperren() // P0-01: release on failure — block won't enter DAG
 		// P0-02 (audit): undo the pre-saved header — replay failed, state was
 		// never applied. Without this, a restart would mark this block as
 		// replayed in dag.replayedBlocks while chain_accounts has no record of
@@ -6229,7 +6238,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 
 	tipCount := len(dag.tips)
 	einhaengen.entsperren()
-	dag.replayMu.Unlock() // P0-01: released here, after block is fully visible in DAG
+	nachspiel.entsperren() // P0-01: released here, after block is fully visible in DAG
 	// Zeitreihe je angenommenem Block -- siehe produktion_protokoll.go.
 	merkeAnnahmeProtokoll(annahmeEintrag{
 		At: apbSperreStart.UnixMilli(), Hoehe: block.Height, Txs: len(block.Transactions),
@@ -10761,10 +10770,19 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 	// Replayed commits atomically with each block's own replay transaction, so
 	// progress is durable per block — a restart mid-pass resumes where it left
 	// off instead of starting over.
+	//
+	// Verlaesst das Nachspielen replayMu durch eine Panik oder
+	// runtime.Goexit, Neustart unter der Sperre (nachspielSperre), wie in
+	// AddPeerBlock.
 	for _, b := range gap {
-		dag.replayMu.Lock()
-		ok := dag.replayTransactions(b, true)
-		dag.replayMu.Unlock()
+		ok := func() bool {
+			nachspiel := &nachspielSperre{dag: dag, wo: fmt.Sprintf("Reparatur Block #%d", b.Height)}
+			dag.replayMu.Lock()
+			defer nachspiel.beiPanikNachspiel()
+			ok := dag.replayTransactions(b, true)
+			nachspiel.entsperren()
+			return ok
+		}()
 		if ok {
 			repaired++
 		} else {
