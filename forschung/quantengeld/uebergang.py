@@ -32,10 +32,12 @@ WAS DER ANGREIFER WEISS (Anteil f bekannter Stellen, Fehlerrate je Treffer c)
      Gegenbasis nur Zufall: c = (1 - f) * 1/2. Wer einen Auftrag absetzt, und
      der Anbieter, der alle Auftraege sieht, kennen ihre Stellen ganz.
   Photonen: Die Inhaberin haelt die Photonen. Bestes Messen fuer zwei Stellen
-     ist die Breidbart-Basis: c = (1 - f) * lambda(theta), ideal 14,64 %. Eine
-     Kasse oder ein manipulierter Empfaenger hat nichts als dieselben Photonen;
-     im Bund mit der Inhaberin aendert sich c nicht. Wissen bringt nur ein
-     Sender (seinen Abschnitt, f = m/v) oder ein Mehrphotonen-Puls (frei).
+     ist die Breidbart-Basis: c = (1 - f) * lambda(theta), ideal 14,64 %. Unter
+     den Annahmen von Kent u. a. (gleiche Photonen, kein Seitenkanal, die Kasse
+     ist kein Sender) hat eine Kasse oder ein manipulierter Empfaenger nichts
+     als dieselben Photonen; im Bund mit der Inhaberin aendert sich c nicht.
+     Wissen bringt nur ein Sender (seinen Abschnitt, f = m/v) oder ein
+     Mehrphotonen-Puls (frei).
 
 DIE SIMULATION PRUEFT DIE FORMELN UNABHAENGIG
   Sie rechnet Zustaende und Messungen nach der Born-Regel (|<b|psi>|^2, reelle
@@ -178,11 +180,13 @@ def messen(psi: tuple[float, float], winkel: float, rng: random.Random) -> int:
     return 0 if rng.random() < p0 else 1
 
 
-def zweite_stelle_simulieren(weg: str, k: int, tol: int, f: float, rng: random.Random, versuche: int) -> tuple[float, float]:
+def zweite_stelle_simulieren(weg: str, k: int, tol: int, f: float, rng: random.Random, versuche: int) -> tuple[float, float, int]:
     """Die zweite Annahmestelle prueft k Stellen ihrer Stichprobe in der
     Gegenbasis der Messung der Inhaberin (weg "cloud") bzw. in einer Basis, die
     sie nicht kennt (weg "photon"). Liefert (Anteil bestanden unter den entschiedenen
-    Pruefungen, Fehler je Treffer)."""
+    Pruefungen, Fehler je Treffer, Zahl der entschiedenen Pruefungen). Mit
+    weniger als MIN_TREFFER Treffern ist eine Pruefung unentschieden und zaehlt
+    nicht (der Faelscher wiederholt)."""
     bestanden = entschieden = treffer_sum = fehler_sum = 0
     for _ in range(versuche):
         treffer = fehler = 0
@@ -212,7 +216,7 @@ def zweite_stelle_simulieren(weg: str, k: int, tol: int, f: float, rng: random.R
         fehler_sum += fehler
         if fehler * 100 <= tol * treffer:
             bestanden += 1
-    return bestanden / max(entschieden, 1), fehler_sum / max(treffer_sum, 1)
+    return bestanden / max(entschieden, 1), fehler_sum / max(treffer_sum, 1), entschieden
 
 
 # ---------------------------------------------------------------- Ausgabe
@@ -254,20 +258,23 @@ def selbsttest() -> bool:
 
     # 1. Born-Regel: die Fehlerraten entstehen, sie sind nicht eingesetzt.
     n = 40_000
-    _, c_p = zweite_stelle_simulieren("photon", n, 100, 0.0, rng, 1)
-    _, c_c = zweite_stelle_simulieren("cloud", n, 100, 0.0, rng, 1)
+    _, c_p, _ = zweite_stelle_simulieren("photon", n, 100, 0.0, rng, 1)
+    _, c_c, _ = zweite_stelle_simulieren("cloud", n, 100, 0.0, rng, 1)
     soll(_innerhalb(c_p, wp.KLON_FEHLER, n // 2), f"Breidbart: simuliert {c_p:.4f}, Kloner {wp.KLON_FEHLER:.4f}")
     soll(_innerhalb(c_c, ZUFALL, n // 2), f"Gegenbasis ohne Zustand: simuliert {c_c:.4f}, Modell {ZUFALL:.4f}")
     soll(abs(fehler_photon(0.0) - wp.KLON_FEHLER) < 1e-12, "fehler_photon(0) ist der Kloner")
     soll(abs(fehler_cloud(0.0) - 0.5) < 1e-12, "fehler_cloud(0) ist Zufall")
 
     # 2. Formel gegen Simulation bei kleiner Pruefung (Wahrscheinlichkeiten messbar).
-    for weg, k, tol, f in (("photon", 64, 15, 0.0), ("photon", 32, 10, 0.25), ("cloud", 12, 25, 0.0), ("cloud", 24, 15, 0.6)):
+    #    Bei k = 6 ist mehr als die Haelfte der Pruefungen unentschieden (weniger
+    #    als MIN_TREFFER Treffer): Dieser Fall prueft die Regel mit.
+    for weg, k, tol, f in (("photon", 64, 15, 0.0), ("photon", 32, 10, 0.25), ("cloud", 12, 25, 0.0), ("cloud", 24, 15, 0.6),
+                           ("cloud", 6, 0, 0.0)):
         versuche = 3000
-        emp, _ = zweite_stelle_simulieren(weg, k, tol, f, rng, versuche)
+        emp, _, entschieden = zweite_stelle_simulieren(weg, k, tol, f, rng, versuche)
         c = fehler_photon(f) if weg == "photon" else fehler_cloud(f)
         exakt = besteht(k, c, tol)
-        soll(_innerhalb(emp, exakt, versuche), f"{weg} k={k} tol={tol} f={f}: simuliert {emp:.3f}, exakt {exakt:.3f}")
+        soll(_innerhalb(emp, exakt, entschieden), f"{weg} k={k} tol={tol} f={f}: simuliert {emp:.3f}, exakt {exakt:.3f}")
 
     # 3. Zertifikat: offline bestehen beide Kopien, mit der Kette nur eine.
     soll(doppelvorlage_zertifikat(False) == 1.0, "Zertifikat offline: beide Kopien bestehen")
@@ -291,11 +298,14 @@ def selbsttest() -> bool:
         # ... aber wer den Auftrag absetzt oder der Anbieter kennt alles.
         soll(besteht(k, fehler_cloud(1.0), tol) > 1 - 1e-9, f"Cloud mit dem Anbieter besteht immer ({tol},{t},{v})")
 
-    # 5. Die Kasse aendert nichts: dieselbe Zeile wie die Inhaberin allein.
+    # 5. Die Kasse: Unter den Annahmen von Kent u. a. (gleiche Photonen, kein
+    #    Seitenkanal, die Kasse ist kein Sender) hat sie nichts als dieselben
+    #    Photonen. Die Tabelle setzt darum dieselbe Zeile wie fuer die Inhaberin
+    #    allein. Geprueft wird hier nur diese Verdrahtung, nicht die Annahme.
     z = {(w, a): p for w, a, p in zeilen()}
     kasse = [p for (w, a), p in z.items() if "Kasse" in a]
     allein = [p for (w, a), p in z.items() if a == "Inhaberin allein, eigenes Gerät"]
-    soll(len(kasse) == 1 and len(allein) == 1 and kasse[0] == allein[0], "Kasse im Bund = Inhaberin allein")
+    soll(len(kasse) == 1 and len(allein) == 1 and kasse[0] == allein[0], "Tabelle: Kasse im Bund in derselben Zeile wie die Inhaberin allein")
 
     # 6. Ueber eine Leitung (s3_geraet): k_leitung haelt bis t-1 Sender, nicht bei t.
     r = gr.vorgabe(0.05, 0.50, 0.90, 0.020, 2.0, 1e6, t=3, v=5)
@@ -312,6 +322,41 @@ def selbsttest() -> bool:
         zl = [p for w, _, p in zeilen() if w.startswith("Photonen über Leitung")]
         erwartet = [besteht(kl, fehler_photon(fr + m / 5, 2.0), tl) for m in (0, 2, 3)]
         soll(zl == erwartet, "Zeilen der Leitung mit frei und theta gerechnet")
+
+    # 8. Jede Zeile der Tabelle (UEBERGANG.md 3), unabhaengig von zeilen()
+    #    hingeschrieben: Name, Angreifer, Pruefgroesse, Fehlerrate je Treffer
+    #    und Urteil (bricht: besteht oefter als ZIEL).
+    soll((wk.k_note(4, 1, 1), wk.k_note(4, 3, 5)) == (840, 3472), "Pruefgroessen 840 (1 von 1) und 3472 (3 von 5)")
+    if r["ok"]:
+        soll((r["k"], r["tol"], f"{r['frei']:.1%}") == (7320, 4, "7.0%"), "Leitung: k 7320, tol 4, frei 7.0%")
+        kl, tl, fr = r["k"], r["tol"], r["frei"]
+        kn, lam = wp.KLON_FEHLER, wp.faelscher_schranke(2.0)
+        heute, abschn, ideal = "Cloud, heute (1 von 1, k 840)", "Cloud, Abschnitte (3 von 5, k 3472)", "Photonen, ideal (3 von 5, k 3472)"
+        leit = f"Photonen über Leitung (θ 2°, frei {fr:.1%}, tol {tl}, k {kl})"
+        # (Name, Angreifer, k und Toleranz oder None fuer einen festen Wert,
+        #  Fehlerrate je Treffer oder fester Wert, bricht)
+        erwartet = [
+            ("Zertifikat, offline", "Kopie", None, 1.0, True),
+            ("Zertifikat, Kette prüft online", "Kopie (die Kette weist ab; das ist eine Buchung)", None, 0.0, False),
+            (heute, "Inhaberin allein", (840, 4), 0.5, False),
+            (heute, "mit dem einzigen Präparator (C1) oder dem Anbieter", (840, 4), 0.0, True),
+            (abschn, "mit 2 von 5 Präparatorinnen", (3472, 4), 0.5 * 3 / 5, False),
+            (abschn, "mit dem Anbieter (sieht alle Aufträge)", (3472, 4), 0.0, True),
+            (ideal, "Inhaberin allein, eigenes Gerät", (3472, 4), kn, False),
+            (ideal, "Inhaberin mit der Kasse im Bund", (3472, 4), kn, False),
+            (ideal, "mit 2 von 5 Sendern", (3472, 4), kn * 3 / 5, False),
+            (ideal, "mit 3 von 5 Sendern", (3472, 4), kn * 2 / 5, True),
+            (leit, "Inhaberin allein (Mehrphotonen-Pulse frei)", (kl, tl), lam * (1 - fr), False),
+            (leit, "mit 2 von 5 Sendern", (kl, tl), lam * (1 - fr - 2 / 5), False),
+            (leit, "mit 3 von 5 Sendern", (kl, tl), lam * (1 - fr - 3 / 5), True),
+        ]
+        tab = zeilen()
+        soll(len(tab) == len(erwartet), f"Tabelle: {len(tab)} Zeilen, erwartet {len(erwartet)}")
+        for (weg, wer, p), (weg_s, wer_s, kt, c_s, bricht_s) in zip(tab, erwartet):
+            wert = c_s if kt is None else besteht(kt[0], c_s, kt[1])
+            soll((weg, wer) == (weg_s, wer_s), f"Tabelle: Zeile {weg} / {wer}, erwartet {weg_s} / {wer_s}")
+            soll(math.isclose(p, wert, rel_tol=1e-9, abs_tol=0.0), f"Tabelle: {weg} / {wer}: {_fmt(p)}, erwartet {_fmt(wert)}")
+            soll((p > ZIEL) == bricht_s, f"Tabelle: {weg} / {wer}: Urteil {'bricht' if p > ZIEL else 'haelt'}, erwartet das andere")
 
     for f_ in fehler:
         print("FEHLER:", f_)

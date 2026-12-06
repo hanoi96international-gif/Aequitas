@@ -24,10 +24,11 @@ Deine Frage vom 06.12.2026:
    beweist nicht, dass ein Quantenrechner gemessen hat, und er wird heute nur 90 Tage
    aufbewahrt. Dauerhaft speichern lässt er sich leicht (Abschnitt 5, P3).
 4. **Physik statt Geheimnis gibt es ohne Speicher:** Die Inhaberin, oder eine Kasse für
-   sie, misst selbst Photonen, deren Präparation sie nicht kennt (Weg C). Die Kette dafür
-   ist fertig und schläft. Die Bauteile gibt es zu kaufen, Handsender als Prototypen in
-   Laboren. Was fehlt, sind ein Partner für das Gerät und dein Wort für den Stichtag (eine
-   Ausnahme vom Feature-Stopp).
+   sie, misst selbst Photonen, deren Präparation sie nicht kennt (Weg C). Die Regeln der
+   Kette dafür sind gebaut und schlafen. Es fehlen die Werkzeuge für die Annahme über eine
+   Leitung (Teil 2, `WEG_C.md` C2b-2b-3c) und eine gemessene Leitung. Die Bauteile gibt es
+   zu kaufen, Handsender als Prototypen in Laboren. Dazu braucht es einen Partner für das
+   Gerät und dein Wort für den Stichtag (eine Ausnahme vom Feature-Stopp).
 5. **Nur Bargeld von Hand zu Hand braucht Speicher** (Variante W). Darauf wartet erst
    Stufe 3.
 
@@ -76,10 +77,13 @@ Die Leitung ist die aus `s3_geraet.py` (μ 0,05, η 0,5, Durchlass 0,9, Fehler 2
 
 **Wie die Zahlen geprüft sind:** Eine eigene Simulation rechnet Zustände und Messungen nach
 der Born-Regel. Die Fehlerraten 50 % (Cloud) und 14,64 % (Photonen, Breidbart) setzt sie
-nicht ein, sie entstehen dort. Formel und Simulation stimmen bei kleinen Prüfungen überein.
-Zehn Mutationen machen den Selbsttest rot, darunter: Breidbart-Winkel falsch, ≤ statt <,
-Anteil der Absprache vergessen, Kasse mit Wissen, Unterschrift ungeprüft, Mehrphotonen-Pulse
-oder Verkippung vergessen.
+nicht ein, sie entstehen dort. Formel und Simulation stimmen bei kleinen Prüfungen
+überein, auch bei k = 6, wo mehr als die Hälfte der Prüfungen unentschieden bleibt. Der
+Selbsttest hält jede Zeile der Tabelle fest: Name, Prüfgröße, Fehlerrate und Urteil.
+17 Mutationen machen ihn rot, darunter: Breidbart-Winkel falsch, `<` statt `<=`, Anteil der
+Absprache vergessen, Kasse mit Wissen, Unterschrift ungeprüft, Mehrphotonen-Pulse oder
+Verkippung vergessen, falsche Prüfgröße, Anbieter ohne volles Wissen, Mindestzahl der
+Treffer vergessen.
 
 **Grenzen:** „besteht“ ist die Wahrscheinlichkeit, **eine** Prüfung zu bestehen, wie in den
 Tabellen der Kette. Die strenge Schranke für „beide Vorlagen bestehen“, auch gegen
@@ -105,7 +109,7 @@ Photonen über eine kurze Leitung (Weg C), später in ihren eigenen Speicher (Va
 | # | Problem | Lösung | Stand | Nächster Schritt | Wer |
 |---|---|---|---|---|---|
 | P1 | Kein Speicher: Ein Zustand lebt Mikrosekunden | Kein Bargeld von Hand zu Hand. Der Token wird an genau einer Annahmestelle eingelöst; weitergegeben wird über die Kette (normale Überweisung) | S läuft seit 17.11. | nichts zu bauen. Maßstab für künftige Hardware: Kohärenzzeit ≥ 2,5 bis 10 × Lagerzeit (`rauschen.py`) | – |
-| P2 | Geheimnis statt Physik | Weg C: Photonen, die Inhaberin oder eine Kasse misst selbst; Sender bei den Präparatorinnen | Kette fertig, schläft (`quantenS3AbUnix`); App liest die Messdatei des Empfängers (C3) | Partner für Sender und Empfänger (C4), Messung am Gerät (C5). In `forschung/`: C2b-2b-3c Teil 2 (Annahmestelle über Pfade) | du (C4), ich (Teil 2) |
+| P2 | Geheimnis statt Physik | Weg C: Photonen, die Inhaberin oder eine Kasse misst selbst; Sender bei den Präparatorinnen | Regeln der Kette gebaut, schlafen (`quantenS3AbUnix`); App liest die Messdatei des Empfängers (C3) | Partner für Sender und Empfänger (C4), Messung am Gerät (C5), C2b-2b-3c Teil 2 (Annahmestelle über Pfade). Die Pfade liefern die Validatoren; das ist voraussichtlich Arbeit im Kern und braucht deine Ausnahme vom Feature-Stopp | du (C4), ich (Teil 2) |
 | P3 | Beweis für andere | R7 nach dem Ende, dazu ein **dauerhaftes Archiv** | R7 läuft; nur im Speicher (≤ 64) und 90 Tage als Artefakt | Workflow, der jeden R7-Nachweis nach dem Nachrechnen dauerhaft ablegt (außerhalb des Kerns). Dem Archiv muss niemand glauben: Jeder Nachweis lässt sich gegen Wurzel und Proben auf der Kette nachrechnen | ich, auf dein Wort |
 | P4 | Ein Präparator und ein Anbieter kennen alles | Weg B: ausgeloste Präparatorinnen mit eigenem IBM-Konto, Pfand, Schwelle t von v | aktiv seit 26.11.; es fehlen Menschen: mindestens 12 (3 von 4) bzw. 21 (4 von 7) | Präparatorinnen gewinnen (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`). Solange alle IBM nutzen, sieht IBM alle Abschnitte; ein zweiter Anbieter wäre neue App-Funktion, also erst nach den Fehlern | du |
 | P5 | Nur KI-geprüft | Preprint, Gutachten, externe Prüfung | Entwurf fertig (`EPRINT_ENTWURF.md`) | einreichen bei IACR ePrint (F1), dann Vorlage 4 an die Gruppe um Kent und Rarity | du |
@@ -132,9 +136,10 @@ Quanten-Geldautomaten. Für den Token heißt das: Die Sender der Präparatorinne
 den festen Empfänger der Kasse.
 
 **Wem die Kasse was schuldet:**
-- **Fälschen kann sie nicht.** Im Bund mit der Inhaberin hat sie nur dieselben Photonen, und
-  jedes lässt sich nur einmal messen. Die Rechnung oben zeigt: 2⁻¹⁵⁵ wie die Inhaberin
-  allein.
+- **Fälschen kann sie nicht.** Unter den Annahmen von Kent u. a. (gleiche Photonen, kein
+  Seitenkanal, die Kasse ist kein Sender) hat sie im Bund mit der Inhaberin nichts als
+  dieselben Photonen, und jedes lässt sich nur einmal messen. Die Tabelle oben setzt darum
+  für die Kasse im Bund dieselbe Zeile wie für die Inhaberin allein: 2⁻¹⁵⁵.
 - **Stehlen kann sie nicht.** Binden, Wählen und die Vorlage unterschreibt nur die Inhaberin
   mit ihrem Schlüssel (`quanten_s_rollen.go`). Die Kasse kennt x, aber sie kann den Token
   nicht vorlegen.
@@ -156,9 +161,10 @@ einholen):**
 | Lehraufbau | Lissabon, abgeschwächter Laser, Zeitmultiplex spart Detektoren | **nur drei Zustände**: für Token braucht es vier, also nur als Bauvorbild | arXiv 2403.02309 |
 
 **Schätzung, keine Zusage:** Ein Empfänger braucht zwei Detektoren (aktive Basiswahl) oder
-vier (passive), dazu Optik und Zeitmessung. Allein die Detektoren kosten damit etwa 5.400 bis
-11.600 €. Ein Sender ist billig (Laser, Abschwächer, Modulator). Der teure Teil ist nicht die
-Hardware, sondern **C5**: Fehler, Verkippung, Mehrphotonen-Anteil und Seitenkanäle messen.
+vier (passive), dazu Optik und Zeitmessung. Allein die Detektoren kosten damit nach der
+Tabelle etwa 5.400 bis 10.800 € (Klasse -10) oder 18.800 bis 37.600 € (Klasse -16). Ein
+Sender ist billig (Laser, Abschwächer, Modulator). Der teure Teil ist nicht die Hardware,
+sondern **C5**: Fehler, Verkippung, Mehrphotonen-Anteil und Seitenkanäle messen.
 Darum ist ein Partner mit Labor besser als ein Eigenbau. Naheliegend sind Kent (Cambridge)
 und die Gruppe in Bristol (Rarity, Lowndes): Sie haben das Verfahren veröffentlicht, es im
 Labor getestet und den Handsender gebaut (Vorlage 4 in `ANSCHREIBEN.md`).
@@ -218,8 +224,9 @@ Kooperation, Rechenzeit kommt aus freien Kontingenten.
 | Unis mit Einzelphotonen-Aufbau | Abschlussarbeit oder Praktikum | die erste Kasse (Weg C) |
 
 **Reicht das freie Kontingent?** Bei geschätzt 10 s je Abschnitt (`DEZENTRAL.md`, Weg B)
-schafft ein freies IBM-Konto etwa 60 Abschnitte im Monat. 12 Präparatorinnen mit je vier
-Abschnitten je Token: etwa 180 Token im Monat. Die 10 s misst der erste Lauf.
+schafft ein freies IBM-Konto etwa 60 Abschnitte je 28 Tage. 12 Präparatorinnen mit je vier
+Abschnitten je Token: etwa 180 Token je 28 Tage, wenn alle 12 Konten ihr Kontingent ganz für
+Abschnitte nutzen. Die 10 s misst der erste Lauf.
 
 **Welche Laboraufbauten taugen:**
 - ein BB84-Sender mit abgeschwächtem Laser (μ ≤ 0,05) und Si-SPADs (`s3_geraet.py`);
@@ -243,16 +250,16 @@ Abschnitten je Token: etwa 180 Token im Monat. Die 10 s misst der erste Lauf.
 | C1 | Preprint einreichen | du | 0 € | – |
 | C2 | Vorlage 5 an Unis mit Einzelphotonen-Aufbau, Vorlage 4 an Kent und Bristol (`ANSCHREIBEN.md`) | du | 0 € | C1 |
 | C3 | Erster Versuch im Labor: ein Sender (1 von 1, offen gekennzeichnet), Messung nach A5 | Partner, ich | 0 € | C2, A4, A5 |
-| C4 | Leitung ins Register, Stichtag Weg C, erster Token im Hauptnetz mit Nachweis | du, ich | 0 € | C3; deine Ausnahme vom Feature-Stopp |
+| C4 | Teil 2 im Knoten (die Validatoren liefern die Merkle-Pfade), Leitung ins Register, Stichtag Weg C, erster Token im Hauptnetz mit Nachweis | du, ich | 0 € | C3; deine Ausnahme vom Feature-Stopp |
 | C5 | Gutachten durch die betreuende Gruppe | Partner | 0 € | C3 |
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
-Stufe 2 nur an einem Partner (C2) und deinem Wort (C4).
+Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.
 
-**Was ohne Geld nicht geht:** eine eigene Kasse (allein die Detektoren kosten 5.400 bis
-11.600 €), Quantenspeicher (Stufe 3) und die externe Prüfung des Kerns (D1). Die eigene
-Kasse ersetzt das geliehene Labor. Für den Stichtag reicht deine Ausnahme vom
-Feature-Stopp mit ausdrücklichen Worten (AGENTS.md).
+**Was ohne Geld nicht geht:** eine eigene Kasse (allein die Detektoren kosten etwa 5.400
+bis 10.800 €, Klasse -10), Quantenspeicher (Stufe 3) und die externe Prüfung des Kerns
+(D1). Die eigene Kasse ersetzt das geliehene Labor. Für Teil 2 im Knoten und den Stichtag
+reicht deine Ausnahme vom Feature-Stopp mit ausdrücklichen Worten (AGENTS.md).
 
 ## 11. Quellen
 

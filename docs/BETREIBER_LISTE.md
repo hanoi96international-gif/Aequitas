@@ -23,7 +23,9 @@ den Status mit Datum ändern. Erledigtes, das älter als ein Monat ist, wandert 
 > „Alle Fehler müssen behoben werden bevor wir weiter machen mit Quantengeld etc“
 
 Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
-(Abschnitt F). Im Kern gilt ohnehin der Feature-Stopp aus AGENTS.md.
+(Abschnitt F). Im Kern gilt ohnehin der Feature-Stopp aus AGENTS.md. Quantengeld
+in `forschung/` ist seit 06.12.2026 wieder aufgenommen (Abschnitt F); der
+Feature-Stopp im Kern gilt weiter.
 
 ## A. Zugang und Schlüssel (zuerst)
 
@@ -113,7 +115,7 @@ dieser Punkte kostet Geld. Der Feature-Stopp im Kern gilt weiter.
 | F4 | Mitbestimmung: Stichtag angehalten, Wahl Fahrplan #4 oder #6 | 02.12.2026 | geparkt. Ein neuer Stichtag fällt unter den Feature-Stopp. |
 | F5 | PQ Stufe 1: `pq_ab_unix` setzen, nachdem eine echte Registrierung gültige PQ-Unterschriften gezeigt hat | 28.11.2026 | geparkt. Eine Aktivierung im Kern fällt unter den Feature-Stopp. |
 | F6 | Förderung | 27.11.2026 | ruht (deine Entscheidung vom 27.11.) |
-| F7 | Entscheiden: R7-Nachweise dauerhaft archivieren (heute nur 90 Tage als Artefakt). Mit ja baut die Sitzung das außerhalb des Kerns als eigenen PR; dem Archiv muss niemand glauben, jeder Nachweis wird gegen die Kette nachgerechnet (`UEBERGANG.md`, P3) | 06.12.2026 | offen |
+| F7 | Entscheiden: R7-Nachweise dauerhaft archivieren (heute nur 90 Tage als Artefakt). Mit ja baut die Sitzung das außerhalb des Kerns als eigenen PR; dem Archiv muss niemand glauben, jeder Nachweis wird gegen die Kette nachgerechnet (`UEBERGANG.md`, P3) | 06.12.2026 | erledigt 06.12.2026: Auf den Plan hast du geantwortet „Alles umsetzen wie es am besten ist“; die Sitzung liest das als Ja und baut A3 als eigenen PR. Sag es, wenn du es anders gemeint hast |
 | F8 | Anschreiben an den BMFTR-Verbund verschicken (`forschung/quantengeld/ANSCHREIBEN.md`, Vorlage 2): Speicher für Variante W | 18.11.2026 | offen, nach F1; gehört zu Stufe 3 (`UEBERGANG.md` Abschnitt 6) |
 | F9 | Gutachten zum Quantengeld: eine Gutachterin oder einen Gutachter für `docs/QUANTENGELD_PRUEFAUFTRAG.md` finden | 18.11.2026 | offen. Vor Stufe 2; der Preprint (F1) ist der Weg dahin |
 | F10 | Kostenloses Testkonto bei IQM Resonance (Starter) für den zweiten Anbieter in Weg B (Schritt B2 in `UEBERGANG.md` 10). Den Schlüssel nur als Secret der Umgebung eintragen, nie in den Chat | 06.12.2026 | offen, wenn B2 dran ist |
