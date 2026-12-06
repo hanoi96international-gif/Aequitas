@@ -79,11 +79,12 @@ Die Leitung ist die aus `s3_geraet.py` (μ 0,05, η 0,5, Durchlass 0,9, Fehler 2
 der Born-Regel. Die Fehlerraten 50 % (Cloud) und 14,64 % (Photonen, Breidbart) setzt sie
 nicht ein, sie entstehen dort. Formel und Simulation stimmen bei kleinen Prüfungen
 überein, auch bei k = 6, wo mehr als die Hälfte der Prüfungen unentschieden bleibt. Der
-Selbsttest hält jede Zeile der Tabelle fest: Name, Prüfgröße, Fehlerrate und Urteil.
-17 Mutationen machen ihn rot, darunter: Breidbart-Winkel falsch, `<` statt `<=`, Anteil der
-Absprache vergessen, Kasse mit Wissen, Unterschrift ungeprüft, Mehrphotonen-Pulse oder
-Verkippung vergessen, falsche Prüfgröße, Anbieter ohne volles Wissen, Mindestzahl der
-Treffer vergessen.
+Selbsttest hält jede Zeile der Tabelle fest: Name, Prüfgröße, Fehlerrate, Urteil und den
+gedruckten Wert. 23 Mutationen machen ihn rot (die Liste steht in der Beschreibung von
+PR #749), darunter: Breidbart-Winkel falsch, `<` statt `<=`, Anteil der Absprache vergessen,
+Kasse mit Wissen, Unterschrift ungeprüft, Mehrphotonen-Pulse oder Verkippung vergessen,
+falsche Prüfgröße, Anbieter ohne volles Wissen, Mindestzahl der Treffer vergessen, Marke
+„← bricht“ oder Exponent falsch gedruckt.
 
 **Grenzen:** „besteht“ ist die Wahrscheinlichkeit, **eine** Prüfung zu bestehen, wie in den
 Tabellen der Kette. Die strenge Schranke für „beide Vorlagen bestehen“, auch gegen

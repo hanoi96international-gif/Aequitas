@@ -58,9 +58,11 @@ Aufruf:  python3 -I uebergang.py              Tabelle
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import importlib.util
+import io
 import math
 import os
 import random
@@ -228,13 +230,22 @@ def _fmt(p: float) -> str:
     return f"2^{math.log2(p):.0f}" if p < 1e-3 else f"{p:.3f}"
 
 
+MARKE = "  ← bricht"
+
+
+def tabelle_zeilen() -> list[str]:
+    """Die Zeilen der Tabelle, wie tabelle() sie druckt (UEBERGANG.md 3 ist daraus
+    abgeschrieben). Eine Zeile, die oefter als ZIEL besteht, traegt die MARKE."""
+    tab = zeilen()
+    breite = max(len(w) for w, _, _ in tab)
+    return [f"{weg:<{breite}} | {wer:<52} | {_fmt(p)}{MARKE if p > ZIEL else ''}" for weg, wer, p in tab]
+
+
 def tabelle():
     print("Doppelvorlage: Wie oft besteht der stärkste Angreifer an der zweiten Annahmestelle?")
     print(f"Regel der Kette: Toleranz 4 %, MIN_TREFFER {wk.MIN_TREFFER}; Ziel ≤ 2^-40.\n")
-    breite = max(len(w) for w, _, _ in zeilen())
-    for weg, wer, p in zeilen():
-        mark = "  ← bricht" if p > ZIEL else ""
-        print(f"{weg:<{breite}} | {wer:<52} | {_fmt(p)}{mark}")
+    for z in tabelle_zeilen():
+        print(z)
     print("\nLesart: Das Zertifikat ist eine Buchung, kein Quantengeld. Die Cloud schützt durch ein Geheimnis:")
     print("gegen die Inhaberin allein sehr stark, gegen den, der einen Auftrag absetzt, oder den Anbieter gar")
     print("nicht. Photonen schützen durch Physik: Auch ihr eigenes Gerät oder eine Kasse helfen ihr nicht;")
@@ -324,8 +335,11 @@ def selbsttest() -> bool:
         soll(zl == erwartet, "Zeilen der Leitung mit frei und theta gerechnet")
 
     # 8. Jede Zeile der Tabelle (UEBERGANG.md 3), unabhaengig von zeilen()
-    #    hingeschrieben: Name, Angreifer, Pruefgroesse, Fehlerrate je Treffer
-    #    und Urteil (bricht: besteht oefter als ZIEL).
+    #    hingeschrieben: Name, Angreifer, Pruefgroesse, Fehlerrate je Treffer,
+    #    Urteil (bricht: besteht oefter als ZIEL) und der gedruckte Wert mit
+    #    der Marke „← bricht“, so wie UEBERGANG.md 3 ihn zeigt.
+    soll([_fmt(x) for x in (1.0, 0.0, 2.0 ** -282, 0.099, 2.0 ** -10)] == ["1 (immer)", "0", "2^-282", "0.099", "2^-10"],
+         "Schreibweise der Werte")
     soll((wk.k_note(4, 1, 1), wk.k_note(4, 3, 5)) == (840, 3472), "Pruefgroessen 840 (1 von 1) und 3472 (3 von 5)")
     if r["ok"]:
         soll((r["k"], r["tol"], f"{r['frei']:.1%}") == (7320, 4, "7.0%"), "Leitung: k 7320, tol 4, frei 7.0%")
@@ -334,29 +348,39 @@ def selbsttest() -> bool:
         heute, abschn, ideal = "Cloud, heute (1 von 1, k 840)", "Cloud, Abschnitte (3 von 5, k 3472)", "Photonen, ideal (3 von 5, k 3472)"
         leit = f"Photonen über Leitung (θ 2°, frei {fr:.1%}, tol {tl}, k {kl})"
         # (Name, Angreifer, k und Toleranz oder None fuer einen festen Wert,
-        #  Fehlerrate je Treffer oder fester Wert, bricht)
+        #  Fehlerrate je Treffer oder fester Wert, bricht, gedruckt)
+        m = "  ← bricht"
+        b = "1 (immer)" + m
         erwartet = [
-            ("Zertifikat, offline", "Kopie", None, 1.0, True),
-            ("Zertifikat, Kette prüft online", "Kopie (die Kette weist ab; das ist eine Buchung)", None, 0.0, False),
-            (heute, "Inhaberin allein", (840, 4), 0.5, False),
-            (heute, "mit dem einzigen Präparator (C1) oder dem Anbieter", (840, 4), 0.0, True),
-            (abschn, "mit 2 von 5 Präparatorinnen", (3472, 4), 0.5 * 3 / 5, False),
-            (abschn, "mit dem Anbieter (sieht alle Aufträge)", (3472, 4), 0.0, True),
-            (ideal, "Inhaberin allein, eigenes Gerät", (3472, 4), kn, False),
-            (ideal, "Inhaberin mit der Kasse im Bund", (3472, 4), kn, False),
-            (ideal, "mit 2 von 5 Sendern", (3472, 4), kn * 3 / 5, False),
-            (ideal, "mit 3 von 5 Sendern", (3472, 4), kn * 2 / 5, True),
-            (leit, "Inhaberin allein (Mehrphotonen-Pulse frei)", (kl, tl), lam * (1 - fr), False),
-            (leit, "mit 2 von 5 Sendern", (kl, tl), lam * (1 - fr - 2 / 5), False),
-            (leit, "mit 3 von 5 Sendern", (kl, tl), lam * (1 - fr - 3 / 5), True),
+            ("Zertifikat, offline", "Kopie", None, 1.0, True, b),
+            ("Zertifikat, Kette prüft online", "Kopie (die Kette weist ab; das ist eine Buchung)", None, 0.0, False, "0"),
+            (heute, "Inhaberin allein", (840, 4), 0.5, False, "2^-282"),
+            (heute, "mit dem einzigen Präparator (C1) oder dem Anbieter", (840, 4), 0.0, True, b),
+            (abschn, "mit 2 von 5 Präparatorinnen", (3472, 4), 0.5 * 3 / 5, False, "2^-532"),
+            (abschn, "mit dem Anbieter (sieht alle Aufträge)", (3472, 4), 0.0, True, b),
+            (ideal, "Inhaberin allein, eigenes Gerät", (3472, 4), kn, False, "2^-155"),
+            (ideal, "Inhaberin mit der Kasse im Bund", (3472, 4), kn, False, "2^-155"),
+            (ideal, "mit 2 von 5 Sendern", (3472, 4), kn * 3 / 5, False, "2^-48"),
+            (ideal, "mit 3 von 5 Sendern", (3472, 4), kn * 2 / 5, True, "2^-12" + m),
+            (leit, "Inhaberin allein (Mehrphotonen-Pulse frei)", (kl, tl), lam * (1 - fr), False, "2^-232"),
+            (leit, "mit 2 von 5 Sendern", (kl, tl), lam * (1 - fr - 2 / 5), False, "2^-50"),
+            (leit, "mit 3 von 5 Sendern", (kl, tl), lam * (1 - fr - 3 / 5), True, "0.099" + m),
         ]
-        tab = zeilen()
-        soll(len(tab) == len(erwartet), f"Tabelle: {len(tab)} Zeilen, erwartet {len(erwartet)}")
-        for (weg, wer, p), (weg_s, wer_s, kt, c_s, bricht_s) in zip(tab, erwartet):
+        tab, gedruckt = zeilen(), tabelle_zeilen()
+        soll(len(tab) == len(gedruckt) == len(erwartet), f"Tabelle: {len(tab)} Zeilen, erwartet {len(erwartet)}")
+        for (weg, wer, p), z, (weg_s, wer_s, kt, c_s, bricht_s, text_s) in zip(tab, gedruckt, erwartet):
             wert = c_s if kt is None else besteht(kt[0], c_s, kt[1])
             soll((weg, wer) == (weg_s, wer_s), f"Tabelle: Zeile {weg} / {wer}, erwartet {weg_s} / {wer_s}")
             soll(math.isclose(p, wert, rel_tol=1e-9, abs_tol=0.0), f"Tabelle: {weg} / {wer}: {_fmt(p)}, erwartet {_fmt(wert)}")
             soll((p > ZIEL) == bricht_s, f"Tabelle: {weg} / {wer}: Urteil {'bricht' if p > ZIEL else 'haelt'}, erwartet das andere")
+            teile = [t_.rstrip() for t_ in z.split(" | ")]
+            soll(teile == [weg_s, wer_s, text_s] and (m in z) == bricht_s,
+                 f"Tabelle gedruckt: {z!r}, erwartet Wert {text_s!r}")
+        # tabelle() druckt nach drei Kopfzeilen genau diese Zeilen.
+        aus = io.StringIO()
+        with contextlib.redirect_stdout(aus):
+            tabelle()
+        soll(aus.getvalue().splitlines()[3:3 + len(gedruckt)] == gedruckt, "tabelle() druckt die Zeilen von tabelle_zeilen()")
 
     for f_ in fehler:
         print("FEHLER:", f_)
