@@ -26,15 +26,43 @@ import (
 // markEVMMirrorDirtyLocked lazily starts returns before touching the database
 // whenever the dirty set is empty. The cleanup empties it for exactly that
 // reason, so the worker started by this test can never reach a fake handle.
+//
+// Zuerst haelt die Aufraeumfunktion den Arbeiter an. Sonst lief er nach dem
+// Test weiter, alle evmMirrorFlushInterval ein Durchgang (beim Sichten der
+// Testbefunde vom 06.12.2026 gefunden, gleiches Muster wie sql.DB{} in den
+// pruneTxReceipts-Tests). Der Test ist nach Mikrosekunden fertig, der erste
+// Takt kommt erst nach evmMirrorFlushInterval: Der Arbeiter endet am Stopp,
+// bevor er die Datenbank erreichen kann.
 func newMirrorRoutingTestState(t *testing.T) *ChainState {
 	t.Helper()
 	cs := &ChainState{db: &sql.DB{}}
 	t.Cleanup(func() {
+		cs.stopEVMMirrorFlushWorkerForTest()
 		cs.evmMirrorDirtyMu.Lock()
 		cs.evmMirrorDirty = nil
 		cs.evmMirrorDirtyMu.Unlock()
 	})
 	return cs
+}
+
+// Die Aufraeumfunktion von newMirrorRoutingTestState haelt den Arbeiter an,
+// den SyncBalancesToEVM startet: Nach dem Ende des Teiltests ist
+// evmMirrorWorkerDone geschlossen. Ohne den Stopp liefe er weiter, ein
+// Durchgang je evmMirrorFlushInterval, solange der Prozess lebt.
+func TestMirrorRoutingTestState_ArbeiterEndetMitDemTest(t *testing.T) {
+	var cs *ChainState
+	t.Run("routing", func(t *testing.T) {
+		cs = newMirrorRoutingTestState(t)
+		cs.SyncBalancesToEVM("0xCONTRACT", "0xAAA")
+	})
+	if cs == nil || cs.evmMirrorWorkerDone == nil {
+		t.Fatal("Vorbedingung: SyncBalancesToEVM hat den Flush-Arbeiter nicht gestartet")
+	}
+	select {
+	case <-cs.evmMirrorWorkerDone:
+	default:
+		t.Fatal("der Flush-Arbeiter laeuft nach dem Ende des Tests weiter")
+	}
 }
 
 // The addresses must land in the dirty set — that is what proves the work was

@@ -457,8 +457,15 @@ func TestAnnahme_BeobachterOhneLeitungNichtGescheitert(t *testing.T) {
 
 // folgerLeitungAufbau: AEQUITAS_LEITUNG=an mit einem Genesis-Satz, in dem die
 // kleinste Adresse (der Startleiter) jemand anders ist -- dieser Knoten ist
-// Folger. Der Takt startet nicht (keine Goroutine ohne Ende im Test), die
-// Freiliste wird wiederhergestellt.
+// Folger. Weder der Takt noch das Ziehen der Mitglieder als Sync-Peers
+// startet (beides Goroutinen ohne Ende), die Freiliste wird
+// wiederhergestellt.
+//
+// Das Ziehen der Peers (leitungPeersZiehen) liess vorher bei jedem Start eine
+// Goroutine liegen. Auf dem DAG dieses Tests ohne activeSyncPeers endete ihr
+// erster Durchgang in einer abgefangenen Panik ("assignment to entry in nil
+// map"), danach wartete sie zwei Minuten auf den naechsten (Testbefund vom
+// 06.12.2026).
 func folgerLeitungAufbau(t *testing.T) (*BlockDAG, func(dag *BlockDAG, l *Leitung, cs *ChainState)) {
 	t.Helper()
 	k, _ := crypto.GenerateKey()
@@ -468,10 +475,13 @@ func folgerLeitungAufbau(t *testing.T) (*BlockDAG, func(dag *BlockDAG, l *Leitun
 	t.Setenv("AEQUITAS_LEITUNG_GENESIS", leiter+"=http://203.0.113.1:8080,"+ich+"=http://203.0.113.2:8080")
 	altGestartet := leistungGestartet.Swap(true)
 	altTakt := leitungTaktStarten
+	altPeers := leitungPeersZiehenStarten
 	altFrei := rpcRateLimitFreiListe.Load()
+	leitungPeersZiehenStarten = func(*BlockDAG, *Leitung) {}
 	t.Cleanup(func() {
 		leistungGestartet.Store(altGestartet)
 		leitungTaktStarten = altTakt
+		leitungPeersZiehenStarten = altPeers
 		rpcRateLimitFreiListe.Store(altFrei)
 	})
 	return &BlockDAG{signingKey: k}, altTakt
@@ -494,9 +504,23 @@ func TestAnnahme_FolgerMitLeitung(t *testing.T) {
 			t.Error("Start gilt als versucht, bevor er zurueckkehrt")
 		}
 	}
+	// Das Ziehen der Peers laeuft ueber den Haken, genau einmal, mit diesem
+	// DAG und dieser Leitung. Riefe StarteLeitung leitungPeersZiehen direkt,
+	// liesse jeder Start im Test wieder eine Goroutine liegen.
+	var peersDAG *BlockDAG
+	var peersLeitung *Leitung
+	peersGezogen := 0
+	leitungPeersZiehenStarten = func(d *BlockDAG, gezogen *Leitung) {
+		peersGezogen++
+		peersDAG, peersLeitung = d, gezogen
+	}
 	l := StarteLeitung(dag, cs, "")
 	if l == nil || cs.leitung.Load() != l || !taktGestartet {
 		t.Fatalf("Leitung nicht gebaut (l=%v, gespeichert=%v, Takt=%v)", l != nil, cs.leitung.Load() != nil, taktGestartet)
+	}
+	if peersGezogen != 1 || peersDAG != dag || peersLeitung != l {
+		t.Fatalf("Peers ziehen: %d Aufrufe ueber leitungPeersZiehenStarten (erwartet 1), DAG gleich %v, Leitung gleich %v",
+			peersGezogen, peersDAG == dag, peersLeitung == l)
 	}
 	if !cs.leitungStartVersucht.Load() || cs.leitungGescheitert.Load() {
 		t.Fatalf("nach dem Start: versucht %v, gescheitert %v", cs.leitungStartVersucht.Load(), cs.leitungGescheitert.Load())

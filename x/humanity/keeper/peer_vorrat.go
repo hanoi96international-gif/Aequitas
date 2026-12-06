@@ -163,6 +163,12 @@ func (dag *BlockDAG) leitungPeersZiehen(l *Leitung) {
 	})
 }
 
+// leitungPeersZiehenStarten zeigt auf leitungPeersZiehen, das eine Goroutine
+// ohne Ende startet. StarteLeitung ruft es ueber diesen Haken. Tests ersetzen
+// ihn wie leitungTaktStarten (leitung_netz.go), damit ein Start der Leitung
+// im Test keine Goroutine liegen laesst.
+var leitungPeersZiehenStarten = (*BlockDAG).leitungPeersZiehen
+
 // leitungSyncStarten: startSyncForPeer; Tests ersetzen ihn (kein Netz).
 var leitungSyncStarten = (*BlockDAG).startSyncForPeer
 
