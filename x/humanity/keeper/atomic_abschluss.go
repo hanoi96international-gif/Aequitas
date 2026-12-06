@@ -134,9 +134,15 @@ var txCommit = (*sql.Tx).Commit
 // Fehler vor dem Commit.
 var errNichtFestgeschrieben = errors.New("commit: nichts festgeschrieben")
 
-// commitOderNeustart: der Commit eines Vorgangs unter cs.mu, der den Speicher
-// schon veraendert hat (runAtomicWithOutbox, runAtomicDistributionWithOutbox,
-// replayTransactions). Der Aufrufer haelt cs.mu.
+// commitOderNeustart: der Commit eines Vorgangs, der Speicher und Datenbank
+// zusammen aendert. Unter cs.mu (runAtomicWithOutbox,
+// runAtomicDistributionWithOutbox, replayTransactions) ist der Speicher dann
+// schon veraendert. Die Schnellpfade (transferConcurrent,
+// registerHumanConcurrent, processTransferBatchConcurrent) halten cs.mu.RLock
+// und die Shard-Sperren der beruehrten Konten; bis zum Commit haben sie im
+// Speicher nur accountSetXOR veraendert (die Registrierung auch den
+// Nullifier), die Konten schreiben sie erst danach (schnellpfadFenster). Der
+// Aufrufer haelt seine Sperren.
 //
 // Meldet der Commit einen Fehler, ist sein Ausgang in der Regel unbekannt:
 // Reisst etwa die Verbindung ab, nachdem die Datenbank festgeschrieben hat,
@@ -144,10 +150,11 @@ var errNichtFestgeschrieben = errors.New("commit: nichts festgeschrieben")
 // ueber den festgeschriebenen, und eine Versionspruefung haben dabei nur
 // Kontozeilen: Neue Konten loeschte es aus chain_accounts, Werte in
 // chain_config setzte es zurueck. Die Datenbank truege einen Mischstand, den
-// der naechste Start laedt (Pruefung von #712, Befund 1). Deshalb startet der
-// Knoten sofort neu, unter der gehaltenen Sperre und ohne Speicher oder
-// Datenbank anzufassen. Danach kommt der Zustand aus der Datenbank, mit dem
-// Vorgang oder ohne ihn, aber nicht halb.
+// der naechste Start laedt (Pruefung von #712, Befund 1). Ein Schnellpfad
+// liefe mit dem alten Speicher weiter, obwohl die Datenbank den Vorgang
+// tragen kann. Deshalb startet der Knoten sofort neu, unter den gehaltenen
+// Sperren und ohne Speicher oder Datenbank anzufassen. Danach kommt der
+// Zustand aus der Datenbank, mit dem Vorgang oder ohne ihn, aber nicht halb.
 //
 // Sicher ist der Ausgang nur bei pq.ErrInFailedTransaction: War in der
 // Transaktion vorher eine Anweisung gescheitert, schickt lib/pq kein COMMIT,
@@ -161,7 +168,7 @@ var errNichtFestgeschrieben = errors.New("commit: nichts festgeschrieben")
 //
 // Gibt den Fehler des Commits zurueck. Mit errNichtFestgeschrieben kehrt es
 // ohne Neustart zurueck; mit jedem anderen Fehler nur, wenn atomicNeustart im
-// Test ersetzt ist, und der Aufrufer gibt dann die Sperre frei, ohne
+// Test ersetzt ist, und der Aufrufer gibt dann seine Sperren frei, ohne
 // zurueckzurollen. wo nennt den Aufrufer im Log.
 func commitOderNeustart(tx *sql.Tx, wo string) error {
 	err := txCommit(tx)
@@ -176,6 +183,52 @@ func commitOderNeustart(tx *sql.Tx, wo string) error {
 	os.Stdout.Sync()
 	atomicNeustart(9)
 	return err
+}
+
+// schnellpfadFenster: das Fenster eines Schnellpfads vom Beginn seiner
+// Transaktion, bis der Speicher wieder zur Datenbank passt.
+// transferConcurrent, registerHumanConcurrent und
+// processTransferBatchConcurrent schreiben darin zuerst die Datenbank in ihrer
+// Transaktion und accountSetXOR (die Registrierung auch den Nullifier), die
+// Konten erst nach dem Commit. Paniert es in diesem Fenster, oder verlaesst
+// runtime.Goexit die Funktion dort, ist der Speicher halb geaendert. Vor dem
+// Commit bliebe dazu die Transaktion mit ihren Zeilensperren offen; nach dem
+// Commit (etwa eine Panik im Treiber, nachdem die Datenbank festgeschrieben
+// hat) kann die Datenbank den Vorgang tragen und der Speicher nicht. Dann
+// Neustart unter den gehaltenen Sperren (panikNeustart); die Panik geht danach
+// weiter nach oben.
+//
+// So geht es: w := &schnellpfadFenster{wo: "..."} und defer w.beiPanik() nach
+// dem letzten Sperren, damit es vor dem Freigeben laeuft. w.oeffnen(tx)
+// direkt nach cs.db.Begin(). w.schliessen(), sobald der Speicher wieder zur
+// Datenbank passt: nach dem Zuruecknehmen vor dem Commit (Rollback,
+// accountSetXOR und Nullifier zurueck), im Zweig nach einem Fehler des Commits
+// (der Neustart ist dort schon gerufen) und sobald der Speicher den Vorgang
+// traegt.
+type schnellpfadFenster struct {
+	wo string
+	tx *sql.Tx // nil: das Fenster ist zu
+}
+
+func (w *schnellpfadFenster) oeffnen(tx *sql.Tx) { w.tx = tx }
+func (w *schnellpfadFenster) schliessen()        { w.tx = nil }
+
+// beiPanik: als defer nach dem letzten Sperren. Ist das Fenster zu, tut es
+// nichts, und eine Panik geht unberuehrt weiter.
+func (w *schnellpfadFenster) beiPanik() {
+	if w.tx == nil {
+		return
+	}
+	r := recover()
+	panikNeustart(w.wo, r)
+	// Nur erreicht, wenn atomicNeustart im Test ersetzt ist: Rollback gibt
+	// die Verbindung und ihre Zeilensperren frei, nach einem Commit tut es
+	// nichts. Im Betrieb endet der Prozess vorher, und Postgres verwirft die
+	// offene Transaktion.
+	w.tx.Rollback()
+	if r != nil {
+		panic(r)
+	}
 }
 
 // zustandAendern: fn unter cs.mu, fuer Aenderungen OHNE Schnappschuss.
