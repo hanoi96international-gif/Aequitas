@@ -21,7 +21,7 @@ func produziereMitPanik(dag *BlockDAG) (b *Block, r interface{}) {
 
 // Gutfall: Ohne Eingriff entsteht ein Block, ohne Neustart. Zeigt auch, dass
 // ProduceBlock in diesem Aufbau alle Tore passiert und bis zum Ende laeuft;
-// die drei Tests danach aendern daran je eine Stelle.
+// die fuenf Tests danach aendern daran je eine Stelle.
 func TestProduceBlock_OhnePanikKeinNeustart(t *testing.T) {
 	dag, _ := newDeterminismTestDAG()
 	code, _, _ := dagNeustartMerken(t, dag)
@@ -62,6 +62,55 @@ func TestProduceBlock_PanikNachDemSpeichernStartetNeuUnterSperre(t *testing.T) {
 	if len(dag.blocks) != 1 || len(dag.tips) != 0 || dag.height != 0 {
 		t.Fatalf("%d Bloecke, %d Spitzen, Hoehe %d (erwartet: der Block in blocks, keine Spitze, Hoehe 0)",
 			len(dag.blocks), len(dag.tips), dag.height)
+	}
+}
+
+// Missbrauch am Anfang des Fensters: Das Eintragen in dag.blocks, der erste
+// Schritt im Speicher-DAG nach dem Speichern, paniert, weil die Map fehlt
+// (vor dem Speichern liest ProduceBlock dag.blocks nur). Korb und
+// pendingTxs sind da schon nachgezogen, der Speicher-DAG noch nicht.
+// Neustart unter beiden Sperren. Faengt ein Fenster an, das erst spaeter
+// beginnt.
+func TestProduceBlock_PanikAmAnfangDesFenstersStartetNeuUnterSperre(t *testing.T) {
+	dag, _ := newDeterminismTestDAG()
+	code, dagGehalten, replayGehalten := dagNeustartMerken(t, dag)
+	dag.blocks = nil
+	_, r := produziereMitPanik(dag)
+	if r == nil || *code != 9 || !*dagGehalten || !*replayGehalten {
+		t.Fatalf("Panik beim Eintragen in dag.blocks: weitergereicht %v, Neustart-Code %d, unter dag.mu %v, "+
+			"unter replayMu %v (erwartet: die Panik, 9, beide gehalten)", r, *code, *dagGehalten, *replayGehalten)
+	}
+	dagSperreFrei(t, dag)
+	replayFrei(t, dag)
+	if len(dag.tips) != 0 || dag.height != 0 {
+		t.Fatalf("%d Spitzen, Hoehe %d (erwartet: keine Spitze, Hoehe 0)", len(dag.tips), dag.height)
+	}
+}
+
+// Missbrauch am Ende des Fensters: Das Eintragen der neuen Spitze paniert,
+// weil die Map fehlt (vor dem Speichern liest ProduceBlock dag.tips nur,
+// und das Loeschen der Eltern geht auch ohne Map). Der Block steht da schon
+// in blocks und replayedBlocks, aber nicht in tips, und die Hoehe ist alt.
+// Neustart unter beiden Sperren. Faengt ein Fenster, das vor den Spitzen,
+// der Hoehe oder dem Checkpoint endet.
+func TestProduceBlock_PanikAmEndeDesFenstersStartetNeuUnterSperre(t *testing.T) {
+	dag, _ := newDeterminismTestDAG()
+	code, dagGehalten, replayGehalten := dagNeustartMerken(t, dag)
+	dag.tips = nil
+	_, r := produziereMitPanik(dag)
+	if r == nil || *code != 9 || !*dagGehalten || !*replayGehalten {
+		t.Fatalf("Panik beim Eintragen der Spitze: weitergereicht %v, Neustart-Code %d, unter dag.mu %v, "+
+			"unter replayMu %v (erwartet: die Panik, 9, beide gehalten)", r, *code, *dagGehalten, *replayGehalten)
+	}
+	dagSperreFrei(t, dag)
+	replayFrei(t, dag)
+	if len(dag.blocks) != 1 || dag.height != 0 {
+		t.Fatalf("%d Bloecke, Hoehe %d (erwartet: der Block in blocks, Hoehe 0)", len(dag.blocks), dag.height)
+	}
+	for h := range dag.blocks {
+		if !dag.nachgespieltImSpeicher(h) {
+			t.Fatal("der Block steht nicht in replayedBlocks: die Panik kam nicht am Ende des Fensters")
+		}
 	}
 }
 

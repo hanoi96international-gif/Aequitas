@@ -5,11 +5,11 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 17:40 UTC. Offen nur #747 (Kern `ProduceBlock`, mit dieser
-Übergabe; gepusht ohne lokalen Testlauf, die Sitzung endete am Limit); in
-Aequitas-App, biometric, proof-server keiner. Prüftext zu #746 (fertig 17:37 UTC,
-kein Befund, Hinweise H7, H8 zur Beschreibung) aus der Antwort der Prüfsitzung
-(unten) auf #746 posten, H7/H8 beheben. #747: Prüfung beauftragt, CI, mergen; dann 9.
+Stand: 06.12.2026, 18:10 UTC. Offen nur #747 (Kern `ProduceBlock`, mit dieser
+Übergabe); sonst kein PR offen. #747: Prüfung gepostet, auf das Wort des Betreibers
+(„Lösen und dann mergen“) von der Prüfsitzung behoben; Nachprüfung, CI, mergen; dann 9.
+Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) von `session_01Y8yGduqNfhRn7AexcZ5VNr`
+holen und auf #746 posten (fehlte um 18:00 UTC), H7/H8 beheben.
 
 ## Aufträge des Betreibers
 
@@ -145,6 +145,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
-  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGduqNfhRn7AexcZ5VNr`,
-  für #745, #746 und #747; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent, Wortlaut in D5.
+  der Grenze): eine Prüfsitzung für mehrere PRs (#745, #746: `session_01Y8yGduqNfhRn7AexcZ5VNr`;
+  #747: `session_01TjisVzJeAGqezmrdsdXGe3`; am Nutzungslimit per `send_message`
+  fortsetzen, nicht erreichbar: eine neue), im Hintergrund warten. Nur ohne
+  `send_message`: Prüf-Agent, Wortlaut in D5.
