@@ -21,7 +21,8 @@ import (
 // newMirrorRoutingTestState builds the minimal ChainState these tests need.
 //
 // db must be non-nil to get past SyncBalancesToEVM's own guard. Marking the
-// mirror dirty is in-memory; the tests themselves never flush.
+// mirror dirty is in-memory; only TestMirrorRoutingTestState_TaktImTest runs
+// a flush step (see below).
 //
 // Der Flush-Arbeiter, den markEVMMirrorDirtyLocked beim ersten Aufruf
 // startet, hat seinen ersten Takt erst nach evmMirrorFlushInterval. Meist ist
