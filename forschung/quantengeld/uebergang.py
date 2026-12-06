@@ -336,10 +336,12 @@ def selbsttest() -> bool:
 
     # 8. Jede Zeile der Tabelle (UEBERGANG.md 3), unabhaengig von zeilen()
     #    hingeschrieben: Name, Angreifer, Pruefgroesse, Fehlerrate je Treffer,
-    #    Urteil (bricht: besteht oefter als ZIEL) und der gedruckte Wert mit
-    #    der Marke „← bricht“, so wie UEBERGANG.md 3 ihn zeigt.
-    soll([_fmt(x) for x in (1.0, 0.0, 2.0 ** -282, 0.099, 2.0 ** -10)] == ["1 (immer)", "0", "2^-282", "0.099", "2^-10"],
-         "Schreibweise der Werte")
+    #    Urteil (bricht: besteht oefter als ZIEL) und die ganze gedruckte Zeile
+    #    mit den Spaltenbreiten 54 und 52 und der Marke „← bricht“, so wie
+    #    UEBERGANG.md 3 sie zeigt. 0.001 und 2^-10 legen die Schwelle der
+    #    Schreibweise (1e-3) von beiden Seiten fest.
+    soll([_fmt(x) for x in (1.0, 0.0, 2.0 ** -282, 0.099, 0.005, 0.001, 2.0 ** -10)]
+         == ["1 (immer)", "0", "2^-282", "0.099", "0.005", "0.001", "2^-10"], "Schreibweise der Werte")
     soll((wk.k_note(4, 1, 1), wk.k_note(4, 3, 5)) == (840, 3472), "Pruefgroessen 840 (1 von 1) und 3472 (3 von 5)")
     if r["ok"]:
         soll((r["k"], r["tol"], f"{r['frei']:.1%}") == (7320, 4, "7.0%"), "Leitung: k 7320, tol 4, frei 7.0%")
@@ -373,9 +375,8 @@ def selbsttest() -> bool:
             soll((weg, wer) == (weg_s, wer_s), f"Tabelle: Zeile {weg} / {wer}, erwartet {weg_s} / {wer_s}")
             soll(math.isclose(p, wert, rel_tol=1e-9, abs_tol=0.0), f"Tabelle: {weg} / {wer}: {_fmt(p)}, erwartet {_fmt(wert)}")
             soll((p > ZIEL) == bricht_s, f"Tabelle: {weg} / {wer}: Urteil {'bricht' if p > ZIEL else 'haelt'}, erwartet das andere")
-            teile = [t_.rstrip() for t_ in z.split(" | ")]
-            soll(teile == [weg_s, wer_s, text_s] and (m in z) == bricht_s,
-                 f"Tabelle gedruckt: {z!r}, erwartet Wert {text_s!r}")
+            soll(z == f"{weg_s:<54} | {wer_s:<52} | {text_s}" and (m in z) == bricht_s,
+                 f"Tabelle gedruckt: {z!r}, erwartet Wert {text_s!r} in Spalten der Breite 54 und 52")
         # tabelle() druckt nach drei Kopfzeilen genau diese Zeilen.
         aus = io.StringIO()
         with contextlib.redirect_stdout(aus):

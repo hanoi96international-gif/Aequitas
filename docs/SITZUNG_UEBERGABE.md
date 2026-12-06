@@ -100,7 +100,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
 - `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`; #748 gemergt
-  (`a39e2d0`). #749 offen (2. Nachprüfung): `UEBERGANG.md`, `uebergang.py`, Betreiberliste
+  (`a39e2d0`). #749 offen (3. Nachprüfung): `UEBERGANG.md`, `uebergang.py`, Betreiberliste
   A15, F1, F2, F7 bis F10. „Alles umsetzen wie es am besten ist“ (06.12.) auf den Plan
   (`UEBERGANG.md` 10): A1 (#749), A2 (lokal fertig), A4, A5; A3 nur Entwurf bis zum Ja (F7).
 - #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge `main` nach #748.
