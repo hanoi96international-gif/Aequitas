@@ -43,6 +43,16 @@ prüft die folgenden Punkte. Das Ergebnis wird veröffentlicht.
     Konsensänderung und einem Deploy mit Freigabe. Einen Schalter zur Laufzeit gibt es nicht
     (`quantenWAbOverride` gilt nur in Tests).
   - Kritische Befunde bitte **sofort** an den Betreiber melden, nicht erst mit dem Bericht.
+- **Eigene Prüfung vom 06.12.2026** (`docs/OFFEN.md`, B1 bis B3; die Abhilfe für B1 und B2
+  braucht einen Stichtag, Betreiberliste E10):
+  - B1: Das Ende eines S-Tokens ist die Buchzeit der letzten Offenlegung. Sie darf bis
+    `quantenWBuchSpiel` (7 Tage + 60 s) vor dem Block liegen. Ein Erzeuger kann so die Frist
+    des Nachweises (P4) schließen, bevor die andere Stelle sie nutzen kann.
+  - B2: Die kurzen Fristen von W und S (600 s für die Antwort, 30 min für die Offenlegung)
+    beginnen ebenfalls bei solchen Buchzeiten.
+  - B3: Die 16 Plätze für lebende Noten und Token laufen nie ab.
+  - **Bitte prüfen:** Gibt es weitere Stellen, an denen eine Frist bei einer Buchzeit
+    beginnt oder endet? Reicht ein kurzes Buchspiel für diese Arten als Abhilfe?
 - **Vorrang haben die Fragen, die das Hauptnetz heute betreffen** (W2 heißt Frage 2 zu
   Variante W, S8 Frage 8 zu Variante S):
   - Variante S (Fragen S1–S7);
