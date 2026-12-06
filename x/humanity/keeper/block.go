@@ -7671,9 +7671,12 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	}
 	// commitOrRollback finalizes dbTx according to success, clearing
 	// activeTx either way so no write after this point accidentally joins
-	// a transaction that's already been resolved. Returns an error if a
-	// commit was attempted and failed (caller must then treat this exactly
-	// like any other hardFailure, including the in-memory restore).
+	// a transaction that's already been resolved. The commit goes through
+	// commitOderNeustart: if it reports an error, its outcome is unknown and
+	// the node restarts under cs.mu without touching memory or the DB
+	// (atomic_abschluss.go). An error comes back only when atomicNeustart is
+	// replaced in a test; the caller then rejects the block without rolling
+	// anything back.
 	// strafeVermerkt: der Block hat eine Doppelsignatur vermerkt
 	// (slash_equivocation). Der Zwischenspeicher der Sperren wird erst NACH
 	// Commit bzw. Rollback erneuert -- vorher laese ein Leser den alten Stand
@@ -7694,7 +7697,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			}
 			return nil
 		}
-		return dbTx.Commit()
+		return commitOderNeustart(dbTx, fmt.Sprintf("Nachspielen Block #%d", block.Height))
 	}
 	hardFailure := false
 	var claimedNullifiers []string
@@ -9143,27 +9146,23 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 
 	// FIX (audit 2026-06-28 full recheck, P0-4): commit dbTx now that every
 	// check has passed — this is the moment every DB write this replay made
-	// actually becomes durable, all together, as one SQL transaction. If
-	// commit itself fails (rare: connection loss, constraint violation the
-	// DB only catches at commit time), Postgres has already rolled the
-	// transaction back server-side — treat it exactly like any other
-	// rollback path: restore in-memory state and reject the block, so
-	// memory and DB can't end up disagreeing about whether this block
-	// applied.
+	// actually becomes durable, all together, as one SQL transaction.
+	// If the commit reports an error, its outcome is unknown: the connection
+	// can drop after Postgres has committed. Rolling memory and DB back then
+	// would write the old state over the committed block (new accounts
+	// deleted, chain_config reset without a version check) -- a mixed state
+	// the next start would load (review of #712, finding 1). So
+	// commitOderNeustart restarts the node right there, under cs.mu, without
+	// touching memory, nullifiers or the DB; the state then comes from the DB,
+	// with or without this block. The branch below runs only when
+	// atomicNeustart is replaced in a test.
 	phBlock.nachlauf = time.Since(phMarkNachSchleife) - phBlock.sammler - phBlock.stateroot
 	phMarkCommit := time.Now()
 	commitErrReplay := commitOrRollback(true)
 	merkeReplayPhase(&rpCommitNanos, phMarkCommit)
 	phBlock.commit = time.Since(phMarkCommit)
 	if commitErr := commitErrReplay; commitErr != nil {
-		dag.state.zurueckrollenOderNeustart(rollbackSnap, fmt.Sprintf("Nachspielen Block #%d nach gescheitertem Commit", block.Height))
-		// context.Background() is correct — see the hardFailure branch's
-		// matching comment above: commitOrRollback already cleared
-		// dag.state.activeTx.
-		for _, n := range claimedNullifiers {
-			dag.state.releaseNullifierLocked(context.Background(), n)
-		}
-		fmt.Printf("[REPLAY] ✗ Block #%d: replay transaction commit failed (rolled back, block rejected): %v\n", block.Height, commitErr)
+		fmt.Printf("[REPLAY] ✗ Block #%d: replay transaction commit reported an error, outcome unknown (not rolled back, block rejected): %v\n", block.Height, commitErr)
 		regulaer = true
 		return false
 	}

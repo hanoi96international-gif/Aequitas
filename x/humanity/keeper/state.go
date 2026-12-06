@@ -5274,13 +5274,15 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 
 	phCommit := time.Now()
 	ab.imCommit = true // ab hier: eine Panik heisst Ausgang unbekannt -> Neustart
-	commitFehler := tx.Commit()
+	// Meldet der Commit einen Fehler, startet commitOderNeustart den Knoten
+	// unter der Sperre neu, ohne zurueckzurollen (Ausgang unbekannt). Der
+	// Zweig darunter laeuft nur, wenn atomicNeustart im Test ersetzt ist.
+	commitFehler := commitOderNeustart(tx, "runAtomicWithOutbox")
 	atomicPhasenStand.notiere(&atomicPhasenStand.commitNs, phCommit)
 	if err := commitFehler; err != nil {
 		cs.setActiveTx(nil)
-		cs.zurueckrollenOderNeustart(snap, "runAtomicWithOutbox nach gescheitertem Commit")
 		ab.entsperren()
-		return fmt.Errorf("commit failed (state mutation rolled back): %w", err)
+		return fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 	ab.abgeschlossen = true
 	cs.setActiveTx(nil)
@@ -5390,11 +5392,12 @@ func (cs *ChainState) runAtomicDistributionWithOutbox(fn func(ctx context.Contex
 	}
 
 	ab.imCommit = true
-	if err := tx.Commit(); err != nil {
+	// Wie in runAtomicWithOutbox: Ein Fehler des Commits startet den Knoten
+	// ohne Zurueckrollen neu; der Zweig laeuft nur im Test.
+	if err := commitOderNeustart(tx, "runAtomicDistributionWithOutbox"); err != nil {
 		cs.setActiveTx(nil)
-		cs.zurueckrollenOderNeustart(snap, "runAtomicDistributionWithOutbox nach gescheitertem Commit")
 		ab.entsperren()
-		return fmt.Errorf("commit failed (state mutation rolled back): %w", err)
+		return fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 	ab.abgeschlossen = true
 	cs.setActiveTx(nil)
@@ -8775,8 +8778,9 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 	// includes all 4 pool addresses (see blockTouchedAddresses) — exactly the
 	// addresses already known (from this same day's earlier fix) to go cold
 	// after a cache eviction or restart. A cold-but-real address was recorded
-	// as existed:false; if the block then hard-failed for ANY reason (or even
-	// just a DB commit error at the end of a successful replay), the
+	// as existed:false; if the block then hard-failed for ANY reason (and,
+	// before a failed commit stopped rolling back -- commitOderNeustart --
+	// even after a DB commit error at the end of a successful replay), the
 	// restoreFromRollbackLocked call below would DELETE FROM chain_accounts
 	// that address's real row — permanently destroying its balance,
 	// tusd_balance, lp_shares, and is_human, as collateral damage from a
