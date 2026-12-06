@@ -886,10 +886,12 @@ func sperrAufruf(st ast.Stmt) (string, string) {
 
 // gepruefteSperre: die Sperren, die die Regel abdeckt -- cs.mu, dag.mu (auch
 // als d.mu), x.state.mu, die Buchfuehrung (w.mu; das Zuruecksetzen nach einer
-// Panik wartet auf sie), offeneVorbehalteMu und cs.penaltyMu (AddPeerBlock
-// nimmt sie beim Pruefen unter dag.mu, ueber IsValidatorSuspended).
+// Panik wartet auf sie), offeneVorbehalteMu, cs.penaltyMu (AddPeerBlock
+// nimmt sie beim Pruefen unter dag.mu, ueber IsValidatorSuspended) und
+// replayedMu (replayedBlocks, replayFailures; das Nachspielen und die
+// Annahme fremder Bloecke nehmen sie).
 func gepruefteSperre(mu string) bool {
-	for _, endung := range []string{"cs.mu", "dag.mu", "state.mu", "cs.penaltyMu"} {
+	for _, endung := range []string{"cs.mu", "dag.mu", "state.mu", "cs.penaltyMu", "replayedMu"} {
 		if strings.HasSuffix(mu, endung) {
 			return true
 		}
@@ -1089,6 +1091,13 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`x.mu.TryLock()`,
 		`if !s[i].mu.TryLock() { return }; defer s[i].mu.Unlock()`, // Index: nicht pruefbar
 		`go func() { if x.mu.TryLock() { arbeit(); x.mu.Unlock() } }()`,
+		// replayedMu (Uebergabe, Schritt 2)
+		`dag.replayedMu.Lock(); x := dag.replayedBlocks[h]; dag.replayedMu.Unlock(); _ = x`,
+		`dag.replayedMu.Lock(); if dag.replayedBlocks[h] { dag.replayedMu.Unlock(); return }; dag.replayedMu.Unlock()`,
+		`d.replayedMu.Lock(); arbeit(); d.replayedMu.Unlock()`,
+		`dag.replayedMu.Lock(); defer s.beiPanik()`,    // beiPanik nur fuer cs.mu
+		`dag.replayedMu.Lock(); defer s.beiPanikDag()`, // beiPanikDag nur fuer dag.mu
+		`defer func() { dag.replayedMu.Lock(); arbeit(); dag.replayedMu.Unlock() }()`,
 	}
 	erlaubt := []string{
 		`cs.mu.Lock(); defer cs.mu.Unlock(); arbeit()`,
@@ -1133,6 +1142,10 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`if !x.mu.TryLock() { return }; defer func() { r := recover(); x.mu.Unlock(); _ = r }()`,
 		`if x.mu.TryLock() { defer x.mu.Unlock(); arbeit() }`,
 		`go func() { if !x.mu.TryLock() { return }; defer x.mu.Unlock() }()`,
+		// replayedMu (Uebergabe, Schritt 2): die Zugriffe auf replayedBlocks
+		// und replayFailures, die Suche in collectUnreplayedAncestors
+		`dag.replayedMu.Lock(); defer dag.replayedMu.Unlock(); return dag.replayedBlocks[h]`,
+		`func() { dag.replayedMu.Lock(); defer dag.replayedMu.Unlock(); dfs(t) }()`,
 	}
 	// Jeder Fund, den ein Fall hier erzeugt, hat eine Abhilfe zu seinem
 	// Zusatz (Nachpruefung von #737, H3).

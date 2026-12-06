@@ -2046,9 +2046,7 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) {
 	if resyncHappened {
 		dag.blocks = make(map[string]*Block)
 		dag.tips = make(map[string]bool)
-		dag.replayedMu.Lock()
-		dag.replayedBlocks = make(map[string]bool)
-		dag.replayedMu.Unlock()
+		dag.nachgespieltLeeren()
 		dag.bootHeight = 0
 		dag.startupTime = time.Now().Unix()
 		// FIX (P0, 2026-07-04 — fourth layer of the same incident): a resync
@@ -3697,9 +3695,7 @@ func (dag *BlockDAG) ProduceBlock() *Block {
 	// fires for it on the next tick.
 	dag.noteProducedHeight(block.Height)
 	// GHOSTDAG already computed above (P1-04); no second call needed.
-	dag.replayedMu.Lock()
-	dag.replayedBlocks[block.Hash] = true
-	dag.replayedMu.Unlock()
+	dag.nachgespieltMerken(block.Hash)
 	dag.letzterEigenerBlock.Store(block.Hash)
 
 	// Remove all parents from tips, add this block as new tip
@@ -7367,33 +7363,14 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		if ok && dag.state != nil && dag.state.registerGeaendert.Swap(false) {
 			dag.state.erzeugerRegisterAuffrischen()
 		}
-		dag.replayedMu.Lock()
-		if ok {
-			delete(dag.replayFailures, block.Hash)
-		} else {
-			f := dag.replayFailures[block.Hash]
-			f.count++
-			f.lastTriedAt = time.Now()
-			dag.replayFailures[block.Hash] = f
-			// Same unbounded-growth guard replayedBlocks already applies at
-			// the end of this function — this map can only grow from genuinely
-			// failing blocks, which should be rare, but "rare, over a
-			// process lifetime of weeks" is still worth bounding.
-			if len(dag.replayFailures) > 50000 {
-				dag.replayFailures = make(map[string]replayFailureState, 1000)
-			}
-		}
-		dag.replayedMu.Unlock()
+		dag.nachspielAusgangMerken(block.Hash, ok)
 	}()
 
 	// Fix 4: Deduplication guard — if this block has already been replayed,
 	// skip it. Prevents double-credits when a block is delivered more than once.
-	dag.replayedMu.Lock()
-	if dag.replayedBlocks[block.Hash] {
-		dag.replayedMu.Unlock()
+	if dag.nachgespieltImSpeicher(block.Hash) {
 		return true // already successfully replayed
 	}
-	dag.replayedMu.Unlock()
 	// FIX (audit 2026-08-16, proven double-credit/double-spend): the
 	// in-memory cache above is periodically wiped wholesale (see
 	// IsBlockReplayedInDB's own comment) and was, until now, the ONLY dedup
@@ -7403,32 +7380,23 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// backstop for exactly the window the cache cannot cover. Checked only on
 	// a cache MISS, so this adds no cost to the common hit path.
 	if cs := dag.state; cs != nil && cs.IsBlockReplayedInDB(block.Hash) {
-		dag.replayedMu.Lock()
-		dag.replayedBlocks[block.Hash] = true // repopulate so the next delivery hits the fast path
-		dag.replayedMu.Unlock()
+		dag.nachgespieltMerken(block.Hash) // repopulate so the next delivery hits the fast path
 		return true
 	}
-	dag.replayedMu.Lock()
 	// Backoff guard (see replayFailures' own comment): force=true is ONLY
 	// repairUnreplayedBlocks, a deliberate, operator-relevant, once-per-restart
 	// retry that must always actually attempt — never rate-limited. Every
 	// other (force=false) caller is a new block arrival that may be re-walking
 	// an ancestor it has already retried recently; skip cheaply instead of
 	// redoing the full transaction loop below.
-	if !force {
-		if fail, exists := dag.replayFailures[block.Hash]; exists {
-			if wait := replayBackoffFor(fail.count); time.Since(fail.lastTriedAt) < wait {
-				// See skippedByBackoff's comment at the top of this function:
-				// a skip must NOT be recorded as a fresh failure, or the
-				// backoff clock resets on every skipped attempt and never
-				// expires (the exact livelock that stranded Contabo2).
-				skippedByBackoff = true
-				dag.replayedMu.Unlock()
-				return false
-			}
-		}
+	if !force && dag.nachspielZurueckgestellt(block.Hash) {
+		// See skippedByBackoff's comment at the top of this function:
+		// a skip must NOT be recorded as a fresh failure, or the
+		// backoff clock resets on every skipped attempt and never
+		// expires (the exact livelock that stranded Contabo2).
+		skippedByBackoff = true
+		return false
 	}
-	dag.replayedMu.Unlock()
 
 	// FIX (double-apply on snapshot bootstrap): a node that imported a
 	// snapshot already has the cumulative effect of every block up to and
@@ -7488,9 +7456,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// doesn't grant any trust itself, it just avoids re-deriving what that
 	// signature check already vouched for.
 	if !force && skipHeight > 0 && block.Height <= skipHeight {
-		dag.replayedMu.Lock()
-		dag.replayedBlocks[block.Hash] = true
-		dag.replayedMu.Unlock()
+		dag.nachgespieltMerken(block.Hash)
 		return true
 	}
 
@@ -9189,16 +9155,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// on. See tx_block_index_async.go.
 	dag.state.IndexBlockTransactionsAsync(block.Height, block.Hash, block.Transactions, block.Timestamp)
 
-	dag.replayedMu.Lock()
-	// FIX 1: Cap the cache to prevent unbounded growth (memory leak).
-	// dag.blocks is the authoritative deduplication store; this is a fast-path cache.
-	if len(dag.replayedBlocks) > 50000 {
-		dag.replayedBlocks = make(map[string]bool, 1000)
-	}
-	// Der Knoten kommt voran -- die Mauer-Zaehlung zuruecksetzen.
-	dag.replayMauer.merkeBlockErfolg()
-	dag.replayedBlocks[block.Hash] = true
-	dag.replayedMu.Unlock()
+	dag.nachspielErfolgMerken(block.Hash)
 	return true
 }
 
@@ -10698,8 +10655,9 @@ func (dag *BlockDAG) collectUnreplayedAncestors(target *Block) []*Block {
 	// Der Inhalt der Schleife ist reine Map-Arithmetik ohne I/O; die Sperre
 	// laenger zu halten kostet Mikrosekunden und spart 2N Erwerbe. Die
 	// Reihenfolge bleibt unveraendert (dag.mu -> replayedMu), es entsteht
-	// also keine neue Verschraenkung.
-	dag.replayedMu.Lock()
+	// also keine neue Verschraenkung. Freigabe mit defer: Paniert die Suche
+	// (etwa an einem Eintrag in dag.blocks mit nil-Block), bleibt replayedMu
+	// nicht liegen.
 	var dfs func(b *Block)
 	dfs = func(b *Block) {
 		for _, ph := range b.ParentHashes {
@@ -10717,8 +10675,11 @@ func (dag *BlockDAG) collectUnreplayedAncestors(target *Block) []*Block {
 			}
 		}
 	}
-	dfs(target)
-	dag.replayedMu.Unlock()
+	func() {
+		dag.replayedMu.Lock()
+		defer dag.replayedMu.Unlock()
+		dfs(target)
+	}()
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Height != result[j].Height {
 			return result[i].Height < result[j].Height
@@ -10959,8 +10920,5 @@ func (dag *BlockDAG) nachAussen(b *Block) bool {
 	if !b.NichtNachgespielt {
 		return true
 	}
-	dag.replayedMu.Lock()
-	ok := dag.replayedBlocks[b.Hash]
-	dag.replayedMu.Unlock()
-	return ok
+	return dag.nachgespieltImSpeicher(b.Hash)
 }
