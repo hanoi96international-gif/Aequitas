@@ -94,11 +94,19 @@ Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu, externe
 Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
+## Quantengeld (eigene Sitzung, parallel seit 06.12.)
+
+„Eine andere Sitzung arbeitet parallel weiter / Wir kümmern uns ums Quantengeld“ (06.12.):
+`session_011TNNxD5f9V4UyDzEBuxwpQ`, Zweig `claude/quantengeld-o8l2yt`. Offen: #748
+(Kommentare, Messdatei; B1 bis B3 in `OFFEN.md`, Entscheidungen E10, E11). Weiter in
+`forschung/`: Abhilfe für B1/B2 und W8, Weg C (C2b-2b-3c Teil 2), Preprint. Kern und App nur
+als Fehlerkorrektur oder mit Ausnahme vom Feature-Stopp.
+
 ## Angehalten (nicht weiterbauen)
 
 - **Stichtag Mitbestimmung (15.12.2026):** `9220d3ab` nur auf
   `origin/claude/trusting-johnson-ixavz5`; Feature-Stopp, auf `main` schlafend.
-- Quantengeld (Wege B und C), Iris-Station, PQ Stufe 1: Betreiberliste F.
+- Iris-Station, PQ Stufe 1: Betreiberliste F. Quantengeld: eigener Abschnitt oben.
 
 ## Arbeitsweise (vom Betreiber festgelegt)
 
