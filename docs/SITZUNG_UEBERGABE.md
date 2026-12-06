@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 14:40 UTC. Offen nur #743 (Doku nach #741, übernimmt #742, dazu drei
+Stand: 06.12.2026, 15:00 UTC. Offen nur #743 (Doku nach #741, übernimmt #742, dazu drei
 Testskripte mit freiem Port); in Aequitas-App, biometric, proof-server keiner. CI und
 Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, 2b, der Stapel (unten).
 
@@ -62,10 +62,10 @@ Reihenfolge: 2a, 2b, `ProduceBlock` (`OFFEN.md`, 06.12.), 9 (`goexit`), 5a bis 5
 weg; Patches an den Betreiber (D6), sonst neu bauen.
 
 2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut (a: `replayedMu` mit `defer`; b:
-   Neustart unter `replayMu` nach Panik oder Goexit). Beim Betreiber (D6): die zwei
-   Patches und `uebergabe_2a_2b.tar.gz` (Commits, Entwürfe, Gegenproben, Läufe).
-   Vor dem PR: Entwürfe an `main` anpassen (sie nennen `c73cc366`); `db-tests` lokal
-   grün auf `c73cc366`, auf `main` laufen Nachbau und Gegenproben (Go 1.27.4 ist da).
+   Neustart unter `replayMu` nach Panik oder Goexit). Auf `main` nach #741 lokal grün
+   (06.12. nachmittags): `test`-Job, `db-tests`-Nachbau (a 2993, b 2999 Tests), `-race`;
+   Gegenproben rot (a 8 von 8, b 11 von 11). Patches mit fertigem Commit-Text und
+   `uebergabe_2a_2b.tar.gz` (Entwürfe, Skripte) beim Betreiber (D6). Nach #743: PR 2a.
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
