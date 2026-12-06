@@ -301,7 +301,7 @@ func StarteLeitung(dag *BlockDAG, cs *ChainState, selfURL string) *Leitung {
 		l.SetzeURL(a, u)
 	}
 	// Die Mitglieder als Sync-Peers (peer_vorrat.go) -- nicht nur die Seeds.
-	dag.leitungPeersZiehen(l)
+	leitungPeersZiehenStarten(dag, l)
 	validatorIPsFrei(l)
 
 	cs.leitung.Store(l)

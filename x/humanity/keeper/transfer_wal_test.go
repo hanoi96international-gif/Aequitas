@@ -582,10 +582,28 @@ func TestTransferConcurrentWAL_ViaTransferAtomic_RingConservesBalance(t *testing
 // "leftover state is picked up later" precedent. Simulated by closing
 // cs.db out from under an already-populated queue, which makes the flush's
 // own Begin() fail deterministically.
+//
+// Der Flush-Arbeiter (gestartet schon beim Bau des Zustands, siehe
+// starteWALKompaktierung) leert dieselbe Schlange nebenher. Fiel sein Takt
+// zwischen die Ueberweisung und das Zaehlen, war die Schlange leer und der
+// Test rot, ohne dass etwas verloren ging (erster db-tests-Lauf von #737,
+// Testbefund vom 06.12.2026). Darum haelt der Test den Arbeiter vor der
+// Ueberweisung an und leert die Schlange nur selbst. Damit ein fehlender
+// Stopp sicher auffaellt statt nur zufaellig: Der Takt laeuft hier mit 1 ms,
+// und vor dem Zaehlen wartet der Test zehn Takte.
 func TestFlushWALBatch_FailureRequeuesForRetry(t *testing.T) {
+	altTakt := walFlushInterval
+	walFlushInterval = time.Millisecond // liest der Arbeiter bei seinem Start
+	t.Cleanup(func() { walFlushInterval = altTakt })
+
 	dir := t.TempDir()
 	truncateDistTestTables(t)
 	cs := newWALTestState(t, filepath.Join(dir, "test.wal"))
+	// Erst sicher starten, dann anhalten: Ein Stopp vor dem Start bliebe
+	// wirkungslos, und der Start beim ersten Einreihen liesse sich danach
+	// nicht mehr anhalten (walFlushStopOnce ist dann verbraucht).
+	cs.ensureWALFlushWorkerStarted()
+	cs.stopWALFlushWorkerForTest()
 	from := distTestAddr(830)
 	to := distTestAddr(831)
 	seedConcurrentTestAccount(t, cs, from, 100, time.Now().Unix())
@@ -594,12 +612,13 @@ func TestFlushWALBatch_FailureRequeuesForRetry(t *testing.T) {
 	if _, _, applied, err := cs.transferConcurrentWAL(from, to, 10, Transaction{Type: "transfer", Wallet: from, To: to, Amount: 10, TxHash: "0xretry1"}); !applied || err != nil {
 		t.Fatalf("transfer: applied=%v err=%v", applied, err)
 	}
+	time.Sleep(10 * time.Millisecond) // zehn Takte des Arbeiters, liefe er noch
 
 	cs.walFlushMu.Lock()
 	queueLenBefore := len(cs.walFlushQueue)
 	cs.walFlushMu.Unlock()
 	if queueLenBefore != 1 {
-		t.Fatalf("test setup bug: want 1 queued item, got %d", queueLenBefore)
+		t.Fatalf("test setup bug: want 1 queued item, got %d (leert der Flush-Arbeiter noch mit?)", queueLenBefore)
 	}
 
 	badDB := cs.db
