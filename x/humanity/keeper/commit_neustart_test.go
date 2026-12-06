@@ -238,21 +238,28 @@ func TestNachspielen_CommitGeschahMitFehlerOhneMischstand_RealDB(t *testing.T) {
 }
 
 // commitRuecknahmen: Aufrufe, die Speicher oder Datenbank auf einen
-// Schnappschuss zuruecksetzen oder einen Nullifier freigeben.
+// Schnappschuss zuruecksetzen, einen Nullifier freigeben, eine Transaktion
+// verwerfen oder accountSetXOR zuruecknehmen (die Schnellpfade).
 var commitRuecknahmen = map[string]bool{
 	"zurueckrollenOderNeustart":    true,
 	"restoreFromRollback":          true,
 	"restoreFromRollbackLocked":    true,
 	"restoreFromRollbackLockedCtx": true,
 	"releaseNullifierLocked":       true,
+	"Rollback":                     true,
+	"abortWithRollback":            true,
+	"revertAccountSetXOR":          true,
+	"revertLeaves":                 true,
+	"xorInto":                      true,
 }
 
 // Am Quelltext: Wer einen Schnappschuss fuer das Zurueckrollen nimmt
 // (snapshotForRollbackLocked), haelt cs.mu und veraendert den Speicher vor
-// dem Commit. Er committet nur ueber commitOderNeustart, nie direkt ueber
-// Commit oder txCommit, und nach dem Commit steht kein Zurueckrollen und
-// keine Freigabe eines Nullifiers. Als Commit gilt ein Aufruf von
-// commitOderNeustart oder einer lokalen Funktion, die es ruft
+// dem Commit; wer schnellpfadFenster nutzt (die Schnellpfade), hat vor dem
+// Commit accountSetXOR veraendert. Beide committen nur ueber
+// commitOderNeustart, nie direkt ueber Commit oder txCommit, und nach dem
+// Commit steht keiner der Aufrufe aus commitRuecknahmen. Als Commit gilt ein
+// Aufruf von commitOderNeustart oder einer lokalen Funktion, die es ruft
 // (commitOrRollback in replayTransactions), ausser mit dem Argument false.
 // txCommit ruft nur commitOderNeustart, und nur Tests weisen es neu zu.
 //
@@ -312,7 +319,9 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 				}
 				return true
 			})
-			var schnappschuss bool
+			// geprueft: die Funktion nimmt einen Schnappschuss oder nutzt
+			// schnellpfadFenster.
+			var geprueft bool
 			var commitPos token.Pos
 			type aufruf struct {
 				name string
@@ -320,6 +329,11 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 			}
 			var aufrufe []aufruf
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if cl, ok := n.(*ast.CompositeLit); ok {
+					if id, ok := cl.Type.(*ast.Ident); ok && id.Name == "schnellpfadFenster" {
+						geprueft = true
+					}
+				}
 				c, ok := n.(*ast.CallExpr)
 				if !ok {
 					return true
@@ -334,7 +348,7 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 				aufrufe = append(aufrufe, aufruf{callee, c.Pos()})
 				switch {
 				case callee == "snapshotForRollbackLocked":
-					schnappschuss = true
+					geprueft = true
 				case callee == "txCommit" && name != "commitOderNeustart":
 					funde = append(funde, fs.Position(c.Pos()).String()+": "+name+" ruft txCommit direkt")
 				case callee == "commitOderNeustart" || commitHuellen[callee] && !argumentFalse(c):
@@ -344,12 +358,12 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 				}
 				return true
 			})
-			if !schnappschuss {
+			if !geprueft {
 				continue
 			}
 			for _, a := range aufrufe {
 				if a.name == "Commit" {
-					funde = append(funde, fs.Position(a.pos).String()+": "+name+" nimmt einen Schnappschuss und committet direkt, nicht ueber commitOderNeustart")
+					funde = append(funde, fs.Position(a.pos).String()+": "+name+" veraendert den Speicher vor dem Commit und committet direkt, nicht ueber commitOderNeustart")
 				}
 			}
 			if commitPos == 0 {
@@ -367,7 +381,8 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 	for _, f := range funde {
 		t.Error(f)
 	}
-	for _, n := range []string{"BlockDAG.replayTransactions", "ChainState.runAtomicDistributionWithOutbox", "ChainState.runAtomicWithOutbox"} {
+	for _, n := range []string{"BlockDAG.replayTransactions", "ChainState.runAtomicDistributionWithOutbox", "ChainState.runAtomicWithOutbox",
+		"ChainState.processTransferBatchConcurrent", "ChainState.registerHumanConcurrent", "ChainState.transferConcurrent"} {
 		if !ueberHelfer[n] {
 			t.Errorf("%s committet nicht (mehr) ueber commitOderNeustart -- liest die Pruefung noch die richtige Stelle?", n)
 		}

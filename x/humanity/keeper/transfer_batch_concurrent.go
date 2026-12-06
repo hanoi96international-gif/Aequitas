@@ -104,7 +104,9 @@ const parallelBatchPoolSize = 4
 // all-or-nothing case where one member's business-logic failure
 // (insufficient balance, self-transfer, invalid amount) fails every member
 // in the batch, the same contract processTransferBatch's own comment
-// documents.
+// documents. If the commit itself reports an error, the node restarts
+// instead (commitOderNeustart) and no member gets a result; only in tests
+// does every member get the commit error.
 func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchRequest) (handled bool) {
 	// Ab der Aktivierung der Unternehmensregeln (wirtschaft.go) laeuft jede
 	// Ueberweisung ueber transferMutateLocked -- die Regeln stehen dort und
@@ -195,6 +197,13 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		return false
 	}
 	defer unlock()
+	// Nach unlock() angemeldet, laeuft es davor und vor dem recover am
+	// Anfang: Paniert es vom Beginn der Transaktion an, bis der Speicher
+	// wieder zur Datenbank passt, startet der Knoten unter allen Shard-Sperren
+	// neu (schnellpfadFenster), statt die Panik als Fehler jeder Ueberweisung
+	// zu melden.
+	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
+	defer w.beiPanik()
 
 	// Mutate scratch COPIES, never the live accounts, until every DB write
 	// and the commit itself have succeeded — mirrors transferConcurrent's
@@ -255,6 +264,7 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		failWholeBatch(batch, fmt.Errorf("could not begin concurrent batch transaction: %w", err))
 		return true
 	}
+	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 
 	accsToSave := make([]*AccountState, 0, len(scratch))
@@ -264,7 +274,9 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	// revertLeaves undoes accountSetXOR's contribution from whichever
 	// accounts saveAccountsToDBBatchCtx's internal loop actually folded in
 	// (its own updateAccountLeafLocked call, per successfully-saved
-	// account) before this batch aborts for any reason after that point —
+	// account) before this batch aborts for any reason after that point and
+	// before the commit (after a commit error nothing is undone: the node
+	// restarts, commitOderNeustart) —
 	// the leafHash-changed comparison is exactly the signal
 	// saveAccountsToDBBatchCtx's own success path already depends on, so
 	// it reliably distinguishes "this account's DB write and leaf update
@@ -284,6 +296,7 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	if err := cs.saveAccountsToDBBatchCtx(ctx, accsToSave); err != nil {
 		tx.Rollback()
 		revertLeaves()
+		w.schliessen()
 		failWholeBatch(batch, fmt.Errorf("could not batch-save %d account(s): %w", len(accsToSave), err))
 		return true
 	}
@@ -300,19 +313,18 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	if err := savePendingTxsBatchExec(cs.dbExecCtx(ctx), pendingTxs); err != nil {
 		tx.Rollback()
 		revertLeaves()
+		w.schliessen()
 		failWholeBatch(batch, fmt.Errorf("could not batch-insert %d outbox row(s): %w", len(pendingTxs), err))
 		return true
 	}
 
-	if err := tx.Commit(); err != nil {
-		// Postgres has already rolled the transaction back server-side on
-		// a failed commit (same reasoning as runAtomicWithOutbox's and
-		// transferConcurrent's own commit-failure handling) — no explicit
-		// tx.Rollback() call here, but the accountSetXOR side effects of
-		// whichever scratch saves already succeeded above still need
-		// undoing.
-		revertLeaves()
-		failWholeBatch(batch, fmt.Errorf("commit failed: %w", err))
+	// Meldet der Commit einen Fehler, ist sein Ausgang unbekannt:
+	// commitOderNeustart startet den Knoten unter allen Shard-Sperren neu,
+	// ohne accountSetXOR oder die Datenbank anzufassen. Der Zweig darunter
+	// laeuft nur, wenn atomicNeustart im Test ersetzt ist.
+	if err := commitOderNeustart(tx, "processTransferBatchConcurrent"); err != nil {
+		w.schliessen()
+		failWholeBatch(batch, fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err))
 		return true
 	}
 
@@ -330,6 +342,7 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	touchedAddrs = append(touchedAddrs, validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr)
 	cs.syncBalanceLocked(V7_CONTRACT_ADDR, touchedAddrs...)
 	cs.save()
+	w.schliessen()
 	fmt.Printf("[STATE] ✓ Batch committed: %d transfer(s), %d account(s) updated (parallel)\n", len(batch), len(accsToSave))
 
 	for i, req := range batch {
