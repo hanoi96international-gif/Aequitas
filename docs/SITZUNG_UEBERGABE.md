@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 13:08 UTC. Offen nur #742 (Übergabe nach #741, nur Doku),
-sonst kein PR in Aequitas und Aequitas-App. Ist #742 offen: CI und Prüfung
-abwarten, Befunde beheben, mergen. Weiter: 2a, dann 2b, dann der Stapel (unten).
+Stand: 06.12.2026, 13:38 UTC. Offen nur #742 (Doku nach #741); in Aequitas-App keiner,
+biometric und proof-server ohne Zugriff (11:08 UTC: keiner). Ist #742 offen: CI und
+Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, 2b, der Stapel (unten).
 
 ## Aufträge des Betreibers
 
@@ -61,11 +61,11 @@ Reihenfolge: 2a, 2b, `ProduceBlock` (`OFFEN.md`, 06.12.), 9 (`goexit`), 5a bis 5
 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
 weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren**, zwei Kern-PRs, fertig bis auf PR, Prüfung und Merge.
-   Beim Betreiber (D6): `schritt2a.patch`, `schritt2b.patch`, `uebergabe_2a_2b.tar.gz`
-   (beide Commits auf `main` nach #741, PR-Entwürfe, Prüfauftrag, Gegenproben,
-   Läufe; `LIESMICH.txt`). a: `replayedMu` überall mit `defer`. b: Neustart unter
-   `replayMu` nach Panik oder Goexit in `AddPeerBlock` und der Reparatur.
+2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut (a: `replayedMu` mit `defer`; b:
+   Neustart unter `replayMu` nach Panik oder Goexit). Beim Betreiber (D6): die zwei
+   Patches und `uebergabe_2a_2b.tar.gz` (Commits, Entwürfe, Gegenproben, Läufe).
+   Vor dem PR: Entwürfe an `main` anpassen (sie nennen `c73cc366`); `db-tests` lokal
+   grün auf `c73cc366`, auf `main` nicht fertig (ohne Go 1.27.4 zählt die CI, D5).
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -118,7 +118,6 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR
   behoben und nachgeprüft (05.12.). Lokale Commits, die nicht auf den Zweig
   können, sofort als Patch an den Betreiber (ein neuer Container hat sie nicht).
-  Prüfsitzungen am Nutzungslimit (`get_session`) per `send_message` fortsetzen.
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
@@ -147,4 +146,5 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
   der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGdrA5CQd1snGvrWSG3X`;
-  nicht erreichbar: eine neue anlegen), im Hintergrund warten.
+  am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine neue), im
+  Hintergrund warten. Ohne `send_message` (#742, 2a, 2b): Prüf-Agent, Wortlaut in D5.
