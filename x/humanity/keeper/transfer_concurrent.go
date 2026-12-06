@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -49,8 +50,13 @@ import (
 //     a pool address, no DB, etc.) — the caller MUST fall back to the slow
 //     path. err is always nil in this case; nothing was attempted.
 //   - applied=true, err!=nil: the fast path genuinely ran and genuinely
-//     failed (insufficient balance, a real DB error) — a real error for
-//     the caller to surface, not a "try the slow path" signal.
+//     failed (insufficient balance, a real DB error before the commit) — a
+//     real error for the caller to surface, not a "try the slow path"
+//     signal. If the commit itself reports an error, the node restarts
+//     instead (commitOderNeustart); that error comes back only in tests.
+//     A commit that surely wrote nothing (errNichtFestgeschrieben) is the
+//     exception: it is undone like an error before the commit, and its
+//     error comes back.
 //   - applied=true, err==nil: success.
 //
 // WIRED IN as of this commit: TransferAtomic tries this first, ahead of the
@@ -142,6 +148,11 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 		return 0, 0, false, nil // one or both shards contended -- let the batcher have it
 	}
 	defer unlock()
+	// Nach unlock() angemeldet, laeuft es davor: Paniert es vom Beginn der
+	// Transaktion an, bis der Speicher wieder zur Datenbank passt, startet der
+	// Knoten unter beiden Shard-Sperren neu (schnellpfadFenster).
+	w := &schnellpfadFenster{wo: "transferConcurrent"}
+	defer w.beiPanik()
 
 	fromAcc, ok := cs.accounts.GetLocked(from)
 	if !ok {
@@ -174,6 +185,7 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	if err != nil {
 		return 0, 0, true, fmt.Errorf("could not begin concurrent transfer transaction: %w", err)
 	}
+	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 
 	// Mutate scratch COPIES, never the live fromAcc/toAcc pointers, until
@@ -184,7 +196,10 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	// field, folded in the moment a save succeeds, independent of which
 	// struct pointer was passed to it) — revertAccountSetXOR below undoes
 	// exactly that, for exactly the account(s) whose scratch save already
-	// succeeded, whenever this function bails out after that point.
+	// succeeded, whenever this function bails out after that point and
+	// before the commit, or after a commit that surely wrote nothing
+	// (errNichtFestgeschrieben). After any other commit error nothing is
+	// undone: the node restarts (commitOderNeustart).
 	fromScratch := *fromAcc
 	toScratch := *toAcc
 	fromLeafBefore := fromAcc.leafHash
@@ -206,6 +221,7 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 		if toSaved {
 			revertAccountSetXOR(toScratch.leafHash, toLeafBefore)
 		}
+		w.schliessen()
 	}
 
 	fromScratch.Balance = fromScratch.Balance.Sub(NewDecimal(amount)).Sub(NewDecimal(gebuehr))
@@ -239,15 +255,19 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 		return 0, 0, true, fmt.Errorf("could not queue outbox tx: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		// Postgres has already rolled the transaction back server-side on
-		// a failed commit (same reasoning as runAtomicWithOutbox's own
-		// commit-failure handling) — no explicit tx.Rollback() call here,
-		// but the accountSetXOR side effects of both successful scratch
-		// saves above still need undoing.
-		revertAccountSetXOR(fromScratch.leafHash, fromLeafBefore)
-		revertAccountSetXOR(toScratch.leafHash, toLeafBefore)
-		return 0, 0, true, fmt.Errorf("commit failed: %w", err)
+	// Meldet der Commit einen Fehler, ist sein Ausgang in der Regel
+	// unbekannt: commitOderNeustart startet den Knoten unter beiden
+	// Shard-Sperren neu, ohne accountSetXOR oder die Datenbank anzufassen; der
+	// Zweig danach laeuft nur, wenn atomicNeustart im Test ersetzt ist. Mit
+	// errNichtFestgeschrieben ist sicher nichts festgeschrieben: zuruecknehmen
+	// wie vor dem Commit.
+	if err := commitOderNeustart(tx, "transferConcurrent"); err != nil {
+		if errors.Is(err, errNichtFestgeschrieben) {
+			abortWithRollback()
+			return 0, 0, true, fmt.Errorf("commit failed, nothing committed (state mutation rolled back): %w", err)
+		}
+		w.schliessen()
+		return 0, 0, true, fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 
 	// Commit succeeded — publish the mutated state to the live accounts.
@@ -258,6 +278,7 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	*toAcc = toScratch
 
 	cs.markEVMMirrorDirtyForAddrsLocked(from, to)
+	w.schliessen()
 	return 0, 0, true, nil
 }
 
