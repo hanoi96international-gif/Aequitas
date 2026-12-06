@@ -98,9 +98,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 „Eine andere Sitzung arbeitet parallel weiter / Wir kümmern uns ums Quantengeld“ (06.12.):
 `session_011TNNxD5f9V4UyDzEBuxwpQ`, Zweig `claude/quantengeld-o8l2yt`. Offen: #748
-(Kommentare, Messdatei; B1 bis B3 in `OFFEN.md`, Entscheidungen E10, E11). Weiter in
-`forschung/`: Abhilfe für B1/B2 und W8, Weg C (C2b-2b-3c Teil 2), Preprint. Kern und App nur
-als Fehlerkorrektur oder mit Ausnahme vom Feature-Stopp.
+(Kommentare, Messdatei; B1 bis B3 in `OFFEN.md`, Entscheidungen E10, E11; Entwurf der Abhilfe
+in `forschung/quantengeld/OFFEN.md`, Abschnitt F). Prüfsitzung `session_011TNNxCj8cezvJJDnKUBaG5`
+prüft den Kopf `760f460`; ihr Text (zwischen `===KOMMENTAR-ANFANG===` und `-ENDE===`) kommt per
+Nachricht oder steht in ihren Ereignissen. Ihn unverändert mit Herkunft posten, jeden Punkt
+beheben (die schon bekannten behebt `4d3e9fd`), Nachprüfung, CI grün, dann mergen.
+Weiter in `forschung/`: W8, Weg C (C2b-2b-3c Teil 2), Preprint. Kern und App nur als
+Fehlerkorrektur oder mit Ausnahme vom Feature-Stopp.
 
 ## Angehalten (nicht weiterbauen)
 
