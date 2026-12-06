@@ -38,8 +38,11 @@ package keeper
 // der echten Zeit zurueckhalten (Knoten pruefen nur "nicht in der Zukunft"
 // und "nicht vor den Eltern"). Dann laege die feste Runde schon in der
 // Vergangenheit, und C1 mit Ausgeber koennte ein guenstiges Los waehlen. Das
-// ist von aussen sichtbar (Blockzeit gegen drand-Zeit); die Wache prueft es
-// seit B2d (blockzeit_waechter.go).
+// ist von aussen sichtbar: Seit B2d meldet der Knoten die Zeit seines
+// neuesten Blocks (blockzeit_waechter.go, /api/health/combined), und die
+// Wache (.github/wache_pruefung.py) vergleicht sie mit ihrer eigenen Uhr.
+// Sie erkennt eine zurueckgehaltene Blockzeit nur; verhindern kann sie sie
+// nicht.
 
 import (
 	"context"

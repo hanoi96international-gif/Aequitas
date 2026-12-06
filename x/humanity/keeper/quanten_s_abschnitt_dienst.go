@@ -40,6 +40,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	ethcrypto "github.com/ethereum/go-ethereum/crypto"
@@ -241,7 +242,10 @@ func (m *quantenSMessDatei) abschnitt(y []int) ([]int, []int, []int, string, err
 	var in quantenSMessDateiInhalt
 	dec := json.NewDecoder(bytes.NewReader(roh))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&in); err != nil || len(in.Abschnitte) > quantenSMessAbschnitteMax {
+	// Folgt dem Objekt ein weiterer Wert, wird die Datei abgewiesen
+	// (dec.More, wie im Verzeichnis); er ginge sonst beim Zurueckschreiben
+	// verloren.
+	if err := dec.Decode(&in); err != nil || dec.More() || len(in.Abschnitte) > quantenSMessAbschnitteMax {
 		return nil, nil, nil, "", quantenWFehler("Messquelle unlesbar")
 	}
 	soll := qsBitsText(y)
@@ -276,8 +280,7 @@ func (m *quantenSMessDatei) abschnitt(y []int) ([]int, []int, []int, string, err
 
 // quantenSMessDateiLesen: nur eine gewoehnliche Datei (eine FIFO bliebe beim
 // Oeffnen haengen, ein Geraet liefert ohne Ende), und davon hoechstens
-// quantenSMessDateiMax Byte. Eine groessere Datei wird abgewiesen, ohne sie
-// ganz zu lesen.
+// quantenSMessDateiMax Byte (quantenSMessLesen).
 func quantenSMessDateiLesen(pfad string) ([]byte, error) {
 	info, err := os.Stat(pfad)
 	if err != nil {
@@ -286,16 +289,45 @@ func quantenSMessDateiLesen(pfad string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, quantenWFehler("Messquelle ist keine gewoehnliche Datei")
 	}
-	f, err := os.Open(pfad)
+	return quantenSMessLesen(pfad, info, quantenSMessDateiMax)
+}
+
+// quantenSMessLesen: liest hoechstens grenze Byte aus pfad, wenn dort noch die
+// gewoehnliche Datei liegt, die info beschreibt (os.Stat oder os.Lstat des
+// Aufrufers, der die Dateiart schon geprueft hat). Eine groessere Datei wird
+// abgewiesen, ohne sie ganz zu lesen. Beide Messquellen lesen so: die Datei
+// (quantenSMessDateiLesen) und jeder Eintrag im Verzeichnis.
+//
+// Die Dateiart wird damit zweimal geprueft: vom Aufrufer am Pfad, damit eine
+// FIFO oder ein Geraet in der Regel gar nicht erst geoeffnet wird, und hier
+// am offenen Handle, das auch dieselbe Datei sein muss. Wurde der Pfad
+// dazwischen ausgetauscht, wird nichts gelesen.
+//
+// O_NONBLOCK: Liegt am Pfad inzwischen eine FIFO, kehrt das Oeffnen sofort
+// zurueck, statt auf einen Schreiber zu warten. Der Aufrufer haelt seine
+// Sperre; ein Warten hielte jeden weiteren Abschnitt des Dienstes an. Fuer
+// eine gewoehnliche Datei hat das Flag keine Wirkung. O_NOCTTY: Ein Terminal
+// am Pfad wird nicht zum steuernden Terminal des Knotens. Beide Flags wirken
+// unter Unix; unter Windows laesst Go sie aus.
+//
+// Ein Geraet, das erst nach der Pruefung des Aufrufers an den Pfad kam, wird
+// geoeffnet, aber nicht gelesen. Den Pfad austauschen kann nur, wer im
+// Verzeichnis der Messquelle schreiben darf.
+func quantenSMessLesen(pfad string, info os.FileInfo, grenze int64) ([]byte, error) {
+	f, err := os.OpenFile(pfad, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return nil, quantenWFehler("Messquelle nicht lesbar")
 	}
 	defer f.Close()
-	roh, err := io.ReadAll(io.LimitReader(f, quantenSMessDateiMax+1))
+	offen, err := f.Stat()
+	if err != nil || !offen.Mode().IsRegular() || !os.SameFile(info, offen) {
+		return nil, quantenWFehler("Messquelle ausgetauscht")
+	}
+	roh, err := io.ReadAll(io.LimitReader(f, grenze+1))
 	if err != nil {
 		return nil, quantenWFehler("Messquelle nicht lesbar")
 	}
-	if len(roh) > quantenSMessDateiMax {
+	if int64(len(roh)) > grenze {
 		return nil, quantenWFehler("Messquelle zu gross")
 	}
 	return roh, nil
