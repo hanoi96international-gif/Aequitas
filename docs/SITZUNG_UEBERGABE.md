@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 14:00 UTC. Offen nur #743 (Doku nach #741, übernimmt #742); in
-Aequitas-App, biometric und proof-server keiner. Ist #743 offen: CI und
+Stand: 06.12.2026, 14:21 UTC. Offen nur #743 (Doku nach #741, übernimmt #742, dazu drei
+Testskripte mit freiem Port); in Aequitas-App, biometric, proof-server keiner. CI und
 Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, 2b, der Stapel (unten).
 
 ## Aufträge des Betreibers
