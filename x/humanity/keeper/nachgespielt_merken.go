@@ -2,9 +2,11 @@ package keeper
 
 import "time"
 
-// Zugriffe auf dag.replayedBlocks und dag.replayFailures, beide unter
-// dag.replayedMu. Jede Funktion hier nimmt die Sperre und gibt sie mit defer
-// frei: Paniert etwas darunter, bleibt sie nicht liegen. Darunter steht nur
+// Zugriffe auf dag.replayedBlocks und dag.replayFailures nach dem Start,
+// beide unter dag.replayedMu (NewBlockchain fuellt replayedBlocks vorher ohne
+// Sperre, solange noch keine andere Goroutine laeuft). Jede Funktion hier
+// nimmt die Sperre und gibt sie mit defer frei: Paniert etwas darunter,
+// bleibt sie nicht liegen. Darunter steht nur
 // Arbeit an diesen zwei Maps und die Mauer-Zaehlung (replay_mauer.go), kein
 // Zustand der Kette. Ob eine Panik einen Neustart braucht, entscheidet die
 // aeussere Sperre des Aufrufers (etwa state.mu in replayTransactions).

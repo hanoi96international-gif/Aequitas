@@ -44,6 +44,43 @@ func TestReplayBackoff_SkipDoesNotResetClock(t *testing.T) {
 	}
 }
 
+// Die Reparatur nach dem Start (repairUnreplayedBlocks, force=true) wird nie
+// zurueckgestellt: Auch mitten im Wartefenster eines Fehlschlags ist ihr
+// Aufruf ein echter Versuch (Pruefungen von #744: H1 der ersten, N1 der
+// zweiten). Derselbe Eintrag wie im Test oben: Ohne force wird der Aufruf
+// zurueckgestellt und laesst den Eintrag, wie er ist; mit force laeuft er.
+// Ein leerer Block spielt hier sauber nach, also loescht der Erfolg den
+// Eintrag.
+func TestReplayBackoff_ReparaturWirdNieZurueckgestellt(t *testing.T) {
+	dag, _ := newDeterminismTestDAG()
+	block := &Block{Hash: "0xreparatur", Height: 44}
+
+	zuletzt := time.Now().Add(-1 * time.Second)
+	dag.replayedMu.Lock()
+	dag.replayFailures[block.Hash] = replayFailureState{count: 1, lastTriedAt: zuletzt}
+	dag.replayedMu.Unlock()
+
+	if ok := dag.replayTransactions(block, false); ok {
+		t.Fatal("ohne force wurde der Aufruf im Wartefenster nicht zurueckgestellt")
+	}
+	dag.replayedMu.Lock()
+	vorher, exists := dag.replayFailures[block.Hash]
+	dag.replayedMu.Unlock()
+	if !exists || vorher.count != 1 || !vorher.lastTriedAt.Equal(zuletzt) {
+		t.Fatalf("der zurueckgestellte Aufruf hat den Eintrag veraendert: %+v (vorhanden: %v)", vorher, exists)
+	}
+
+	if ok := dag.replayTransactions(block, true); !ok {
+		t.Fatal("die Reparatur (force) wurde im Wartefenster zurueckgestellt -- sie muss immer echt versuchen")
+	}
+	dag.replayedMu.Lock()
+	_, exists = dag.replayFailures[block.Hash]
+	dag.replayedMu.Unlock()
+	if exists {
+		t.Fatal("nach dem echten Versuch der Reparatur steht der Fehlschlag noch in replayFailures")
+	}
+}
+
 // TestReplayBackoff_ExpiredWindowAllowsRealRetry complements the test above:
 // once the backoff HAS elapsed, the attempt must actually proceed past the
 // guard — and, as a real attempt, it must CHANGE the failure record (an

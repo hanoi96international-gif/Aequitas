@@ -17,7 +17,7 @@ func replayedFrei(t *testing.T, dag *BlockDAG) {
 }
 
 // MISSBRAUCH: Paniert ein Zugriff unter replayedMu (hier an einer Map, die
-// fehlt, oder an einem Vorfahren ohne Block in dag.blocks), ist replayedMu
+// fehlt, oder an einem Eintrag in dag.blocks mit nil-Block), ist replayedMu
 // danach frei, und die Panik geht weiter nach oben. Vorher blieb die Sperre
 // liegen.
 func TestReplayedMu_PanikGibtFrei(t *testing.T) {
