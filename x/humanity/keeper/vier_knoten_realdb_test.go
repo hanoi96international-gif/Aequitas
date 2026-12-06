@@ -63,6 +63,10 @@ import (
 //     Tests) in einer anhaltbaren Schleife mit demselben Rumpf wie
 //     leitungSchleife -- ohne Kappungen/Vorbehalte/Leistungsproben, die hinter
 //     schlafenden Stichtagen liegen.
+//   - Das Ziehen der Leitungsmitglieder als Sync-Peers laeuft ueber
+//     leitungPeersZiehenStarten in einer anhaltbaren Schleife mit demselben
+//     Rumpf und Takt wie leitungPeersZiehen (peer_vorrat.go): sofort, dann je
+//     leitungPeersAlle.
 //
 // PAKETWEITE ZUSTAENDE -- vier Knoten in einem Prozess teilen sie sich. Im
 // Betrieb hat jeder Prozess seinen eigenen Satz. Der Test vermeidet die
@@ -339,6 +343,7 @@ func neuesVierKnotenNetz(t *testing.T) *vierKnotenNetz {
 	altSnapDial := snapshotDialLokal.Load()
 	snapshotDialLokal.Store(true)
 	echtTakt := leitungTaktStarten
+	echtPeers := leitungPeersZiehenStarten
 
 	// Schluessel: vier Validatoren, sortiert -- die kleinste Adresse leitet
 	// den ersten Term (leitung_netz.go).
@@ -451,6 +456,31 @@ func neuesVierKnotenNetz(t *testing.T) *vierKnotenNetz {
 		}()
 	}
 
+	// Mitglieder als Sync-Peers anhaltbar (siehe Dateikopf).
+	leitungPeersZiehenStarten = func(dag *BlockDAG, l *Leitung) {
+		k := netz.knotenVon(dag)
+		if k == nil {
+			return
+		}
+		stop := k.stop
+		k.wg.Add(1)
+		go func() {
+			defer k.wg.Done()
+			tk := time.NewTicker(leitungPeersAlle)
+			defer tk.Stop()
+			for {
+				SafeCall("vier-leitung-peers", func() {
+					dag.leitungPeersStarten(l.MitgliedURLs())
+				})
+				select {
+				case <-stop:
+					return
+				case <-tk.C:
+				}
+			}
+		}()
+	}
+
 	t.Cleanup(func() {
 		for _, k := range netz.ks {
 			k.anhalten()
@@ -459,6 +489,7 @@ func neuesVierKnotenNetz(t *testing.T) *vierKnotenNetz {
 			k.srv.Close()
 		}
 		leitungTaktStarten = echtTakt
+		leitungPeersZiehenStarten = echtPeers
 		httpSyncClient, txBatchClient = echtSync, echtBatch
 		leitungDialLokal.Store(altDial)
 		snapshotDialLokal.Store(altSnapDial)

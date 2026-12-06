@@ -351,10 +351,16 @@ func TestSpeicherkorb_NurEinBlockbauerGleichzeitig(t *testing.T) {
 // Ausschalten, nachdem Ueberweisungen schon VERBLOCKT, ihre Kontostaende
 // aber noch nicht in Postgres sind: sie duerfen keine Zeile in pending_txs
 // bekommen -- sonst kaemen sie ein zweites Mal in einen Block.
+//
+// a laeuft ohne Flush-Arbeiter. Lief er bis zum Absturz weiter, konnte sein
+// Takt die Kontostaende vorher nach Postgres schreiben; b spielte die Saetze
+// dann nicht mehr ein, und der Test war gruen, ohne den Fall zu pruefen
+// (Testbefund vom 06.12.2026, siehe walArbeiterAngehalten). Vor dem Absturz
+// prueft der Test darum, dass Postgres den Empfaenger noch mit 0 fuehrt.
 func TestWALSpeicherkorb_AusschaltenNachBlockOhneFlush_NichtDoppelt(t *testing.T) {
 	truncateDistTestTables(t)
 	walPath := filepath.Join(t.TempDir(), "t.wal")
-	a := korbTestState(t, walPath, true)
+	a := walArbeiterAngehalten(t, func() *ChainState { return korbTestState(t, walPath, true) })
 	from, to := distTestAddr(907), distTestAddr(908)
 	seedConcurrentTestAccount(t, a, from, 1000, time.Now().Unix())
 	seedConcurrentTestAccount(t, a, to, 0, time.Now().Unix())
@@ -365,6 +371,7 @@ func TestWALSpeicherkorb_AusschaltenNachBlockOhneFlush_NichtDoppelt(t *testing.T
 		t.Fatal(err)
 	}
 	// KEIN Flush: die Kontostaende stehen nur im WAL.
+	walNochNichtAbgeglichen(t, a, to, 0)
 	korbAbsturz(t, a)
 
 	b := korbTestState(t, walPath, false)

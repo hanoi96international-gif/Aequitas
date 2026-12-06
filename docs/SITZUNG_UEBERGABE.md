@@ -5,8 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 09:46 UTC. Offen ist nur dieser Doku-PR, in den drei anderen
-Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (unten).
+Stand: 06.12.2026, 11:08 UTC. Offen nur #741 (Testbefunde, übernimmt #740, mit
+dieser Übergabe), sonst kein PR in den vier Repos. Ist #741 offen: CI und
+Nachprüfung abwarten, Befunde beheben, mergen. Weiter: 2a, dann der Stapel.
 
 ## Aufträge des Betreibers
 
@@ -39,11 +40,11 @@ Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (u
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein
   Validator (C1 mit `7bbb98c` seit 01.12.; später Gemergtes hat keinen
-  Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. **App 1.35.1 (74)**,
-  veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
+  Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. **App 1.35.1 (74)**
+  seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #737 und #738.
+- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #738 und #739.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -53,16 +54,19 @@ Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (u
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), die Methodenwerte aus 9 und
-der Nachzug zu #735 (#737). Je ein Kern-PR in dieser Reihenfolge: Testbefunde
-vom 06.12. (`flush-test-fest`), 2 (`replaymu-auf-1b`), 9 (`goexit`), 5a bis 5c
-(`commit-neustart`, `commit-schnellpfade`, `commit-schnappschuss`). Danach die
-übrigen Befunde vom 06.12. (`OFFEN.md`; Wurzel: `wurzel-wettlauf`), 5d (nur V7), 3, 4,
-6, 7, 8. **Die Zweige `lokal/…` dazu sind weg** (nur im Container der Sitzung vom 06.12.
-früh). Patches an den Betreiber geschickt (D6), sonst neu bauen (Testbefunde: in Arbeit).
+Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und
+Nachzug (#737), Testbefunde vom 06.12. (#741). Je ein Kern-PR, in dieser
+Reihenfolge: 2a, 2b, `ProduceBlock` (`OFFEN.md`, 06.12.), 9 (`goexit`), 5a bis 5c
+(`commit-neustart`, `-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom
+06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
+weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren:** `replayMu` (Panik außerhalb von `replayTransactions`:
-   Neustart unter der Sperre) und `replayedMu`.
+2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut; Patches am 06.12. vom Betreiber
+   zurück (D6: `schritt2a.patch` auf `7ccf6935`, `schritt2b.patch` darauf). Voller
+   Testlauf grün, Gegenproben rot (a 8 von 8, b 11 von 11); es fehlen CI-Nachbau
+   und PR. a (+206/−68): `replayedMu` überall mit `defer` (`nachgespielt_merken.go`).
+   b (+345/−34): Neustart unter `replayMu` nach Panik oder Goexit in `AddPeerBlock`
+   und der Reparatur (`nachspielSperre`). Die Wache kennt beide Sperren.
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -89,8 +93,8 @@ dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann laufen die
 Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
 (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
-**Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,
-externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
+**Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu, externe
+Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 ## Angehalten (nicht weiterbauen)
 
@@ -101,8 +105,7 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 ## Arbeitsweise (vom Betreiber festgelegt)
 
 - Antworten auf Deutsch, mit „du“. Bei allem, was eine Freigabe braucht, den
-  Link schicken. Gemergt wird nach D5, veröffentlicht nur auf ausdrückliches
-  Wort des Betreibers, beides nach den Regeln in AGENTS.md.
+  Link schicken. Veröffentlicht wird nur auf ausdrückliches Wort des Betreibers.
 - Nie Geheimnisse im Chat erfragen. Keine Impressum-Daten erfinden. Das Repo
   ist öffentlich: keine persönlichen Daten, keine Angriffsanleitungen.
 - Push nur auf den Zweig der Sitzung, **nie Force-Push**, keine Zweige löschen,
@@ -127,24 +130,21 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Lokale Go-Tests: zuerst `df -h /`, bei vollem Platz `go clean -cache`; nach
   einem Neustart `pg_ctlcluster 16 main start`. Datenbank-Tests nur mit
   `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
-  und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen.
-- CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken. `rest` am Ende nimmt
-  jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
-  herausnimmt, muss eine andere Gruppe nehmen. Am Ende prüft der Schritt, dass
-  jeder Test in einer Gruppe lief. Neue Gruppen vor `rest`, ohne „/“. Jede
-  Gruppe läuft mit `-count=1`: Ein Ergebnis aus dem Go-Cache macht den Job rot.
-  Ein Test, der sich dort überspringt, braucht einen Eintrag mit Grund in
-  `.github/db-tests-uebersprungen.txt`, und jeder Eintrag muss sich
-  überspringen; MUSTER und AUSSER ohne „/“ (`scripts/db_tests_pruefen.sh`).
+  und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen;
+  `go test -race` wie in der CI ohne diese drei Variablen (sonst rot).
+- CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken und läuft mit
+  `-count=1` (ein Ergebnis aus dem Go-Cache macht den Job rot). `rest` am Ende
+  nimmt jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
+  herausnimmt, muss eine andere Gruppe nehmen; neue Gruppen vor `rest`. Ein Test,
+  der sich dort überspringt, braucht einen Eintrag mit Grund in
+  `.github/db-tests-uebersprungen.txt`, und jeder Eintrag muss sich überspringen;
+  MUSTER und AUSSER ohne „/“ (am Ende prüft `scripts/db_tests_pruefen.sh` alles).
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
-  von Actions-Läufen sind aus der Sitzung nicht erreichbar. `dl.google.com`
-  (Googles Maven) ist seit 03.12. im Netz der Sitzung frei. `aequitas.digital`
-  nicht; Live-Werte: `wache.yml`, `pruefstand-live.yml`.
-- Groovy-Fälle in echtem Groovy nachprüfen (`/opt/gradle-8.14.3/lib/groovy-3.0.24.jar`,
-  wie im App-Bau), Testdateien mit node oder python erzeugen: Escapes aus
-  Backslash, u und vier Hexziffern wandelt das Werkzeug vor bash um.
-- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR nach
-  einem Merge `main`: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
-  Prüfung gilt weiter), den alten mit Verweis schließen (#721 → #723).
-- **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe
-  an der Grenze): eine Prüfsitzung für mehrere PRs, im Hintergrund warten.
+  von Actions-Läufen sind aus der Sitzung nicht erreichbar, `aequitas.digital`
+  auch nicht (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
+- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main`
+  oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
+  Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741).
+- **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
+  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGdrA5CQd1snGvrWSG3X`;
+  nicht erreichbar: eine neue anlegen), im Hintergrund warten.

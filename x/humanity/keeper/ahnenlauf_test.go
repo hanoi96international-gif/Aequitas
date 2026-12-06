@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 )
@@ -64,28 +65,44 @@ func TestAhnenlauf_FindetAlleUndSortiert(t *testing.T) {
 // seines unbestrittenen Preises. Es ist eine Verbesserung, keine Loesung --
 // und dieser Test haelt fest, dass die Kosten nicht davonlaufen, falls
 // jemand die Sortierung oder den Lauf spaeter anfasst.
+//
+// Messweise (Testbefund vom 06.12.2026): Je Laenge zaehlt der schnellste von
+// sieben Durchgaengen. Last auf der Maschine verlaengert einzelne
+// Durchgaenge, den schnellsten kaum. Verglichen werden 200 und 20.000
+// Bloecke (hundertfache Laenge). Die Grenze ist ein Exponent: Waechst die
+// Zeit staerker als mit Laenge hoch 1,5 (bei hundertfacher Laenge das
+// Tausendfache), ist der Lauf deutlich ueberlinear. Bisher galt Faktor 40 bei
+// zehnfacher Laenge (Exponent 1,6) auf dem Mittel aus 20 Durchgaengen: Unter
+// Last wurde der Test rot (Faktor 65), und einen quadratischen Lauf mit
+// billigem Schritt (Zeigervergleich) erkannte er nur in einem von acht
+// Laeufen.
 func TestAhnenlauf_BleibtLinear(t *testing.T) {
 	if testing.Short() {
 		t.Skip("misst Zeit")
 	}
+	const klein, gross = 200, 20000
 	messe := func(n int) time.Duration {
 		dag, juengster := baueKette(n)
-		start := time.Now()
-		for i := 0; i < 20; i++ {
+		var schnellster time.Duration
+		for i := 0; i < 7; i++ {
+			start := time.Now()
 			dag.collectUnreplayedAncestors(juengster)
+			if d := time.Since(start); i == 0 || d < schnellster {
+				schnellster = d
+			}
 		}
-		return time.Since(start) / 20
+		return schnellster
 	}
-	klein, gross := messe(200), messe(2000)
-	t.Logf("200 Bloecke: %s   2000 Bloecke: %s", klein, gross)
-	if klein <= 0 {
+	tKlein, tGross := messe(klein), messe(gross)
+	t.Logf("%d Bloecke: %s   %d Bloecke: %s", klein, tKlein, gross, tGross)
+	if tKlein <= 0 {
 		t.Skip("Zeitgeber zu grob")
 	}
-	faktor := float64(gross) / float64(klein)
-	t.Logf("Faktor bei 10-facher Kettenlaenge: %.1fx (10x waere linear)", faktor)
-	if faktor > 40 {
-		t.Errorf("zehnfache Kettenlaenge kostet das %.1f-fache -- das ist deutlich "+
+	exponent := math.Log(float64(tGross)/float64(tKlein)) / math.Log(float64(gross)/float64(klein))
+	t.Logf("Exponent: %.2f (1 waere linear, 2 quadratisch)", exponent)
+	if exponent > 1.5 {
+		t.Errorf("die Zeit waechst mit Kettenlaenge hoch %.2f -- das ist deutlich "+
 			"ueberlinear. Ein zurueckfallender Knoten wird dann mit jedem Block "+
-			"teurer und kommt nie wieder heran", faktor)
+			"teurer und kommt nie wieder heran", exponent)
 	}
 }

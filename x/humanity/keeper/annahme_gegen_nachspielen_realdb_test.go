@@ -230,7 +230,11 @@ func experimentLauf(t *testing.T, startGuthaben float64, mitWAL bool) {
 		if d := csA.WALFlushQueueDepth(); d != 0 {
 			t.Fatalf("WAL-Flush kam nicht nach: %d Posten stehen noch aus", d)
 		}
-		time.Sleep(500 * time.Millisecond) // die letzte Runde noch fertig schreiben lassen
+		// Die letzte Runde ist vielleicht noch unterwegs: aus der Schlange
+		// genommen, aber noch nicht geschrieben. FlushWALNow belegt alle
+		// Flush-Plaetze und wartet sie damit ab, statt einer festen Pause
+		// (Testbefund vom 06.12.2026).
+		csA.FlushWALNow()
 	}
 
 	// ---- Der Block, so wie ProduceBlock ihn bildet ----

@@ -98,10 +98,16 @@ func TestWALRoh_NonceWirdGeprueftGesetztUndGeschrieben_RealDB(t *testing.T) {
 	}
 }
 
+// Absturz mit zwei signierten Ueberweisungen nur im WAL: Die Erholung setzt
+// NaechsteNonce auf 2, und nach dem Abgleich stehen beide Zeilen in
+// pending_txs. csA laeuft ohne Flush-Arbeiter: Glich ein Takt vor dem
+// Absturz ab, standen Nonce und Zeilen schon in Postgres, und die Erholung
+// hatte nichts nachzuholen (Testbefund vom 06.12.2026, siehe
+// walArbeiterAngehalten).
 func TestWALRoh_ErholungSetztNonce_RealDB(t *testing.T) {
 	truncateDistTestTables(t)
 	pfad := filepath.Join(t.TempDir(), "r.wal")
-	csA := newWALTestState(t, pfad)
+	csA := walArbeiterAngehalten(t, func() *ChainState { return newWALTestState(t, pfad) })
 	a, b := neuerTestSchluessel(t), neuerTestSchluessel(t)
 	rohKonto(t, csA, a.addr, 1000)
 	rohKonto(t, csA, b.addr, 0)
@@ -111,6 +117,7 @@ func TestWALRoh_ErholungSetztNonce_RealDB(t *testing.T) {
 			t.Fatalf("applied=%v err=%v", applied, err)
 		}
 	}
+	walNochNichtAbgeglichen(t, csA, a.addr, 1000)
 	csA.stopWALFlushWorkerForTest()
 	if err := csA.wal.Close(); err != nil {
 		t.Fatal(err)
