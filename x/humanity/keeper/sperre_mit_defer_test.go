@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -76,8 +77,9 @@ import (
 // lockerNamen und jedes entsperren, beiPanik oder beiPanikDag ein Fund,
 // aufgerufen oder nicht: "Paketebene (Sperre)" oder "Paketebene (Locker)".
 // Ein Punkt-Import von sync ist ein Fund "Paketebene (Punkt-Import von
-// sync)": Mit ihm stuenden NewCond, Locker und Cond ohne Selektor da
-// (Pruefung von #737, N1, H1, H2).
+// sync)", auch mit dem Pfad als Rohtext: Mit ihm stuenden NewCond, Locker
+// und Cond ohne Selektor da (Pruefung von #737, N1, H1, H2; Nachpruefung,
+// H1).
 //
 // TryLock und TryRLock prueft die Regel bei jeder Sperre, nicht nur bei den
 // Sperren oben: Ihre Freigabe haengt an einer Bedingung und geht leicht
@@ -134,9 +136,14 @@ func TestSperre_ImmerMitDefer(t *testing.T) {
 	}
 }
 
+// abhilfeUnbekannt: der Rat bei einem Zusatz, den abhilfe nicht kennt.
+// TestSperre_PruefungErkenntJedeForm prueft, dass kein Fund ihn bekommt.
+const abhilfeUnbekannt = "unbekannter Zusatz -- abhilfe ergaenzen"
+
 // abhilfe: was bei einem Fund aus TestSperre_ImmerMitDefer zu tun ist, je
 // nach seinem Zusatz (sperrenOhneDefer, paketebene). Ein Fund ohne Zusatz
-// ist ein Lock ohne passendes defer.
+// (er endet nicht auf ")") ist ein Lock ohne passendes defer. Ein Zusatz
+// ohne eigenen Fall bekommt abhilfeUnbekannt (Nachpruefung von #737, H3).
 func abhilfe(fund string) string {
 	switch {
 	case strings.HasSuffix(fund, "(doppelt)"):
@@ -159,8 +166,10 @@ func abhilfe(fund string) string {
 		return "auf Paketebene nichts sperren, freigeben oder als Wert ablegen; das gehoert in eine Funktion"
 	case strings.HasSuffix(fund, "(Punkt-Import von sync)"):
 		return "sync mit seinem Namen importieren"
+	case !strings.HasSuffix(fund, ")"):
+		return "mit defer freigeben, oder zustandAendern"
 	}
-	return "mit defer freigeben, oder zustandAendern"
+	return abhilfeUnbekannt
 }
 
 // sperrenOhneDefer: je Verstoss ein Eintrag mit dem Funktionsnamen, bei
@@ -273,12 +282,17 @@ func sperrenOhneDefer(f *ast.File) []string {
 // jeder Selektor aus lockerNamen ein Fund "Paketebene (Locker)", jeder aus
 // sperrMethoden und jedes entsperren, beiPanik oder beiPanikDag ein Fund
 // "Paketebene (Sperre)", aufgerufen oder nicht. Ein Punkt-Import von sync
-// ist ein Fund "Paketebene (Punkt-Import von sync)". Den Empfaenger liest
-// die Regel nicht: Er nennt nur einen Typ dieses Pakets, nie einen aus sync.
+// ist ein Fund "Paketebene (Punkt-Import von sync)"; verglichen wird der
+// entpackte Pfad, auch als Rohtext, und ein Pfad, der sich nicht entpacken
+// laesst, ist ebenfalls ein Fund. Den Empfaenger liest die Regel nicht: Er
+// nennt nur einen Typ dieses Pakets, nie einen aus sync.
 func paketebene(f *ast.File) []string {
 	var aus []string
 	for _, imp := range f.Imports {
-		if imp.Name != nil && imp.Name.Name == "." && imp.Path.Value == `"sync"` {
+		if imp.Name == nil || imp.Name.Name != "." {
+			continue
+		}
+		if pfad, err := strconv.Unquote(imp.Path.Value); err != nil || pfad == "sync" {
 			aus = append(aus, "Paketebene (Punkt-Import von sync)")
 		}
 	}
@@ -1120,12 +1134,20 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`if x.mu.TryLock() { defer x.mu.Unlock(); arbeit() }`,
 		`go func() { if !x.mu.TryLock() { return }; defer x.mu.Unlock() }()`,
 	}
+	// Jeder Fund, den ein Fall hier erzeugt, hat eine Abhilfe zu seinem
+	// Zusatz (Nachpruefung von #737, H3).
 	pruefeQuelle := func(quelle string) int {
 		f, err := parser.ParseFile(token.NewFileSet(), "p.go", "package p\n"+quelle+"\n", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(sperrenOhneDefer(f))
+		funde := sperrenOhneDefer(f)
+		for _, fund := range funde {
+			if abhilfe(fund) == abhilfeUnbekannt {
+				t.Errorf("Fund %q ohne Abhilfe (%s)", fund, quelle)
+			}
+		}
+		return len(funde)
 	}
 	pruefe := func(rumpf string) int {
 		return pruefeQuelle("func f() {\n" + rumpf + "\n}")
@@ -1179,6 +1201,7 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`var p = func(s *neustartSperre) { defer s.beiPanik() }`,
 		`var q = func(s *dagSperre) { defer s.beiPanikDag() }`,
 		"import . \"sync\"\nfunc f() { c := NewCond(&cs.mu); _ = c }",
+		"import . `sync`\nfunc f() { c := NewCond(&cs.mu); _ = c }",
 	} {
 		if pruefeQuelle(q) == 0 {
 			t.Errorf("nicht erkannt: %s", q)
@@ -1198,7 +1221,7 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 }
 
 // Jeder Fund nennt die Abhilfe zu seinem Zusatz, ein Fund ohne Zusatz den
-// Rat zum fehlenden defer.
+// Rat zum fehlenden defer, ein unbekannter Zusatz abhilfeUnbekannt.
 func TestSperre_AbhilfeJeFund(t *testing.T) {
 	for fund, erwartet := range map[string]string{
 		"state.go:ChainState.f":                             "mit defer freigeben",
@@ -1213,6 +1236,7 @@ func TestSperre_AbhilfeJeFund(t *testing.T) {
 		"state.go:Paketebene (Locker)":                      "nicht als sync.Locker",
 		"state.go:Paketebene (Sperre)":                      "auf Paketebene nichts sperren",
 		"state.go:Paketebene (Punkt-Import von sync)":       "mit seinem Namen importieren",
+		"state.go:ChainState.f (neu)":                       abhilfeUnbekannt,
 	} {
 		if a := abhilfe(fund); !strings.Contains(a, erwartet) {
 			t.Errorf("abhilfe(%q) = %q, erwartet darin %q", fund, a, erwartet)
