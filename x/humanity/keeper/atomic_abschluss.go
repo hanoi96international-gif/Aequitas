@@ -29,9 +29,10 @@ type atomicAbschluss struct {
 	tx       *sql.Tx
 	snap     *blockRollbackSnapshot
 	gesperrt bool
-	// imCommit: von tx.Commit bis zum Ende seiner Behandlung. Paniert es hier
-	// (im Treiber, oder beim Zurueckrollen nach einem gescheiterten Commit),
-	// ist der Ausgang der Transaktion unbekannt -- Neustart (Pruefung #339).
+	// imCommit: vom Commit (commitOderNeustart) bis zum Ende seiner
+	// Behandlung. Paniert es hier (im Treiber, oder nach einem gescheiterten
+	// Commit vor dem Neustart), ist der Ausgang der Transaktion unbekannt --
+	// Neustart (Pruefung #339).
 	imCommit bool
 	// abgeschlossen: tx.Commit ist gelungen; die Datenbank traegt den neuen
 	// Stand, der Speicher auch -- nichts zurueckrollen.
@@ -91,22 +92,21 @@ func (a *atomicAbschluss) zurueckrollen() (ok bool) {
 	return a.cs.restoreFromRollbackLocked(a.snap) == nil
 }
 
-// zurueckrollenOderNeustart: der Fehlerpfad (keine Panik) nach einem
-// gescheiterten Vorgang -- runAtomicWithOutbox, runAtomicDistributionWithOutbox
-// und replayTransactions, je nach Fehler oder gescheitertem Commit. Der
-// Aufrufer hat die Transaktion schon zurueckgerollt (oder sie ist am Commit
-// gescheitert) und haelt cs.mu.
+// zurueckrollenOderNeustart: der Fehlerpfad (keine Panik) nach einem Vorgang,
+// der VOR seinem Commit scheiterte -- runAtomicWithOutbox und
+// runAtomicDistributionWithOutbox nach einem Fehler, replayTransactions nach
+// einem hardFailure oder einem Fehler beim Kontenschreiben. Der Aufrufer hat
+// die Transaktion schon zurueckgerollt und haelt cs.mu. Nach einem
+// gescheiterten Commit rollt niemand zurueck (commitOderNeustart).
 //
 // restoreFromRollbackLocked setzt den Speicher auf den Schnappschuss und
-// schreibt die alten Werte noch einmal in die Datenbank. Scheitert das, ist
-// nicht mehr sicher, dass Speicher und Datenbank denselben Stand tragen:
-// etwa wenn ein Commit gemeldet scheiterte, aber doch geschah (dann meldet
-// das Zurueckschreiben einen Versionskonflikt), oder wenn die Datenbank
-// fehlt. Dann Neustart wie nach einer Panik (beiPanik): Der Zustand kommt
-// danach aus der Datenbank. Weiterzulaufen hiesse, Bloecke und Antworten aus
-// einem Speicher zu bauen, den die Datenbank nicht traegt. Der Neustart
-// geschieht unter der gehaltenen Sperre, damit niemand den Zwischenstand
-// sieht oder speichert.
+// schreibt die alten Werte noch einmal in die Datenbank. Scheitert das (ein
+// Fehler der Datenbank, ein Versionskonflikt), ist nicht mehr sicher, dass
+// Speicher und Datenbank denselben Stand tragen. Dann Neustart wie nach einer
+// Panik (beiPanik): Der Zustand kommt danach aus der Datenbank.
+// Weiterzulaufen hiesse, Bloecke und Antworten aus einem Speicher zu bauen,
+// den die Datenbank nicht traegt. Der Neustart geschieht unter der
+// gehaltenen Sperre, damit niemand den Zwischenstand sieht oder speichert.
 //
 // wo nennt den Aufrufer im Log.
 func (cs *ChainState) zurueckrollenOderNeustart(snap *blockRollbackSnapshot, wo string) {
@@ -117,6 +117,39 @@ func (cs *ChainState) zurueckrollenOderNeustart(snap *blockRollbackSnapshot, wo 
 	fmt.Printf("[ROLLBACK] ✗ %s: Zurueckrollen gescheitert (%v) -- Speicher und Datenbank koennen abweichen; Neustart\n", wo, err)
 	os.Stdout.Sync()
 	atomicNeustart(9)
+}
+
+// txCommit: (*sql.Tx).Commit, im Test ersetzbar (ein Commit, der in der
+// Datenbank geschah und trotzdem einen Fehler meldet).
+var txCommit = (*sql.Tx).Commit
+
+// commitOderNeustart: der Commit eines Vorgangs unter cs.mu, der den Speicher
+// schon veraendert hat (runAtomicWithOutbox, runAtomicDistributionWithOutbox,
+// replayTransactions). Der Aufrufer haelt cs.mu.
+//
+// Meldet der Commit einen Fehler, ist sein Ausgang unbekannt: Reisst etwa die
+// Verbindung ab, nachdem die Datenbank festgeschrieben hat, kommt der Fehler
+// trotzdem. Ein Zurueckrollen schriebe dann den alten Stand ueber den
+// festgeschriebenen, und eine Versionspruefung haben dabei nur Kontozeilen:
+// Neue Konten loeschte es aus chain_accounts, Werte in chain_config setzte es
+// zurueck. Die Datenbank truege einen Mischstand, den der naechste Start
+// laedt (Pruefung von #712, Befund 1). Deshalb startet der Knoten sofort neu,
+// unter der gehaltenen Sperre und ohne Speicher oder Datenbank anzufassen.
+// Danach kommt der Zustand aus der Datenbank, mit dem Vorgang oder ohne ihn,
+// aber nicht halb.
+//
+// Gibt den Fehler des Commits zurueck. Mit einem Fehler kehrt es nur zurueck,
+// wenn atomicNeustart im Test ersetzt ist; der Aufrufer gibt dann die Sperre
+// frei, ohne zurueckzurollen. wo nennt den Aufrufer im Log.
+func commitOderNeustart(tx *sql.Tx, wo string) error {
+	err := txCommit(tx)
+	if err == nil {
+		return nil
+	}
+	fmt.Printf("[COMMIT] ✗ %s: Commit meldet einen Fehler (%v) -- ob er geschah, ist unbekannt; Neustart ohne Zurueckrollen\n", wo, err)
+	os.Stdout.Sync()
+	atomicNeustart(9)
+	return err
 }
 
 // zustandAendern: fn unter cs.mu, fuer Aenderungen OHNE Schnappschuss.
