@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"os"
@@ -233,12 +234,9 @@ func quantenSBitsLesen(s string, n int) ([]int, bool) {
 func (m *quantenSMessDatei) abschnitt(y []int) ([]int, []int, []int, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	roh, err := os.ReadFile(m.pfad)
+	roh, err := quantenSMessDateiLesen(m.pfad)
 	if err != nil {
-		return nil, nil, nil, "", quantenWFehler("Messquelle nicht lesbar")
-	}
-	if len(roh) > quantenSMessDateiMax {
-		return nil, nil, nil, "", quantenWFehler("Messquelle zu gross")
+		return nil, nil, nil, "", err
 	}
 	var in quantenSMessDateiInhalt
 	dec := json.NewDecoder(bytes.NewReader(roh))
@@ -274,6 +272,33 @@ func (m *quantenSMessDatei) abschnitt(y []int) ([]int, []int, []int, string, err
 		return u, t, x, d.Wo + " " + d.Job, nil
 	}
 	return nil, nil, nil, "", quantenWFehler("keine Messung zu diesen Basen")
+}
+
+// quantenSMessDateiLesen: nur eine gewoehnliche Datei (eine FIFO bliebe beim
+// Oeffnen haengen, ein Geraet liefert ohne Ende), und davon hoechstens
+// quantenSMessDateiMax Byte. Eine groessere Datei wird abgewiesen, ohne sie
+// ganz zu lesen.
+func quantenSMessDateiLesen(pfad string) ([]byte, error) {
+	info, err := os.Stat(pfad)
+	if err != nil {
+		return nil, quantenWFehler("Messquelle nicht lesbar")
+	}
+	if !info.Mode().IsRegular() {
+		return nil, quantenWFehler("Messquelle ist keine gewoehnliche Datei")
+	}
+	f, err := os.Open(pfad)
+	if err != nil {
+		return nil, quantenWFehler("Messquelle nicht lesbar")
+	}
+	defer f.Close()
+	roh, err := io.ReadAll(io.LimitReader(f, quantenSMessDateiMax+1))
+	if err != nil {
+		return nil, quantenWFehler("Messquelle nicht lesbar")
+	}
+	if len(roh) > quantenSMessDateiMax {
+		return nil, quantenWFehler("Messquelle zu gross")
+	}
+	return roh, nil
 }
 
 // quantenSMessquelleAusUmgebung: AEQUITAS_QS_MESSQUELLE = Pfad eines
