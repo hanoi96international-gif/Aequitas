@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 13:38 UTC. Offen nur #742 (Doku nach #741); in Aequitas-App keiner,
-biometric und proof-server ohne Zugriff (11:08 UTC: keiner). Ist #742 offen: CI und
+Stand: 06.12.2026, 14:00 UTC. Offen nur #743 (Doku nach #741, übernimmt #742); in
+Aequitas-App, biometric und proof-server keiner. Ist #743 offen: CI und
 Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, 2b, der Stapel (unten).
 
 ## Aufträge des Betreibers
@@ -65,7 +65,7 @@ weg; Patches an den Betreiber (D6), sonst neu bauen.
    Neustart unter `replayMu` nach Panik oder Goexit). Beim Betreiber (D6): die zwei
    Patches und `uebergabe_2a_2b.tar.gz` (Commits, Entwürfe, Gegenproben, Läufe).
    Vor dem PR: Entwürfe an `main` anpassen (sie nennen `c73cc366`); `db-tests` lokal
-   grün auf `c73cc366`, auf `main` nicht fertig (ohne Go 1.27.4 zählt die CI, D5).
+   grün auf `c73cc366`, auf `main` laufen Nachbau und Gegenproben (Go 1.27.4 ist da).
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -145,6 +145,6 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
-  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGdrA5CQd1snGvrWSG3X`;
-  am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine neue), im
-  Hintergrund warten. Ohne `send_message` (#742, 2a, 2b): Prüf-Agent, Wortlaut in D5.
+  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_011TNNxCcYk259UKwxKj7faN`, für
+  #743, 2a, 2b; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
+  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent, Wortlaut in D5.
