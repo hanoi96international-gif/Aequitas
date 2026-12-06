@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 15:16 UTC. Offen nur #743 (Doku nach #741, übernimmt #742, dazu drei
-Testskripte mit freiem Port); in Aequitas-App, biometric, proof-server keiner. CI und
-Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, 2b, der Stapel (unten).
+Stand: 06.12.2026, 15:36 UTC. Offen nur #744 (Kern 2a, mit dieser Übergabe); in
+Aequitas-App, biometric, proof-server keiner. CI und Prüfung abwarten, Befunde
+beheben, mergen. Weiter: 2b, dann der Stapel (unten).
 
 ## Aufträge des Betreibers
 
@@ -44,7 +44,7 @@ Prüfung abwarten, Befunde beheben, mergen. Weiter: 2a, 2b, der Stapel (unten).
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #739 und #741.
+- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #741 und #743.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -61,15 +61,15 @@ Reihenfolge: 2a, 2b, `ProduceBlock` (`OFFEN.md`, 06.12.), 9 (`goexit`), 5a bis 5
 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
 weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut (a: `replayedMu` mit `defer`; b:
+2. **Nachspiel-Sperren**, zwei Kern-PRs, gebaut (a: `replayedMu` mit `defer`, #744; b:
    Neustart unter `replayMu` nach Panik oder Goexit). Auf `main` nach #741 lokal grün
    (06.12. nachmittags): `test`-Job, `db-tests`-Nachbau (a 2993, b 2999 Tests), `-race`;
    Gegenproben rot (a 8 von 8, b 11 von 11). Patches mit fertigem Commit-Text und
-   `uebergabe_2a_2b.tar.gz` (Entwürfe, Skripte) beim Betreiber (D6). Nach #743: PR 2a.
+   `uebergabe_2a_2b.tar.gz` (Entwürfe, Skripte) beim Betreiber (D6). Nach #744: PR 2b.
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
-   (`OFFEN.md`: 221 an 76 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
+   (`OFFEN.md`: 211 an 75 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
    in `sperreOhneDefer`, danach dateiweise Umbau. Ihre Grenzen (eigenes
    Interface, anderer Name; #737, „Nicht hier“) kommen in ihren Kommentar.
 5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung
