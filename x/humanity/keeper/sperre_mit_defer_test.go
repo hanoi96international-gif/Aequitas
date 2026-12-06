@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -58,7 +59,27 @@ import (
 // als Aufruf ohne Argument. Ein Methodenwert (`u := cs.mu.Unlock; defer
 // u()`) oder Methodenausdruck (`(*sync.Mutex).Unlock(&cs.mu)`) ist ein Fund
 // "Funktion (Methodenwert)": Ueber ihn liefe eine Freigabe an allen Regeln
-// oben vorbei (Pruefung von #733, Hinweis 2).
+// oben vorbei (Pruefung von #733, Hinweis 2). Die Regel vergleicht nur den
+// Namen: Jeder Selektor mit diesem Namen im Rumpf einer Funktion, auch ein
+// Feld oder die Methode eines anderen Typs, ist ein Fund, wenn er nicht
+// ohne Argument aufgerufen wird. Auf Paketebene ist es jeder (siehe unten).
+//
+// Ebenso reichen RLocker, NewCond, Locker und Cond (aus sync) eine Sperre
+// unter einem anderen Namen weiter, als sync.Locker, an dem keine Regel oben
+// greift. Jeder Selektor mit einem dieser Namen ist ein Fund "Funktion
+// (Locker)", auch ein Aufruf und ebenfalls nur am Namen (fuenfte
+// Nachpruefung von #735, Hinweis 1): im Rumpf einer Funktion und in ihrer
+// Signatur (Typparameter, Parameter, Ergebnisse).
+//
+// Ausserhalb der Funktionen (Paketebene: type, var, const, auch in einem
+// Funktionsliteral dort) sperrt der Kern nichts, und die Regeln oben greifen
+// dort nicht. Deshalb ist dort jeder Selektor aus sperrMethoden oder
+// lockerNamen und jedes entsperren, beiPanik oder beiPanikDag ein Fund,
+// aufgerufen oder nicht: "Paketebene (Sperre)" oder "Paketebene (Locker)".
+// Ein Punkt-Import von sync ist ein Fund "Paketebene (Punkt-Import von
+// sync)", auch mit dem Pfad als Rohtext: Mit ihm stuenden NewCond, Locker
+// und Cond ohne Selektor da (Pruefung von #737, N1, H1, H2; Nachpruefung,
+// H1).
 //
 // TryLock und TryRLock prueft die Regel bei jeder Sperre, nicht nur bei den
 // Sperren oben: Ihre Freigabe haengt an einer Bedingung und geht leicht
@@ -108,18 +129,56 @@ func TestSperre_ImmerMitDefer(t *testing.T) {
 	sort.Strings(neu)
 	sort.Strings(erledigt)
 	for _, k := range neu {
-		t.Errorf("Sperre ohne defer: %s (%d) -- mit defer freigeben, oder zustandAendern; bei \"(beiPanik)\": X.entsperren() statt einer direkten Freigabe oder eines weiteren defer", k, gefunden[k])
+		t.Errorf("Sperre ohne defer: %s (%d) -- %s", k, gefunden[k], abhilfe(k))
 	}
 	for _, k := range erledigt {
 		t.Errorf("%s steht noch in sperreOhneDefer, hat aber nur noch %d Stellen -- Liste kuerzen", k, gefunden[k])
 	}
 }
 
+// abhilfeUnbekannt: der Rat bei einem Zusatz, den abhilfe nicht kennt.
+// TestSperre_PruefungErkenntJedeForm prueft, dass kein Fund ihn bekommt.
+const abhilfeUnbekannt = "unbekannter Zusatz -- abhilfe ergaenzen"
+
+// abhilfe: was bei einem Fund aus TestSperre_ImmerMitDefer zu tun ist, je
+// nach seinem Zusatz (sperrenOhneDefer, paketebene). Ein Fund ohne Zusatz
+// (er endet nicht auf ")") ist ein Lock ohne passendes defer. Ein Zusatz
+// ohne eigenen Fall bekommt abhilfeUnbekannt (Nachpruefung von #737, H3).
+func abhilfe(fund string) string {
+	switch {
+	case strings.HasSuffix(fund, "(doppelt)"):
+		return "neben `defer X.Unlock()` die Sperre nicht noch selbst freigeben"
+	case strings.HasSuffix(fund, "(beiPanik)"):
+		return "neben `defer X.beiPanik()` nur mit X.entsperren() freigeben, nie direkt und nie in einem weiteren defer"
+	case strings.HasSuffix(fund, "(beiPanik ohne Lock)"):
+		return "`defer X.beiPanik()` nur als naechste Anweisung nach cs.mu.Lock(), `defer X.beiPanikDag()` nach dag.mu.Lock()"
+	case strings.HasSuffix(fund, "(entsperren ohne beiPanik)"):
+		return "X.entsperren() nur als Aufruf und nur nach einem richtig platzierten `defer X.beiPanik()` mit demselben X"
+	case strings.HasSuffix(fund, "(Lock ausserhalb einer Liste)"):
+		return "Lock/RLock als eigene Anweisung in einer Anweisungsliste, direkt gefolgt vom defer, das freigibt"
+	case strings.HasSuffix(fund, "(Try)"):
+		return "TryLock/TryRLock nur in einer der beiden Formen aus tryForm"
+	case strings.HasSuffix(fund, "(Methodenwert)"):
+		return "Lock, Unlock, RLock, RUnlock, TryLock und TryRLock nur als Aufruf ohne Argument"
+	case strings.HasSuffix(fund, "(Locker)"):
+		return "die Sperre nicht als sync.Locker weiterreichen (RLocker, NewCond, Locker, Cond)"
+	case strings.HasSuffix(fund, "(Sperre)"):
+		return "auf Paketebene nichts sperren, freigeben oder als Wert ablegen; das gehoert in eine Funktion"
+	case strings.HasSuffix(fund, "(Punkt-Import von sync)"):
+		return "sync mit seinem Namen importieren"
+	case !strings.HasSuffix(fund, ")"):
+		return "mit defer freigeben, oder zustandAendern"
+	}
+	return abhilfeUnbekannt
+}
+
 // sperrenOhneDefer: je Verstoss ein Eintrag mit dem Funktionsnamen, bei
 // Bedarf mit Zusatz: Lock/RLock einer Sperre aus gepruefteSperre ohne
 // passendes defer (ohne Zusatz), "(doppelt)", "(beiPanik)", "(beiPanik ohne
 // Lock)", "(entsperren ohne beiPanik)", "(Lock ausserhalb einer Liste)",
-// "(Try)", "(Methodenwert)". Funktionsliterale zaehlen zu ihrer Funktion.
+// "(Try)", "(Methodenwert)", "(Locker)". Funktionsliterale zaehlen zu ihrer
+// Funktion. Dazu kommen die Funde aus paketebene (Signaturen, Paketebene,
+// Punkt-Import).
 func sperrenOhneDefer(f *ast.File) []string {
 	var aus []string
 	for _, d := range f.Decls {
@@ -178,13 +237,16 @@ func sperrenOhneDefer(f *ast.File) []string {
 		// beiPanik-defer ist ein Fund, auch in einem Funktionsliteral, in
 		// einem anderen defer oder mit Marke. Ebenso jede Sperrmethode, die
 		// nicht ohne Argument aufgerufen wird (der Aufruf kommt vor seinem
-		// Selektor an die Reihe).
+		// Selektor an die Reihe), und jeder Selektor aus lockerNamen.
 		gerufen := map[*ast.SelectorExpr]bool{}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch k := n.(type) {
 			case *ast.SelectorExpr:
 				if sperrMethoden[k.Sel.Name] && !gerufen[k] {
 					aus = append(aus, name+" (Methodenwert)")
+				}
+				if lockerNamen[k.Sel.Name] {
+					aus = append(aus, name+" (Locker)")
 				}
 			case *ast.CallExpr:
 				if sel, ok := aufrufSelektor(k.Fun); ok && sperrMethoden[sel.Sel.Name] {
@@ -210,13 +272,76 @@ func sperrenOhneDefer(f *ast.File) []string {
 			aus = append(aus, entsperrenOhneBeiPanik(fd.Body, name, panikRichtig)...)
 		}
 	}
+	return append(aus, paketebene(f)...)
+}
+
+// paketebene: Funde ausserhalb der Funktionsruempfe. In der Signatur einer
+// Funktion (Typparameter, Parameter, Ergebnisse) ist jeder Selektor aus
+// lockerNamen ein Fund "Funktion (Locker)". In einer Deklaration auf
+// Paketebene (type, var, const, auch in einem Funktionsliteral dort) ist
+// jeder Selektor aus lockerNamen ein Fund "Paketebene (Locker)", jeder aus
+// sperrMethoden und jedes entsperren, beiPanik oder beiPanikDag ein Fund
+// "Paketebene (Sperre)", aufgerufen oder nicht. Ein Punkt-Import von sync
+// ist ein Fund "Paketebene (Punkt-Import von sync)"; verglichen wird der
+// entpackte Pfad, auch als Rohtext, und ein Pfad, der sich nicht entpacken
+// laesst, ist ebenfalls ein Fund. Den Empfaenger liest die Regel nicht: Er
+// nennt nur einen Typ dieses Pakets, nie einen aus sync.
+func paketebene(f *ast.File) []string {
+	var aus []string
+	for _, imp := range f.Imports {
+		if imp.Name == nil || imp.Name.Name != "." {
+			continue
+		}
+		if pfad, err := strconv.Unquote(imp.Path.Value); err != nil || pfad == "sync" {
+			aus = append(aus, "Paketebene (Punkt-Import von sync)")
+		}
+	}
+	for _, d := range f.Decls {
+		switch x := d.(type) {
+		case *ast.FuncDecl:
+			name := funktionsName(x)
+			ast.Inspect(x.Type, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && lockerNamen[sel.Sel.Name] {
+					aus = append(aus, name+" (Locker)")
+				}
+				return true
+			})
+		case *ast.GenDecl:
+			ast.Inspect(x, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				name := sel.Sel.Name
+				if lockerNamen[name] {
+					aus = append(aus, "Paketebene (Locker)")
+				}
+				if _, panik := panikFreigaben[name]; sperrMethoden[name] || panik || name == "entsperren" {
+					aus = append(aus, "Paketebene (Sperre)")
+				}
+				return true
+			})
+		}
+	}
 	return aus
 }
 
 // sperrMethoden: die Methoden einer Sperre, die nur als Aufruf ohne
-// Argument stehen duerfen, nie als Methodenwert.
+// Argument stehen duerfen, nie als Methodenwert. Die Regel vergleicht nur den
+// Namen: Jeder Selektor mit diesem Namen im Rumpf einer Funktion, auch ein
+// Feld oder die Methode eines anderen Typs, ist ein Fund, wenn er nicht
+// ohne Argument aufgerufen wird; auf Paketebene jeder (paketebene).
 var sperrMethoden = map[string]bool{
 	"Lock": true, "Unlock": true, "RLock": true, "RUnlock": true, "TryLock": true, "TryRLock": true,
+}
+
+// lockerNamen: Namen aus sync, ueber die eine Sperre als sync.Locker unter
+// einem anderen Namen weiterginge (RLocker, NewCond, Locker, Cond). Jeder
+// Selektor mit einem dieser Namen ist ein Fund, auch ein Aufruf: im Rumpf
+// und in der Signatur einer Funktion und auf Paketebene (paketebene). Die
+// Regel vergleicht nur den Namen.
+var lockerNamen = map[string]bool{
+	"RLocker": true, "NewCond": true, "Locker": true, "Cond": true,
 }
 
 // funktionsName: "Typ.Methode" bei einer Methode mit Zeiger-Empfaenger,
@@ -934,6 +1059,15 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`ok := x.mu.TryLock; if ok() { x.mu.Unlock() }`,
 		`(*sync.Mutex).Lock(&cs.mu); defer cs.mu.Unlock()`,
 		`u := andere.sperre.Unlock; andere.sperre.Lock(); u()`,
+		// nur am Namen: auch ein Feld gleichen Namens (fuenfte Nachpruefung
+		// von #735, Hinweis 2; grob, sichere Richtung)
+		`_ = t.Lock`,
+		// Sperre als sync.Locker unter anderem Namen (fuenfte Nachpruefung
+		// von #735, Hinweis 1)
+		`r := cs.mu.RLocker(); r.Lock(); arbeit(); r.Unlock()`,
+		`c := sync.NewCond(&cs.mu); c.L.Lock(); arbeit(); c.L.Unlock()`,
+		`var l sync.Locker = &dag.mu; l.Lock(); defer l.Unlock()`,
+		`c := sync.Cond{L: &cs.mu}; c.L.Lock(); defer c.L.Unlock()`,
 		// bewusst grob (Pruefung von #733, Hinweis 1): richtig, aber gemeldet
 		`dag.mu.Lock(); defer s.beiPanikDag(); s.entsperren(); dag.mu.Lock(); defer dag.mu.Unlock()`,
 		// Try-Formen, bei jeder Sperre
@@ -975,6 +1109,7 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`func() { dag.mu.Unlock(); defer dag.mu.Lock(); for a { arbeit() } }()`,
 		`cs.mu.Lock(); defer s.beiPanik(); arbeit(); (s.entsperren)()`,
 		`cs.mu.Lock(); defer (cs.mu.Unlock)(); arbeit()`,
+		`var mu sync.RWMutex; mu.RLock(); defer mu.RUnlock(); arbeit()`,
 		`cs.mu.Lock(); defer s.beiPanik(); fail := func() { s.entsperren() }; if a { fail(); return }; s.entsperren()`,
 		`cs.mu.Lock(); defer s.beiPanik(); s.entsperren(); dag.mu.Lock(); defer e.beiPanikDag(); func() { e.entsperren() }()`,
 		`if a { cs.mu.Lock(); defer cs.mu.Unlock(); return }; cs.mu.Lock(); defer ab.beiPanik(); ab.entsperren()`,
@@ -999,12 +1134,20 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 		`if x.mu.TryLock() { defer x.mu.Unlock(); arbeit() }`,
 		`go func() { if !x.mu.TryLock() { return }; defer x.mu.Unlock() }()`,
 	}
+	// Jeder Fund, den ein Fall hier erzeugt, hat eine Abhilfe zu seinem
+	// Zusatz (Nachpruefung von #737, H3).
 	pruefeQuelle := func(quelle string) int {
 		f, err := parser.ParseFile(token.NewFileSet(), "p.go", "package p\n"+quelle+"\n", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(sperrenOhneDefer(f))
+		funde := sperrenOhneDefer(f)
+		for _, fund := range funde {
+			if abhilfe(fund) == abhilfeUnbekannt {
+				t.Errorf("Fund %q ohne Abhilfe (%s)", fund, quelle)
+			}
+		}
+		return len(funde)
 	}
 	pruefe := func(rumpf string) int {
 		return pruefeQuelle("func f() {\n" + rumpf + "\n}")
@@ -1038,6 +1181,65 @@ func TestSperre_PruefungErkenntJedeForm(t *testing.T) {
 	} {
 		if n := pruefeQuelle(q); n != 0 {
 			t.Errorf("faelschlich gemeldet: %s", q)
+		}
+	}
+	// Signatur, Paketebene und Punkt-Import (Pruefung von #737, N1, H1, H2)
+	for _, q := range []string{
+		`func hilf(l sync.Locker) { l.Lock(); l.Unlock() }`,
+		`func g() sync.Locker { return nil }`,
+		`func (x *t) warte(c *sync.Cond) {}`,
+		`func f[L sync.Locker](l L) {}`,
+		`type h struct{ l sync.Locker }`,
+		`type h struct{ c *sync.Cond }`,
+		`type h struct{ sync.Locker }`,
+		`type L = sync.Locker`,
+		`var c = sync.NewCond(&g.mu)`,
+		`var r = g.mu.RLocker()`,
+		`var u = g.mu.Unlock`,
+		`var f = func() { g.mu.Lock(); g.mu.Unlock() }`,
+		`var e = s.entsperren`,
+		`var p = func(s *neustartSperre) { defer s.beiPanik() }`,
+		`var q = func(s *dagSperre) { defer s.beiPanikDag() }`,
+		"import . \"sync\"\nfunc f() { c := NewCond(&cs.mu); _ = c }",
+		"import . `sync`\nfunc f() { c := NewCond(&cs.mu); _ = c }",
+	} {
+		if pruefeQuelle(q) == 0 {
+			t.Errorf("nicht erkannt: %s", q)
+		}
+	}
+	for _, q := range []string{
+		`var mu sync.RWMutex`,
+		`type h struct{ mu sync.Mutex; n int }`,
+		`func f(mu *sync.RWMutex) { mu.RLock(); defer mu.RUnlock() }`,
+		"import s \"sync\"\nvar mu s.Mutex",
+		"import \"sync\"\nvar einmal sync.Once",
+	} {
+		if n := pruefeQuelle(q); n != 0 {
+			t.Errorf("faelschlich gemeldet: %s", q)
+		}
+	}
+}
+
+// Jeder Fund nennt die Abhilfe zu seinem Zusatz, ein Fund ohne Zusatz den
+// Rat zum fehlenden defer, ein unbekannter Zusatz abhilfeUnbekannt.
+func TestSperre_AbhilfeJeFund(t *testing.T) {
+	for fund, erwartet := range map[string]string{
+		"state.go:ChainState.f":                             "mit defer freigeben",
+		"state.go:ChainState.f (doppelt)":                   "nicht noch selbst freigeben",
+		"state.go:ChainState.f (beiPanik)":                  "nur mit X.entsperren() freigeben",
+		"state.go:ChainState.f (beiPanik ohne Lock)":        "naechste Anweisung nach cs.mu.Lock()",
+		"state.go:ChainState.f (entsperren ohne beiPanik)":  "nach einem richtig platzierten",
+		"block.go:BlockDAG.g (Lock ausserhalb einer Liste)": "eigene Anweisung",
+		"state.go:ChainState.f (Try)":                       "tryForm",
+		"state.go:ChainState.f (Methodenwert)":              "nur als Aufruf ohne Argument",
+		"state.go:ChainState.f (Locker)":                    "nicht als sync.Locker",
+		"state.go:Paketebene (Locker)":                      "nicht als sync.Locker",
+		"state.go:Paketebene (Sperre)":                      "auf Paketebene nichts sperren",
+		"state.go:Paketebene (Punkt-Import von sync)":       "mit seinem Namen importieren",
+		"state.go:ChainState.f (neu)":                       abhilfeUnbekannt,
+	} {
+		if a := abhilfe(fund); !strings.Contains(a, erwartet) {
+			t.Errorf("abhilfe(%q) = %q, erwartet darin %q", fund, a, erwartet)
 		}
 	}
 }
