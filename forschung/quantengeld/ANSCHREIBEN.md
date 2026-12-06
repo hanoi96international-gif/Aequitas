@@ -156,3 +156,39 @@ Adressen stehen in der Arbeit (arXiv:2104.11717). Verschickt wird nur vom Betrei
 > Kind regards,
 > [Name], Aequitas
 > [E-Mail]
+
+## Vorlage 5: Abschlussarbeit oder Praktikum an einer Uni (deutsch)
+
+An: Arbeitsgruppen für Quantenoptik mit einem Aufbau für Einzelphotonen (BB84-Sender mit
+abgeschwächtem Laser oder Verschränkungsquelle, Si-SPADs). Adressen sucht der Betreiber
+selbst; verschickt wird nur von ihm, erst nach dem Preprint (F1). Plan dazu:
+`UEBERGANG.md`, Abschnitt 10. **Nicht** an Gruppen mit Lehr-Kits aus hellem Laserlicht.
+
+> **Betreff:** Thema für eine Abschlussarbeit: der erste physikalisch geschützte
+> Quanten-Token auf einer öffentlichen Kette
+>
+> Sehr geehrte/r [Anrede] [Name],
+>
+> wir entwickeln Aequitas, eine quelloffene Kette mit Grundeinkommen. Auf ihr laufen seit
+> November 2026 Quanten-Token nach Kent u. a. (npj Quantum Information 8, 28, 2022). Heute
+> entstehen sie in Cloud-Aufträgen; damit schützt ein Geheimnis, nicht die Physik.
+> Physikalisch unfälschbar wird ein Token erst, wenn die Inhaberin selbst Einzelphotonen
+> misst. Die Kette dafür ist fertig. Es fehlt eine echte Leitung.
+>
+> Wir bieten dafür ein Thema für eine Bachelor- oder Masterarbeit oder ein Praktikum an:
+> - **Aufgabe:** an einem vorhandenen Aufbau Fehlerrate, Verkippung der Basen,
+>   Mehrphotonen-Anteil und Nachweiswahrscheinlichkeit messen und darüber einen ersten
+>   Token ausgeben.
+> - **Von uns:** die gesamte Software (Spezifikation, Werkzeuge, App, Prüfung auf der
+>   Kette, alles quelloffen), ein Messprotokoll und Hilfe bei der Auswertung.
+> - **Hardware:** nach unserer Rechnung reicht ein abgeschwächter Laser mit μ ≤ 0,05 und
+>   Si-SPADs. Neue Geräte brauchen wir nicht.
+> - **Ergebnis:** nach unserem Wissen der erste Token auf einer öffentlichen Kette, den die
+>   Physik vor dem Verdoppeln schützt. Veröffentlicht wird nur mit Ihrer Zustimmung.
+>
+> Das Preprint liegt bei: [Link zu IACR ePrint]. Die Rechnungen und Selbsttests stehen
+> unter https://github.com/hanoi96international-gif/Aequitas/tree/main/forschung/quantengeld
+>
+> Mit freundlichen Grüßen
+> [Name], Aequitas
+> [E-Mail]

@@ -101,13 +101,14 @@ Feature-Stopp.
 Am 06.12.2026 hast du das Quantengeld wieder aufgenommen: „Bitte Bau beim
 Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme zu
 finden damit das Quantengeld auch bald gelauncht werden kann“. F1, F2 und F7 bis
-F9 sind darum offen. Der Plan dazu steht in `forschung/quantengeld/UEBERGANG.md`.
-Der Feature-Stopp im Kern gilt weiter.
+F10 sind darum offen. Der Plan dazu steht in `forschung/quantengeld/UEBERGANG.md`,
+Abschnitt 10, nach deiner Vorgabe „Hab kein Kapital für hohe Investitionen“: Keiner
+dieser Punkte kostet Geld. Der Feature-Stopp im Kern gilt weiter.
 
 | # | Punkt | Seit | Status |
 |---|---|---|---|
 | F1 | Preprint zum Quantengeld bei IACR ePrint einreichen, danach Vorlage 4 (`forschung/quantengeld/ANSCHREIBEN.md`) verschicken. Davon hängen Partner, Gerät und Gutachten ab | 02.12.2026 | offen (wieder seit 06.12.2026) |
-| F2 | Präparatorinnen für Weg B, mindestens 12 (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`); Partner mit Labor und Gerät für Weg C (C4, Messung C5; `UEBERGANG.md` Abschnitt 7); später ein Konto für eine Ionenfalle (Quantinuum oder IonQ, für Variante W) | 17.11.2026 | offen (wieder seit 06.12.2026) |
+| F2 | Präparatorinnen für Weg B, mindestens 12 (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`); Partner mit Einzelphotonen-Aufbau für Weg C, kostenlos über eine Abschlussarbeit oder ein Praktikum an einer Uni (`forschung/quantengeld/ANSCHREIBEN.md`, Vorlage 5) oder über Kent und Bristol (Vorlage 4), beides nach F1; später ein Konto für eine Ionenfalle (kostenlos: AQT über Open Quantum, 50 $ je 90 Tage). Plan ohne Kapital: `forschung/quantengeld/UEBERGANG.md`, Abschnitt 10 | 17.11.2026 | offen (wieder seit 06.12.2026) |
 | F3 | Iris: Referenzscanner kaufen, vorher drei Fragen an den Hersteller (`forschung/iris-station/`) | 02.12.2026 | geparkt |
 | F4 | Mitbestimmung: Stichtag angehalten, Wahl Fahrplan #4 oder #6 | 02.12.2026 | geparkt. Ein neuer Stichtag fällt unter den Feature-Stopp. |
 | F5 | PQ Stufe 1: `pq_ab_unix` setzen, nachdem eine echte Registrierung gültige PQ-Unterschriften gezeigt hat | 28.11.2026 | geparkt. Eine Aktivierung im Kern fällt unter den Feature-Stopp. |
@@ -115,3 +116,4 @@ Der Feature-Stopp im Kern gilt weiter.
 | F7 | Entscheiden: R7-Nachweise dauerhaft archivieren (heute nur 90 Tage als Artefakt). Mit ja baut die Sitzung das außerhalb des Kerns als eigenen PR; dem Archiv muss niemand glauben, jeder Nachweis wird gegen die Kette nachgerechnet (`UEBERGANG.md`, P3) | 06.12.2026 | offen |
 | F8 | Anschreiben an den BMFTR-Verbund verschicken (`forschung/quantengeld/ANSCHREIBEN.md`, Vorlage 2): Speicher für Variante W | 18.11.2026 | offen, nach F1; gehört zu Stufe 3 (`UEBERGANG.md` Abschnitt 6) |
 | F9 | Gutachten zum Quantengeld: eine Gutachterin oder einen Gutachter für `docs/QUANTENGELD_PRUEFAUFTRAG.md` finden | 18.11.2026 | offen. Vor Stufe 2; der Preprint (F1) ist der Weg dahin |
+| F10 | Kostenloses Testkonto bei IQM Resonance (Starter) für den zweiten Anbieter in Weg B (Schritt B2 in `UEBERGANG.md` 10). Den Schlüssel nur als Secret der Umgebung eintragen, nie in den Chat | 06.12.2026 | offen, wenn B2 dran ist |

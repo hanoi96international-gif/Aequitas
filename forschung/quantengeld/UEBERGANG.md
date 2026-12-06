@@ -189,14 +189,72 @@ Kurz:
 
 1. **Preprint einreichen** (F1): IACR ePrint, dann Vorlage 4 verschicken. Davon hängen
    Partner, Gerät und Gutachten ab.
-2. **Partner und Gerät für Weg C** (F2): Bristol oder ein anderes Labor; Messung C5.
+2. **Partner und Gerät für Weg C** (F2): kostenlos über eine Uni (Vorlage 5) oder Kent und
+   Bristol (Vorlage 4); Messung C5. Der Plan dazu steht in Abschnitt 10.
 3. **Präparatorinnen für Weg B** (F2): mindestens 12.
 4. **Dauerhaftes Archiv der R7-Nachweise** (neu, F7): ja oder nein. Mit ja baue ich es
    außerhalb des Kerns, als eigenen PR. Wo es liegt (Anhang eines Releases im Repo oder ein
    Archiv mit DOI), klären wir dabei.
 5. Später: die Ausnahme vom Feature-Stopp für den Stichtag von Weg C (P7), E10 und E11.
 
-## 10. Quellen
+## 10. Umsetzung ohne Kapital (Plan vom 06.12.2026)
+
+Deine Vorgabe: „Hab kein Kapital für hohe Investitionen. Wir müssen mit den Gegebenheiten
+arbeiten die wir haben und kostenlosen Zugriff haben“.
+
+**Grundsatz:** Wir kaufen nichts. Die Software baue ich, Hardware leihen wir über eine
+Kooperation, Rechenzeit kommt aus freien Kontingenten.
+
+**Was kostenlos da ist** (Bedingungen der Anbieter, Stand 06.12.2026, können sich ändern):
+
+| Mittel | Umfang | Wofür |
+|---|---|---|
+| IBM Quantum, Open Plan | 10 Minuten je 28 Tage, je Konto | Weg A und B heute; jede Präparatorin hat ihr eigenes Konto |
+| IQM Resonance, Starter | bis 30 Credits im Monat | zweiter Anbieter für Weg B |
+| AQT IBEX Q1 über Open Quantum | 50 $ je 90 Tage | dritter Anbieter; Ionenfalle für Variante W |
+| drand | öffentlicher Zufall | Los und Ziehen (läuft) |
+| GitHub, öffentliches Repo | CI und Releases | Selbsttests, dauerhaftes Archiv der R7-Nachweise |
+| IACR ePrint | Veröffentlichung | Preprint (F1) |
+| Unis mit Einzelphotonen-Aufbau | Abschlussarbeit oder Praktikum | die erste Kasse (Weg C) |
+
+**Reicht das freie Kontingent?** Bei geschätzt 10 s je Abschnitt (`DEZENTRAL.md`, Weg B)
+schafft ein freies IBM-Konto etwa 60 Abschnitte im Monat. 12 Präparatorinnen mit je vier
+Abschnitten je Token: etwa 180 Token im Monat. Die 10 s misst der erste Lauf.
+
+**Welche Laboraufbauten taugen:**
+- ein BB84-Sender mit abgeschwächtem Laser (μ ≤ 0,05) und Si-SPADs (`s3_geraet.py`);
+- im Prinzip auch eine Verschränkungsquelle: Wer das eine Photon misst, präpariert das
+  andere. Das prüft A5 mit;
+- **nicht:** Lehr-Kits mit hellem Laserlicht statt Einzelphotonen. Dort lässt sich jeder
+  Puls anzapfen.
+
+**Die Schritte:**
+
+| Schritt | Was | Wer | Kosten | Voraussetzung |
+|---|---|---|---|---|
+| A1 | PR „Übergang“ prüfen lassen und mergen | ich | 0 € | dein Ja zum PR |
+| A2 | Fehler N1 bis N3, H1 bis H6 aus der Prüfung von #748 (Kern, Fehlerkorrektur) | ich | 0 € | A1 |
+| A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns) | ich | 0 € | F7 |
+| A4 | Software-Kasse: Weg C von Anfang bis Ende mit simuliertem Empfänger, dazu Teil 2 (Prüfung über Merkle-Pfade) und Ausgeber-Werkzeug als Spezifikation in `forschung/` | ich | 0 € | – |
+| A5 | Messprotokoll und Werkzeug „Leitung prüfen“: aus den Rohdaten eines Labors θ, freier Anteil, γ und k, und ob die Kette die Leitung annimmt | ich | 0 € | – |
+| B1 | Präparatorinnen gewinnen, mindestens 12 | du | 0 € | – |
+| B2 | IQM und AQT als weitere Anbieter in der App, damit kein Anbieter alle Abschnitte sieht | ich | 0 € | Fehler behoben oder dein Wort; Testkonto (F10) |
+| B3 | Stufe 1 starten: Weg B, Archiv, Aussage nach Abschnitt 6 | du | 0 € | B1, A3 |
+| C1 | Preprint einreichen | du | 0 € | – |
+| C2 | Vorlage 5 an Unis mit Einzelphotonen-Aufbau, Vorlage 4 an Kent und Bristol (`ANSCHREIBEN.md`) | du | 0 € | C1 |
+| C3 | Erster Versuch im Labor: ein Sender (1 von 1, offen gekennzeichnet), Messung nach A5 | Partner, ich | 0 € | C2, A4, A5 |
+| C4 | Leitung ins Register, Stichtag Weg C, erster Token im Hauptnetz mit Nachweis | du, ich | 0 € | C3; deine Ausnahme vom Feature-Stopp |
+| C5 | Gutachten durch die betreuende Gruppe | Partner | 0 € | C3 |
+
+A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
+Stufe 2 nur an einem Partner (C2) und deinem Wort (C4).
+
+**Was ohne Geld nicht geht:** eine eigene Kasse (allein die Detektoren kosten 5.400 bis
+11.600 €), Quantenspeicher (Stufe 3) und die externe Prüfung des Kerns (D1). Die eigene
+Kasse ersetzt das geliehene Labor. Für den Stichtag reicht deine Ausnahme vom
+Feature-Stopp mit ausdrücklichen Worten (AGENTS.md).
+
+## 11. Quellen
 
 - A. Kent, D. Lowndes, D. Pitalúa-García, J. Rarity, „Practical quantum tokens without
   quantum memories and experimental tests“, npj Quantum Information 8, 28 (2022)
@@ -209,5 +267,9 @@ Kurz:
 - Excelitas SPCM-AQRH bei DigiKey (Preise und Lieferzeit Stand 06.12.2026)
 - TLSNotary, Fragen und Antworten: https://docs.tlsnotary.org/faq.html; Stand des
   Projekts: https://pse.dev/mastermap/tlsnotary
+- Kostenlose Kontingente: IBM Open Plan (https://www.ibm.com/quantum/blog/open-plan-updates),
+  IQM Resonance (https://iqm.tech/iqm-resonance/), AQT über Open Quantum (`ANALYSE.md`, Quellen)
+- Lehr-Kit mit hellem Laserlicht, anfällig fürs Anzapfen: University of Waterloo, IQC
+  (https://uwaterloo.ca/institute-for-quantum-computing/sites/default/files/uploads/documents/qkd_manual_assemblyinstructions_v5.pdf)
 - Im Repo: `DEZENTRAL.md` (R7, Weg B), `WEG_C.md`, `ANALYSE.md` 5b und 5c, `HEUTE.md` 3.3b,
   `s3_geraet.py`, `rauschen.py`, `kohaerent.py`

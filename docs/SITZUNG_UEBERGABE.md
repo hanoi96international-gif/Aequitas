@@ -101,9 +101,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 - `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`; #748 gemergt
   (`a39e2d0`). Auf dem Zweig, noch ohne PR: Plan `forschung/quantengeld/UEBERGANG.md` mit
-  `uebergang.py` (Selbsttest in der CI), Betreiberliste A15, F1, F2, F7 bis F9.
-- Weiter: N1 bis N3, H1 bis H6 aus der Prüfung von #748 als Kern-PR (Fehlerkorrektur); dann in
-  `forschung/` Weg C Teil 2 (C2b-2b-3c) und, auf dein Wort (F7), das Archiv der R7-Nachweise.
+  `uebergang.py` (Selbsttest in der CI), Betreiberliste A15, F1, F2, F7 bis F10.
+- „Hab kein Kapital für hohe Investitionen“ (06.12.): Plan ohne Kapital in `UEBERGANG.md` 10,
+  Schritte A1 bis C5. Weiter mit A1 (PR, wartet auf das Ja), dann A2, A4, A5; A3 auf F7.
 - #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge `main` nach #748.
 
 ## Angehalten (nicht weiterbauen)
