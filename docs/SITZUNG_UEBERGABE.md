@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 18:10 UTC. Offen nur #747 (Kern `ProduceBlock`, mit dieser
-Übergabe); sonst kein PR offen. #747: Prüfung gepostet, auf das Wort des Betreibers
-(„Lösen und dann mergen“) von der Prüfsitzung behoben; Nachprüfung, CI, mergen; dann 9.
+Stand: 06.12.2026, 18:45 UTC. Offen nur #747 (Kern `ProduceBlock`, mit dieser
+Übergabe); sonst kein PR offen. #747: Prüfung und Nachprüfung gepostet, beide auf das Wort
+des Betreibers („Lösen und dann mergen“) behoben; zweite Nachprüfung, CI, mergen; dann 9.
 Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) von `session_01Y8yGduqNfhRn7AexcZ5VNr`
 holen und auf #746 posten (fehlte um 18:00 UTC), H7/H8 beheben.
 

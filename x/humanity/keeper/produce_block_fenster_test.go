@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -12,6 +13,14 @@ import (
 // geht sie wie bisher ohne Neustart nach oben, und beide Sperren werden
 // frei. Ohne Datenbank (newDeterminismTestDAG) gelingt das Speichern immer.
 
+// nilMapPanik: r ist die Laufzeitpanik beim Schreiben in eine fehlende Map.
+// Die Tests am Anfang und am Ende des Fensters zeigen damit, dass die Panik
+// von dem Eintrag kommt, dessen Map sie entfernt haben.
+func nilMapPanik(r interface{}) bool {
+	e, ok := r.(runtime.Error)
+	return ok && strings.Contains(e.Error(), "assignment to entry in nil map")
+}
+
 // produziereMitPanik ruft ProduceBlock und faengt die Panik, die
 // herausgeht.
 func produziereMitPanik(dag *BlockDAG) (b *Block, r interface{}) {
@@ -21,7 +30,7 @@ func produziereMitPanik(dag *BlockDAG) (b *Block, r interface{}) {
 
 // Gutfall: Ohne Eingriff entsteht ein Block, ohne Neustart. Zeigt auch, dass
 // ProduceBlock in diesem Aufbau alle Tore passiert und bis zum Ende laeuft;
-// die fuenf Tests danach aendern daran je eine Stelle.
+// die fuenf ProduceBlock-Tests danach aendern daran je eine Stelle.
 func TestProduceBlock_OhnePanikKeinNeustart(t *testing.T) {
 	dag, _ := newDeterminismTestDAG()
 	code, _, _ := dagNeustartMerken(t, dag)
@@ -65,42 +74,52 @@ func TestProduceBlock_PanikNachDemSpeichernStartetNeuUnterSperre(t *testing.T) {
 	}
 }
 
-// Missbrauch am Anfang des Fensters: Das Eintragen in dag.blocks, der erste
-// Schritt im Speicher-DAG nach dem Speichern, paniert, weil die Map fehlt
-// (vor dem Speichern liest ProduceBlock dag.blocks nur). Korb und
-// pendingTxs sind da schon nachgezogen, der Speicher-DAG noch nicht.
-// Neustart unter beiden Sperren. Faengt ein Fenster an, das erst spaeter
-// beginnt.
+// Missbrauch am Anfang der Eintraege im Speicher-DAG: Das Eintragen in
+// dag.blocks paniert, weil die Map fehlt (vor dem Speichern liest
+// ProduceBlock dag.blocks nur). Davor liegen im Fenster Korb, Rueckstau,
+// Gebuehren, Index, SaveTxBatch und das Kuerzen von pendingTxs; dort findet
+// sich ohne Datenbank keine Panik, die ein Test ausloesen koennte (Korb und
+// Index sind im Test-DAG aus, der Block hat keine Transaktionen). Der Test
+// faengt deshalb nur ein Fenster, das erst nach dem Eintragen in dag.blocks
+// beginnt; ein Fenster, das dazwischen beginnt, faengt er nicht. Neustart
+// unter beiden Sperren; danach ist dag.blocks noch nil, keine Spitze, Hoehe
+// alt.
 func TestProduceBlock_PanikAmAnfangDesFenstersStartetNeuUnterSperre(t *testing.T) {
 	dag, _ := newDeterminismTestDAG()
 	code, dagGehalten, replayGehalten := dagNeustartMerken(t, dag)
 	dag.blocks = nil
 	_, r := produziereMitPanik(dag)
-	if r == nil || *code != 9 || !*dagGehalten || !*replayGehalten {
+	if !nilMapPanik(r) || *code != 9 || !*dagGehalten || !*replayGehalten {
 		t.Fatalf("Panik beim Eintragen in dag.blocks: weitergereicht %v, Neustart-Code %d, unter dag.mu %v, "+
-			"unter replayMu %v (erwartet: die Panik, 9, beide gehalten)", r, *code, *dagGehalten, *replayGehalten)
+			"unter replayMu %v (erwartet: die Panik an der fehlenden Map, 9, beide gehalten)",
+			r, *code, *dagGehalten, *replayGehalten)
 	}
 	dagSperreFrei(t, dag)
 	replayFrei(t, dag)
-	if len(dag.tips) != 0 || dag.height != 0 {
-		t.Fatalf("%d Spitzen, Hoehe %d (erwartet: keine Spitze, Hoehe 0)", len(dag.tips), dag.height)
+	if dag.blocks != nil || len(dag.tips) != 0 || dag.height != 0 {
+		t.Fatalf("dag.blocks %v, %d Spitzen, Hoehe %d (erwartet: dag.blocks nil, keine Spitze, Hoehe 0)",
+			dag.blocks != nil, len(dag.tips), dag.height)
 	}
 }
 
-// Missbrauch am Ende des Fensters: Das Eintragen der neuen Spitze paniert,
-// weil die Map fehlt (vor dem Speichern liest ProduceBlock dag.tips nur,
-// und das Loeschen der Eltern geht auch ohne Map). Der Block steht da schon
-// in blocks und replayedBlocks, aber nicht in tips, und die Hoehe ist alt.
-// Neustart unter beiden Sperren. Faengt ein Fenster, das vor den Spitzen,
-// der Hoehe oder dem Checkpoint endet.
+// Missbrauch am Ende der Eintraege im Speicher-DAG: Das Eintragen der neuen
+// Spitze paniert, weil die Map fehlt (vor dem Speichern liest ProduceBlock
+// dag.tips nur, und das Loeschen der Eltern geht auch ohne Map). Der Block
+// steht da schon in blocks und replayedBlocks, aber nicht in tips, und die
+// Hoehe ist alt. Neustart unter beiden Sperren. Danach liegen im Fenster
+// noch setHeight und der Checkpoint; dort findet sich ohne Datenbank keine
+// Panik, die ein Test ausloesen koennte (der Weg ueber die Datenbank im
+// Checkpoint laeuft in einer eigenen Goroutine). Der Test faengt deshalb
+// nur ein Fenster, das vor dem Eintragen der Spitze endet.
 func TestProduceBlock_PanikAmEndeDesFenstersStartetNeuUnterSperre(t *testing.T) {
 	dag, _ := newDeterminismTestDAG()
 	code, dagGehalten, replayGehalten := dagNeustartMerken(t, dag)
 	dag.tips = nil
 	_, r := produziereMitPanik(dag)
-	if r == nil || *code != 9 || !*dagGehalten || !*replayGehalten {
+	if !nilMapPanik(r) || *code != 9 || !*dagGehalten || !*replayGehalten {
 		t.Fatalf("Panik beim Eintragen der Spitze: weitergereicht %v, Neustart-Code %d, unter dag.mu %v, "+
-			"unter replayMu %v (erwartet: die Panik, 9, beide gehalten)", r, *code, *dagGehalten, *replayGehalten)
+			"unter replayMu %v (erwartet: die Panik an der fehlenden Map, 9, beide gehalten)",
+			r, *code, *dagGehalten, *replayGehalten)
 	}
 	dagSperreFrei(t, dag)
 	replayFrei(t, dag)
