@@ -120,16 +120,19 @@ func (cs *ChainState) zurueckrollenOderNeustart(snap *blockRollbackSnapshot, wo 
 }
 
 // zustandAendern: fn unter cs.mu, fuer Aenderungen OHNE Schnappschuss.
-// Paniert fn, kann der Zustand halb geschrieben sein (etwa ein Kontostand
-// ohne seinen Blattwert in accountSetXOR) -- und es gibt kein Zurueck. Dann
-// Sperre frei und Neustart; der Zustand kommt aus der Datenbank. Still
+// Paniert fn, oder verlaesst runtime.Goexit fn, kann der Zustand halb
+// geschrieben sein (etwa ein Kontostand ohne seinen Blattwert in
+// accountSetXOR) -- und es gibt kein Zurueck. Dann Neustart unter der
+// Sperre, danach die Sperre frei; der Zustand kommt aus der Datenbank. Still
 // weiterzulaufen hiesse, mit einem falschen Zustand Bloecke zu bauen
-// (OFFEN 7b).
+// (OFFEN 7b). regulaer wird erst wahr, wenn fn zurueckgekehrt ist; bei
+// runtime.Goexit bleibt es false.
 func (cs *ChainState) zustandAendern(label string, fn func()) {
+	regulaer := false
 	cs.mu.Lock()
 	defer func() {
 		r := recover()
-		if r != nil {
+		if r != nil || !regulaer {
 			// Unter der Sperre: niemand sonst sieht oder speichert den halben
 			// Zustand, bevor der Prozess endet (Pruefung #339).
 			panikNeustart(label, r)
@@ -140,6 +143,7 @@ func (cs *ChainState) zustandAendern(label string, fn func()) {
 		}
 	}()
 	fn()
+	regulaer = true
 }
 
 // panikNeustart: meldet die Panik r in wo mit Stack und startet neu. Der
