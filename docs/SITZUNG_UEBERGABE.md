@@ -5,10 +5,11 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 17:15 UTC. Offen nur #746 (Kern 2b, mit dieser Übergabe); in
-Aequitas-App, biometric, proof-server keiner. CI und Prüfung abwarten, Befunde
-beheben, mergen. Weiter: der Stapel (unten), als Nächstes `ProduceBlock` (lokal
-auf 2b gebaut, Patch `produceblock.patch` beim Betreiber, D6).
+Stand: 06.12.2026, 17:40 UTC. Offen nur #747 (Kern `ProduceBlock`, mit dieser
+Übergabe; gepusht ohne lokalen Testlauf, die Sitzung endete am Limit); in
+Aequitas-App, biometric, proof-server keiner. Prüftext zu #746 (fertig 17:37 UTC,
+kein Befund, Hinweise H7, H8 zur Beschreibung) aus der Antwort der Prüfsitzung
+(unten) auf #746 posten, H7/H8 beheben. #747: Prüfung beauftragt, CI, mergen; dann 9.
 
 ## Aufträge des Betreibers
 
@@ -45,7 +46,7 @@ auf 2b gebaut, Patch `produceblock.patch` beim Betreiber, D6).
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #743 und #745.
+- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #745 und #746.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -56,15 +57,12 @@ auf 2b gebaut, Patch `produceblock.patch` beim Betreiber, D6).
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und
-Nachzug (#737), Testbefunde vom 06.12. (#741), 2a (#745). Je ein Kern-PR, in
-dieser Reihenfolge: 2b (#746), `ProduceBlock` (`OFFEN.md`, 06.12.), 9
-(`goexit`), 5a bis 5c (`commit-neustart`, `-schnellpfade`, `-schnappschuss`),
-die übrigen Befunde vom 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8.
-Die Zweige `lokal/…` sind weg; Patches an den Betreiber (D6), sonst neu bauen.
+Nachzug (#737), Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746). Je ein
+Kern-PR, in dieser Reihenfolge: `ProduceBlock` (#747), 9 (`goexit`), 5a bis 5c
+(`commit-neustart`, `-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom
+06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
+weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren:** a (`replayedMu` mit `defer`) ist gemergt (#745). b
-   (Neustart unter `replayMu` nach Panik oder Goexit) ist #746, neu gebaut von der
-   Sitzung von #745 (Patch `schritt2b_neu_2.patch` beim Betreiber, D6).
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -79,7 +77,9 @@ Die Zweige `lokal/…` sind weg; Patches an den Betreiber (D6), sonst neu bauen.
    den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
-9. **Goexit einheitlich** (Prüfung von #727, H1): `zustandAendern`, `replayTransactions`.
+9. **Goexit einheitlich** (Prüfung von #727, H1): `zustandAendern` und der `defer` in
+   `replayTransactions` sollen auch bei `runtime.Goexit` neu starten (ein Merker nach
+   `fn()` bzw. vor jedem regulären `return` unter `cs.mu`), mit Missbrauchstests.
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern
 (`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
@@ -146,5 +146,5 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
   der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGduqNfhRn7AexcZ5VNr`,
-  für #745 und #746; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
+  für #745, #746 und #747; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
   neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent, Wortlaut in D5.

@@ -291,3 +291,36 @@ func (s *nachspielSperre) beiPanikNachspiel() {
 		panic(r) // nur erreicht, wenn atomicNeustart im Test ersetzt ist
 	}
 }
+
+// neustartFenster: ein Abschnitt, in dem der Speicher halb geaendert sein
+// kann, waehrend der Aufrufer seine Sperren schon mit defer freigibt (etwa
+// ProduceBlock nach dem Speichern des Blocks). So benutzt:
+// f := &neustartFenster{wo: "..."} am Anfang des Abschnitts, direkt danach
+// defer f.neustartBeiAbbruch(), am Ende des Abschnitts f.schliessen().
+// Verlaesst die Funktion den Abschnitt vor schliessen(), durch eine Panik
+// oder runtime.Goexit, startet der Knoten neu (panikNeustart; wo nennt die
+// Stelle im Log). Dieses defer wird nach den aufgeschobenen Freigaben der
+// Sperren registriert und laeuft deshalb vor ihnen (defers laufen in
+// umgekehrter Reihenfolge): Beim Neustart sind die Sperren noch gehalten,
+// und niemand sieht den halben Zustand. Der Zustand kommt danach aus der
+// Datenbank. Nach schliessen() tut neustartBeiAbbruch nichts mehr; eine
+// Panik geht dann ohne Neustart weiter nach oben.
+type neustartFenster struct {
+	wo string
+	zu bool
+}
+
+// schliessen: das Ende des Abschnitts, ab hier kein Neustart mehr.
+func (f *neustartFenster) schliessen() { f.zu = true }
+
+// neustartBeiAbbruch: als defer direkt nach dem Anfang des Abschnitts.
+func (f *neustartFenster) neustartBeiAbbruch() {
+	if f.zu {
+		return
+	}
+	r := recover()
+	panikNeustart(f.wo, r)
+	if r != nil {
+		panic(r) // nur erreicht, wenn atomicNeustart im Test ersetzt ist
+	}
+}
