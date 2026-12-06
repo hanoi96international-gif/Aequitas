@@ -147,7 +147,11 @@ func TestWirtschaftSchnellpfad_Absturz_RealDB(t *testing.T) {
 	wirtschaftAn(t)
 	uhr(t, 1_800_000_000)
 	walPfad := filepath.Join(t.TempDir(), "w.wal")
-	csA := newWALTestState(t, walPfad)
+	// csA ohne Flush-Arbeiter: Glich ein Takt die zweite und dritte
+	// Ueberweisung vor dem Absturz ab, standen sie samt Buch schon in
+	// Postgres, und die Erholung hatte nichts nachzuholen (Testbefund vom
+	// 06.12.2026, siehe walArbeiterAngehalten).
+	csA := walArbeiterAngehalten(t, func() *ChainState { return newWALTestState(t, walPfad) })
 	schnellpfadLeeren(t, csA)
 	mensch, empf := distTestAddr(931), distTestAddr(932)
 	schnellpfadKonto(t, csA, mensch, true, 3000)
@@ -161,8 +165,10 @@ func TestWirtschaftSchnellpfad_Absturz_RealDB(t *testing.T) {
 	}
 	ueberweise(csA, 600, "0xabs1")
 	csA.FlushWALNow() // die erste steht in Postgres, samt Buch
+	nachDerErsten := walPostgresSaldo(t, csA, mensch)
 	ueberweise(csA, 300, "0xabs2")
 	ueberweise(csA, 200, "0xabs3") // diese beiden nicht
+	walNochNichtAbgeglichen(t, csA, mensch, nachDerErsten)
 	standVorher := schnellpfadStand(csA, mensch)
 	csA.stopWALFlushWorkerForTest()
 	if err := csA.wal.Close(); err != nil {

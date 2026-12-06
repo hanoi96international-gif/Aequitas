@@ -201,10 +201,16 @@ func TestWALZusammenfassen_NebenlaeufigNichtsVerloren(t *testing.T) {
 // Absturz mit zusammengefassten, noch nicht geflushten Ueberweisungen: nach
 // dem Neustart stimmen die Kontostaende (das WAL traegt jede einzelne) und
 // alle stehen wieder im Korb.
+//
+// a laeuft ohne Flush-Arbeiter (Testbefund vom 06.12.2026, siehe
+// walArbeiterAngehalten). Ein Takt vor dem Absturz haette abgeglichen, dann
+// prueft der Test den Fall nicht; und jeder Takt nimmt den wartenden Eintrag
+// mit, die naechste Ueberweisung braucht dann einen neuen, und es wird
+// weniger zusammengefasst.
 func TestWALZusammenfassen_AbsturzOhneFlush(t *testing.T) {
 	truncateDistTestTables(t)
 	walPath := filepath.Join(t.TempDir(), "t.wal")
-	a := korbTestState(t, walPath, true)
+	a := walArbeiterAngehalten(t, func() *ChainState { return korbTestState(t, walPath, true) })
 	from, to := distTestAddr(5101), distTestAddr(5102)
 	seedConcurrentTestAccount(t, a, from, 1000, time.Now().Unix())
 	seedConcurrentTestAccount(t, a, to, 0, time.Now().Unix())
@@ -215,6 +221,7 @@ func TestWALZusammenfassen_AbsturzOhneFlush(t *testing.T) {
 	}
 	vorF, _ := a.accounts.Get(from)
 	sollF := vorF.Balance.Float()
+	walNochNichtAbgeglichen(t, a, to, 0)
 	korbAbsturz(t, a)
 
 	b := korbTestState(t, walPath, true)

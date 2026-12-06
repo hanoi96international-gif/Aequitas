@@ -87,10 +87,68 @@ func newWALTestState(t *testing.T, walPath string) *ChainState {
 	return cs
 }
 
+// walArbeiterAngehalten baut mit bauen einen frischen WAL-Testzustand und
+// haelt dessen Flush-Arbeiter sofort an: Postgres sieht eine Ueberweisung
+// erst, wenn der Test selbst abgleicht (FlushWALNow braucht den Arbeiter
+// nicht). Fuer Tests, die einen Stand vor dem Abgleich voraussetzen, etwa
+// einen Absturz mit Saetzen nur im WAL.
+//
+// Der Arbeiter startet schon beim Bau des Zustands (starteWALKompaktierung)
+// und gleicht im Takt ab. Lief er weiter, konnte ein Takt vor der Pruefung
+// abgleichen: Der Test war dann rot, oder er war gruen, ohne seinen Fall zu
+// pruefen (Testbefunde vom 06.12.2026). Erst sicher starten, dann anhalten:
+// Ein Stopp vor dem Start bliebe wirkungslos, und der Start beim ersten
+// Einreihen liesse sich danach nicht mehr anhalten (walFlushStopOnce ist
+// dann verbraucht). Bis zum Stopp laeuft der Arbeiter mit 1 ms Takt; mit
+// der Pause vor der Pruefung (walNochNichtAbgeglichen) faellt ein fehlender
+// Stopp so sicher auf statt nur zufaellig.
+func walArbeiterAngehalten(t *testing.T, bauen func() *ChainState) *ChainState {
+	t.Helper()
+	altTakt := walFlushInterval
+	walFlushInterval = time.Millisecond // liest der Arbeiter bei seinem Start
+	cs := func() *ChainState {
+		defer func() { walFlushInterval = altTakt }()
+		return bauen()
+	}()
+	cs.ensureWALFlushWorkerStarted()
+	cs.stopWALFlushWorkerForTest()
+	return cs
+}
+
+// walNochNichtAbgeglichen prueft, dass Postgres den Kontostand von addr noch
+// mit want fuehrt, die Ueberweisungen seit dem letzten Abgleich des Tests
+// also nicht kennt. Vorher wartet es 10 ms, zehn Takte eines Arbeiters aus
+// walArbeiterAngehalten, liefe er noch.
+func walNochNichtAbgeglichen(t *testing.T, cs *ChainState, addr string, want float64) {
+	t.Helper()
+	time.Sleep(10 * time.Millisecond)
+	if got := walPostgresSaldo(t, cs, addr); got != want {
+		t.Fatalf("Vorbedingung: Postgres fuehrt %s mit %v statt %v, schon abgeglichen -- der Fall ohne Abgleich waere nicht geprueft (laeuft der Flush-Arbeiter noch?)", addr, got, want)
+	}
+}
+
+// walPostgresSaldo liest den Kontostand von addr aus Postgres.
+func walPostgresSaldo(t *testing.T, cs *ChainState, addr string) float64 {
+	t.Helper()
+	var saldo float64
+	if err := cs.db.QueryRow(`SELECT balance FROM chain_accounts WHERE lower(address) = lower($1)`, addr).Scan(&saldo); err != nil {
+		t.Fatalf("%s nicht in Postgres: %v", addr, err)
+	}
+	return saldo
+}
+
+// TestTransferConcurrentWAL_EligibleTransferSucceeds prueft den Schnellpfad
+// ueber das WAL: der Speicher sofort, Postgres erst nach dem Abgleich.
+//
+// Fiel ein Takt des Flush-Arbeiters zwischen die Ueberweisung und die
+// Pruefung vor dem Abgleich, stand der neue Kontostand schon in Postgres,
+// und der Test war rot, ohne dass etwas falsch lief (db-tests von #741,
+// Testbefund vom 06.12.2026). Darum laeuft er ohne Arbeiter
+// (walArbeiterAngehalten) und gleicht nur selbst ab (FlushWALNow).
 func TestTransferConcurrentWAL_EligibleTransferSucceeds(t *testing.T) {
 	dir := t.TempDir()
 	truncateDistTestTables(t)
-	cs := newWALTestState(t, filepath.Join(dir, "test.wal"))
+	cs := walArbeiterAngehalten(t, func() *ChainState { return newWALTestState(t, filepath.Join(dir, "test.wal")) })
 	from := distTestAddr(801)
 	to := distTestAddr(802)
 	seedConcurrentTestAccount(t, cs, from, 100, time.Now().Unix())
@@ -123,15 +181,10 @@ func TestTransferConcurrentWAL_EligibleTransferSucceeds(t *testing.T) {
 
 	// Before any flush: Postgres must NOT yet reflect this transfer — that
 	// lag is the explicit, documented consequence of this design.
-	var dbBalance float64
-	if err := cs.db.QueryRow(`SELECT balance FROM chain_accounts WHERE lower(address) = $1`, from).Scan(&dbBalance); err != nil {
-		t.Fatalf("sender row not found in Postgres: %v", err)
-	}
-	if dbBalance != 100 {
-		t.Errorf("Postgres balance BEFORE flush = %v, want unchanged 100 (async reconciliation hasn't run yet)", dbBalance)
-	}
+	walNochNichtAbgeglichen(t, cs, from, 100)
 
 	cs.FlushWALNow()
+	var dbBalance float64
 	if err := cs.db.QueryRow(`SELECT balance FROM chain_accounts WHERE lower(address) = $1`, from).Scan(&dbBalance); err != nil {
 		t.Fatalf("sender row not found in Postgres after flush: %v", err)
 	}
@@ -328,7 +381,10 @@ func TestTransferConcurrentWAL_CrashRecovery_AutoFlushesWithoutManualTrigger(t *
 	walPath := filepath.Join(dir, "test.wal")
 	truncateDistTestTables(t)
 
-	csA := newWALTestState(t, walPath)
+	// csA ohne Flush-Arbeiter: Glich sein Takt vor dem Absturz ab, hatte csB
+	// nichts nachzuholen, und der Test war gruen, ohne den Wiederanlauf zu
+	// pruefen (Testbefund vom 06.12.2026, siehe walArbeiterAngehalten).
+	csA := walArbeiterAngehalten(t, func() *ChainState { return newWALTestState(t, walPath) })
 	from := distTestAddr(820)
 	to := distTestAddr(821)
 	seedConcurrentTestAccount(t, csA, from, 1000, time.Now().Unix())
@@ -340,6 +396,7 @@ func TestTransferConcurrentWAL_CrashRecovery_AutoFlushesWithoutManualTrigger(t *
 
 	// "Crash": abandon csA without ever flushing, exactly like the sibling
 	// test above.
+	walNochNichtAbgeglichen(t, csA, from, 1000)
 	csA.stopWALFlushWorkerForTest()
 	if err := csA.wal.Close(); err != nil {
 		t.Fatalf("closing WAL: %v", err)
@@ -588,22 +645,13 @@ func TestTransferConcurrentWAL_ViaTransferAtomic_RingConservesBalance(t *testing
 // zwischen die Ueberweisung und das Zaehlen, war die Schlange leer und der
 // Test rot, ohne dass etwas verloren ging (erster db-tests-Lauf von #737,
 // Testbefund vom 06.12.2026). Darum haelt der Test den Arbeiter vor der
-// Ueberweisung an und leert die Schlange nur selbst. Damit ein fehlender
-// Stopp sicher auffaellt statt nur zufaellig: Der Takt laeuft hier mit 1 ms,
-// und vor dem Zaehlen wartet der Test zehn Takte.
+// Ueberweisung an (walArbeiterAngehalten) und leert die Schlange nur
+// selbst. Damit ein fehlender Stopp sicher auffaellt statt nur zufaellig,
+// wartet der Test vor dem Zaehlen zehn Takte des Arbeiters, liefe er noch.
 func TestFlushWALBatch_FailureRequeuesForRetry(t *testing.T) {
-	altTakt := walFlushInterval
-	walFlushInterval = time.Millisecond // liest der Arbeiter bei seinem Start
-	t.Cleanup(func() { walFlushInterval = altTakt })
-
 	dir := t.TempDir()
 	truncateDistTestTables(t)
-	cs := newWALTestState(t, filepath.Join(dir, "test.wal"))
-	// Erst sicher starten, dann anhalten: Ein Stopp vor dem Start bliebe
-	// wirkungslos, und der Start beim ersten Einreihen liesse sich danach
-	// nicht mehr anhalten (walFlushStopOnce ist dann verbraucht).
-	cs.ensureWALFlushWorkerStarted()
-	cs.stopWALFlushWorkerForTest()
+	cs := walArbeiterAngehalten(t, func() *ChainState { return newWALTestState(t, filepath.Join(dir, "test.wal")) })
 	from := distTestAddr(830)
 	to := distTestAddr(831)
 	seedConcurrentTestAccount(t, cs, from, 100, time.Now().Unix())
