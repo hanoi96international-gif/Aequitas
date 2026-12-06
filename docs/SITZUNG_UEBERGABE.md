@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 01:04 UTC. Offen ist nur Doku-PR #736, in den drei anderen
-Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, danach Schritt 2.
+Stand: 06.12.2026, 08:25 UTC. Offen ist nur dieser Doku-PR, in den drei anderen
+Repos kein PR (über `gh api` geprüft). Weiter: der Test-PR, dann der Stapel (unten).
 
 ## Aufträge des Betreibers
 
@@ -43,7 +43,7 @@ Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, danach Schritt
   veröffentlicht am 04.12. (Archiv); #165 bis #171 ändern nur Tests und Kommentare.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 05.12.:** Archive vom 04. und 05.12., zuletzt Kern #735.
+- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt Kern #737.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -53,13 +53,12 @@ Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, danach Schritt
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“: 1 (#735 und der Doku-PR danach) und die
-Methodenwerte aus 9 (mit #735). **Zuerst der Nachzug zu #735**
-(`lokal/nachzug-735`), H1 und H2 der fünften Nachprüfung: `RLocker`, `NewCond`,
-`sync.Locker` und `sync.Cond` umgehen die Wache; die Kommentare nennen die
-Namensregel nicht. Dann je ein Kern-PR, in dieser Reihenfolge. Lokal
-vorbereitet (Zweige `lokal/…`, Patch beim Betreiber): der Nachzug, 2 (auf #735
-aufgesetzt), 3 und 4 (gestapelt, neu aufsetzen), 7 und 8.
+Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), die Methodenwerte aus 9 und
+der Nachzug zu #735 (#737). Lokal (Zweige `lokal/…`, Patch beim Betreiber), je
+ein Kern-PR in dieser Reihenfolge: Testbefunde vom 06.12. (`flush-test-fest`),
+2 (`replaymu-auf-1b`), 9 (`goexit`), 5a bis 5c (`commit-neustart`,
+`commit-schnellpfade`, `commit-schnappschuss`). Danach die übrigen Befunde vom
+06.12. (`OFFEN.md`; Wurzel: `wurzel-wettlauf`), 5d (nur V7), 3, 4, 6, 7, 8.
 
 2. **Nachspiel-Sperren:** `replayMu` (Panik außerhalb von `replayTransactions`:
    Neustart unter der Sperre) und `replayedMu`.
@@ -67,17 +66,19 @@ aufgesetzt), 3 und 4 (gestapelt, neu aufsetzen), 7 und 8.
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
    (`OFFEN.md`: 221 an 76 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
-   in `sperreOhneDefer`, danach dateiweise Umbau.
+   in `sperreOhneDefer`, danach dateiweise Umbau. Ihre Grenzen (eigenes
+   Interface, anderer Name; #737, „Nicht hier“) kommen in ihren Kommentar.
 5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung
-   von #712, Befund 1): erst prüfen, ob er geschah (Kontoversionen), sonst neu starten.
+   von #712, Befund 1): Neustart unter der Sperre, ohne den Speicher anzufassen.
+   a: Wege unter `cs.mu`; b: Schnellpfade; c: Import und Resync, die
+   WAL-Untergrenze in ihrer Transaktion; d: V7-Upgrade (Sicherung fail-closed).
 6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für
    den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
-9. **Goexit einheitlich** (Prüfung von #727, H1; Rest von Punkt 9, die
-   Methodenwerte sind mit #735 erledigt): `zustandAendern`, `replayTransactions`.
+9. **Goexit einheitlich** (Prüfung von #727, H1): `zustandAendern`, `replayTransactions`.
 
-**Bis zum Quantengeld** (05.12.): der Nachzug, 2 bis 9 und neben dem Kern
+**Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern
 (`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
 `THIS_DEVICE_ONLY` (Prüfung von #163, Befund 2); biometric: pip und Pakete mit Hash
 (`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`).
@@ -122,8 +123,7 @@ externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Toten Code und Umbauten nachweisen: Syntaxbaum ohne Kommentare vergleichen
   (`go/parser` mit Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.4`.
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,
-  `go vet ./...`, `go test ./...`), auch bei reinen Kommentaren: Quelltext-Tests
-  lesen `block.go`; am 03.12. machte so ein Kommentar `test` und `race` rot.
+  `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`).
 - Lokale Go-Tests: zuerst `df -h /`, bei vollem Platz `go clean -cache`; nach
   einem Neustart `pg_ctlcluster 16 main start`. Datenbank-Tests nur mit
   `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
