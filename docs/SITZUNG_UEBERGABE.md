@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 05.12.2026, 20:21 UTC. Offen ist nur Doku-PR #736, in den drei anderen
+Stand: 06.12.2026, 01:04 UTC. Offen ist nur Doku-PR #736, in den drei anderen
 Repos kein PR (über `gh api` geprüft). Weiter: Nachzug zu #735, danach Schritt 2.
 
 ## Aufträge des Betreibers
@@ -78,14 +78,14 @@ aufgesetzt), 3 und 4 (gestapelt, neu aufsetzen), 7 und 8.
    Methodenwerte sind mit #735 erledigt): `zustandAendern`, `replayTransactions`.
 
 **Bis zum Quantengeld** (05.12.): der Nachzug, 2 bis 9 und neben dem Kern
-(`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge
-ohne `THIS_DEVICE_ONLY` (Prüfung von #163, Befund 2); biometric: pip und Pakete
-mit Hash (`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht
-`download.pytorch.org`). Die M-Punkte in `OFFEN.md` (Nachweis für `PeerRegistry`,
-Sperrprüfung nach einem Ladefehler) gelten vor E1. Ohne Sicherheitsfehler und
-nicht vor dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann
-laufen die Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis
-entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
+(`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
+`THIS_DEVICE_ONLY` (Prüfung von #163, Befund 2); biometric: pip und Pakete mit Hash
+(`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`).
+Alle M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der Nachweis für `PeerRegistry`
+und die Sperrprüfung nach einem Ladefehler. Ohne Sicherheitsfehler und nicht vor
+dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann laufen die
+Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
+(`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu bauen,
 externe Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
