@@ -5,11 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 17:55 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
+Stand: 07.12.2026, 18:15 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
 Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5),
-#755 (`405964d6`, Quantengeld A4). Offen: #753 (Kern, Schritt 5a, mit dieser Übergabe; Prüfung
-gepostet: Code richtig, Hinweise H1 bis H4, im PR behoben; Nachprüfung bei
-`session_01TjisVyzgQphKKA6LoxALpU`). #746: Prüfung und Nachprüfung gepostet, nichts offen.
+#755 (`405964d6`, Quantengeld A4). Offen: #753 (Kern, 5a, mit dieser Übergabe; Hinweise H1
+bis H4 behoben, Nachprüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
 
 ## Aufträge des Betreibers
 
@@ -30,11 +29,10 @@ gepostet: Code richtig, Hinweise H1 bis H4, im PR behoben; Nachprüfung bei
 - **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
   Prüfkommentar einer anderen Sitzung, jeder Befund (auch niedrig und Hinweis) im
   selben PR behoben und nachgeprüft, „Squash and merge“ mit der vollen SHA.
-- **Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen und
-  du darfst bis wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne
-  abkühlpjase“. Kern-PRs der Fehlerbehebung ohne Abkühlzeit. Es bleiben: ein
-  Kern-PR je Thema, etwa 400 Zeilen, CI grün und fertig, Prüfung nach D5
-  (oben), Wortlaut im PR.
+- **Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen und du darfst bis
+  wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne abkühlpjase“. Kern-PRs der
+  Fehlerbehebung ohne Abkühlzeit. Es bleiben: ein Kern-PR je Thema, etwa 400 Zeilen, CI grün und
+  fertig, Prüfung nach D5 (oben), Wortlaut im PR.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
@@ -46,7 +44,7 @@ gepostet: Code richtig, Hinweise H1 bis H4, im PR behoben; Nachprüfung bei
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 07.12., zuletzt #747, #750 bis #752 und #755 (07.12.).
+- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 07.12.; zuletzt #747, #750 bis #752, #755.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -56,18 +54,18 @@ gepostet: Code richtig, Hinweise H1 bis H4, im PR behoben; Nachprüfung bei
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und Nachzug (#737),
-Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), `ProduceBlock` (#747), 9 (#751). Je ein
-Kern-PR, in dieser Reihenfolge: 5a (#753) bis 5c, Zeile 37 von `OFFEN.md` (gesperrter Weg), die
-übrigen Befunde vom 06. und 07.12. (Wurzel: `wurzel-wettlauf`), ein Test mit Datenbank zur Lücke
-aus #747, 5d, 3, 4, 6, 7, 8.
-In der Historie des Sitzungszweigs, je nach dem Vorgänger per Cherry-Pick auf `main`: 5a
-(`cc5386f4`; in #753 als `55dc89be`, gleiche `patch-id`; auf `main` mit dessen Merge), 5b
-(`7cdeb818`, dazu `ad860029`: `neustartBeiAbbruch` statt `beiPanik`, sonst meldet
-`TestSperre_ImmerMitDefer` das `defer`), 5c (`b3e56621`), Zeile 37, gesperrter Weg (`2c9617a4`).
-Gegenproben am 07.12.: 5b 23 von 23, 5c 13 von 13, Zeile 37 5 von 5 rot; die vollen Läufe mit
-Datenbank stehen aus. Seit #753 (H1) rollt ein Commit, der sicher nichts festschrieb
-(`pq.ErrInFailedTransaction`, `errNichtFestgeschrieben`), zurück; in 5b und 5c nachziehen.
+Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
+`ProduceBlock` und 9 (#735 bis #751). Je ein Kern-PR, in dieser Reihenfolge: 5a (#753);
+`wurzel-wettlauf`: Zeile 36 von `OFFEN.md` und die Nullifier-Abfragen vom 07.12. (Absturz
+möglich, darum vorgezogen); 5b, 5c, Zeile 37 (gesperrter Weg), die Kontofelder unter `RLock`
+(07.12.), die übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747,
+5d, 3, 4, 6, 7, 8.
+In der Historie des Sitzungszweigs, je nach dem Vorgänger per Cherry-Pick auf `main`:
+`wurzel-wettlauf` (`e4f6a6a9`, `d1129352`), 5b (`7cdeb818`, `ad860029`), 5c (`b3e56621`),
+Zeile 37 (`2c9617a4`). Gegenproben am 07.12.: 5b 23 von 23, 5c 13 von 13, Zeile 37 5 von 5
+rot; die vollen Läufe mit Datenbank stehen aus. Seit #753 (H1) rollt ein Commit, der sicher
+nichts festschrieb (`pq.ErrInFailedTransaction`, `errNichtFestgeschrieben`), zurück; in 5b
+und 5c nachziehen.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -83,13 +81,12 @@ Datenbank stehen aus. Seit #753 (H1) rollt ein Commit, der sicher nichts festsch
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
 
-**Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern
-(`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
-`THIS_DEVICE_ONLY` (Prüfung von #163, Befund 2); biometric: pip und Pakete mit Hash
-(`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`).
-Alle M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der Nachweis für `PeerRegistry`
-und die Sperrprüfung nach einem Ladefehler. Ohne Sicherheitsfehler und nicht vor
-dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann laufen die
+**Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern (`OFFEN.md`, je
+ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne `THIS_DEVICE_ONLY` (Prüfung
+von #163, Befund 2); biometric: pip und Pakete mit Hash (`tests.yml`, `alter-modell-messen.yml`,
+`torch`; braucht `download.pytorch.org`). Alle M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der
+Nachweis für `PeerRegistry` und die Sperrprüfung nach einem Ladefehler. Ohne Sicherheitsfehler und
+nicht vor dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann laufen die
 Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
 (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
@@ -134,16 +131,14 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
-- Toten Code und Umbauten nachweisen: Syntaxbaum ohne Kommentare vergleichen
-  (`go/parser` mit Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.4`.
+- Toten Code und Umbauten nachweisen: Syntaxbaum ohne Kommentare vergleichen (`go/parser` mit
+  Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.4`.
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,
-  `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`).
-- **Go-Tests lokal und CI `db-tests`** (Datenbank-Variablen, `-race`, Gruppen,
-  übersprungene Tests): `docs/GO_TESTS.md`.
-- GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und der Inhalt von
-  Artefakten der Actions-Läufe sind aus der Sitzung nicht erreichbar (ihre Angaben
-  mit `expires_at` schon: `gh api …/runs/<id>/artifacts`), `aequitas.digital` auch
-  nicht (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
+  `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`). Mit Datenbank,
+  `-race`, Gruppen wie `db-tests`, übersprungene Tests: `docs/GO_TESTS.md`.
+- GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets, Inhalte von Artefakten
+  (Angaben mit `expires_at` schon: `gh api …/runs/<id>/artifacts`) und `aequitas.digital`
+  sind aus der Sitzung nicht erreichbar (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
 - **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main`
   oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
