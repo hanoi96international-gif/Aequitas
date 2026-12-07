@@ -21,29 +21,43 @@ laesst, nach unten.
          Sie waehlt die Toleranz: Eine echte Note faellt hoechstens mit
          10^-6 durch.
   frei   Anteil der Mehrphotonen-Pulse unter den gemeldeten, wie
-         s3_geraet.frei_anteil, mit gamma des Registers und der kleinsten
-         Pulszahl, die ein Token ueber diese Leitung haben kann.
+         s3_geraet.frei_anteil (Chernoff, gilt fuer jede Pulszahl), mit
+         gamma des Registers und bei der Pulszahl, bei der dieser Anteil
+         am groessten ist (entscheiden).
   k      Pruefgroesse der Kette, wk.k_leitung(tol, t, v, theta, frei).
+
+Die Schaetzungen aus den Daten (theta, e, gamma) halten zusammen mit
+mindestens 1 - 3 * 10^-9. frei haelt fuer jeden einzelnen Token mit
+mindestens 1 - 5 * 10^-10; der Anteil schwankt von Token zu Token.
 
 Die Testlaeufe nutzen eine Folge aus einer Saat (sender_wert): Basis und
 Wert jedes Pulses folgen aus SHA-256, so wie im Betrieb die Validatoren
 Basen und Werte vorgeben und das Geraet sie nur umsetzt (ANALYSE.md 5c).
 Die Messungen haben die Form von aequitas-empfaenger-v1 (WEG_C.md C3).
 
-Ausserdem abgewiesen (fail-closed):
-  - eine Erkennungsrate, die vom gesendeten Zustand abhaengt (Seitenkanal
-    ueber die Intensitaet, Test mit 4,5 sigma);
-  - eine Kalibrierung, nach der weniger Photonen ankaemen, als gemessen
-    wurden (mu zu klein angegeben).
+Abgelehnt (fail-closed) wird eine Leitung auch, wenn ein Test anschlaegt,
+etwa eine Erkennungsrate, die vom gesendeten Zustand abhaengt (Seitenkanal
+ueber die Intensitaet, Test mit 4,5 sigma), oder eine Kalibrierung, nach der
+weniger Photonen ankaemen, als gemessen wurden. Alle Gruende stehen in
+MESSPROTOKOLL.md.
 
 Ehrlich: Das Werkzeug prueft nur, was aus diesen Daten folgt. Kents
 Annahmen an das Geraet (keine Seitenkanaele ueber Wellenlaenge, Zeitpunkt
-und Phase, ANALYSE.md 5c), eine Poisson-Quelle mit zufaelliger Phase und
-unabhaengige Messungen belegt das Labor gesondert (MESSPROTOKOLL.md).
+und Phase, ANALYSE.md 5c), eine Poisson-Quelle mit zufaelliger Phase,
+unabhaengige Messungen, die Lage der vier Zustaende wie im Modell der Kette
+und keinen Unterschied der Erkennungsrate unter der Schwelle des Tests
+belegt das Labor gesondert (MESSPROTOKOLL.md).
+
+Grenzen fuer eine fremde Datei: hoechstens 32 MiB, vor dem Parsen hoechstens
+3 Mio. Klammern und Anfuehrungszeichen zusammen. Gemessen mit CPython 3.13:
+Speicher hoechstens etwa 650 MiB (die groesste gueltige Datei braucht etwa
+450 MiB), Rechenzeit linear in den Pulsen, hoechstens etwa 35 s (32 Laeufe
+mit je 2^26 Pulsen).
 
 Aufruf:  python3 -I leitung_pruefen.py MESSUNG.json         Bericht
          python3 -I leitung_pruefen.py MESSUNG.json --json  dasselbe als JSON
-         Exit 0 = angenommen (1 von 1), 1 = abgelehnt, 2 = Eingabe abgewiesen
+         Exit 0 = angenommen (1 von 1), 1 = abgelehnt, 2 = Eingabe abgewiesen,
+         3 = Fehler im Werkzeug (nichts angenommen)
          python3 -I leitung_pruefen.py --selbsttest
 """
 from __future__ import annotations
@@ -78,6 +92,7 @@ s3g = _laden("s3_geraet")
 FORMAT = "aequitas-leitungstest-v1"
 DOM_FOLGE = b"aequitas-leitungstest-v1|folge|"
 DATEI_MAX = 32 << 20            # Bytes, vor dem Parsen geprueft
+STRUKTUR_MAX = 3_000_000        # [, { und " zusammen, vor dem Parsen gezaehlt (Speicher)
 LAEUFE_MAX = 32
 N_PULS_MAX = 1 << 26            # wie s_kette.N_PULS_MAX
 MESSUNGEN_MAX = 1_000_000       # je Lauf, wie aequitas-empfaenger-v1
@@ -197,7 +212,11 @@ def _abstand_min(a: list, b: list) -> float:
 def theta_aus_tomographie(tomo: list[dict], eps: float = EPS_THETA) -> float:
     """Obere Schranke der Verkippung in Grad. Je Paar verschiedener Basen ist
     der Ueberlapp hoechstens sqrt(1 - D^2) (Fuchs und van de Graaf, auch fuer
-    gemischte Zustaende); theta = 45 Grad - arccos(groesster Ueberlapp)."""
+    gemischte Zustaende); theta = 45 Grad - arccos(groesster Ueberlapp).
+    Die Kette rechnet lambda(theta) fuer zwei Basen mit je zwei orthogonalen
+    Zustaenden, symmetrisch verkippt. Dass vier Zustaende, die davon
+    abweichen, einem Faelscher nicht mehr helfen, zeigt diese Schranke nicht
+    (MESSPROTOKOLL.md, Was das Labor gesondert belegt)."""
     iv = bloch_intervalle(tomo, eps)
     o_max = max(math.sqrt(1 - _abstand_min(iv[(0, u)], iv[(1, w)]) ** 2) for u in (0, 1) for w in (0, 1))
     return max(0.0, 45.0 - math.degrees(math.acos(min(1.0, o_max))))
@@ -248,16 +267,33 @@ def _ganz(x, lo: int, hi: int, was: str) -> int:
 
 
 def _zahl(x, lo: float, hi: float, was: str) -> float:
-    if type(x) not in (int, float) or not math.isfinite(x) or not lo <= x <= hi:
+    """Eine Zahl im Bereich, als float. Eine ganze Zahl, die als float
+    ueberliefe (mehr als etwa 308 Stellen), ist ebenfalls abgewiesen."""
+    if type(x) not in (int, float):
         raise Abgewiesen(f"{was}: Zahl von {lo} bis {hi}")
-    return float(x)
+    try:
+        f = float(x)
+    except OverflowError:
+        raise Abgewiesen(f"{was}: Zahl von {lo} bis {hi}") from None
+    if not math.isfinite(f) or not lo <= f <= hi:
+        raise Abgewiesen(f"{was}: Zahl von {lo} bis {hi}")
+    return f
 
 
-def lesen(roh: bytes, datei_max: int = DATEI_MAX, messungen_max: int = MESSUNGEN_MAX) -> dict:
+def lesen(roh: bytes, datei_max: int = DATEI_MAX, messungen_max: int = MESSUNGEN_MAX,
+          struktur_max: int = STRUKTUR_MAX) -> dict:
     """Liest eine Messung streng: Groesse vor dem Parsen, genau diese Felder,
-    keine doppelten Schluessel, kein NaN, Grenzen fuer jede Zahl und Liste."""
+    keine doppelten Schluessel, kein NaN, Grenzen fuer jede Zahl und Liste.
+
+    Vor dem Parsen zaehlt es die Zeichen [, { und ", denn jede Liste, jedes
+    Objekt und jede Zeichenkette kostet als Python-Objekt ein Vielfaches ihrer
+    Bytes. Eine gueltige Datei bleibt unter STRUKTUR_MAX: Am meisten Messungen
+    passen hinein, wenn jeder der 32 Laeufe die Pulse 0, 1, 2, ... misst; das
+    sind knapp 2,83 Mio. (Selbsttest)."""
     if len(roh) > datei_max:
         raise Abgewiesen("Datei zu gross")
+    if roh.count(b"[") + roh.count(b"{") + roh.count(b'"') > struktur_max:
+        raise Abgewiesen("zu viele Listen, Objekte und Zeichenketten")
     try:
         d = json.loads(roh.decode("utf-8"), object_pairs_hook=_paare, parse_constant=_konstante)
     except Abgewiesen:
@@ -376,9 +412,12 @@ def entscheiden(e_max: float, theta: float, g_min: float, mu_max: float, rate_hz
     if gamma_ppm < 1:
         return {"ok": False, "grund": "zu wenige Pulse kommen an"}
     g_reg = gamma_ppm / 1e6
-    # Wer meldet, muss gamma_ppm der Pulse melden; ein Token hat mindestens
-    # 2 k_min gemeldete Pulse, also mindestens n_klein Pulse. Bei weniger
-    # Pulsen schwankt der Anteil der Mehrphotonen-Pulse staerker.
+    # Die Kette verlangt, dass ein Token mindestens gamma_ppm seiner n Pulse
+    # meldet und mindestens 2 k_min. Der Anteil der Mehrphotonen-Pulse unter
+    # den gemeldeten ist bei n_klein = 2 k_min / gamma am groessten: Bei
+    # weniger Pulsen sind trotzdem 2 k_min gemeldet, und die Schranke fuer die
+    # Zahl der Mehrphotonen-Pulse (nu n) waechst mit n; bei mehr Pulsen faellt
+    # ihr Anteil nu (wp.anteil_oben).
     n_klein = 2 * k_min_stufe(theta_z) / g_reg
     frei = s3g.frei_anteil(mu_max, g_reg, n_klein)
     frei_ppm = math.ceil(frei * 1e6)
@@ -470,12 +509,15 @@ def main(argv: list[str]) -> int:
         print("Aufruf: python3 -I leitung_pruefen.py MESSUNG.json [--json] | --selbsttest", file=sys.stderr)
         return 2
     try:
-        d = lesen(datei_lesen(pfade[0]))
+        r = auswerten(lesen(datei_lesen(pfade[0])))
+        text = json.dumps(r, ensure_ascii=False, sort_keys=True) if "--json" in argv else bericht(r)
     except Abgewiesen as f:
         print(f"Eingabe abgewiesen: {f}", file=sys.stderr)
         return 2
-    r = auswerten(d)
-    print(json.dumps(r, ensure_ascii=False, sort_keys=True) if "--json" in argv else bericht(r))
+    except Exception as f:          # noqa: BLE001 -- Rueckhalt: ein Fehler ergibt nie Exit 0
+        print(f"Fehler im Werkzeug ({type(f).__name__}), nichts angenommen.", file=sys.stderr)
+        return 3
+    print(text)
     return 0 if r["ok"] else 1
 
 
@@ -617,26 +659,52 @@ def _pruefungen(fehler: list[str]) -> None:
         w = waehle(g["e"], math.ceil(g["theta"] * 10 - 1e-9), math.ceil(g["frei"] * 1e6), 1, 1) if g["ok"] else None
         soll(g["ok"] and w is not None and w[:2] == (g["k"], g["tol"]), f"Regel wie s3_geraet.vorgabe bei {args}")
 
-    # 5b. Festwerte: kleinste Pruefgroesse je Stufe und zwei Entscheidungen mit
-    #     allen Feldern. Von Hand: theta 0,41 Grad gibt 5 Zehntel (aufgerundet),
-    #     gamma 0,95 * 0,05 = 47.500 ppm, n_puls = 2 v ln(v / 10^-6) / (0,05^2 * 0,05)
-    #     (221.049 bei v = 1, 1.233.996 bei v = 5). Dazu die Grenzen fuer die
+    # 5b. Festwerte: kleinste Pruefgroesse je Stufe und Entscheidungen mit allen
+    #     Feldern, mit Werten, die zusammenpassen (gamma <= 1 - e^-mu). Von Hand:
+    #     theta 0,41 Grad gibt 5 Zehntel (aufgerundet; Stufe mit k_min 624),
+    #     gamma 0,95 * 0,05 = 47.500 ppm. frei bei mu 0,1: p2 = 1 - 1,1 e^-0,1,
+    #     n = 2 * 624 / 0,0475, p2 n = 122,9, delta = sqrt(3 L / 122,9) = 0,723
+    #     (L = ln(2 / 10^-9)), frei = p2 (1 + delta) / 0,0475 = 169.714 ppm
+    #     (aufgerundet). Bei mu 0,006 und gamma 0,005 ist p2 n nur 4,2, delta
+    #     ueber 1,8 (wp.anteil_oben, zweite Form). n_puls = 2 v ln(v / 10^-6) /
+    #     (0,05^2 gamma): 221.049 bei gamma 0,05 und v = 1; 2.210.482 und
+    #     12.339.959 bei gamma 0,005 und v = 1, 5. Dazu die Grenzen fuer die
     #     Pulse je Token (Meldung hoechstens MELDUNG_MAX) und fuer gamma.
     soll([k_min_stufe(z) for z in (0, 6, 20, 21, 100)] == [552, 624, 624, 768, 1184], "kleinste Pruefgroesse je Stufe")
     felder = ("ok", "theta_zehntel", "gamma_ppm", "frei_ppm", "tol", "k", "n_puls")
-    for (t, v), werte in (((1, 1), (True, 5, 47500, 8383, 4, 1152, 221049)),
-                          ((3, 5), (True, 5, 47500, 8383, 3, 2656, 1233996))):
-        ent = sicher(lambda: entscheiden(0.01, 0.41, 0.05, 0.01, 1e6, t, v))
-        soll(tuple(ent.get(f_) for f_ in felder) == werte, f"Festwert: Entscheidung {t} von {v}: {ent}")
-    soll(sicher(lambda: entscheiden(0.01, 0.41, 0.05, 0.01, 1e6, 1, 7)).get("grund") == "zu viele Pulse je Token",
+    for args, werte in (((0.01, 0.41, 0.05, 0.1, 1e6, 1, 1), (True, 5, 47500, 169714, 4, 1600, 221049)),
+                        ((0.01, 0.0, 0.005, 0.006, 1e6, 1, 1), (True, 0, 4750, 21338, 4, 960, 2210482)),
+                        ((0.01, 0.0, 0.005, 0.006, 1e6, 3, 5), (True, 0, 4750, 21338, 3, 2144, 12339959))):
+        ent = sicher(lambda: entscheiden(*args))
+        soll(tuple(ent.get(f_) for f_ in felder) == werte, f"Festwert: Entscheidung {args}: {ent}")
+    soll(sicher(lambda: entscheiden(0.01, 0.41, 0.05, 0.1, 1e6, 3, 5)).get("grund")
+         == "keine Toleranz mit sicherer Pruefgroesse und 2k <= 16.384", "3 von 5 bei frei 17 %: keine Toleranz")
+    soll(sicher(lambda: entscheiden(0.01, 0.41, 0.05, 0.1, 1e6, 1, 7)).get("grund") == "zu viele Pulse je Token",
          "Pulse je Token begrenzt")
     soll(sicher(lambda: entscheiden(0.01, 0.41, 1e-6, 0.01, 1e6)).get("grund") == "zu wenige Pulse kommen an",
          "gamma unter 1 ppm")
 
+    # 5c. frei haelt gegen den exakten Binomialschwanz, auch wo p2 n klein ist
+    #     (delta > 1). Die Form exp(-delta^2 mu / 3) allein laege dort zu tief.
+    for e_, th_, g_, mu_ in ((0.01, 0.41, 0.05, 0.1), (0.01, 0.0, 0.005, 0.006), (0.01, 2.0, 0.002, 0.003),
+                             (0.02, 0.0, 0.0015, 0.0016)):
+        ent = sicher(lambda: entscheiden(e_, th_, g_, mu_, 1e6))
+        if "frei" not in ent:
+            soll(False, f"frei bei mu {mu_}: {ent}")
+            continue
+        g_reg = ent["gamma_ppm"] / 1e6
+        n_k = 2 * k_min_stufe(ent["theta_zehntel"]) / g_reg
+        p2 = wp.p_mehrphoton(mu_)
+        soll(wp.binom_schwanz(math.ceil(n_k), p2, math.ceil(ent["frei"] * g_reg * n_k)) <= s3g.ZIEL_MARGE / 2,
+             f"frei haelt nicht gegen den exakten Schwanz bei mu {mu_}, gamma {g_}")
+    alt = p2 * (1 + math.sqrt(3 * math.log(2.000001 / s3g.ZIEL_MARGE) / (p2 * n_k)))
+    soll(wp.binom_schwanz(math.ceil(n_k), p2, math.ceil(alt * n_k)) > s3g.ZIEL_MARGE / 2,
+         "Gegenprobe: die Form exp(-delta^2 mu / 3) allein waere hier zu tief")
+
     # 6. Eine gute Leitung im Rechner: angenommen, jede Groesse vorsichtig.
     d = simulieren(rng)
     roh = json.dumps(d).encode()
-    r = auswerten(lesen(roh))
+    r = sicher(lambda: auswerten(lesen(roh)))
     g_wahr = 1 - math.exp(-0.05 * 0.5 * 0.9)
     soll(r["ok"], f"gute Leitung angenommen ({r.get('grund')})")
     if r["ok"]:
@@ -660,7 +728,7 @@ def _pruefungen(fehler: list[str]) -> None:
             soll(False, f"Register nimmt die Werte nicht an: {f_}")
         mehr = r["absprache"]["3 von 5"]
         soll(not mehr["ok"] or mehr["k"] >= r["k"], "Absprache senkt k nicht")
-    soll(bericht(r).count("ANGENOMMEN") == 1, "Bericht nennt das Ergebnis")
+    soll(r["ok"] and bericht(r).count("ANGENOMMEN") == 1, "Bericht nennt das Ergebnis")
 
     # 7. Angriffe und schlechte Leitungen, je mit ihrem Grund.
     def mit(aendern) -> dict:
@@ -697,7 +765,7 @@ def _pruefungen(fehler: list[str]) -> None:
     soll("keine Toleranz" in grund(mit(kippen)), "Fehler 12 %: keine sichere Toleranz")
     soll("keine Toleranz" in grund(mit(lambda x: [lauf.update(saat=rng.randbytes(32).hex()) for lauf in x["laeufe"]])),
          "fremde Folge gemessen")
-    seite = auswerten(lesen(json.dumps(simulieren(rng, laeufe=1, mu_basis1=0.0575)).encode()))
+    seite = sicher(lambda: auswerten(lesen(json.dumps(simulieren(rng, laeufe=1, mu_basis1=0.0575)).encode())))
     soll("Seitenkanal" in grund(seite), "Basis 1 mit 15 % mehr Licht: Seitenkanal")
     soll("Seitenkanal" not in grund(r), "gute Leitung ohne Seitenkanal-Verdacht")
     soll(grund(mit(lambda x: [lauf.update(messungen=[]) for lauf in x["laeufe"]])) == "keine Messung mit gleicher Basis",
@@ -710,14 +778,19 @@ def _pruefungen(fehler: list[str]) -> None:
     klein = {"format": FORMAT, "leitung": "leitung-a", "rate_hz": 1e6, "kalibrierung": d["kalibrierung"],
              "tomographie": d["tomographie"], "laeufe": [{"saat": "ab" * 32, "n_puls": 10, "messungen": [[1, 0, 1], [3, 1, 0]]}]}
     gut = json.dumps(klein).encode()
-    soll(lesen(gut) == klein, "kleine Messung gelesen")
+    soll(sicher(lambda: lesen(gut)) == klein, "kleine Messung gelesen")
 
     def ab(roh_: bytes, **kw) -> str:
-        """Der Grund der Abweisung, leer, wenn lesen() die Eingabe annimmt."""
+        """Der Grund der Abweisung, leer, wenn lesen() die Eingabe annimmt.
+        Jede andere Ausnahme ist ein Fehler: Der Test ist dann rot und laeuft
+        weiter."""
         try:
             lesen(roh_, **kw)
         except Abgewiesen as f_:
             return str(f_) or "?"
+        except Exception as f_:     # noqa: BLE001 -- lesen() darf nur abweisen
+            soll(False, f"lesen() stuerzt ab statt abzuweisen: {type(f_).__name__}: {f_}")
+            return f"Absturz: {type(f_).__name__}"
         return ""
 
     def ab_d(aendern) -> str:
@@ -725,7 +798,28 @@ def _pruefungen(fehler: list[str]) -> None:
         aendern(x)
         return ab(json.dumps(x).encode())
 
-    soll(ab(gut, datei_max=len(gut) - 1), "Datei zu gross")
+    soll(ab(gut, datei_max=len(gut) - 1) == "Datei zu gross", "Datei zu gross")
+    soll(not ab(gut, datei_max=len(gut)), "Datei genau an der Grenze")
+    struktur = gut.count(b"[") + gut.count(b"{") + gut.count(b'"')
+    soll(not ab(gut, struktur_max=struktur), "Klammern und Anfuehrungszeichen genau an der Grenze")
+    soll(ab(gut, struktur_max=struktur - 1) == "zu viele Listen, Objekte und Zeichenketten", "eins zu viel")
+    soll(ab(b"[" + b"[]," * STRUKTUR_MAX + b"[]]") == "zu viele Listen, Objekte und Zeichenketten",
+         "Datei voller leerer Listen: vor dem Parsen abgewiesen")
+    soll(ab(b"[" + b'"",' * (STRUKTUR_MAX // 2) + b'""]') == "zu viele Listen, Objekte und Zeichenketten",
+         "Datei voller Zeichenketten: vor dem Parsen abgewiesen")
+    # Keine gueltige Datei erreicht STRUKTUR_MAX: Am meisten Messungen passen in
+    # DATEI_MAX, wenn jeder Lauf die Pulse 0, 1, 2, ... misst ("[p,b,u]," sind
+    # 7 Bytes und die Stellen von p). Dazu je Lauf zwei Klammern, die vier
+    # Zustaende der Tomographie mit 16, der Rest mit 4 und hoechstens 322
+    # Anfuehrungszeichen (6 + 2 Schluessel und Werte oben, 5 in der
+    # Kalibrierung, 4 * 5 in der Tomographie, 4 je Lauf).
+    je_lauf, m_lauf = 0, 0
+    while LAEUFE_MAX * (je_lauf + 7 + len(str(m_lauf))) <= DATEI_MAX:
+        je_lauf += 7 + len(str(m_lauf))
+        m_lauf += 1
+    soll(2_800_000 < LAEUFE_MAX * m_lauf < 2_830_000, f"hoechstens {LAEUFE_MAX * m_lauf} Messungen in einer Datei")
+    soll(LAEUFE_MAX * (m_lauf + 2) + 16 + 4 + 2 * (8 + 5 + 4 * 5 + 4 * LAEUFE_MAX) < STRUKTUR_MAX,
+         "eine gueltige Datei bleibt unter STRUKTUR_MAX")
     soll(ab(b"\xff" + gut), "kein UTF-8")
     soll(ab(gut[:-1]), "abgeschnitten")
     soll(ab(b"[" * 100_000 + b"]" * 100_000), "zu tief verschachtelt")
@@ -734,6 +828,12 @@ def _pruefungen(fehler: list[str]) -> None:
     soll(ab(gut.replace(b'"rate_hz": 1000000.0', b'"rate_hz": 1e400')), "Zahl unendlich")
     soll(ab(gut.replace(b'"leitung": "leitung-a"', b'"leitung": "leitung-a", "leitung": "leitung-b"')), "Schluessel doppelt")
     soll(ab(gut.replace(b'"n_puls": 10', b'"n_puls": ' + b"9" * 5000)), "Zahl mit 5000 Stellen")
+    soll(ab(gut.replace(b'"rate_hz": 1000000.0', b'"rate_hz": 1' + b"0" * 400)) == "rate_hz: Zahl von 1000.0 bis 10000000000.0",
+         "ganze Zahl mit 401 Stellen: abgewiesen, kein Absturz")
+    soll(ab_d(lambda x: x["kalibrierung"].update(leistung_w=10 ** 400)) == "leistung_w: Zahl von 1e-15 bis 1.0",
+         "ganze Zahl 10^400 in der Kalibrierung")
+    soll(not ab_d(lambda x: x.update(rate_hz=1000)) and not ab_d(lambda x: x.update(rate_hz=10 ** 10)),
+         "rate_hz an beiden Enden des Bereichs")
     soll(ab_d(lambda x: x.update(format="aequitas-leitungstest-v2")), "fremdes Format")
     soll(ab_d(lambda x: x.update(extra=1)), "Feld zu viel")
     soll(ab_d(lambda x: x.pop("kalibrierung")), "Feld fehlt")
@@ -751,6 +851,7 @@ def _pruefungen(fehler: list[str]) -> None:
     soll(ab_d(lambda x: x["tomographie"][0].update(x=[1.5, 2])), "Zaehlung keine ganze Zahl")
     soll(ab_d(lambda x: x["tomographie"][0].update(x=[True, 2])), "Zaehlung als Wahrheitswert")
     soll(ab_d(lambda x: x["tomographie"][0].update(x=[ZAEHLER_MAX + 1, 0])), "Zaehlung zu gross")
+    soll(not ab_d(lambda x: x["tomographie"][0].update(x=[ZAEHLER_MAX, ZAEHLER_MAX])), "Zaehlung genau an der Grenze")
     soll(ab_d(lambda x: x.update(laeufe=[])), "kein Lauf")
     soll(ab_d(lambda x: x.update(laeufe=x["laeufe"] * 2)), "Saat doppelt")
 
@@ -763,6 +864,7 @@ def _pruefungen(fehler: list[str]) -> None:
     soll(ab_d(lambda x: x["laeufe"][0].update(saat="ab" * 31)), "Saat zu kurz")
     soll(ab_d(lambda x: x["laeufe"][0].update(saat="ab" * 32 + "c")), "Saat zu lang")
     soll(ab_d(lambda x: x["laeufe"][0].update(n_puls=N_PULS_MAX + 1)), "zu viele Pulse")
+    soll(not ab_d(lambda x: x["laeufe"][0].update(n_puls=N_PULS_MAX)), "Pulse genau an der Grenze")
     soll(ab_d(lambda x: x["laeufe"][0].update(n_puls=0)), "keine Pulse")
     soll(ab_d(lambda x: x["laeufe"][0].update(messungen=[[3, 0, 1], [1, 1, 0]])), "Pulse absteigend")
     soll(ab_d(lambda x: x["laeufe"][0].update(messungen=[[1, 0, 1], [1, 1, 0]])), "Puls doppelt")
@@ -772,9 +874,10 @@ def _pruefungen(fehler: list[str]) -> None:
     soll(ab_d(lambda x: x["laeufe"][0].update(messungen=[[1, 0, True]])), "Bit als Wahrheitswert")
     soll(ab_d(lambda x: x["laeufe"][0].update(messungen=[[1, 0]])), "Messung mit zwei Werten")
     soll(ab(json.dumps({**klein, "laeufe": [{**klein["laeufe"][0], "messungen": [[1, 0, 1], [2, 0, 1], [3, 0, 1]]}]}).encode(),
-            messungen_max=2), "zu viele Messungen")
+            messungen_max=2) == "messungen: hoechstens 2 je Lauf", "zu viele Messungen")
+    soll(not ab(gut, messungen_max=2), "Messungen genau an der Grenze")
 
-    # 9. Aufruf: Exit 0 angenommen, 1 abgelehnt, 2 abgewiesen.
+    # 9. Aufruf: Exit 0 angenommen, 1 abgelehnt, 2 abgewiesen, 3 Fehler im Werkzeug.
     with tempfile.TemporaryDirectory() as ordner:
         def lauf(inhalt: bytes | None, *zusatz: str) -> int:
             pfad = os.path.join(ordner, "m.json")
@@ -782,7 +885,11 @@ def _pruefungen(fehler: list[str]) -> None:
                 with open(pfad, "wb") as f:
                     f.write(inhalt)
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                return main(["leitung_pruefen.py", pfad if inhalt is not None else ordner, *zusatz])
+                try:
+                    return main(["leitung_pruefen.py", pfad if inhalt is not None else ordner, *zusatz])
+                except Exception as f_:     # noqa: BLE001 -- main gibt immer einen Exit-Code
+                    soll(False, f"main wirft {type(f_).__name__} statt eines Exit-Codes")
+                    return -1
 
         soll(lauf(roh) == 0, "Aufruf: gute Leitung, Exit 0")
         soll(lauf(roh, "--json") == 0, "Aufruf mit --json, Exit 0")
@@ -790,6 +897,18 @@ def _pruefungen(fehler: list[str]) -> None:
         abgelehnt["kalibrierung"]["leistung_w"] *= 10
         soll(lauf(json.dumps(abgelehnt).encode()) == 1, "Aufruf: abgelehnt, Exit 1")
         soll(lauf(b"{") == 2, "Aufruf: kein JSON, Exit 2")
+        soll(lauf(roh.replace(b'"rate_hz": 1000000.0', b'"rate_hz": 1' + b"0" * 400)) == 2,
+             "Aufruf: ganze Zahl mit 401 Stellen, Exit 2")
+        echt = auswerten
+
+        def kaputt(_d):
+            raise RuntimeError("Probe")
+
+        globals()["auswerten"] = kaputt
+        try:
+            soll(lauf(roh) == 3, "Aufruf: Fehler im Werkzeug, Exit 3 (nie 0)")
+        finally:
+            globals()["auswerten"] = echt
         soll(lauf(None) == 2, "Aufruf: Verzeichnis, Exit 2")
 
         def grund_datei(pfad: str) -> str:

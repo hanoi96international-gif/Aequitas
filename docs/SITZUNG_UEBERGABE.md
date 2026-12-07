@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 13:10 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750, #751 (Kern, Schritt 9,
-12:34 UTC). Offen: #752 (Quantengeld A5, unten; Prüfung gepostet, die Befunde werden behoben);
-sonst kein PR offen. #746: Prüfung nach dem Merge gepostet, kein Befund; H1 in der Beschreibung
-von #746, H2 mit #751. Der erste Prüftext ist verloren.
+Stand: 07.12.2026, 13:35 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld), #751
+(`dc673d76`, Kern, Schritt 9). Offen: #752 (Quantengeld A5, unten; die 15 Befunde der Prüfung sind
+behoben, Nachprüfung bei `session_01Y8yGduBWr1xyDyBM35txLk`) und #753 (Kern, Schritt 5a, andere
+Sitzung). #746: Prüfung und Nachprüfung nach dem Merge gepostet, nichts offen.
 
 ## Aufträge des Betreibers
 
@@ -45,7 +45,7 @@ von #746, H2 mit #751. Der erste Prüftext ist verloren.
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 06.12., zuletzt #747 und #750 (07.12.).
+- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 06.12., zuletzt #747, #750 und #751 (07.12.).
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -99,11 +99,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748,
-  #749, #750 (A2). Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A5
-  ist #752 (`leitung_pruefen.py`, `MESSPROTOKOLL.md`). Danach A4 (`kasse.py`, lokal fertig, 51
-  Gegenproben), dann A3 (Entwurf; ablegen erst nach dem Ja, F7, Frist 19.02.2027). A4 und A3
-  liegen als Patch beim Betreiber (07.12.).
+- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748 bis
+  #750. Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A5 ist #752
+  (`leitung_pruefen.py`, `MESSPROTOKOLL.md`), danach A4 (`kasse.py`, lokal fertig), dann A3
+  (ablegen erst nach dem Ja, F7, Frist 19.02.2027). A4 und A3 liegen als Patch beim Betreiber.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -137,15 +136,15 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`).
 - **Go-Tests lokal und CI `db-tests`** (Datenbank-Variablen, `-race`, Gruppen,
   übersprungene Tests): `docs/GO_TESTS.md`.
-- GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
-  von Actions-Läufen sind aus der Sitzung nicht erreichbar, `aequitas.digital`
-  auch nicht (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
+- GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und der Inhalt von
+  Artefakten der Actions-Läufe sind aus der Sitzung nicht erreichbar (ihre Angaben
+  mit `expires_at` schon: `gh api …/runs/<id>/artifacts`), `aequitas.digital` auch
+  nicht (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
 - **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main`
   oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
-  eine Prüfsitzung für mehrere PRs (#745, #746: `session_01Y8yGduqNfhRn7AexcZ5VNr`; #747:
-  `session_01TjisVzJeAGqezmrdsdXGe3`; Nachprüfungen von #747, dazu #751:
-  `session_01TjisVyzgQphKKA6LoxALpU`; am Nutzungslimit per `send_message` fortsetzen, nicht
+  eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`; #752:
+  `session_01Y8yGduBWr1xyDyBM35txLk`; am Nutzungslimit per `send_message` fortsetzen, nicht
   erreichbar: eine neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5).
