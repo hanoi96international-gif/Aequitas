@@ -109,7 +109,7 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	// Transaktion an, bis der Speicher wieder zur Datenbank passt, startet der
 	// Knoten unter der Shard-Sperre neu (schnellpfadFenster).
 	w := &schnellpfadFenster{wo: "registerHumanConcurrent"}
-	defer w.beiPanik()
+	defer w.neustartBeiAbbruch()
 
 	acc, existed := cs.accounts.GetLocked(address)
 	if existed {
