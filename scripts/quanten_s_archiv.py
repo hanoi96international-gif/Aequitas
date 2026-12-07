@@ -1072,7 +1072,7 @@ def selbsttest():
         soll(wirft(lambda: nachweis_pruefen(json.dumps(dict(basis, **{feld: wert})).encode(), K)),
              f"Nachweis {feld}={wert!r}")
     for roh in (b"[]", b"{", b'{"k": "%s", "k": "%s"}' % (K.encode(), K.encode()), b'{"n": NaN}',
-                b"\xff\xfe", "﻿{}".encode()):
+                b"\xff\xfe", "\ufeff{}".encode()):
         soll(wirft(lambda: nachweis_pruefen(roh, K)), f"Nachweis roh {roh[:20]!r}")
 
     # Der Bericht: stimmig und gegen die Kette geprueft.
@@ -1121,15 +1121,15 @@ def selbsttest():
     # Eine Zeile im Log: Der Runner teilt an \r und \n; die uebrigen Steuer-, Format- und
     # Trennzeichen werden zur Sicherheit auch Leerzeichen. Druckbares bleibt.
     soll(_einzeilig("Prüfung „gut“ – 5 € … ok") == "Prüfung „gut“ – 5 € … ok", "einzeilig: Druckbares bleibt")
-    for z in ("\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x85", " ", " ", "\x00", "\x1b", "\t",
-              "\x7f", "‮", " "):
+    for z in ("\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x85", "\u2028", "\u2029", "\x00", "\x1b", "\t",
+              "\x7f", "\u202e", "\u00a0"):
         e = _einzeilig(f"x{z}::warning::y")
         soll(e == "x" + " " * len(z) + "::warning::y" and len(e.splitlines()) == 1, f"einzeilig {z!r}: {e!r}")
     # Das Protokoll des Dienstes geht nach stderr, also auch ins Log.
     puffer, alt_fehler = io.StringIO(), sys.stderr
     sys.stderr = puffer
     try:
-        object.__new__(_DienstAnfrage).log_message('"%s" %s %s', "GET /x\r::warning::y ::notice::z HTTP/1.1",
+        object.__new__(_DienstAnfrage).log_message('"%s" %s %s', "GET /x\r::warning::y\u2028::notice::z HTTP/1.1",
                                                    "404", "-")
     finally:
         sys.stderr = alt_fehler
@@ -1361,6 +1361,13 @@ def selbsttest():
     wurzel_repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(wurzel_repo, NACHWEIS_WORKFLOW), encoding="utf-8") as f:
         soll(f'C1_VALIDATOR: "{C1_VALIDATOR}"' in f.read(), "C1 wie in quanten-s-nachweis.yml")
+
+    # Der Quelltext beider Dateien enthaelt kein unsichtbares Zeichen: Steuer-, Format- und
+    # Trennzeichen (etwa eines, das die Anzeige umdreht) stehen nur als Escape.
+    for datei in (os.path.abspath(__file__), os.path.join(wurzel_repo, "scripts", "test_quanten_s_archiv.py")):
+        with open(datei, encoding="utf-8") as f:
+            roh = [hex(ord(z)) for z in f.read() if not z.isprintable() and z not in "\n\t"]
+        soll(not roh, f"{os.path.basename(datei)}: unsichtbare Zeichen {roh[:5]}")
 
     for f in fehler:
         print("FEHLER:", f)
