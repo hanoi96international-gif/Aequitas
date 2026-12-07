@@ -124,7 +124,7 @@ class Lage:
         self.tag_verzoegert = 0
         self.tag_entsteht_bei_abfrage = None
         self.git_ref_abfragen = 0
-        self.oeffentlich_anders = False
+        self.oeffentlich = None  # "laenger" oder "anders" (gleich lang): die oeffentliche Datei
         self.api = self.fremd = None
 
     def neue_id(self):
@@ -288,7 +288,11 @@ class Lage:
             r, a = self._asset(int(m[2]))
             if a is None:
                 return h.antwort(404)
-            inhalt = a["daten"] + (b" " if m[1] == "oeffentlich" and self.oeffentlich_anders else b"")
+            inhalt = a["daten"]
+            if m[1] == "oeffentlich" and self.oeffentlich == "laenger":
+                inhalt += b" "
+            elif m[1] == "oeffentlich" and self.oeffentlich == "anders":
+                inhalt = inhalt[:-1] + (b"0" if inhalt[-1:] != b"0" else b"1")
             return h.antwort(200, inhalt, "application/octet-stream")
         m = re.fullmatch(rf"/{re.escape(REPO)}/releases/download/([^/]+)/([^/]+)", pfad)
         if m:
@@ -650,7 +654,8 @@ def main():
         ("latest ist ein Nachweis", setze(latest="nachweis"), 1, veroeffentlicht),
         ("kein latest", setze(latest=None), 0, veroeffentlicht),
         ("403 bei latest", stoerung("latest", 403), 1, veroeffentlicht),
-        ("oeffentlich anders", setze(oeffentlich_anders=True), 1, veroeffentlicht),
+        ("oeffentlich laenger", setze(oeffentlich="laenger"), 1, veroeffentlicht),
+        ("oeffentlich anders, gleich lang", setze(oeffentlich="anders"), 1, veroeffentlicht),
         ("archiv-K mit fremdem Eintrag",
          lambda l: l.artefakte[0].update(zip=zip_aus(sorted(dict(archiv, x=b"").items()))), 1, nichts_geschrieben),
         ("archiv-K verfallen", lambda l: l.artefakte[0].update(expired=True), 1, nichts_geschrieben),

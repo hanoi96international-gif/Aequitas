@@ -27,7 +27,8 @@ der Ausgabe festgelegt war, nicht, dass ein Quantenrechner gemessen hat.
 
 Grenzen: Artefakt hoechstens 16 MiB, Nachweis hoechstens 8 MiB (wie
 quantenSAbschnittAntwortMax im Knoten), Bericht hoechstens 64 KiB, Antwort
-der API hoechstens 4 MiB, je Lesevorgang hoechstens 30 s Warten, hoechstens
+der API hoechstens 4 MiB, je Anfrage samt Weiterleitungen hoechstens 120 s
+(auch wenn ein Server Kopf oder Koerper tropfenweise schickt), hoechstens
 3 Weiterleitungen, der Dienst fuer aequitasd und aequitasd selbst hoechstens
 15 Minuten. Der Token der API geht nur an die API (bei api.github.com auch an
 uploads.github.com), nie an das Ziel einer Weiterleitung. Verbindungen gehen
@@ -71,7 +72,8 @@ NACHWEIS_MAX = 8 * MIB
 BERICHT_MAX = 64 * 1024
 FEHLERTEXT_MAX = 64 * 1024
 API_MAX = 4 * MIB
-ZEIT_ANFRAGE = 30
+ZEIT_ANFRAGE = 30   # s Warten je Verbindungsaufbau und je Lesevorgang
+ZEIT_GESAMT = 120   # s je Anfrage samt Weiterleitungen, bis der Koerper gelesen ist
 WEITERLEITUNGEN_MAX = 3
 DIENST_DAUER = 15 * 60
 SEITEN_MAX = 10
@@ -219,9 +221,11 @@ def _lesen(antwort, grenze):
 class Netz:
     """HTTP ohne Proxy und ohne automatische Weiterleitung. Der Token geht nur
     an die Hosts in token_hosts und nur in der ersten Anfrage; einer
-    Weiterleitung (nur bei GET) folgt die Anfrage ohne Token."""
+    Weiterleitung (nur bei GET) folgt die Anfrage ohne Token. Auf eine
+    Anfrage samt Weiterleitungen wartet der Aufrufer hoechstens `gesamt`
+    Sekunden."""
 
-    def __init__(self, api, token, oeffentlich=None):
+    def __init__(self, api, token, oeffentlich=None, gesamt=ZEIT_GESAMT):
         self.api = basis_pruefen(api, "GITHUB_API_URL")
         self.oeffentlich = basis_pruefen(oeffentlich, "GITHUB_SERVER_URL") if oeffentlich is not None else None
         if not token or any(c.isspace() for c in token):
@@ -231,6 +235,7 @@ class Netz:
         if _herkunft(self.api) == ("https", "api.github.com"):
             self.token_hosts.add(("https", "uploads.github.com"))
         self._http_lokal = _lokal(self.api)
+        self._gesamt = gesamt
         self._oeffner = urllib.request.build_opener(urllib.request.ProxyHandler({}), _OhneWeiterleitung())
 
     def _ziel_pruefen(self, url):
@@ -247,7 +252,29 @@ class Netz:
 
     def anfrage(self, methode, url, daten=None, typ=None, grenze=API_MAX,
                 annehmen="application/vnd.github+json"):
-        """Gibt (Status, Koerper) zurueck, den Koerper hoechstens `grenze` Byte."""
+        """Gibt (Status, Koerper) zurueck, den Koerper hoechstens `grenze` Byte.
+        Die Anfrage laeuft in einem eigenen Faden; nach `gesamt` Sekunden
+        bricht der Aufrufer ab, auch wenn ein Server Kopf oder Koerper
+        tropfenweise schickt (ZEIT_ANFRAGE gilt nur je Lesevorgang). Der
+        Faden endet spaetestens mit dem Prozess."""
+        ergebnis = {}
+
+        def lauf():
+            try:
+                ergebnis["wert"] = self._anfrage(methode, url, daten, typ, grenze, annehmen)
+            except BaseException as e:  # wird im Aufrufer erneut geworfen
+                ergebnis["fehler"] = e
+
+        faden = threading.Thread(target=lauf, daemon=True)
+        faden.start()
+        faden.join(self._gesamt)
+        if faden.is_alive():
+            raise Abbruch(f"{methode} {self._kurz(url)}: nach {self._gesamt} s abgebrochen")
+        if "fehler" in ergebnis:
+            raise ergebnis["fehler"]
+        return ergebnis["wert"]
+
+    def _anfrage(self, methode, url, daten, typ, grenze, annehmen):
         mit_token = True
         for _ in range(WEITERLEITUNGEN_MAX + 1):
             self._ziel_pruefen(url)
@@ -1143,6 +1170,47 @@ def selbsttest():
         for s in server:
             s.shutdown()
             s.server_close()
+
+    # Gesamtfrist je Anfrage: Ein Server schickt den Kopf oder den Koerper
+    # tropfenweise (jeder einzelne Lesevorgang waere schnell).
+    class _Tropfen(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            try:
+                if self.path == "/kopf":
+                    self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+                    for _ in range(30):
+                        self.wfile.write(b"X-Tropfen: 1\r\n")
+                        self.wfile.flush()
+                        time.sleep(0.1)
+                    self.wfile.write(b"Content-Length: 0\r\n\r\n")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", "30")
+                self.end_headers()
+                for _ in range(30):
+                    self.wfile.write(b"x")
+                    self.wfile.flush()
+                    time.sleep(0.1)
+            except OSError:
+                pass
+
+        def log_message(self, *_):
+            pass
+
+    tropfen = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Tropfen)
+    threading.Thread(target=tropfen.serve_forever, daemon=True).start()
+    try:
+        api = f"http://127.0.0.1:{tropfen.server_address[1]}"
+        for pfad in ("/kopf", "/koerper"):
+            beginn = time.monotonic()
+            soll(wirft(lambda: Netz(api, "geheim", gesamt=1).anfrage("GET", api + pfad)),
+                 f"tropfend {pfad}: Abbruch")
+            soll(time.monotonic() - beginn < 1.8, f"tropfend {pfad}: Abbruch mit der Frist")
+        soll(Netz(api, "geheim", gesamt=10).anfrage("GET", api + "/koerper") == (200, b"x" * 30),
+             "tropfend innerhalb der Frist")
+    finally:
+        tropfen.shutdown()
+        tropfen.server_close()
 
     # Upload-Adresse: nur API-Host oder uploads.github.com, genau dieser Pfad.
     netz = Netz("https://api.github.com", "t")
