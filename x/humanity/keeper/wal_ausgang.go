@@ -289,30 +289,26 @@ func (cs *ChainState) walVermerkeStimmigMitDatei(naechste uint64) error {
 	return nil
 }
 
-// walVermerkeVerwerfen: nach einem Zustandsersatz oder bewussten Verwerfen
-// bis head (markWALSupersededByStateReplacement) gehoert nichts bis head mehr
-// zum Wiederanlauf. Vermerke weg, Untergrenze auf head+1 (auch abwaerts --
-// eine Untergrenze aus einer fremden Datei waere sonst nie mehr zu loesen),
-// wal_seq ueber head auf 0: unter dem Boden wird ohnehin nichts angewandt, und
-// eine hoehere wal_seq stammt aus einer anderen Zaehlung (Pruefung #332,
-// LOW-4: sonst drehte sich VERWERFEN im Kreis).
-func (cs *ChainState) walVermerkeVerwerfen(head uint64) error {
-	tx, err := cs.db.Begin()
-	if err != nil {
+// walVermerkeVerwerfenIn: nach einem Zustandsersatz oder bewussten Verwerfen
+// bis head (walBodenSetzen) gehoert nichts bis head mehr zum Wiederanlauf.
+// Vermerke weg, Untergrenze auf head+1 (auch abwaerts -- eine Untergrenze aus
+// einer fremden Datei waere sonst nie mehr zu loesen), wal_seq ueber head auf
+// 0: unter dem Boden wird ohnehin nichts angewandt, und eine hoehere wal_seq
+// stammt aus einer anderen Zaehlung (Pruefung #332, LOW-4: sonst drehte sich
+// VERWERFEN im Kreis). Schreibt in ex, ohne eigene Transaktion: Import und
+// Resync schreiben es in die Transaktion ihres Ersatzes.
+func walVermerkeVerwerfenIn(ex sqlExecutor, head uint64) error {
+	if _, err := ex.Exec(`DELETE FROM wal_ausgang_vermerk`); err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM wal_ausgang_vermerk`); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`INSERT INTO chain_config (key, value) VALUES ($1, $2)
+	if _, err := ex.Exec(`INSERT INTO chain_config (key, value) VALUES ($1, $2)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, walVermerkAbKey, strconv.FormatUint(head+1, 10)); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE chain_accounts SET wal_seq = 0 WHERE wal_seq > $1`, int64(head)); err != nil {
+	if _, err := ex.Exec(`UPDATE chain_accounts SET wal_seq = 0 WHERE wal_seq > $1`, int64(head)); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // walSatzVerblockt: steht die Ueberweisung laut Block-Index schon in einem

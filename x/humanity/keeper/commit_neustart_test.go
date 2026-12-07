@@ -239,8 +239,13 @@ func TestNachspielen_CommitGeschahMitFehlerOhneMischstand_RealDB(t *testing.T) {
 
 // commitRuecknahmen: Aufrufe, die Speicher oder Datenbank auf einen
 // Schnappschuss zuruecksetzen, einen Nullifier freigeben, eine Transaktion
-// verwerfen oder accountSetXOR zuruecknehmen (die Schnellpfade).
+// verwerfen oder accountSetXOR zuruecknehmen (die Schnellpfade), dazu die
+// lokalen Ruecknahmen von Import und Resync (revertInMemory, restoreInMemory
+// und fail, das restoreInMemory ruft).
 var commitRuecknahmen = map[string]bool{
+	"revertInMemory":               true,
+	"restoreInMemory":              true,
+	"fail":                         true,
 	"zurueckrollenOderNeustart":    true,
 	"restoreFromRollback":          true,
 	"restoreFromRollbackLocked":    true,
@@ -256,15 +261,16 @@ var commitRuecknahmen = map[string]bool{
 // Am Quelltext: Wer einen Schnappschuss fuer das Zurueckrollen nimmt
 // (snapshotForRollbackLocked), haelt cs.mu und veraendert den Speicher vor
 // dem Commit; wer schnellpfadFenster nutzt (die Schnellpfade), hat vor dem
-// Commit accountSetXOR veraendert. Beide committen nur ueber
-// commitOderNeustart, nie direkt ueber Commit oder txCommit, und nach dem
-// Commit steht keiner der Aufrufe aus commitRuecknahmen, ausser im Rumpf eines
-// `if errors.Is(…, errNichtFestgeschrieben)`: Dort ist sicher, dass der
-// Commit nichts festschrieb. Die sechs Aufrufer von commitOderNeustart haben
-// einen solchen Zweig. Als Commit gilt ein Aufruf von commitOderNeustart oder
-// einer lokalen Funktion, die es ruft (commitOrRollback in
-// replayTransactions), ausser mit dem Argument false. txCommit ruft nur
-// commitOderNeustart, und nur Tests weisen es neu zu.
+// Commit accountSetXOR veraendert; wer neustartSperre nutzt (Import und
+// Resync), ergaenzt oder ersetzt den Speicher vor dem Commit. Alle committen
+// nur ueber commitOderNeustart, nie direkt ueber Commit oder txCommit, und
+// nach dem Commit steht keiner der Aufrufe aus commitRuecknahmen, ausser im
+// Rumpf eines `if errors.Is(…, errNichtFestgeschrieben)`: Dort ist sicher,
+// dass der Commit nichts festschrieb. Die acht Aufrufer von
+// commitOderNeustart haben einen solchen Zweig. Als Commit gilt ein Aufruf
+// von commitOderNeustart oder einer lokalen Funktion, die es ruft
+// (commitOrRollback in replayTransactions), ausser mit dem Argument false.
+// txCommit ruft nur commitOderNeustart, und nur Tests weisen es neu zu.
 //
 // Die Pruefung liest Stellen im Quelltext, keine Wege: Ein Zurueckrollen, das
 // vor dem Commit steht und erst danach laeuft (etwa in einem defer), faende
@@ -325,7 +331,7 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 				return true
 			})
 			// geprueft: die Funktion nimmt einen Schnappschuss oder nutzt
-			// schnellpfadFenster.
+			// schnellpfadFenster oder neustartSperre.
 			var geprueft bool
 			var commitPos token.Pos
 			type aufruf struct {
@@ -335,7 +341,7 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 			var aufrufe []aufruf
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
 				if cl, ok := n.(*ast.CompositeLit); ok {
-					if id, ok := cl.Type.(*ast.Ident); ok && id.Name == "schnellpfadFenster" {
+					if id, ok := cl.Type.(*ast.Ident); ok && (id.Name == "schnellpfadFenster" || id.Name == "neustartSperre") {
 						geprueft = true
 					}
 				}
@@ -389,7 +395,8 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 		t.Error(f)
 	}
 	for _, n := range []string{"BlockDAG.replayTransactions", "ChainState.runAtomicDistributionWithOutbox", "ChainState.runAtomicWithOutbox",
-		"ChainState.processTransferBatchConcurrent", "ChainState.registerHumanConcurrent", "ChainState.transferConcurrent"} {
+		"ChainState.processTransferBatchConcurrent", "ChainState.registerHumanConcurrent", "ChainState.transferConcurrent",
+		"ChainState.ImportSnapshotFromURL", "ChainState.wendeResyncSnapshotAn"} {
 		if !ueberHelfer[n] {
 			t.Errorf("%s committet nicht (mehr) ueber commitOderNeustart -- liest die Pruefung noch die richtige Stelle?", n)
 		}
