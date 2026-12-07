@@ -260,26 +260,43 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 `quanten-s-nachweis.yml` mit dem bisher einzigen Nachweis aus dem Hauptnetz (Token
 `a5acd868…ab0f`; Wurzel und Proben der Ausgabe voll ausgeschrieben in
 `docs/archiv/SITZUNG_UEBERGABE_bis_2026-12-02.md`, beim Lauf 44904131085).
-- Workflow `quanten-s-archiv.yml`, nur `workflow_dispatch`. Eingaben: Lauf, K, Wurzel, Proben
-  und `ablegen` (Vorgabe false). Wurzel und Proben sind Pflicht, denn A3 verlangt
-  `wurzel_gegen == "kette"`. Streng geprüft: Lauf nur Ziffern (1 bis 20); K und Wurzel genau
+- Workflow `quanten-s-archiv.yml`, nur `workflow_dispatch`, eine `concurrency:`-Gruppe für alle
+  Läufe (`cancel-in-progress: false`). Eingaben: Lauf, K, Wurzel, Proben und `ablegen` (Vorgabe
+  false). Wurzel und Proben sind Pflicht, denn A3 verlangt `wurzel_gegen == "kette"`. Streng
+  geprüft: Lauf 1 bis 20 Ziffern ohne führende Null (`^[1-9][0-9]{0,19}$`); K und Wurzel genau
   64 Hex-Zeichen, klein; Proben genau zwei mal 64 Hex-Zeichen, klein, mit Komma getrennt
   (`^[0-9a-f]{64},[0-9a-f]{64}$`, wie in `quanten-s-nachweis.yml`). Nur über `env:` in die
   Shell, nie `${{ inputs.* }}` direkt in `run:`. Actions per SHA gepinnt,
   `persist-credentials: false` beim Checkout.
 - Job 1 (`actions: read`, `contents: read`): Lauf per REST prüfen (Workflow
-  `quanten-s-nachweis.yml`, grün), Artefakt `nachweis-K` laden (nicht verfallen, Größe
-  begrenzt), `aequitasd` aus diesem Stand bauen und nachrechnen: die Datei unter
-  `api/quanten-w/validator/nachweis` hinter `python3 -m http.server --bind 127.0.0.1`, dann
-  `aequitasd quanten-s-nachweis --validatoren <C1>=http://127.0.0.1:<Port> --wurzel … --proben …`.
-  Verlangt `.k == K` und `wurzel_gegen == "kette"` (im Kern getestet:
-  `TestQuantenSNachweis_AbwartenUndBefehl`). Ergebnis als Artefakt mit SHA-256 an Job 2.
-- Job 2 (`needs:` Job 1, nur mit `ablegen`, `contents: write`): legt genau diese Dateien im
-  Release `quanten-nachweise` ab (`make_latest` false), Namen aus dem geprüften K. Gibt es den
-  Namen schon, wird nie überschrieben: gleich überspringen, anders abbrechen.
-- Prüflogik als Skript mit `--selbsttest` (Missbrauchstests; bei den Proben auch eine einzelne
-  Probe, drei Proben, Großbuchstaben, Leerzeichen und Zeilenumbruch), Schritt in `ci.yml`. Nach
-  dem Merge zuerst ein Lauf ohne Ablegen, dann ablegen.
+  `quanten-s-nachweis.yml` auf `main`, grün). Artefakt `nachweis-K` genau dieses Laufs laden
+  (nicht verfallen, höchstens 16 MiB). Aus dem ZIP nur die Namen `nachweis-K-c1.json` und
+  `bericht-K.json` annehmen, ohne Pfade, nur als Bytes lesen, nichts auf die Platte entpacken.
+  Gebraucht wird nur der Nachweis, höchstens 8 MiB wie die Grenze im Kern; den alten Bericht
+  liest der Lauf nicht. Der Nachweis muss von C1 und für dieses K sein. Dann `aequitasd` aus
+  diesem Stand bauen und nachrechnen: Ein kleiner Dienst des Skripts gibt den Nachweis auf
+  127.0.0.1 aus, nur unter `/api/quanten-w/validator/nachweis` mit genau `k=K` und höchstens
+  15 Minuten lang. Dann `aequitasd quanten-s-nachweis --k K --validatoren
+  <C1>=http://127.0.0.1:<Port> --wurzel … --proben …`. Verlangt `.k == K`, Wurzel und Proben
+  gleich den Eingaben, `wurzel_gegen == "kette"` (im Kern getestet:
+  `TestQuantenSNachweis_AbwartenUndBefehl`), genau einen Validator und eine stimmige Zählung.
+  Ergebnis sind zwei Dateien: der rohe Nachweis unverändert und der neue Bericht aus Job 1.
+  Sie gehen als Artefakt `archiv-K` an Job 2, ihre SHA-256 als Ausgabe des Jobs.
+- Job 2 (`needs:` Job 1, nur mit `ablegen`; `contents: write`, `actions: read`): lädt
+  `archiv-K` und prüft beide SHA-256 aus Job 1. Den Token bekommt nur die API, nie das Ziel
+  einer Weiterleitung. Abgelegt werden genau diese zwei Dateien. Jeder Token bekommt ein
+  eigenes Release mit Tag `quanten-s-nachweis-K` auf dem Commit des Laufs und `make_latest`
+  false. Job 2 legt es selbst an: zuerst als Entwurf, dann beide Dateien hochladen (nie
+  überschreiben), erst danach veröffentlichen. Ein gemeinsames Release für alle Token nähme
+  keine Dateien mehr an, wenn unveränderliche Releases eingeschaltet sind. Ob sie es sind,
+  kann eine Sitzung nicht sehen (REST antwortet 403). Gibt es das Release schon, wird nie
+  überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf das
+  Ablegen, sonst bricht er ab. Zum Schluss lädt er beide Dateien über die öffentliche Adresse
+  neu und vergleicht sie.
+- Prüflogik als Skript `scripts/quanten_s_archiv.py` mit `--selbsttest` (Missbrauchstests; bei
+  den Proben auch eine einzelne Probe, drei Proben, Großbuchstaben, Leerzeichen und
+  Zeilenumbruch), Schritt in `ci.yml`. Nach dem Merge zuerst ein Lauf ohne Ablegen, dann
+  ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
 Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.
