@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 13:45 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
-Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9). Offen: #752 (Quantengeld A5, unten:
-15 Befunde und 5 Hinweise behoben, letzte Nachprüfung bei `session_01Y8yGduBWr1xyDyBM35txLk`)
-und #753 (Kern, Schritt 5a, andere Sitzung). #746: Prüfung und Nachprüfung gepostet, nichts offen.
+Stand: 07.12.2026, 15:45 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
+Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5).
+Offen: #755 (Quantengeld A4, unten) und #753 (Kern, Schritt 5a, andere Sitzung).
+#746: Prüfung und Nachprüfung gepostet, nichts offen.
 
 ## Aufträge des Betreibers
 
@@ -45,7 +45,7 @@ und #753 (Kern, Schritt 5a, andere Sitzung). #746: Prüfung und Nachprüfung gep
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 06.12., zuletzt #747, #750 und #751 (07.12.).
+- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 06.12., zuletzt #747 und #750 bis #752 (07.12.).
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -99,10 +99,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748 bis
-  #750. Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A5 ist #752
-  (`leitung_pruefen.py`, `MESSPROTOKOLL.md`), danach A4 (`kasse.py`, lokal fertig), dann A3
-  (ablegen erst nach dem Ja, F7, Frist 19.02.2027). A4 und A3 liegen als Patch beim Betreiber.
+- Bis 07.12. nachmittags `session_01Y8yGds4mEXFsMfvMt1ZZSP` (am Nutzungslimit), seitdem „Übergabe
+  Quantengeld“ (`session_011TNNxDJckmRRYt6Fi2kVpX`, Zweig `claude/uebergabe-quantengeld-0z97q9`).
+  Gemergt: #748 bis #750, #752 (A5). Plan: `UEBERGANG.md` 10. **A4 ist #755** (`kasse.py`; Prüfung:
+  `session_011TNNxCY3s2mPsvnaQgXWVe`, Befunde behoben, Nachprüfung dort), **danach A3** (R7-Nachweise
+  dauerhaft ablegen, Frist 19.02.2027; Ja am 07.12., vor dem ersten Ablegen nachfragen, F7; Patch nur
+  beim Betreiber, sonst neu: nachrechnen mit `aequitasd quanten-s-nachweis` gegen `http://127.0.0.1`).
 
 ## Angehalten (nicht weiterbauen)
 
@@ -145,6 +147,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
-  eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`; #752:
-  `session_01Y8yGduBWr1xyDyBM35txLk`; am Nutzungslimit per `send_message` fortsetzen, nicht
-  erreichbar: eine neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5).
+  eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`;
+  Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
+  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Am 07.12. unerreichbar:
+  `session_01Y8yGds4mEXFsMfvMt1ZZSP`, `session_01Y8yGduBWr1xyDyBM35txLk`; Prüftexte darum sofort posten.
