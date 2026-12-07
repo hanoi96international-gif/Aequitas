@@ -395,13 +395,15 @@ type ChainState struct {
 	// maps are not safe for concurrent access even to different keys, let
 	// alone the same one. Every EXISTING cs.mu.Lock()-based caller
 	// (tryClaimNullifierLocked, releaseNullifierLocked, snapshot import,
-	// startup load) already has full exclusivity from cs.mu itself, so
-	// acquiring this extra mutex is uncontended and free for them — it's the
-	// ACTUAL synchronization only for IsNullifierUsed (already RLock-based
-	// before this field existed) and SaveNullifier's callers under RLock.
+	// startup load) already has full exclusivity from cs.mu itself, so for
+	// them this extra mutex can only contend with IsNullifierUsed — it's the
+	// ACTUAL synchronization only for IsNullifierUsed (which holds no cs.mu
+	// at all and takes this mutex for one map lookup) and SaveNullifier's
+	// callers under RLock.
 	// Ebenso fuer jeden anderen Leser unter cs.mu.RLock: wurzelSummenLocked
 	// (nullifierSetXOR; StateRoot, StateRootComponentBreakdown) sowie
-	// GetWalletByNullifier und GetNullifierByWallet (cs.nullifiers).
+	// GetWalletByNullifier und GetNullifierByWallet (cs.nullifiers). Wer
+	// diese Sperre haelt, fordert cs.mu nicht an.
 	nullifiersMu sync.Mutex
 	// accountSetXOR / nullifierSetXOR are incremental commitments to the FULL
 	// account set and nullifier set, maintained by XORing each element's leaf
@@ -7962,7 +7964,8 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 // ohne diese Sperren waere das ein Datenwettlauf, und eine Wurzel koennte aus
 // einem halb geschriebenen Wert entstehen. Der Aufrufer haelt cs.mu (lesend
 // oder schreibend) und keine der beiden Sperren. Unter der Schreibsperre
-// schreibt niemand sonst; die Sperren sind dann frei.
+// schreibt niemand sonst; nullifiersMu haelt dann hoechstens IsNullifierUsed
+// fuer ein Nachschlagen in der Map, ohne cs.mu anzufordern.
 func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte) {
 	cs.accountSetXORMu.Lock()
 	konten = cs.accountSetXOR
@@ -8890,8 +8893,9 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 		snap.pool = &poolCopy
 	}
 	snap.chainConfig = chainConfig
-	// Unter der Schreibsperre der Aufrufer sind die beiden Sperren frei;
-	// snapshotForRollback haelt nur cs.mu.RLock (wurzelSummenLocked).
+	// Die Summen liest wurzelSummenLocked, jede unter ihrer Sperre: Unter der
+	// Schreibsperre der Aufrufer schreibt sie niemand sonst, snapshotForRollback
+	// haelt aber nur cs.mu.RLock.
 	snap.accountSetXOR, snap.nullifierSetXOR = cs.wurzelSummenLocked()
 	snap.escrowSetXOR = cs.escrowSetXOR
 	snap.validatorSetXOR = cs.validatorSetXOR
