@@ -651,10 +651,12 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 		// successful to the caller, but a restart (which reloads from the DB,
 		// not from memory) would lose exactly the entries that failed to
 		// persist, with no error ever surfaced. Now every write joins one
-		// real transaction; any failure rolls the DB back AND undoes the
-		// in-memory additions made above, so this function's outcome is
-		// truthful: either the merge fully applied in both places, or it
-		// didn't apply at all and ImportSnapshotFromURL returns an error.
+		// real transaction; any failure before the commit rolls the DB back
+		// AND undoes the in-memory additions made above, and
+		// ImportSnapshotFromURL returns an error. A commit that reports an
+		// error restarts the node under cs.mu without undoing anything
+		// (commitOderNeustart): its outcome is unknown.
+		var bodenKopf uint64 // die Untergrenze des WAL, die der Import schreibt
 		persistErr := func() error {
 			for _, acc := range accountsToPersist {
 				if err := cs.saveAccountToDBCtx(ctx, acc); err != nil {
@@ -778,6 +780,24 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 					return fmt.Errorf("setting snapshot_import_height: %w", err)
 				}
 			}
+			// Die Untergrenze des WAL in derselben Transaktion: Jeder Satz bis
+			// zum Kopf ist mit diesem Import ueberholt, und wal_seq reist nicht
+			// mit dem Snapshot (markWALSupersededByStateReplacement). Stuende
+			// sie erst nach dem Commit in eigenen Schreibvorgaengen, fehlte
+			// sie, wenn der Prozess dazwischen stirbt, und der naechste Start
+			// spielte das WAL ueber den ergaenzten Zustand. Ist die Datei da,
+			// aber nicht lesbar, oder scheitert das Schreiben, wird nichts
+			// importiert.
+			kopf, ok, err := cs.walKopfFuerBoden()
+			if err != nil {
+				return fmt.Errorf("WAL recovery floor: %w", err)
+			}
+			if ok {
+				if err := walBodenSetzen(tx, kopf); err != nil {
+					return fmt.Errorf("WAL recovery floor: %w", err)
+				}
+				bodenKopf = kopf
+			}
 			return nil
 		}()
 
@@ -793,23 +813,19 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 			sperre.entsperren()
 			return fmt.Errorf("snapshot import: merge-persist failed, rolled back: %w", persistErr)
 		}
-		if err := tx.Commit(); err != nil {
-			revertInMemory()
+		if err := commitOderNeustart(tx, "Snapshot-Import"); err != nil {
+			// Nur erreicht, wenn atomicNeustart im Test ersetzt ist: Speicher
+			// und Datenbank bleiben, wie sie sind.
 			sperre.entsperren()
-			return fmt.Errorf("snapshot import: merge-persist commit failed: %w", err)
+			return fmt.Errorf("snapshot import: merge-persist commit failed, outcome unknown (not rolled back): %w", err)
 		}
+		walBodenMelden(bodenKopf)
 	}
 	// Rebuild the state-root accumulators from the freshly merged DB: the bulk
 	// snapshot INSERTs above bypass saveAccountToDB's incremental hook, so
 	// accountSetXOR/nullifierSetXOR must be reseeded from the full tables before
 	// the next StateRoot is computed. Still under cs.mu.
 	cs.rebuildStateAccumulators()
-	// Every WAL record written before this import is now superseded: the
-	// snapshot just replaced the account state those records would apply to,
-	// and chain_accounts.wal_seq (recoverFromWAL's idempotency marker) was
-	// replaced along with it. See markWALSupersededByStateReplacement for the
-	// live corruption this prevents.
-	cs.markWALSupersededByStateReplacement()
 	sperre.entsperren()
 
 	// FIX (audit 2026-06-28 recheck 5, P1-3): this used to only log the
@@ -999,10 +1015,12 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	// be the tool that RESCUES a diverged node; a resync that can itself
 	// produce a worse, half-replaced state defeats its own purpose. Now:
 	// one real DB transaction for every write below, in-memory state backed
-	// up before being touched and restored verbatim on any failure (DB
-	// error OR commit failure), so this function's only two outcomes are
-	// "fully replaced, in DB and memory together" or "nothing changed at
-	// all" — never a partial state in either place.
+	// up before being touched and restored verbatim on any failure before
+	// the commit, so this function's only two outcomes are "fully replaced,
+	// in DB and memory together" or "nothing changed at all" — never a
+	// partial state in either place. A commit that reports an error restarts
+	// the node under cs.mu without restoring anything (commitOderNeustart):
+	// its outcome is unknown, and the state comes back from the database.
 	tx, err := cs.db.Begin()
 	if err != nil {
 		return fmt.Errorf("resync: could not begin transaction: %w", err)
@@ -1010,7 +1028,8 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 
 	// Eine Panik unter der Sperre startet neu (neustartSperre): Der Speicher
 	// kann dann halb ersetzt sein. restoreInMemory laeuft nur auf den
-	// Fehlerwegen unten, nicht nach einer Panik.
+	// Fehlerwegen vor dem Commit, nicht nach einer Panik und nicht nach einem
+	// Fehler des Commits.
 	sperre := &neustartSperre{cs: cs, wo: "Resync"}
 	cs.mu.Lock()
 	defer sperre.beiPanik()
@@ -1368,36 +1387,49 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		}
 	}
 
+	// Die Untergrenze des WAL in derselben Transaktion. Dieser Ersatz ist der
+	// Weg, fuer den es sie gibt (markWALSupersededByStateReplacement): Ohne
+	// sie spielte der naechste Start die ganze Geschichte des WAL ueber den
+	// eben ersetzten Zustand (live auf Contabo2: 153.429 Saetze, 74 Konten
+	// negativ, dauerhaft eine andere StateRoot). Stuende sie erst nach dem
+	// Commit in eigenen Schreibvorgaengen, fehlte sie, wenn der Prozess
+	// dazwischen stirbt. Ist die Datei da, aber nicht lesbar, oder scheitert
+	// das Schreiben, wird nichts ersetzt.
+	bodenKopf, bodenOK, err := cs.walKopfFuerBoden()
+	if err != nil {
+		return fail(fmt.Errorf("resync: WAL recovery floor: %w", err))
+	}
+	if bodenOK {
+		if err := walBodenSetzen(tx, bodenKopf); err != nil {
+			return fail(fmt.Errorf("resync: WAL recovery floor: %w", err))
+		}
+	}
+
 	// FIX (audit 2026-06-28 recheck 4, P0-2): cs.mu used to be released here,
-	// BEFORE tx.Commit() ran below — making the freshly-replaced in-memory
+	// BEFORE the commit below — making the freshly-replaced in-memory
 	// state visible to every other goroutine while the DB transaction
 	// itself was still pending. A concurrent caller could read the new
 	// memory state and write against cs.db (cs.activeTx was already nil)
 	// before this commit's outcome was even known; if the commit then
 	// failed and triggered a revert, that concurrent write would be
 	// clobbered without ever being told its assumptions were invalidated.
-	// cs.mu now stays held through the commit decision itself.
+	// cs.mu now stays held through the commit decision itself, and a commit
+	// that reports an error restarts the node under it (commitOderNeustart)
+	// instead of reverting.
 	cs.setActiveTx(nil)
-	if err := tx.Commit(); err != nil {
-		// Commit itself failed — none of the above actually persisted, so
-		// in-memory (already replaced above) must be reverted too, or this
-		// node would believe it resynced while the DB never did.
-		restoreInMemory()
+	if err := commitOderNeustart(tx, "Resync"); err != nil {
+		// Nur erreicht, wenn atomicNeustart im Test ersetzt ist: Speicher und
+		// Datenbank bleiben, wie sie sind.
 		sperre.entsperren()
-		return fmt.Errorf("resync: commit failed, state fully reverted: %w", err)
+		return fmt.Errorf("resync: commit failed, outcome unknown (not rolled back): %w", err)
 	}
+	walBodenMelden(bodenKopf)
 	// Reseed the state-root accumulators from the authoritative post-resync DB:
 	// the bulk replace above bypassed the incremental hooks, so accountSetXOR/
 	// nullifierSetXOR must be recomputed before the next StateRoot. This is what
 	// makes a resynced node's root match the healthy peer it copied — the whole
 	// point of the resync. Still under cs.mu.
 	cs.rebuildStateAccumulators()
-	// THE resync path this fix exists for — see
-	// markWALSupersededByStateReplacement: without this, the next boot
-	// re-applied the entire WAL history on top of the freshly resynced state
-	// (confirmed live on Contabo2: 153,429 records, 74 accounts driven
-	// negative, permanent StateRoot divergence).
-	cs.markWALSupersededByStateReplacement()
 	sperre.entsperren()
 
 	// FIX (audit recheck3, P0 #1): used to only log this and return success
