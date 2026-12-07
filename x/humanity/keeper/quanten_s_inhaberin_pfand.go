@@ -3,13 +3,16 @@ package keeper
 // PFAND DER INHABERIN (P3, Plan Pfaender in forschung/quantengeld/DEZENTRAL.md;
 // Spezifikation forschung/quantengeld/s_pfaender.py, Regel R-P4)
 //
-// Ab dem Stichtag der Pfaender (quantenSPfaenderAbUnix, wie P2):
+// Ab dem Stichtag der Pfaender (quantenSPfaenderAbUnix, wie P4):
 //
 //   - Die Bindung eines S-Tokens (quanten_w_s_binden) nimmt die Deckung D
-//     als Pfand von der Inhaberin in den Pfandtopf (Entscheidung des
-//     Betreibers: Pfand = D, genau der Schaden der zweiten Stelle, die in
-//     gutem Glauben angenommen hat). Ohne Deckung: keine Bindung. Der Eintrag
-//     merkt sich das Konto und den Nullifier des Menschen (wie P2).
+//     plus 10 % als Pfand in den Pfandtopf (quantenSIPfandFuer; Entscheidung
+//     des Betreibers: D ist der Schaden der zweiten Stelle, die in gutem
+//     Glauben angenommen hat, der Aufschlag macht eine Faelschung sicher
+//     teuer). Es zahlt die Inhaberin oder ein Pfandgeber, der fuer diesen
+//     Token unterschrieben hat (quantenSIPfandBindenLocked). Ohne dieses
+//     Guthaben: keine Bindung. Der Eintrag merkt sich Konto und Nullifier
+//     dessen, der zahlt (wie P2).
 //   - Endet der Token (eingeloest oder tot), haelt der Eintrag die Zeit des
 //     Endes fest. Er bleibt, bis das Pfand zurueck ist -- auch nachdem der
 //     tote Eintrag aufgeraeumt ist.
@@ -20,11 +23,15 @@ package keeper
 //
 // GRENZE: hoechstens quantenSIPfandHoechstens Eintraege (lebende plus tote
 // Token); ist das Register voll, wird keine Bindung angenommen (fail-closed).
-// Jeder Eintrag kostet D (mindestens quantenMindestDeckungMik) und einen
-// ausgegebenen Token, und jeder darf ein faelliges Pfand zurueckgeben.
+// Jeder Eintrag bindet sein Pfand (D plus 10 %, D mindestens
+// quantenMindestDeckungMik) und braucht einen ausgegebenen Token, und jeder
+// darf ein faelliges Pfand zurueckgeben.
 //
-// ZEIT: "frueestens nach der Frist" -- eine zurueckdatierte Buchzeit macht
-// die Rueckgabe nur spaeter moeglich.
+// ZEIT: "fruehestens nach der Frist" -- eine zurueckdatierte Buchzeit der
+// Rueckgabe macht sie nur spaeter moeglich. Das Ende selbst ist aber die
+// Buchzeit der letzten Offenlegung (quanten_w_s_offenlegen) und darf
+// quantenWBuchSpiel vor dem Block liegen: ein Blockerzeuger kann die Sperre
+// damit verkuerzen oder aufheben (Befund B1 in docs/OFFEN.md).
 
 import (
 	"context"
@@ -102,8 +109,9 @@ func quantenSIPfandFormen(m map[string]quantenSIPfand) []quantenSIPfandForm {
 }
 
 // quantenSIPfandLesen: fail-closed. r traegt schon Token und Tote. Ein
-// laufendes Pfand (Ende 0) gehoert zu einem gebundenen Token derselben
-// Inhaberin mit Betrag = Deckung; ein beendetes zu keinem lebenden Token.
+// laufendes Pfand (Ende 0) gehoert zu einem gebundenen Token, mit Betrag =
+// quantenSIPfandFuer(Deckung); sein Konto ist die Inhaberin oder ihr
+// Pfandgeber. Ein beendetes Pfand gehoert zu keinem lebenden Token.
 func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) (map[string]quantenSIPfand, error) {
 	if len(fs) > quantenSIPfandHoechstens {
 		return nil, fmt.Errorf("quanten_w: %d Pfaender der Inhaberinnen, hoechstens %d", len(fs), quantenSIPfandHoechstens)
@@ -131,7 +139,8 @@ func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) (map[stri
 const quantenSDomIPfand = "aequitas-quanten-s-ipfand-v1"
 
 // quantenSIPfandNachricht: was der Pfandgeber unterschreibt -- fuer genau
-// diesen Token (K), diese Inhaberin und diesen Betrag (= Deckung). Eine
+// diesen Token (K), diese Inhaberin und diesen Betrag
+// (quantenSIPfandFuer(Deckung)). Eine
 // Bindung gibt es je K nur einmal; die Unterschrift passt auf nichts anderes.
 func quantenSIPfandNachricht(pfandVon, K, inhaber string, betrag int64) string {
 	return fmt.Sprintf("%s|chain:%d|%s|%s|%s|%d", quantenSDomIPfand, eingefroreneChainID, strings.ToLower(pfandVon), K, strings.ToLower(inhaber), betrag)

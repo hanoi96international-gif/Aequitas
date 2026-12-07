@@ -3,7 +3,8 @@ package keeper
 // NACHWEIS EINER FAELSCHUNG (P4, Plan Pfaender in forschung/quantengeld/DEZENTRAL.md;
 // Spezifikation forschung/quantengeld/s_pfaender.py, Regel R-P5)
 //
-// Ab dem Stichtag der Pfaender (quantenSPfaenderAbUnix, wie P2 und P3):
+// Ab dem Stichtag der Pfaender (quantenSPfaenderAbUnix, wie P3; das Pfand je
+// Praeparatorin P2 hat einen eigenen Stichtag und schlaeft):
 //
 //   - Wird ein Token, zu dem ein Pfand der Inhaberin liegt (P3), an Stelle A
 //     eingeloest, legt die Kette einen Nachweis-Eintrag an: die Form des
@@ -27,7 +28,10 @@ package keeper
 //
 // ZEIT: die Frist ist ein "spaetestens". Beide Arten haben nur ein kurzes
 // Buchspiel (quantenSFaelschungBuchSpiel); eine zurueckdatierte Buchzeit
-// verlaengert sie also hoechstens um zwei Minuten.
+// verlaengert sie also hoechstens um zwei Minuten. Ihr Anfang, das Ende des
+// Tokens, ist aber die Buchzeit der letzten Offenlegung (quanten_w_s_offenlegen)
+// und darf quantenWBuchSpiel vor dem Block liegen: ein Blockerzeuger kann die
+// Frist damit verkuerzen oder ganz schliessen (Befund B1 in docs/OFFEN.md).
 //
 // BINDUNG: eine offene, nicht verfallene Anmeldung haelt das Pfand der
 // Inhaberin fest. Das Los bleibt dafuer stehen, auch wenn der tote Eintrag

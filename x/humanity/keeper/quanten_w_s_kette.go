@@ -553,7 +553,7 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 		u.reg.Token[q.K] = neu
 	}
 	// P3 (quanten_s_inhaberin_pfand.go): ab dem Stichtag der Pfaender nimmt die
-	// Bindung die Deckung als Pfand der Inhaberin.
+	// Bindung das Pfand der Inhaberin (Deckung plus 10 %).
 	if tx.Type == quantenWSBindenTxArt && quantenSPfaenderAktiv(blockZeit) {
 		return cs.quantenSIPfandBindenLocked(ctx, &u, q, wallet, e.Deckung)
 	}
@@ -695,8 +695,8 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(ctx context.Context, reg *quan
 	// einziger Validator das ganze Geheimnis (Pruefauftrag W2, S8).
 	ansicht := map[string]interface{}{"k": k, "art": "s", "n": t.N, "t": t.T, "v": t.NVal, "tol": t.Tol, "inhaber": t.Inhaber,
 		"stellen": e.Stellen, "gebunden": t.D != nil, "gewaehlt": t.C != -1, "fehl": t.Fehl,
-		// Die Deckung (oeffentlich, steht in der Ausgabe): die App braucht sie fuer
-		// die Unterschrift des Pfandgebers (P3, Betrag = Deckung).
+		// Die Deckung (oeffentlich, steht in der Ausgabe): die App prueft damit,
+		// dass pfand_bindung ueber der Deckung liegt.
 		"deckung": t.Deckung,
 		// P3: was die Bindung ab dem Stichtag der Pfaender als Pfand nimmt
 		// (Deckung + 10 %) -- die App unterschreibt genau diesen Betrag.

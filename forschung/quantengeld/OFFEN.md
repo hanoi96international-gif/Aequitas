@@ -235,11 +235,46 @@ In Abschnitt C ist nur noch C6 offen (Konto des Betreibers).
 
 ## E. Wartet auf dich (Freigaben und Konten)
 
-- ~~**IBM-Lauf `wiesner = fern` auf dem echten Chip**~~ – gelaufen (HEUTE.md 3.3).
-- ~~**App 1.23.2**~~ – vollständig veröffentlicht (APK und IPA, `quelle.json` geprüft).
-- **Konto für eine Ionenfalle** (Quantinuum oder IonQ), für C.6 und W1.
-- **Anschreiben an den BMFTR-Verbund** verschicken (`ANSCHREIBEN.md`, Vorlage 2). Das ist
-  W4 mit Speicher.
-- **Gutachten:** Der Prüfauftrag (`docs/QUANTENGELD_PRUEFAUFTRAG.md`) ist auf dem Stand
-  vom 16.11. abends (W2c, W2d, Variante S). Einen Gutachter suchen.
-- **Außerdem offen:** Stufe-0-Schlüssel, eigene Registrierung (Stufe 1 scharf).
+Steht seit 06.12.2026 nur noch in `docs/BETREIBER_LISTE.md` (AGENTS.md: eine Liste):
+Konto für eine Ionenfalle (F2), Anschreiben an den BMFTR-Verbund (F8), Gutachten (F9),
+Stufe-0-Schlüssel (A15), eigene Registrierung für PQ Stufe 1 (F5). Erledigt waren der
+IBM-Lauf `wiesner = fern` (HEUTE.md 3.3) und App 1.23.2.
+
+## F. Buchzeit und Fristen: Entwurf der Abhilfe für B1 und B2 (06.12.2026, nicht gebaut)
+
+Befunde B1 und B2 in `docs/OFFEN.md`; der Bau braucht die Ausnahme vom Feature-Stopp
+(Betreiberliste E10). Heute ohne Wirkung, solange nur C1 Blöcke erzeugt.
+
+- **Inventar** (die Buchzeit beginnt oder beendet eine Frist; heute Buchspiel 7 Tage + 60 s):
+  - W: `quanten_w_zufall` (Gezogen, Antwortfrist 600 s), `quanten_w_antwort` (Ende der
+    Antwortfrist; Anfang der Offenlegungsfrist 1.800 s), `quanten_w_offenlegen`, `quanten_w_frist`.
+  - S: `quanten_w_s_anmelden` (Offenlegungsfrist 1.800 s), `quanten_w_s_offenlegen` (der letzte
+    Teil setzt das Ende des Tokens: Nachweisfrist P4 und Sperre P3, 7 Tage), `quanten_w_s_frist`.
+  - Präparatorin: `quanten_w_s_praep_abmelden` (Haltezeit P2, 30 Tage, schlafend),
+    `quanten_w_s_praep_melden` (Vorlauf 1 Tag, im Code als nicht tragend benannt).
+  - Schon kurz (120 s): Bestellung, S3, Nachweis. Keine Frist an der Buchzeit: Prägen, Anfrage,
+    Ausgabe, Bindung, Wahl (Prägen und Ausgabe rechnen mit der unterschriebenen Zeit).
+- **Regel F1:** Ab einem Stichtag gibt `quantenWBuchSpielFuer` für diese Arten 120 s.
+- **Regel F2** wie `quanten_s_pfaender_grenze.go`: Buchzeit vor dem Stichtag heißt Block vor dem
+  Stichtag, der Erzeuger wählt die Blockzeit danach, 5 Minuten Annahmepause davor,
+  Deploy-Wächter mit 30 Minuten Vorlauf.
+- **Rechnung:** Der Anfang einer Frist rückt dann höchstens 240 s nach hinten (120 s Buchspiel,
+  120 s Blockzeit vor dem jüngsten Elternblock), ihr Ende höchstens 180 s nach vorn (Buchzeit
+  60 s nach dem Block, Block 120 s nach der Uhr). Von einer Frist D bleiben Ehrlichen mindestens
+  D − 420 s: Antwort 180 s, Offenlegung 1.380 s, Nachweis 7 Tage − 420 s. Ob die Antwortfrist
+  dafür länger werden muss (etwa 900 s), gehört zur Entscheidung E10.
+- **Nicht gewählt:** die Reihenfolge prüfen (Zufall nach der Anfrage usw.): F1 begrenzt das schon,
+  und Uhrabweichung zwischen Knoten könnte ehrliche Antworten abweisen. Fristen ab Ende + 7 Tage
+  + Buchspiel: hilft nur bei B1 und verdoppelt die Sperre von P3.
+- **Liveness:** Ein Auftrag dieser Arten muss binnen 120 s in einen Block. Nach einem Absturz
+  wählt der Erzeuger eine frühere Blockzeit (`block_tauglich.go`). Mit einem zweiten Erzeuger
+  passt ein Auftrag, der länger liegen bleibt, während der andere die Zeit weiterschiebt, in
+  keinen Block mehr. Das gilt heute schon für Bestellung, S3 und Nachweis; vor E1 klären.
+- **Offene Frage, vor E1 mit einem Test klären:** `zeitstempelRueckdatiert` vergleicht nur mit
+  dem jüngsten Elternblock. Ob eine Kette eigener Blöcke die Blockzeit so Schritt für Schritt
+  zurückführen kann, ist ungeprüft. Wenn ja, hilft kein Buchspiel, und jede Zeitregel der Kette
+  wäre betroffen. Eine mögliche Abhilfe wäre, dass die Blockzeit eines Erzeugers nie vor seinem
+  vorigen Block liegt.
+- **Tests für den Bau:** der Test zu B1 (Patch beim Betreiber); je Art Buchzeit 121 s zurück
+  abgewiesen und 120 s angenommen; über den Stichtag; Fenster des Erzeugers; Pause in der
+  Annahme. Gegenproben: Grenze, Vergleich und jede Art der Liste einzeln.

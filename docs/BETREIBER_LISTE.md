@@ -23,7 +23,9 @@ den Status mit Datum ändern. Erledigtes, das älter als ein Monat ist, wandert 
 > „Alle Fehler müssen behoben werden bevor wir weiter machen mit Quantengeld etc“
 
 Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
-(Abschnitt F). Im Kern gilt ohnehin der Feature-Stopp aus AGENTS.md.
+(Abschnitt F). Im Kern gilt ohnehin der Feature-Stopp aus AGENTS.md. Quantengeld
+in `forschung/` ist seit 06.12.2026 wieder aufgenommen (Abschnitt F); der
+Feature-Stopp im Kern gilt weiter.
 
 ## A. Zugang und Schlüssel (zuerst)
 
@@ -43,6 +45,7 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | A12 | Festplattenverschlüsselung auf den Servern, die Merkmale halten | 03.10.2026 | offen | Vor dem Öffnen des Biometrie-Riegels. |
 | A13 | Entscheiden: Muss ein PR-Zweig vor dem Merge auf dem Stand von `main` sein? (Regel für den Hauptzweig, in Aequitas `main-schutz`, in Aequitas-App `typecheck-lint-test` → „Require branches to be up to date before merging“) | 03.12.2026 | offen | Heute aus. Empfehlung: einschalten in Aequitas und Aequitas-App; ein offener PR braucht dann nach jedem Merge „Update branch“ und eine neue CI. Bis dahin halten die Sitzungen die Regel selbst ein (`docs/github/MAIN_SCHUTZ.md`). |
 | A14 | Nur „Squash and merge“ erlauben, in allen vier Repos | 03.12.2026 | offen | Je Repo: Settings → General → Abschnitt „Pull Requests“: nur „Allow squash merging“ anlassen, „Allow merge commits“ und „Allow rebase merging“ ausschalten. In Aequitas und Aequitas-App zusätzlich in der Regel für den Hauptzweig (Aequitas: `main-schutz`, Aequitas-App: `typecheck-lint-test`) unter „Require a pull request before merging“ → „Allowed merge methods“ nur „Squash“ (die Vorlagen in `docs/github/` haben das schon). Grund: Die Sitzungszweige hängen Kern- und App-Commits per Merge mit `ours` nur in die Historie, ohne Inhalt. Ein Merge-Commit würde sie auf `main` als schon gemergt markieren. Ein Rebase brächte sie ungeprüft auf `main` (Prüfung von #710, Befund N1). Bis dahin bei jedem PR nur „Squash and merge“ klicken. |
+| A15 | Sicherung der Biometrie quantensicher: Schlüssel `age1pq1…` offline erzeugen und mit `sicherung-einrichten.yml` eintragen (Quantensicherheit Stufe 0) | 14.11.2026 | prüfen | Der Code nimmt den Schlüssel seit 14.11. an; ob er eingetragen ist, ist aus der Sitzung nicht sichtbar. Bis dahin wären heute abgeholte Archive später mit einem Quantenrechner lesbar. `docs/BIOMETRIE_SICHERUNG.md`, `docs/QUANTENSICHERHEIT.md` (Stufe 0). Aus `forschung/quantengeld/OFFEN.md` E übernommen (06.12.2026). |
 
 ## B. Überwachung
 
@@ -86,20 +89,33 @@ Bis dahin ruhen Quantengeld, Iris, Mitbestimmung und andere neue Funktionen
 | E7 | **Umzug von C1 auf einen kleineren Server am 23.12.2026** | 22.11.2026 | offen | Ablauf, Abnahme und Rückweg: `docs/UMZUG_C1_2026-12-23.md`. Bis 22.12.: messen, bestellen, prüfen, proben, DNS-TTL senken, Sicherungen. Der Ziel-PR ändert auch Kern-Dateien (`p2p.go`, `sync_blocks.go`). Deshalb gilt Regel 3 aus AGENTS.md: spätestens am 22.12. öffnen, eigene Sicherheitsprüfung, am 23.12. kein anderer Kern-PR. |
 | E8 | App 1.35.1 signieren und veröffentlichen | 04.12.2026 | erledigt 04.12.2026 | Release v1.35.1 aus Lauf 47287012757 (Tag auf `767c761`): nach deiner Freigabe signiert und auf dein Wort („Ja veröffentlichen“) veröffentlicht, Lauf 47350659530 von `release-apk.yml`. |
 | E9 | Vor dem nächsten Deploy des Knotens prüfen, dass er seinen Proxy per Name findet | 04.12.2026 | offen | Seit #723 glaubt der Knoten `X-Forwarded-For` nur noch vom eigenen Proxy: Einträge in `VERTRAUTER_PROXY`, ohne Variable der Containername `aequitas-caddy`. Vor dem Deploy, spätestens beim Umzug (E7): `docker exec aequitas-node getent hosts aequitas-caddy` muss eine Adresse zeigen. Sonst `VERTRAUTER_PROXY` auf den Namen oder die feste Adresse des Proxys setzen. Ohne das zählen alle Nutzer hinter Caddy unter einer Adresse und laufen gemeinsam in die Grenzen je Absender (Log `[GRENZE] ⚠ eigener Proxy nicht aufloesbar`). |
+| E10 | Vor E1 entscheiden: Ausnahme vom Feature-Stopp für eine Konsensänderung des Quantengelds mit Stichtag (Befunde B1 und B2 in `OFFEN.md`) | 06.12.2026 | offen | Heute ohne Wirkung, solange nur C1 Blöcke erzeugt; mit einem zweiten Erzeuger kann ein einzelner Block die Frist eines Nachweises (P4) schließen und kurze Fristen von W und S sofort ablaufen lassen. Vorschlag der Sitzung „Quantengeld“: ein kurzes Buchspiel (120 s, wie bei der Bestellung) für alle Arten von W und S, deren Buchzeit eine Frist beginnt oder beendet, ab einem Stichtag mit Deploy-Wächter. Fertig heißt: Du gibst die Ausnahme mit ausdrücklichen Worten (sie steht dann wörtlich im PR) oder lehnst ab; die Spezifikation kommt vorher nach `forschung/`. Der Test, der B1 zeigt, liegt als Patch bei dir (`b1_nachweis_ende_test.patch`, Chat der Sitzung „Quantengeld“ am 06.12.); er gehört in den PR der Abhilfe. |
+| E11 | Entscheiden: Grenze für lebende W-Noten und S-Token je Mensch (Befund B3 in `OFFEN.md`) | 06.12.2026 | offen | Heute kann ein Mensch mit 16 AEQ alle 16 Plätze einer Art belegen und weitere Ausgaben sperren. Möglich ohne Konsensänderung: Der Dienst von C1 zählt je Ausgeber auch die lebenden Noten und Token (Weg A; Weg B bleibt offen). Mit Konsensänderung (Ausnahme vom Feature-Stopp): eine Grenze je Mensch auf der Kette oder eine Laufzeit. Fertig heißt: Du wählst einen Weg oder nimmst das Restrisiko hin. |
 
-## F. Geparkt, bis die Fehler behoben sind (Auftrag vom 02.12.2026)
+## F. Quantengeld und Geparktes
 
-Diese Punkte bleiben liegen. Sie stehen hier, damit sie nicht verloren gehen.
-Deine Antwort vom 04.12.2026 auf den Vorschlag, zuerst die restlichen Fehler zu
-beheben und danach außerhalb des Kerns (`forschung/`) mit Quantengeld und
-Quantensicherheit weiterzumachen: „ja ist mir recht“. Für F5 gibt es damit
-keine Ausnahme vom Feature-Stopp.
+Am 02.12.2026 hast du Quantengeld und andere neue Funktionen geparkt, bis die
+Fehler behoben sind. Deine Antwort vom 04.12.2026 auf den Vorschlag, danach
+außerhalb des Kerns (`forschung/`) mit Quantengeld und Quantensicherheit
+weiterzumachen: „ja ist mir recht“. Für F5 gibt es damit keine Ausnahme vom
+Feature-Stopp.
+
+Am 06.12.2026 hast du das Quantengeld wieder aufgenommen: „Bitte Bau beim
+Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme zu
+finden damit das Quantengeld auch bald gelauncht werden kann“. F1, F2 und F7 bis
+F10 sind darum offen. Der Plan dazu steht in `forschung/quantengeld/UEBERGANG.md`,
+Abschnitt 10, nach deiner Vorgabe „Hab kein Kapital für hohe Investitionen“: Keiner
+dieser Punkte kostet Geld. Der Feature-Stopp im Kern gilt weiter.
 
 | # | Punkt | Seit | Status |
 |---|---|---|---|
-| F1 | Preprint zum Quantengeld bei IACR ePrint einreichen, danach Vorlage 4 (`forschung/quantengeld/ANSCHREIBEN.md`) verschicken | 02.12.2026 | geparkt |
-| F2 | Präparatorinnen für Weg B (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`), Labor für Weg C, Konto für eine Ionenfalle | 17.11.2026 | geparkt |
+| F1 | Preprint zum Quantengeld bei IACR ePrint einreichen, danach Vorlage 4 (`forschung/quantengeld/ANSCHREIBEN.md`) verschicken. Davon hängen Partner, Gerät und Gutachten ab | 02.12.2026 | offen (wieder seit 06.12.2026) |
+| F2 | Präparatorinnen für Weg B, mindestens 12 (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`); Partner mit Einzelphotonen-Aufbau für Weg C, kostenlos über eine Abschlussarbeit oder ein Praktikum an einer Uni (`forschung/quantengeld/ANSCHREIBEN.md`, Vorlage 5) oder über Kent und Bristol (Vorlage 4), beides nach F1; später ein Konto für eine Ionenfalle (kostenlos: AQT über Open Quantum, 50 $ je 90 Tage). Plan ohne Kapital: `forschung/quantengeld/UEBERGANG.md`, Abschnitt 10 | 17.11.2026 | offen (wieder seit 06.12.2026) |
 | F3 | Iris: Referenzscanner kaufen, vorher drei Fragen an den Hersteller (`forschung/iris-station/`) | 02.12.2026 | geparkt |
 | F4 | Mitbestimmung: Stichtag angehalten, Wahl Fahrplan #4 oder #6 | 02.12.2026 | geparkt. Ein neuer Stichtag fällt unter den Feature-Stopp. |
 | F5 | PQ Stufe 1: `pq_ab_unix` setzen, nachdem eine echte Registrierung gültige PQ-Unterschriften gezeigt hat | 28.11.2026 | geparkt. Eine Aktivierung im Kern fällt unter den Feature-Stopp. |
 | F6 | Förderung | 27.11.2026 | ruht (deine Entscheidung vom 27.11.) |
+| F7 | Entscheiden: R7-Nachweise dauerhaft archivieren (heute nur 90 Tage als Artefakt). Mit ja baut die Sitzung das außerhalb des Kerns als eigenen PR; dem Archiv muss niemand glauben, jeder Nachweis wird gegen die Kette nachgerechnet (`UEBERGANG.md`, P3) | 06.12.2026 | prüfen: Auf den Plan hast du geantwortet „Alles umsetzen wie es am besten ist“. Das Archiv nennt der Satz nicht. Die Sitzung baut A3 darum nur als Entwurf; abgelegt wird erst nach deinem ausdrücklichen Ja, das dann wörtlich im PR steht. Ein öffentliches Archiv ist kaum zurückzunehmen: Release-Anhänge werden gespiegelt und indiziert |
+| F8 | Anschreiben an den BMFTR-Verbund verschicken (`forschung/quantengeld/ANSCHREIBEN.md`, Vorlage 2): Speicher für Variante W | 18.11.2026 | offen, nach F1; gehört zu Stufe 3 (`UEBERGANG.md` Abschnitt 6) |
+| F9 | Gutachten zum Quantengeld: eine Gutachterin oder einen Gutachter für `docs/QUANTENGELD_PRUEFAUFTRAG.md` finden | 18.11.2026 | offen. Vor Stufe 2; der Preprint (F1) ist der Weg dahin |
+| F10 | Kostenloses Testkonto bei IQM Resonance (Starter) für den zweiten Anbieter in Weg B (Schritt B2 in `UEBERGANG.md` 10). Den Schlüssel nur als Secret der Umgebung eintragen, nie in den Chat | 06.12.2026 | offen, wenn B2 dran ist |

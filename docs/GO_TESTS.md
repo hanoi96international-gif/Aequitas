@@ -1,0 +1,18 @@
+# Go-Tests lokal und der CI-Job `db-tests`
+
+Aus `docs/SITZUNG_UEBERGABE.md` (Arbeitsweise) hierher verschoben am 06.12.2026, damit die
+Übergabe kurz bleibt (AGENTS.md: höchstens etwa 150 Zeilen). Der Inhalt ist unverändert.
+
+- Lokale Go-Tests: zuerst `df -h /`, bei vollem Platz `go clean -cache`; nach
+  einem Neustart `pg_ctlcluster 16 main start`. Datenbank-Tests nur mit
+  `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
+  und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen;
+  `go test -race` wie in der CI ohne diese drei Variablen (sonst rot). WAL-Tests
+  vor dem Abgleich oder mit Absturz ohne ihn: `walArbeiterAngehalten` (#741).
+- CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken und läuft mit
+  `-count=1` (ein Ergebnis aus dem Go-Cache macht den Job rot). `rest` am Ende
+  nimmt jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
+  herausnimmt, muss eine andere Gruppe nehmen; neue Gruppen vor `rest`. Ein Test,
+  der sich dort überspringt, braucht einen Eintrag mit Grund in
+  `.github/db-tests-uebersprungen.txt`, und jeder Eintrag muss sich überspringen;
+  MUSTER und AUSSER ohne „/“ (am Ende prüft `scripts/db_tests_pruefen.sh` alles).

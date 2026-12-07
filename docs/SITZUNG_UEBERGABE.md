@@ -94,11 +94,22 @@ Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu, externe
 Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
+## Quantengeld (eigene Sitzung, parallel seit 06.12.)
+
+> „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
+> zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
+
+- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`; #748 gemergt
+  (`a39e2d0`). #749 offen (3. Nachprüfung): `UEBERGANG.md`, `uebergang.py`, Betreiberliste
+  A15, F1, F2, F7 bis F10. „Alles umsetzen wie es am besten ist“ (06.12.) auf den Plan
+  (`UEBERGANG.md` 10): A1 (#749), A2 (lokal fertig), A4, A5; A3 nur Entwurf bis zum Ja (F7).
+- #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge `main` nach #748.
+
 ## Angehalten (nicht weiterbauen)
 
 - **Stichtag Mitbestimmung (15.12.2026):** `9220d3ab` nur auf
   `origin/claude/trusting-johnson-ixavz5`; Feature-Stopp, auf `main` schlafend.
-- Quantengeld (Wege B und C), Iris-Station, PQ Stufe 1: Betreiberliste F.
+- Iris-Station, PQ Stufe 1: Betreiberliste F. Quantengeld: eigener Abschnitt oben.
 
 ## Arbeitsweise (vom Betreiber festgelegt)
 
@@ -124,19 +135,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   (`go/parser` mit Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.4`.
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,
   `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`).
-- Lokale Go-Tests: zuerst `df -h /`, bei vollem Platz `go clean -cache`; nach
-  einem Neustart `pg_ctlcluster 16 main start`. Datenbank-Tests nur mit
-  `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
-  und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen;
-  `go test -race` wie in der CI ohne diese drei Variablen (sonst rot). WAL-Tests
-  vor dem Abgleich oder mit Absturz ohne ihn: `walArbeiterAngehalten` (#741).
-- CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken und läuft mit
-  `-count=1` (ein Ergebnis aus dem Go-Cache macht den Job rot). `rest` am Ende
-  nimmt jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
-  herausnimmt, muss eine andere Gruppe nehmen; neue Gruppen vor `rest`. Ein Test,
-  der sich dort überspringt, braucht einen Eintrag mit Grund in
-  `.github/db-tests-uebersprungen.txt`, und jeder Eintrag muss sich überspringen;
-  MUSTER und AUSSER ohne „/“ (am Ende prüft `scripts/db_tests_pruefen.sh` alles).
+- **Go-Tests lokal und CI `db-tests`** (Datenbank-Variablen, `-race`, Gruppen,
+  übersprungene Tests): `docs/GO_TESTS.md`.
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets und Artefakte
   von Actions-Läufen sind aus der Sitzung nicht erreichbar, `aequitas.digital`
   auch nicht (Live-Werte: `wache.yml`, `pruefstand-live.yml`).

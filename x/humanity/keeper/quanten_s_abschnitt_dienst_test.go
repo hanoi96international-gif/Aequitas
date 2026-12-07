@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ethereum/go-ethereum/crypto"
 )
@@ -470,5 +471,61 @@ func TestQuantenSMessDatei(t *testing.T) {
 	os.Remove(p)
 	if _, _, _, _, err := m.abschnitt([]int{0, 1}); err == nil {
 		t.Fatal("fehlende Datei angenommen")
+	}
+}
+
+// Grenze der Messdatei: genau quantenSMessDateiMax Byte werden gelesen, ein
+// Byte mehr wird abgewiesen. Eine sehr grosse Datei (8 GiB, duenn belegt)
+// wird nach der Grenze abgewiesen, statt den Speicher zu fuellen; ein Geraet
+// ohne Ende (/dev/zero) gar nicht erst gelesen.
+func TestQuantenSMessDatei_Grenze(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "mess.json")
+	m := &quantenSMessDatei{pfad: p}
+	leer := `{"abschnitte":[]}`
+	for _, f := range []struct {
+		groesse int
+		soll    string
+	}{
+		{quantenSMessDateiMax, "keine Messung"},
+		{quantenSMessDateiMax + 1, "zu gross"},
+	} {
+		inhalt := strings.Repeat(" ", f.groesse-len(leer)) + leer
+		if err := os.WriteFile(p, []byte(inhalt), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, _, err := m.abschnitt([]int{0, 1}); err == nil || !strings.Contains(err.Error(), f.soll) {
+			t.Fatalf("%d Byte: %v, erwartet %q", f.groesse, err, f.soll)
+		}
+	}
+	gross := filepath.Join(dir, "gross.json")
+	g, err := os.Create(gross)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Truncate(8 << 30); err != nil {
+		t.Fatal(err)
+	}
+	g.Close()
+	for _, f := range []struct {
+		pfad, soll string
+	}{
+		{gross, "zu gross"},
+		{"/dev/zero", "keine gewoehnliche Datei"},
+	} {
+		q := &quantenSMessDatei{pfad: f.pfad}
+		fertig := make(chan error, 1)
+		go func() {
+			_, _, _, _, err := q.abschnitt([]int{0, 1})
+			fertig <- err
+		}()
+		select {
+		case err := <-fertig:
+			if err == nil || !strings.Contains(err.Error(), f.soll) {
+				t.Fatalf("%s: %v, erwartet %q", f.pfad, err, f.soll)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s: nach 30 s noch nicht abgewiesen", f.pfad)
+		}
 	}
 }

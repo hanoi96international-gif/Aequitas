@@ -29,16 +29,17 @@ package keeper
 // Bestellung unverzerrt ist. Ein Ausgeber kann aber nach dem Los abbrechen
 // (nicht ausgeben) und neu bestellen, bis ein Los t Komplizen traegt: nach m
 // Versuchen 1 - (1 - p)^m. Die Grenze
-// "eine Bestellung je Mensch je Frist" bremst das nur. Teuer machen muss es
-// ein Pfand je Bestellung, das beim Abbruch verfaellt (B2c). Bis dahin bleibt
-// Weg B schlafend.
+// "eine Bestellung je Mensch je Frist" bremst das nur. Teuer macht es das
+// Pfand je Bestellung (B2c, quantenSBestellPfandFuer): es geht bei der
+// Ausgabe zurueck und verfaellt mit der Frist ans Grundeinkommen. Weg B ist
+// seit quantenSWegBAbUnix aktiv (quanten_s_praeparatoren.go).
 //
 // EHRLICH: Solange C1 allein Bloecke erzeugt, kann C1 die Blockzeit hinter
 // der echten Zeit zurueckhalten (Knoten pruefen nur "nicht in der Zukunft"
 // und "nicht vor den Eltern"). Dann laege die feste Runde schon in der
 // Vergangenheit, und C1 mit Ausgeber koennte ein guenstiges Los waehlen. Das
-// ist von aussen sichtbar (Blockzeit gegen drand-Zeit); ein Waechter dafuer
-// gehoert vor den Stichtag.
+// ist von aussen sichtbar (Blockzeit gegen drand-Zeit); die Wache prueft es
+// seit B2d (blockzeit_waechter.go).
 
 import (
 	"context"
