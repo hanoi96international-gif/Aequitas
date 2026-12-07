@@ -226,8 +226,8 @@ func TestZustandAendern_PanikGibtFreiUndStartetNeu(t *testing.T) {
 	cs.mu.Unlock()
 }
 
-// Pruefung #339: eine Panik WAEHREND des Commits (im Treiber, oder beim
-// Zurueckrollen nach einem gescheiterten Commit) -- Ausgang unbekannt:
+// Pruefung #339: eine Panik WAEHREND des Commits (im Treiber, oder nach
+// einem gescheiterten Commit vor dem Neustart) -- Ausgang unbekannt:
 // Neustart unter der Sperre. Nach einem gelungenen Commit: kein Neustart,
 // nichts zurueckrollen.
 func TestAtomic_PanikImCommitStartetNeu(t *testing.T) {

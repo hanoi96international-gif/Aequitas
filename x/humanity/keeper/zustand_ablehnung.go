@@ -173,9 +173,11 @@ func (cs *ChainState) uebersprungeneSichern(ctx context.Context, imBlock int) {
 	}
 	stand := bisher + int64(imBlock)
 	if err := cs.setConfigValueCtx(ctx, uebersprungenConfigKey, strconv.FormatInt(stand, 10)); err != nil {
-		// Still: der Block ist gueltig, und ihn an einer Diagnosezahl
-		// scheitern zu lassen waere die falsche Richtung. Der Zaehler im
-		// Speicher stimmt weiter, nur sein Ueberleben ist nicht gesichert.
+		// Nur eine Warnung, kein Fehler an den Aufrufer. Der Block scheitert
+		// trotzdem: Die gescheiterte Anweisung hat die Transaktion des Blocks
+		// in Postgres verworfen, sein Commit schreibt nichts fest und meldet
+		// pq.ErrInFailedTransaction, und replayTransactions rollt zurueck und
+		// weist den Block ab (commitOderNeustart, errNichtFestgeschrieben).
 		fmt.Printf("[ZUSTAND] Warnung: uebersprungene Ueberweisungen nicht dauerhaft gemacht: %v\n", err)
 	}
 }

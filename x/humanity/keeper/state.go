@@ -5273,14 +5273,24 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 	}
 
 	phCommit := time.Now()
-	ab.imCommit = true // ab hier: eine Panik heisst Ausgang unbekannt -> Neustart
-	commitFehler := tx.Commit()
+	ab.imCommit = true // ab hier: eine Panik heisst Neustart (siehe imCommit)
+	// Meldet der Commit einen Fehler, startet commitOderNeustart den Knoten
+	// unter der Sperre neu, ohne zurueckzurollen (Ausgang unbekannt). Nur
+	// wenn sicher nichts festgeschrieben ist (errNichtFestgeschrieben), kehrt
+	// es ohne Neustart zurueck, und der Zweig darunter rollt zurueck wie vor
+	// dem Commit. Mit jedem anderen Fehler laeuft der Zweig nur, wenn
+	// atomicNeustart im Test ersetzt ist.
+	commitFehler := commitOderNeustart(tx, "runAtomicWithOutbox")
 	atomicPhasenStand.notiere(&atomicPhasenStand.commitNs, phCommit)
 	if err := commitFehler; err != nil {
 		cs.setActiveTx(nil)
-		cs.zurueckrollenOderNeustart(snap, "runAtomicWithOutbox nach gescheitertem Commit")
+		if errors.Is(err, errNichtFestgeschrieben) {
+			cs.zurueckrollenOderNeustart(snap, "runAtomicWithOutbox nach einem Commit, der nichts festschrieb")
+			ab.entsperren()
+			return fmt.Errorf("commit failed, nothing committed (state mutation rolled back): %w", err)
+		}
 		ab.entsperren()
-		return fmt.Errorf("commit failed (state mutation rolled back): %w", err)
+		return fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 	ab.abgeschlossen = true
 	cs.setActiveTx(nil)
@@ -5390,11 +5400,19 @@ func (cs *ChainState) runAtomicDistributionWithOutbox(fn func(ctx context.Contex
 	}
 
 	ab.imCommit = true
-	if err := tx.Commit(); err != nil {
+	// Wie in runAtomicWithOutbox: Ein Fehler des Commits startet den Knoten
+	// ohne Zurueckrollen neu. Nur wenn sicher nichts festgeschrieben ist
+	// (errNichtFestgeschrieben), rollt der Zweig zurueck wie vor dem Commit;
+	// mit jedem anderen Fehler laeuft er nur im Test.
+	if err := commitOderNeustart(tx, "runAtomicDistributionWithOutbox"); err != nil {
 		cs.setActiveTx(nil)
-		cs.zurueckrollenOderNeustart(snap, "runAtomicDistributionWithOutbox nach gescheitertem Commit")
+		if errors.Is(err, errNichtFestgeschrieben) {
+			cs.zurueckrollenOderNeustart(snap, "runAtomicDistributionWithOutbox nach einem Commit, der nichts festschrieb")
+			ab.entsperren()
+			return fmt.Errorf("commit failed, nothing committed (state mutation rolled back): %w", err)
+		}
 		ab.entsperren()
-		return fmt.Errorf("commit failed (state mutation rolled back): %w", err)
+		return fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 	ab.abgeschlossen = true
 	cs.setActiveTx(nil)
@@ -8775,8 +8793,9 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 	// includes all 4 pool addresses (see blockTouchedAddresses) — exactly the
 	// addresses already known (from this same day's earlier fix) to go cold
 	// after a cache eviction or restart. A cold-but-real address was recorded
-	// as existed:false; if the block then hard-failed for ANY reason (or even
-	// just a DB commit error at the end of a successful replay), the
+	// as existed:false; if the block then hard-failed for ANY reason (and,
+	// before a failed commit stopped rolling back -- commitOderNeustart --
+	// even after a DB commit error at the end of a successful replay), the
 	// restoreFromRollbackLocked call below would DELETE FROM chain_accounts
 	// that address's real row — permanently destroying its balance,
 	// tusd_balance, lp_shares, and is_human, as collateral damage from a
