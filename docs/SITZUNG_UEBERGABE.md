@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 08:50 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld). Offen: #751
-(Kern, Schritt 9, mit dieser Übergabe: Prüfung gepostet, Code richtig; Punkt 1 und H2 bis H5 behoben,
-Nachprüfung läuft) und #752 (Quantengeld, unten); sonst kein PR offen. #746: Prüfung nach dem Merge
-gepostet, kein Befund; H1 in der Beschreibung von #746, H2 mit #751. Der erste Prüftext ist verloren.
+Stand: 07.12.2026, 12:45 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld), #751
+(`dc673d76`, Schritt 9; Archiv vom 07.12.). Offen: #752 (Quantengeld, unten); sonst kein PR offen.
+Als Nächstes 5a als Kern-PR über den Sitzungszweig (unten). #746: Prüfung und Nachprüfung nach dem
+Merge gepostet, nichts offen.
 
 ## Aufträge des Betreibers
 
@@ -45,7 +45,7 @@ gepostet, kein Befund; H1 in der Beschreibung von #746, H2 mit #751. Der erste P
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 06.12., zuletzt #747 und #750 (07.12.).
+- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 07.12., zuletzt #747, #750 und #751 (07.12.).
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -56,12 +56,14 @@ gepostet, kein Befund; H1 in der Beschreibung von #746, H2 mit #751. Der erste P
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und Nachzug (#737),
-Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), dazu `ProduceBlock` (#747). Je ein
-Kern-PR, in dieser Reihenfolge: 9 (`goexit`, #751), 5a bis 5c (`commit-neustart`,
-`-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom 06. und 07.12. (`OFFEN.md`;
-Wurzel: `wurzel-wettlauf`), ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
-In der Historie des Sitzungszweigs: 5a (`cc5386f4`), 5b (`7cdeb818`; `TestSperre_ImmerMitDefer` rot,
-die Wache kennt `schnellpfadFenster` nicht), nach dem Vorgänger per Cherry-Pick. 5c lokal in Arbeit.
+Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), `ProduceBlock` (#747), 9 (#751). Je ein
+Kern-PR, in dieser Reihenfolge: 5a bis 5c (`commit-neustart`, `-schnellpfade`,
+`-schnappschuss`), die übrigen Befunde vom 06. und 07.12. (`OFFEN.md`; Wurzel:
+`wurzel-wettlauf`), ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
+In der Historie des Sitzungszweigs, je nach dem Vorgänger per Cherry-Pick auf `main`: 5a
+(`cc5386f4`), 5b (`7cdeb818`, dazu `ad860029`: `neustartBeiAbbruch` statt `beiPanik`, sonst
+meldet `TestSperre_ImmerMitDefer` das `defer`), 5c (`b3e56621`). Für 5b und 5c stehen die
+Gegenproben und die vollen Läufe mit Datenbank noch aus.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -77,9 +79,6 @@ die Wache kennt `schnellpfadFenster` nicht), nach dem Vorgänger per Cherry-Pick
    den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
-9. **Goexit einheitlich** (Prüfung von #727, H1; #751): `zustandAendern` und der `defer` in
-   `replayTransactions` starten auch bei `runtime.Goexit` neu (ein Merker nach `fn()` bzw.
-   vor jedem regulären `return` unter `cs.mu`), mit Missbrauchstests.
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern
 (`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
