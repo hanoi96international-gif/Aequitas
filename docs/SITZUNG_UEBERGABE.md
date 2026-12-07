@@ -106,8 +106,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 - `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748 bis
   #750 und #752 (A5, `leitung_pruefen.py`, `MESSPROTOKOLL.md`). Plan (`UEBERGANG.md` 10, „Alles
-  umsetzen wie es am besten ist“, 06.12.): A4 ist #754 (`kasse.py`, Stand oben), danach A3 (ablegen erst nach
-  dem Ja, F7, Frist 19.02.2027). A3 liegt als Patch beim Betreiber.
+  umsetzen wie es am besten ist“, 06.12.): A4 ist #754 (`kasse.py`, Stand oben), danach A3: **Ja des Betreibers am
+  07.12.** („A2 ja“, gleich danach „A3“; F7). A3 liegt als Patch beim Betreiber; eigener PR nach #754.
 
 ## Angehalten (nicht weiterbauen)
 
