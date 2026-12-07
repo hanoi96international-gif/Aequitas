@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 07:10 UTC. Offen: #750 (Kern, Befunde aus #748, Quantengeld unten); in
-Aequitas-App, biometric, proof-server keiner. #747 ist gemergt (07.12., 06:49 UTC); weiter mit 9.
+Stand: 07.12.2026, 07:56 UTC. Offen: #752 (Quantengeld A5, unten) und #751 (Kern, Schritt 9,
+andere Sitzung); in den anderen Repos keiner. Gemergt: #750 (07.12., 07:54 UTC), davor #747.
 Aus der Sitzung von #747 noch offen: Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) von
 `session_01Y8yGduqNfhRn7AexcZ5VNr` holen und auf #746 posten, H7/H8 beheben.
 
@@ -99,9 +99,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
 - `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748,
-  #749. Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A2 ist #750
-  (Befunde der Prüfung behoben, Nachprüfung). Lokal fertig, danach je ein PR: A5
-  (`leitung_pruefen.py`, `MESSPROTOKOLL.md`), A4 (`kasse.py`). A3 nur Entwurf bis zum Ja (F7).
+  #749, #750 (A2). Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A5
+  ist #752 (`leitung_pruefen.py`, `MESSPROTOKOLL.md`). Danach A4 (`kasse.py`, lokal fertig, 51
+  Gegenproben), dann A3 (Entwurf; ablegen erst nach dem Ja, F7, Frist 19.02.2027). A4 und A3
+  liegen als Patch beim Betreiber (07.12.).
 
 ## Angehalten (nicht weiterbauen)
 

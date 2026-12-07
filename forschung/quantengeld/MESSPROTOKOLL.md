@@ -1,0 +1,141 @@
+# Messprotokoll: Leitung prüfen (Weg C, Schritt A5)
+
+Stand 06.12.2026. Für ein Labor, das prüfen will, ob seine Leitung für Aequitas-Token
+reicht: ein Sender mit abgeschwächtem, gepulstem Laser und ein Empfänger mit
+Einzelphotonen-Detektoren. Das Werkzeug `leitung_pruefen.py` rechnet aus den Rohdaten
+die Werte für das Register der Leitungen (θ, frei, γ) und ob die Kette Token über
+diese Leitung annähme. Es braucht Python 3.12 oder neuer und keine weiteren Pakete.
+
+**Ehrlich:** Das Ergebnis ist eine Rechnung aus den Daten des Labors. In das Register
+kommt eine Leitung nur durch die Prüfer (zwei Drittel, mindestens 5; `WEG_C.md` C2a)
+und erst nach dem Stichtag für Weg C (`UEBERGANG.md` 10, C4).
+
+## Was gemessen wird
+
+| Messung | ergibt | wofür |
+|---|---|---|
+| 1. Kalibrierung | μ, mittlere Photonenzahl je Puls | Anteil der Mehrphotonen-Pulse (frei) |
+| 2. Tomographie der vier Senderzustände | θ, Verkippung der Basen | wie leicht es ein Fälscher hat (λ(θ)) |
+| 3. Testläufe | e (Fehler), γ (Anteil gemessener Pulse), Erkennungsrate je Zustand | Toleranz, γ im Register, ein Seitenkanal |
+
+### 1. Kalibrierung
+
+- Die Quelle ist ein gepulster Laser mit zufälliger Phase (zum Beispiel gain-switched).
+  Ohne zufällige Phase gilt die Poisson-Rechnung für Mehrphotonen-Pulse nicht.
+- Gemessen wird die mittlere optische Leistung vor dem Abschwächer mit einem
+  kalibrierten Leistungsmesser, dazu ihre relative Unsicherheit.
+- Dazu kommen die Dämpfung vom Messpunkt bis zum Ausgang des Senders (in dB, mit
+  Unsicherheit), die Wellenlänge und die Pulsrate.
+- Das Werkzeug rechnet μ = P · λ / (h · c · f) · 10^(−A/10). Dabei nimmt es die Leistung
+  am oberen und die Dämpfung am unteren Ende der Unsicherheit.
+
+### 2. Tomographie der vier Senderzustände
+
+- Gemessen wird am Ausgang des Senders, vor der Strecke. Was danach kommt, kann ein
+  Angreifer beeinflussen.
+- Der Sender läuft dabei mit denselben Einstellungen wie im Betrieb (gleiches μ,
+  gleiche Modulation).
+- Jeder der vier Zustände (Basis 0 oder 1, Wert 0 oder 1) wird für sich in drei Achsen
+  (x, y, z) gemessen.
+- Gezählt wird je Einstellung, wie oft „plus“ und wie oft „minus“ herauskommt. Beide
+  Ausgänge misst derselbe Detektor, zum Beispiel über einen drehbaren Analysator.
+  Sonst verfälschen unterschiedliche Effizienzen die Zählung.
+- Richtwert: mindestens 10⁶ Zählungen je Einstellung. Die Statistik trägt dann etwa
+  ein Grad zu θ bei.
+
+### 3. Testläufe
+
+1. Vor jedem Lauf zieht das Labor eine Saat (32 Byte Zufall). Veröffentlicht wird
+   zunächst nur ihre SHA-256-Prüfsumme.
+2. Der Sender setzt die Folge aus der Saat um. Basis und Wert von Puls i stehen in
+   Bit 255 − 2m und 254 − 2m von SHA-256(`aequitas-leitungstest-v1|folge|` ‖ Saat ‖ j)
+   mit j = i div 128 und m = i mod 128 (j als 8 Byte, big-endian; `sender_wert`).
+   So geben im Betrieb die Validatoren Basen und Werte vor (`ANALYSE.md` 5c).
+3. Der Empfänger misst jeden Puls in einer zufälligen Basis. Für jeden gemessenen Puls
+   notiert er `[puls, basis, bit]`, aufsteigend nach Puls, wie in
+   `aequitas-empfaenger-v1` (`WEG_C.md` C3).
+4. Nach dem Lauf veröffentlicht das Labor zuerst die Prüfsumme der Empfängerdaten,
+   danach die Saat.
+
+Erlaubt sind bis zu 32 Läufe mit je höchstens 2²⁶ Pulsen und 10⁶ Messungen. Richtwert:
+zusammen mindestens 10⁷ Pulse, verteilt auf verschiedene Zeiten, damit eine Drift
+auffällt.
+
+## Datei
+
+Eine JSON-Datei, höchstens 32 MiB, mit genau diesen Feldern. Das Werkzeug liest sie
+streng: keine fehlenden, zusätzlichen oder doppelten Felder, kein NaN, feste Grenzen
+für jede Zahl und Liste.
+
+```json
+{
+  "format": "aequitas-leitungstest-v1",
+  "leitung": "leitung-beispiel-1",
+  "rate_hz": 1000000,
+  "kalibrierung": {"leistung_w": 1.17e-8, "leistung_unsicher": 0.03, "daempfung_db": 60.0,
+                   "daempfung_unsicher_db": 0.3, "wellenlaenge_nm": 850.0},
+  "tomographie": [
+    {"basis": 0, "bit": 0, "x": [500210, 499790], "y": [499930, 500070], "z": [999000, 1000]},
+    {"basis": 0, "bit": 1, "x": ["…"], "y": ["…"], "z": ["…"]},
+    {"basis": 1, "bit": 0, "x": ["…"], "y": ["…"], "z": ["…"]},
+    {"basis": 1, "bit": 1, "x": ["…"], "y": ["…"], "z": ["…"]}
+  ],
+  "laeufe": [
+    {"saat": "<64 Hex-Zeichen, klein>", "n_puls": 4194304, "messungen": [[17, 0, 1], [40, 1, 1]]}
+  ]
+}
+```
+
+`leitung` ist der Name im Register: `leitung-` und 1 bis 48 Zeichen aus a–z, 0–9 und
+`-`. Statt `"…"` stehen in einer echten Datei Zählungen.
+
+## Aufruf
+
+```
+python3 -I forschung/quantengeld/leitung_pruefen.py MESSUNG.json
+python3 -I forschung/quantengeld/leitung_pruefen.py MESSUNG.json --json
+```
+
+- Exit 0: angenommen (ein Sender, 1 von 1).
+- Exit 1: abgelehnt, der Grund steht im Bericht.
+- Exit 2: die Eingabe ist abgewiesen.
+
+## Was das Werkzeug vorsichtig rechnet
+
+| Größe | Schätzung | Vorsicht |
+|---|---|---|
+| θ | je Paar verschiedener Basen der Spurabstand D aus den Intervallen der Bloch-Komponenten; Überlapp ≤ √(1 − D²) (Fuchs und van de Graaf, auch für gemischte Zustände) | obere Schranke, alle 24 Intervalle zusammen mit 1 − 10⁻⁹ |
+| μ | aus der Kalibrierung | Leistung oben, Dämpfung unten |
+| e | Fehler bei gleicher Basis | obere Schranke (Chernoff, 10⁻⁹) |
+| γ | gemessene Pulse durch alle Pulse | untere Schranke (Chernoff, 10⁻⁹); ins Register kommen davon 95 % |
+| frei | Mehrphotonen-Pulse unter den gemeldeten, wie `s3_geraet.frei_anteil` | mit γ des Registers und für den **kleinsten** Token, den die Kette über diese Leitung zuließe |
+| k | `wiesner_kette.k_leitung` mit der kleinsten Toleranz, bei der eine echte Note höchstens mit 10⁻⁶ durchfällt | dieselbe Regel wie `s3_geraet.vorgabe` |
+
+Abgelehnt wird außerdem, wenn:
+
+- die Erkennungsrate vom gesendeten Zustand abhängt (ein Seitenkanal über die
+  Intensität; Test mit 4,5 σ);
+- die beiden Zustände einer Basis kaum unterscheidbar sind (falsch beschriftet, oder
+  ein Fehler über 10 %);
+- mehr Pulse gemessen wurden, als mit dem angegebenen μ überhaupt ankommen können
+  (μ zu klein angegeben).
+
+**Zu frei:** `s3_geraet.py` rechnet frei für die gewählte Prüfgröße. Auf derselben
+Leitung kann ein Token aber eine kleinere Prüfgröße haben (eine kleinere Toleranz). Dort
+schwankt der Anteil stärker, und es trägt nur die Rundung auf Sechzehntel in der Tabelle
+der Kette. Darum rechnet dieses Werkzeug frei für die kleinste Prüfgröße der θ-Stufe.
+
+## Was das Labor gesondert belegt
+
+Das Werkzeug kann diese Punkte nicht aus den Daten prüfen:
+
+- **Seitenkanäle** über Wellenlänge, Zeitpunkt, Phase und räumliche Mode je Zustand
+  (Kent u. a. 2022, Tabelle VI, Annahmen A und G; `ANALYSE.md` 5c). Das Werkzeug prüft
+  nur die Intensität.
+- **Zufällige Phase** der Quelle.
+- **Gleiche Bedingungen:** Tomographie und Testläufe mit den Einstellungen des
+  Betriebs, ohne Drift zwischen den Läufen.
+- **Reihenfolge:** Die Saat war vor dem Lauf nicht bekannt (Prüfsummen, Abschnitt 3).
+
+Die Rohdaten und die Belege gehören zum Antrag an die Prüfer. Jeder kann das Ergebnis
+mit derselben Datei nachrechnen.

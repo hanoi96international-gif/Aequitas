@@ -245,7 +245,7 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 | A2 | Fehler N1 bis N3, H1 bis H6 aus der Prüfung von #748 (Kern, Fehlerkorrektur) | ich | 0 € | A1 |
 | A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns) | ich | 0 € | F7 |
 | A4 | Software-Kasse: Weg C von Anfang bis Ende mit simuliertem Empfänger, dazu Teil 2 (Prüfung über Merkle-Pfade) und Ausgeber-Werkzeug als Spezifikation in `forschung/` | ich | 0 € | – |
-| A5 | Messprotokoll und Werkzeug „Leitung prüfen“: aus den Rohdaten eines Labors θ, freier Anteil, γ und k, und ob die Kette die Leitung annimmt | ich | 0 € | – |
+| A5 | Messprotokoll und Werkzeug „Leitung prüfen“: aus den Rohdaten eines Labors θ, freier Anteil, γ und k, und ob die Kette die Leitung annimmt. Gebaut 06.12.: `MESSPROTOKOLL.md`, `leitung_pruefen.py` | ich | 0 € | – |
 | B1 | Präparatorinnen gewinnen, mindestens 12 | du | 0 € | – |
 | B2 | IQM und AQT als weitere Anbieter in der App, damit kein Anbieter alle Abschnitte sieht | ich | 0 € | Fehler behoben oder dein Wort; Testkonto (F10) |
 | B3 | Stufe 1 starten: Weg B, Archiv, Aussage nach Abschnitt 6 | du | 0 € | B1, A3 |
