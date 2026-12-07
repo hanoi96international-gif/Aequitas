@@ -235,14 +235,10 @@ In Abschnitt C ist nur noch C6 offen (Konto des Betreibers).
 
 ## E. Wartet auf dich (Freigaben und Konten)
 
-- ~~**IBM-Lauf `wiesner = fern` auf dem echten Chip**~~ – gelaufen (HEUTE.md 3.3).
-- ~~**App 1.23.2**~~ – vollständig veröffentlicht (APK und IPA, `quelle.json` geprüft).
-- **Konto für eine Ionenfalle** (Quantinuum oder IonQ), für C.6 und W1.
-- **Anschreiben an den BMFTR-Verbund** verschicken (`ANSCHREIBEN.md`, Vorlage 2). Das ist
-  W4 mit Speicher.
-- **Gutachten:** Der Prüfauftrag (`docs/QUANTENGELD_PRUEFAUFTRAG.md`) ist auf dem Stand
-  vom 16.11. abends (W2c, W2d, Variante S). Einen Gutachter suchen.
-- **Außerdem offen:** Stufe-0-Schlüssel, eigene Registrierung (Stufe 1 scharf).
+Steht seit 06.12.2026 nur noch in `docs/BETREIBER_LISTE.md` (AGENTS.md: eine Liste):
+Konto für eine Ionenfalle (F2), Anschreiben an den BMFTR-Verbund (F8), Gutachten (F9),
+Stufe-0-Schlüssel (A15), eigene Registrierung für PQ Stufe 1 (F5). Erledigt waren der
+IBM-Lauf `wiesner = fern` (HEUTE.md 3.3) und App 1.23.2.
 
 ## F. Buchzeit und Fristen: Entwurf der Abhilfe für B1 und B2 (06.12.2026, nicht gebaut)
 

@@ -215,6 +215,11 @@ Fälschungen 3,7× teurer als die volle (`schwache_pruefung.py`).
 - **`HEUTE.md`** (16.11.2026): Was davon unter den heutigen Umständen funktionieren kann –
   quantensicher ab Werk, laufende Ausgabestelle, Vorführung auf echter Hardware,
   Offline-Bargeld – und das Heute-Paket mit Reihenfolge und Zuständigkeit.
+- **`UEBERGANG.md`** (06.12.2026): der Übergang bis zu mehr Hardware. Was ein gespeicherter
+  IBM-Nachweis leistet und was nicht, warum ein Cloud-Auftrag nie zur Physik wird, die
+  Hauptprobleme mit Lösung, Stufen mit dem, was jede sagen darf, und Weg C mit einer Kasse.
+  Rechnung: `uebergang.py` (Zertifikat, Cloud-Auftrag und Photonen gegen den stärksten
+  Angreifer, mit einer Simulation nach der Born-Regel als Gegenprobe).
 - `wiesner_hardware.py`: dieselbe Note auf echter Hardware (`hardware_ibm.py --wiesner`):
   prägen, halten, teleportieren, klassisch prüfen, die erste Note durch die Prüfung der Kette.
 - `wiesner_kette.py`: die Regeln der Variante W auf der Kette als ausführbare Spezifikation
