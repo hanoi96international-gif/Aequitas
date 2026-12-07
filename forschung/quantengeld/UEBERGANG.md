@@ -299,6 +299,13 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
   - Gibt es das Release schon (auch von einem früheren Lauf auf einem älteren Commit), wird
     nie überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf
     das Ablegen, sonst bricht er ab.
+  - Ein schon vorhandenes Tag nutzt GitHub beim Veröffentlichen, und `target_commitish` gilt
+    dann nicht. Darum fragt Job 2 vor dem Anlegen oder Fortsetzen des Entwurfs und noch einmal
+    direkt vor dem Veröffentlichen `git/ref/tags/quanten-s-nachweis-K` ab: Fehlt das Tag, geht
+    es weiter; gibt es das Tag ohne veröffentlichtes Release, bricht er mit Meldung ab. Nach
+    dem Veröffentlichen muss das Tag auf `github.sha` zeigen (`object.type` gleich `commit`,
+    `object.sha` gleich `github.sha`); ein Tag, das in der kurzen Zeit dazwischen entsteht,
+    fällt so auf.
   - Ein Entwurf hat noch kein Tag; nur die Liste der Releases zeigt ihn (höchstens 10 Seiten
     zu 100, sonst Abbruch). Liegt von einem abgebrochenen Lauf genau ein Entwurf mit diesem
     Tag da, macht der Lauf dort weiter: vorhandene Dateien über die API laden und vergleichen,
@@ -313,8 +320,9 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
     oben).
 - Prüflogik als Skript `scripts/quanten_s_archiv.py` mit `--selbsttest` (Missbrauchstests; bei
   den Proben auch eine einzelne Probe, drei Proben, Großbuchstaben, Leerzeichen und
-  Zeilenumbruch; beim Fortsetzen auch ein Entwurf auf einem anderen Commit), Schritt in
-  `ci.yml`. Nach dem Merge zuerst ein Lauf ohne Ablegen, dann ablegen.
+  Zeilenumbruch; beim Fortsetzen auch ein Entwurf auf einem anderen Commit; nach dem
+  Veröffentlichen ein Tag auf einem anderen Commit), Schritt in `ci.yml`. Nach dem Merge
+  zuerst ein Lauf ohne Ablegen, dann ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
 Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.
