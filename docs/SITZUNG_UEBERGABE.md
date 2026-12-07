@@ -5,11 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 18:45 UTC. Offen nur #747 (Kern `ProduceBlock`, mit dieser
-Übergabe); sonst kein PR offen. #747: Prüfung und Nachprüfung gepostet, beide auf das Wort
-des Betreibers („Lösen und dann mergen“) behoben; zweite Nachprüfung, CI, mergen; dann 9.
-Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) von `session_01Y8yGduqNfhRn7AexcZ5VNr`
-holen und auf #746 posten (fehlte um 18:00 UTC), H7/H8 beheben.
+Stand: 07.12.2026, 06:59 UTC. #747 gemergt (`3f3e49e8`). Offen: #751 (Kern, Schritt 9, mit
+dieser Übergabe) und #750 (Kern, Quantengeld-Sitzung, unten); in den anderen Repos keiner.
+Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) fehlt noch: von
+`session_01Y8yGduqNfhRn7AexcZ5VNr` holen oder neu prüfen lassen, posten, H7/H8 beheben.
 
 ## Aufträge des Betreibers
 
@@ -46,7 +45,7 @@ holen und auf #746 posten (fehlte um 18:00 UTC), H7/H8 beheben.
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #745 und #746.
+- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 06.12., zuletzt #747 (07.12.).
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -56,12 +55,13 @@ holen und auf #746 posten (fehlte um 18:00 UTC), H7/H8 beheben.
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und
-Nachzug (#737), Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746). Je ein
-Kern-PR, in dieser Reihenfolge: `ProduceBlock` (#747), 9 (`goexit`), 5a bis 5c
-(`commit-neustart`, `-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom
-06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
-weg; Patches an den Betreiber (D6), sonst neu bauen.
+Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und Nachzug (#737),
+Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), dazu `ProduceBlock` (#747). Je ein
+Kern-PR, in dieser Reihenfolge: 9 (`goexit`, #751), 5a bis 5c (`commit-neustart`,
+`-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom 06. und 07.12. (`OFFEN.md`;
+Wurzel: `wurzel-wettlauf`), ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
+5a und 5b sind gebaut und liegen in der Historie des Sitzungszweigs (`cc5386f4`, `7cdeb818`);
+nach dem Merge des Vorgängers kommen sie per Cherry-Pick auf `main`.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -69,17 +69,17 @@ weg; Patches an den Betreiber (D6), sonst neu bauen.
    (`OFFEN.md`: 209 an 74 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
    in `sperreOhneDefer`, danach dateiweise Umbau. Ihre Grenzen (eigenes
    Interface, anderer Name; #737, „Nicht hier“) kommen in ihren Kommentar.
-5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung
-   von #712, Befund 1): Neustart unter der Sperre, ohne den Speicher anzufassen.
-   a: Wege unter `cs.mu`; b: Schnellpfade; c: Import und Resync, die
-   WAL-Untergrenze in ihrer Transaktion; d: V7-Upgrade (Sicherung fail-closed).
+5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung von #712,
+   Befund 1): Neustart unter der Sperre, ohne den Speicher anzufassen. a: Wege unter
+   `cs.mu`; b: Schnellpfade, mit Panik ab `Begin` und Nullifier beim Abbruch; c: Import und
+   Resync, die WAL-Untergrenze in ihrer Transaktion; d: V7-Upgrade (Sicherung fail-closed).
 6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für
    den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
-9. **Goexit einheitlich** (Prüfung von #727, H1): `zustandAendern` und der `defer` in
-   `replayTransactions` sollen auch bei `runtime.Goexit` neu starten (ein Merker nach
-   `fn()` bzw. vor jedem regulären `return` unter `cs.mu`), mit Missbrauchstests.
+9. **Goexit einheitlich** (Prüfung von #727, H1; #751): `zustandAendern` und der `defer` in
+   `replayTransactions` starten auch bei `runtime.Goexit` neu (ein Merker nach `fn()` bzw.
+   vor jedem regulären `return` unter `cs.mu`), mit Missbrauchstests.
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern
 (`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
@@ -144,8 +144,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
-- **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
-  der Grenze): eine Prüfsitzung für mehrere PRs (#745, #746: `session_01Y8yGduqNfhRn7AexcZ5VNr`;
-  #747: `session_01TjisVzJeAGqezmrdsdXGe3`; am Nutzungslimit per `send_message`
-  fortsetzen, nicht erreichbar: eine neue), im Hintergrund warten. Nur ohne
-  `send_message`: Prüf-Agent, Wortlaut in D5.
+- **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
+  eine Prüfsitzung für mehrere PRs (#745, #746: `session_01Y8yGduqNfhRn7AexcZ5VNr`; #747:
+  `session_01TjisVzJeAGqezmrdsdXGe3`; Nachprüfungen von #747, dazu #751:
+  `session_01TjisVyzgQphKKA6LoxALpU`; am Nutzungslimit per `send_message` fortsetzen, nicht
+  erreichbar: eine neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5).
