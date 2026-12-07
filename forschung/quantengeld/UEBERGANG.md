@@ -300,12 +300,14 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
     nie überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf
     das Ablegen, sonst bricht er ab.
   - Ein schon vorhandenes Tag nutzt GitHub beim Veröffentlichen, und `target_commitish` gilt
-    dann nicht. Darum fragt Job 2 vor dem Anlegen oder Fortsetzen des Entwurfs und noch einmal
-    direkt vor dem Veröffentlichen `git/ref/tags/quanten-s-nachweis-K` ab: Fehlt das Tag, geht
-    es weiter; gibt es das Tag ohne veröffentlichtes Release, bricht er mit Meldung ab. Nach
-    dem Veröffentlichen muss das Tag auf `github.sha` zeigen (`object.type` gleich `commit`,
-    `object.sha` gleich `github.sha`); ein Tag, das in der kurzen Zeit dazwischen entsteht,
-    fällt so auf.
+    dann nicht. Die Reihenfolge der Abfragen ist darum fest: zuerst das Release per Tag
+    (`releases/tags/quanten-s-nachweis-K`; ein veröffentlichtes Release führt zum
+    Dateivergleich oben, und der Lauf endet dort), dann `git/ref/tags/quanten-s-nachweis-K`
+    (nur 404 geht weiter; gibt es das Tag ohne veröffentlichtes Release, bricht er mit Meldung
+    ab), dann die Suche nach einem Entwurf. Direkt vor dem Veröffentlichen fragt Job 2
+    `git/ref/tags/…` noch einmal ab; wieder geht nur 404 weiter. Nach dem Veröffentlichen muss
+    das Tag auf `github.sha` zeigen (`object.type` gleich `commit`, `object.sha` gleich
+    `github.sha`); ein Tag, das in der kurzen Zeit dazwischen entsteht, fällt so auf.
   - Ein Entwurf hat noch kein Tag; nur die Liste der Releases zeigt ihn (höchstens 10 Seiten
     zu 100, sonst Abbruch). Liegt von einem abgebrochenen Lauf genau ein Entwurf mit diesem
     Tag da, macht der Lauf dort weiter: vorhandene Dateien über die API laden und vergleichen,
