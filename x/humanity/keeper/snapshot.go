@@ -621,22 +621,29 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 		cs.pool = snap.Pool
 		poolChanged = true
 	}
+	// nullifiersMu auch unter cs.mu: IsNullifierUsed liest die Map ohne cs.mu
+	// (siehe das Feld nullifiersMu). neueNullifier: nur diese nimmt
+	// revertInMemory wieder heraus, nie einen Eintrag, der schon vorher da war.
+	var neueNullifier []string
+	cs.nullifiersMu.Lock()
 	for nullifier, wallet := range snap.Nullifiers {
 		if _, exists := cs.nullifiers[nullifier]; !exists {
 			cs.nullifiers[nullifier] = wallet
+			neueNullifier = append(neueNullifier, nullifier)
 		}
 	}
+	cs.nullifiersMu.Unlock()
 
 	revertInMemory := func() {
 		cs.registerSicherungZurueckLocked(vorherRegister)
 		for _, acc := range accountsToPersist {
 			cs.accounts.Delete(acc.Address)
 		}
-		for nullifier := range snap.Nullifiers {
-			if wallet, exists := cs.nullifiers[nullifier]; exists && strings.EqualFold(wallet, snap.Nullifiers[nullifier]) {
-				delete(cs.nullifiers, nullifier)
-			}
+		cs.nullifiersMu.Lock()
+		for _, nullifier := range neueNullifier {
+			delete(cs.nullifiers, nullifier)
 		}
+		cs.nullifiersMu.Unlock()
 		if poolChanged {
 			cs.pool = prevPool
 		}
@@ -1028,7 +1035,9 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	restoreInMemory := func() {
 		cs.accounts = backupAccounts
 		cs.pool = backupPool
+		cs.nullifiersMu.Lock() // IsNullifierUsed liest das Feld ohne cs.mu
 		cs.nullifiers = backupNullifiers
+		cs.nullifiersMu.Unlock()
 		cs.registerSicherungZurueckLocked(backupRegister)
 	}
 
@@ -1709,10 +1718,16 @@ func (cs *ChainState) replaceInMemoryFromSnapshotLocked(snap *StateSnapshot) {
 	if snap.Pool != nil {
 		cs.pool = snap.Pool
 	}
-	cs.nullifiers = make(map[string]string, len(snap.Nullifiers))
+	// Die neue Map erst ganz fuellen, dann unter nullifiersMu einsetzen:
+	// IsNullifierUsed liest das Feld und die Map ohne cs.mu (siehe das Feld
+	// nullifiersMu).
+	nullifiers := make(map[string]string, len(snap.Nullifiers))
 	for nullifier, wallet := range snap.Nullifiers {
-		cs.nullifiers[nullifier] = strings.ToLower(wallet)
+		nullifiers[nullifier] = strings.ToLower(wallet)
 	}
+	cs.nullifiersMu.Lock()
+	cs.nullifiers = nullifiers
+	cs.nullifiersMu.Unlock()
 }
 
 // resyncBackwardsTolerance is how far behind local height a resync snapshot may
