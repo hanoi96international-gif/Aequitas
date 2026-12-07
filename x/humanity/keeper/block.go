@@ -7568,12 +7568,20 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// der die Blockproduktion anhaelt.
 	var phBlock replayBlockPhasen
 	var exclusiveAcquired time.Time
+	// regulaer: Die Funktion verlaesst die Sperre ueber ein return. Jedes
+	// return ab hier setzt es direkt davor und gibt nur Bezeichner oder
+	// Literale zurueck: Ein Aufruf im return liefe nach dem Merker, und ein
+	// runtime.Goexit darin bliebe ohne Neustart. Der Test
+	// TestReplayTransactions_JedesReturnSetztRegulaer prueft beides am
+	// Quelltext.
+	regulaer := false
 	dag.state.mu.Lock()
 	// Freigabe, danach die Uhren. Als erstes defer registriert, laeuft es
 	// als letztes (defers sind LIFO): nach dem Zuruecksetzen von
 	// nachspielZeit unten.
 	//
-	// Paniert etwas unter der Sperre, kann der Zustand halb nachgespielt sein
+	// Paniert etwas unter der Sperre, oder verlaesst runtime.Goexit sie (dann
+	// ist regulaer noch false), kann der Zustand halb nachgespielt sein
 	// (Speicher veraendert, Transaktion offen, activeTx gesetzt). Dann
 	// Neustart unter der Sperre wie bei zustandAendern; der Zustand kommt
 	// danach aus der Datenbank.
@@ -7586,7 +7594,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// genau diesem Halt (replay_phasen_stats.go).
 	defer func() {
 		r := recover()
-		if r != nil {
+		if r != nil || !regulaer {
 			panikNeustart(fmt.Sprintf("Nachspielen Block #%d", block.Height), r)
 		}
 		dag.state.mu.Unlock()
@@ -7656,6 +7664,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		phBlock.begin = time.Since(phMarkBegin)
 		if err != nil {
 			fmt.Printf("[REPLAY] ✗ Block #%d: could not begin replay transaction: %v — block rejected\n", block.Height, err)
+			regulaer = true
 			return false
 		}
 		dag.state.setActiveTx(dbTx)
@@ -8865,6 +8874,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
 			dag.loeseHeilungAus(block, folgen)
 		}
+		regulaer = true
 		return false
 	}
 
@@ -8896,6 +8906,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
 				dag.loeseHeilungAus(block, folgen)
 			}
+			regulaer = true
 			return false
 		}
 	}
@@ -9153,6 +9164,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			dag.state.releaseNullifierLocked(context.Background(), n)
 		}
 		fmt.Printf("[REPLAY] ✗ Block #%d: replay transaction commit failed (rolled back, block rejected): %v\n", block.Height, commitErr)
+		regulaer = true
 		return false
 	}
 
@@ -9180,6 +9192,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	dag.state.IndexBlockTransactionsAsync(block.Height, block.Hash, block.Transactions, block.Timestamp)
 
 	dag.nachspielErfolgMerken(block.Hash)
+	regulaer = true
 	return true
 }
 
