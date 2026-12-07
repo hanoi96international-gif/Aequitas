@@ -206,7 +206,7 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	// neu (schnellpfadFenster), statt die Panik als Fehler jeder Ueberweisung
 	// zu melden.
 	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
-	defer w.beiPanik()
+	defer w.neustartBeiAbbruch()
 
 	// Mutate scratch COPIES, never the live accounts, until every DB write
 	// and the commit itself have succeeded — mirrors transferConcurrent's

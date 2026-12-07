@@ -198,13 +198,13 @@ func commitOderNeustart(tx *sql.Tx, wo string) error {
 // Neustart unter den gehaltenen Sperren (panikNeustart); die Panik geht danach
 // weiter nach oben.
 //
-// So geht es: w := &schnellpfadFenster{wo: "..."} und defer w.beiPanik() nach
-// dem letzten Sperren, damit es vor dem Freigeben laeuft. w.oeffnen(tx)
-// direkt nach cs.db.Begin(). w.schliessen(), sobald der Speicher wieder zur
-// Datenbank passt: nach dem Zuruecknehmen vor dem Commit (Rollback,
-// accountSetXOR und Nullifier zurueck), im Zweig nach einem Fehler des Commits
-// (der Neustart ist dort schon gerufen) und sobald der Speicher den Vorgang
-// traegt.
+// So geht es: w := &schnellpfadFenster{wo: "..."} und defer
+// w.neustartBeiAbbruch() nach dem letzten Sperren, damit es vor dem Freigeben
+// laeuft. w.oeffnen(tx) direkt nach cs.db.Begin(). w.schliessen(), sobald der
+// Speicher wieder zur Datenbank passt: nach dem Zuruecknehmen vor dem Commit
+// (Rollback, accountSetXOR und Nullifier zurueck), im Zweig nach einem Fehler
+// des Commits (der Neustart ist dort schon gerufen) und sobald der Speicher
+// den Vorgang traegt.
 type schnellpfadFenster struct {
 	wo string
 	tx *sql.Tx // nil: das Fenster ist zu
@@ -213,9 +213,11 @@ type schnellpfadFenster struct {
 func (w *schnellpfadFenster) oeffnen(tx *sql.Tx) { w.tx = tx }
 func (w *schnellpfadFenster) schliessen()        { w.tx = nil }
 
-// beiPanik: als defer nach dem letzten Sperren. Ist das Fenster zu, tut es
-// nichts, und eine Panik geht unberuehrt weiter.
-func (w *schnellpfadFenster) beiPanik() {
+// neustartBeiAbbruch: als defer nach dem letzten Sperren. Ist das Fenster zu,
+// tut es nichts, und eine Panik geht unberuehrt weiter. Es gibt keine Sperre
+// frei; darum heisst es nicht beiPanik wie die Methoden, die die Wache
+// (sperre_mit_defer_test.go) nur direkt nach dem Lock ihrer Sperre erlaubt.
+func (w *schnellpfadFenster) neustartBeiAbbruch() {
 	if w.tx == nil {
 		return
 	}
