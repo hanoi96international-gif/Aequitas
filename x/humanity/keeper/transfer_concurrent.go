@@ -148,7 +148,7 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	// Transaktion an, bis der Speicher wieder zur Datenbank passt, startet der
 	// Knoten unter beiden Shard-Sperren neu (schnellpfadFenster).
 	w := &schnellpfadFenster{wo: "transferConcurrent"}
-	defer w.beiPanik()
+	defer w.neustartBeiAbbruch()
 
 	fromAcc, ok := cs.accounts.GetLocked(from)
 	if !ok {
