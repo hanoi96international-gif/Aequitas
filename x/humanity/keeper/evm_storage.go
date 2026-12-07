@@ -1814,10 +1814,17 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 	}
 }
 
+// GetWalletByNullifier: der Inhaber eines Nullifiers, zuerst aus dem
+// Zwischenspeicher cs.nullifiers, sonst aus der Tabelle; "" ohne Eintrag.
 func (cs *ChainState) GetWalletByNullifier(nullifier string) string {
 	w, ok := func() (string, bool) {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
+		// nullifiersMu: Der Schnellpfad der Registrierung schreibt die Map
+		// unter cs.mu.RLock (SaveNullifier). Ein Lesen ohne die Sperre
+		// daneben beendet den Prozess (concurrent map read and map write).
+		cs.nullifiersMu.Lock()
+		defer cs.nullifiersMu.Unlock()
 		w, ok := cs.nullifiers[nullifier]
 		return w, ok
 	}()
