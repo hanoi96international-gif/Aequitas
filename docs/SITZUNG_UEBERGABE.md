@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 17:55 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
+Stand: 07.12.2026, 18:40 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
 Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5),
-#755 (`405964d6`, Quantengeld A4). Offen: #753 (Kern, 5a, mit dieser Übergabe; Hinweise H1
-bis H4 behoben, Nachprüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
+#755 (`405964d6`, Quantengeld A4). Offen: #753 (Kern, 5a, mit dieser Übergabe; Nachprüfung
+7491854147: H1 bis H4 behoben, H5 und H6 behoben, zweite Nachprüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
 
 ## Aufträge des Betreibers
 
@@ -56,16 +56,16 @@ bis H4 behoben, Nachprüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
 `ProduceBlock` und 9 (#735 bis #751). Je ein Kern-PR, in dieser Reihenfolge: 5a (#753);
-`wurzel-wettlauf`: Zeile 36 von `OFFEN.md` und die Nullifier-Abfragen vom 07.12. (Absturz
-möglich, darum vorgezogen); 5b, 5c, Zeile 37 (gesperrter Weg), die Kontofelder unter `RLock`
-(07.12.), die übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747,
-5d, 3, 4, 6, 7, 8.
+`wurzel-wettlauf`: Zeilen 36 und 42 von `OFFEN.md` (Absturz möglich, darum vorgezogen; 42 mit
+den Schreibern ohne `nullifiersMu`), dazu 44 und 45 (Export der Nullifier, `/api/check-nullifier`);
+5b, 5c, Zeile 37 (gesperrter Weg), die Kontofelder (Zeile 43), 46 und 47, die übrigen Befunde vom
+06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 In der Historie des Sitzungszweigs, je nach dem Vorgänger per Cherry-Pick auf `main`:
-`wurzel-wettlauf` (`e4f6a6a9`, `d1129352`), 5b (`7cdeb818`, `ad860029`), 5c (`b3e56621`),
-Zeile 37 (`2c9617a4`). Gegenproben am 07.12.: 5b 23 von 23, 5c 13 von 13, Zeile 37 5 von 5
-rot; die vollen Läufe mit Datenbank stehen aus. Seit #753 (H1) rollt ein Commit, der sicher
-nichts festschrieb (`pq.ErrInFailedTransaction`, `errNichtFestgeschrieben`), zurück; in 5b
-und 5c nachziehen.
+`wurzel-wettlauf` (`e4f6a6a9`, `d1129352`, `86595887`, `8346a928`; Tests zu den Schreibern fehlen
+noch), 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`, `59f5515d`, `7f43702c`), 5c ebenso
+(`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c). Gegenproben am 07.12., alle rot:
+Zeilen 36 und 42 (Leser) 14 von 14, 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum
+Zweig stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
