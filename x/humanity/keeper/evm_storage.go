@@ -1401,6 +1401,8 @@ func (cs *ChainState) CountChainNullifiers() int {
 	if cs.db == nil {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
+		cs.nullifiersMu.Lock() // Leser unter cs.mu.RLock (siehe das Feld nullifiersMu)
+		defer cs.nullifiersMu.Unlock()
 		return len(cs.nullifiers)
 	}
 	var count int
@@ -1625,6 +1627,10 @@ func (cs *ChainState) tryClaimNullifierLocked(ctx context.Context, nullifier, wa
 	nullifier = canon
 	walletAddress = strings.ToLower(walletAddress)
 	if cs.db == nil {
+		// nullifiersMu auch unter cs.mu: IsNullifierUsed liest die Map ohne
+		// cs.mu (siehe das Feld nullifiersMu).
+		cs.nullifiersMu.Lock()
+		defer cs.nullifiersMu.Unlock()
 		if _, exists := cs.nullifiers[nullifier]; exists {
 			return false, nil
 		}
@@ -1647,10 +1653,13 @@ func (cs *ChainState) tryClaimNullifierLocked(ctx context.Context, nullifier, wa
 	// below, because the accumulator commits to EVERY nullifier, not just the
 	// cached subset.
 	xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
-	// Insert succeeded — update in-memory cache.
+	// Insert succeeded — update in-memory cache, under nullifiersMu like every
+	// write of the map (see that field's comment).
+	cs.nullifiersMu.Lock()
 	if len(cs.nullifiers) < maxInMemNullifiers {
 		cs.nullifiers[nullifier] = walletAddress
 	}
+	cs.nullifiersMu.Unlock()
 	return true, nil
 }
 
@@ -1784,8 +1793,12 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 	if canon, err := canonicalNullifier(nullifier); err == nil {
 		nullifier = canon
 	}
+	// nullifiersMu auch unter cs.mu: IsNullifierUsed liest die Map ohne cs.mu
+	// (siehe das Feld nullifiersMu).
+	cs.nullifiersMu.Lock()
 	_, wasCached := cs.nullifiers[nullifier]
 	delete(cs.nullifiers, nullifier)
+	cs.nullifiersMu.Unlock()
 	if cs.db == nil {
 		// No-DB mode: the map was authoritative, so only reverse the accumulator
 		// if this key was actually present (XOR is self-inverse — XORing out a
