@@ -48,6 +48,9 @@ type quantenSMessVerzeichnis struct {
 	vormerkGesamt  int
 	vormerkJe      map[string]int
 	vormerkGesehen map[string]bool
+	// nachLstat: nur Tests. Laeuft zwischen Lstat und Lesen eines Eintrags,
+	// um ihn genau dort auszutauschen oder wachsen zu lassen. Im Betrieb nil.
+	nachLstat func(pfad string)
 }
 
 // quantenSMessName: Dateiname des Abschnitts zu den Basen yText (gleich in
@@ -75,8 +78,12 @@ func (m *quantenSMessVerzeichnis) abschnitt(y []int) ([]int, []int, []int, strin
 	if info.Size() > quantenSMessEintragMax {
 		return nil, nil, nil, "", quantenWFehler("Messquelle: Eintrag zu gross")
 	}
+	if m.nachLstat != nil {
+		m.nachLstat(pfad)
+	}
 	// Liest genau die Datei, die Lstat gesehen hat; wurde sie dazwischen
-	// ausgetauscht, wird nichts gelesen (quantenSMessLesen).
+	// ausgetauscht, wird nichts gelesen, und ist sie gewachsen, hoechstens
+	// quantenSMessEintragMax Byte (quantenSMessLesen).
 	roh, err := quantenSMessLesen(pfad, info, quantenSMessEintragMax)
 	if err != nil {
 		return nil, nil, nil, "", err
@@ -84,7 +91,7 @@ func (m *quantenSMessVerzeichnis) abschnitt(y []int) ([]int, []int, []int, strin
 	var d quantenSMessDatensatz
 	dec := json.NewDecoder(bytes.NewReader(roh))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&d); err != nil || dec.More() {
+	if err := dec.Decode(&d); err != nil || !quantenSMessNurLeerraum(dec) {
 		return nil, nil, nil, "", quantenWFehler("Messquelle: Eintrag unlesbar")
 	}
 	if d.Y != soll {

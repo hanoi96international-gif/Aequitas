@@ -469,11 +469,19 @@ func TestQuantenSMessDatei(t *testing.T) {
 			t.Fatalf("%s angenommen", name)
 		}
 	}
-	// Ein weiterer Wert hinter dem Objekt: abgewiesen, und die Datei bleibt,
-	// wie sie ist (der passende Abschnitt davor wird nicht verbraucht).
+	// Hinter dem Objekt noch etwas ausser Leerraum: abgewiesen, und die Datei
+	// bleibt, wie sie ist (der passende Abschnitt davor wird nicht verbraucht).
+	// } und ] erkennt dec.More nicht, darum auch diese Faelle.
+	eins := `{"abschnitte":[{"u":"01","t":"01","y":"01","x":"01"}]}`
 	for name, s := range map[string]string{
-		"zweites Objekt": `{"abschnitte":[{"u":"01","t":"01","y":"01","x":"01"}]} {"abschnitte":[]}`,
-		"Text dahinter":  `{"abschnitte":[{"u":"01","t":"01","y":"01","x":"01"}]} x`,
+		"zweites Objekt":          eins + ` {"abschnitte":[]}`,
+		"Text dahinter":           eins + ` x`,
+		"geschweifte Klammer":     eins + `}`,
+		"eckige Klammer":          eins + `]`,
+		"Klammer und Text":        eins + `}irgendwas`,
+		"eckige Klammer und Text": eins + ` ]x`,
+		"null dahinter":           eins + ` null`,
+		"angefangenes Objekt":     eins + ` {`,
 	} {
 		os.WriteFile(p, []byte(s), 0o600)
 		if _, _, _, _, err := m.abschnitt([]int{0, 1}); err == nil || !strings.Contains(err.Error(), "unlesbar") {
@@ -482,6 +490,11 @@ func TestQuantenSMessDatei(t *testing.T) {
 		if nachher, _ := os.ReadFile(p); string(nachher) != s {
 			t.Fatalf("%s: Datei veraendert: %q", name, nachher)
 		}
+	}
+	// Nur Leerraum dahinter: angenommen.
+	os.WriteFile(p, []byte(eins+" \n\t\r\n"), 0o600)
+	if _, _, _, _, err := m.abschnitt([]int{0, 1}); err != nil {
+		t.Fatalf("Leerraum hinter dem Objekt: %v", err)
 	}
 	os.Remove(p)
 	if _, _, _, _, err := m.abschnitt([]int{0, 1}); err == nil {
@@ -547,8 +560,9 @@ func TestQuantenSMessDatei_Grenze(t *testing.T) {
 
 // qsmBinnen30s: ruft f in einer eigenen Goroutine auf. Kehrt f nach 30 s
 // nicht zurueck, ist der Test rot. Vorher oeffnet die Wache fifo zum
-// Schreiben; das gibt einen Leser frei, der dort wartet, damit die
-// Goroutine endet.
+// Schreiben; das gibt einen Leser frei, der dort wartet. Dann wartet sie
+// hoechstens 5 s, bis f endet: Riefe f nach dem Ende des Tests noch
+// t.Errorf, braeche Go mit einer unklaren Meldung ab.
 func qsmBinnen30s(t *testing.T, name string, f func() error, fifo string) error {
 	t.Helper()
 	fertig := make(chan error, 1)
@@ -559,6 +573,10 @@ func qsmBinnen30s(t *testing.T, name string, f func() error, fifo string) error 
 	case <-time.After(30 * time.Second):
 		if w, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
 			w.Close()
+		}
+		select {
+		case <-fertig:
+		case <-time.After(5 * time.Second):
 		}
 		t.Fatalf("%s: nach 30 s noch nicht zurueck", name)
 		return nil

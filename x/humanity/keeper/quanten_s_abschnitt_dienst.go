@@ -242,10 +242,10 @@ func (m *quantenSMessDatei) abschnitt(y []int) ([]int, []int, []int, string, err
 	var in quantenSMessDateiInhalt
 	dec := json.NewDecoder(bytes.NewReader(roh))
 	dec.DisallowUnknownFields()
-	// Folgt dem Objekt ein weiterer Wert, wird die Datei abgewiesen
-	// (dec.More, wie im Verzeichnis); er ginge sonst beim Zurueckschreiben
-	// verloren.
-	if err := dec.Decode(&in); err != nil || dec.More() || len(in.Abschnitte) > quantenSMessAbschnitteMax {
+	// Folgt dem Objekt noch etwas ausser Leerraum, wird die Datei abgewiesen
+	// (quantenSMessNurLeerraum, wie im Verzeichnis); es ginge sonst beim
+	// Zurueckschreiben verloren.
+	if err := dec.Decode(&in); err != nil || !quantenSMessNurLeerraum(dec) || len(in.Abschnitte) > quantenSMessAbschnitteMax {
 		return nil, nil, nil, "", quantenWFehler("Messquelle unlesbar")
 	}
 	soll := qsBitsText(y)
@@ -278,9 +278,18 @@ func (m *quantenSMessDatei) abschnitt(y []int) ([]int, []int, []int, string, err
 	return nil, nil, nil, "", quantenWFehler("keine Messung zu diesen Basen")
 }
 
-// quantenSMessDateiLesen: nur eine gewoehnliche Datei (eine FIFO bliebe beim
-// Oeffnen haengen, ein Geraet liefert ohne Ende), und davon hoechstens
-// quantenSMessDateiMax Byte (quantenSMessLesen).
+// quantenSMessNurLeerraum: nach dem ersten Decode darf nur noch Leerraum
+// folgen. Das zweite Decode liefert dann genau io.EOF. dec.More reicht dafuer
+// nicht: Es meldet false, sobald als Naechstes } oder ] kommt, auch wenn
+// danach noch Text steht.
+func quantenSMessNurLeerraum(dec *json.Decoder) bool {
+	return errors.Is(dec.Decode(&struct{}{}), io.EOF)
+}
+
+// quantenSMessDateiLesen: nur eine gewoehnliche Datei, und davon hoechstens
+// quantenSMessDateiMax Byte (quantenSMessLesen). Die Pruefung am Pfad sorgt
+// dafuer, dass eine FIFO oder ein Geraet in der Regel gar nicht erst geoeffnet
+// wird; quantenSMessLesen prueft am offenen Handle noch einmal.
 func quantenSMessDateiLesen(pfad string) ([]byte, error) {
 	info, err := os.Stat(pfad)
 	if err != nil {

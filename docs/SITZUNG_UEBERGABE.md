@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 06:15 UTC. Offen: #747 (Kern `ProduceBlock`, andere Sitzung) und
-der Kern-PR mit den Befunden aus #748 (Quantengeld, unten); in Aequitas-App,
-biometric, proof-server keiner. CI und Prüfung abwarten, Befunde beheben, mergen.
+Stand: 07.12.2026, 07:00 UTC. Offen: #747 (Kern `ProduceBlock`, andere Sitzung) und
+#750 (Kern, Befunde aus #748, Quantengeld unten); in Aequitas-App, biometric,
+proof-server keiner. CI und Prüfung abwarten, Befunde beheben, mergen.
 Weiter: der Stapel (unten).
 
 ## Aufträge des Betreibers
@@ -99,10 +99,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt:
-  #748 (`a39e2d0`), #749 (`7b5fda6`). Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am
-  besten ist“, 06.12.): A2 als Kern-PR offen (Befunde aus #748); A5 (`leitung_pruefen.py`,
-  `MESSPROTOKOLL.md`) lokal fertig, dann A4; A3 nur Entwurf bis zum Ja (F7).
+- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748,
+  #749. Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A2 ist #750
+  (Befunde der Prüfung behoben, Nachprüfung). Lokal fertig, danach je ein PR: A5
+  (`leitung_pruefen.py`, `MESSPROTOKOLL.md`), A4 (`kasse.py`). A3 nur Entwurf bis zum Ja (F7).
 - #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge den neuen `main`.
 
 ## Angehalten (nicht weiterbauen)
