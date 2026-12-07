@@ -694,6 +694,18 @@ def main():
         soll(wirkung(lage), f"Job 2 {was}: Wirkung")
         ohne_token_beim_speicher(lage, f"Job 2 {was}")
 
+    # Die Meldung zum Tag nennt den erwarteten Commit, bei einer Wiederholung den des Releases
+    # (e...e) und nicht den dieses Laufs, dazu Typ und SHA des Tags.
+    for was, aendern, erwartet in (
+            ("schon abgelegt, Tag auf anderem Commit", frueher_abgelegt(sha="d" * 40),
+             f"{'e' * 40} (gefunden: commit {'d' * 40};"),
+            ("schon abgelegt, Tag annotiert", frueher_abgelegt(typ="tag"), f"{'e' * 40} (gefunden: tag {'e' * 40};"),
+            ("Tag auf anderem Commit", setze(tag_nach_veroeffentlichen="anders"),
+             f"{COMMIT} (gefunden: commit {'d' * 40};")):
+        code, aus, lage = job2(wf, archiv, werte1, aendern)
+        soll(code == 1 and f"::error::Tag {TAG} zeigt nicht auf den erwarteten Commit {erwartet}" in aus,
+             f"Job 2 {was}: Meldung\n{aus[-800:]}")
+
     # Job 2 mit einer SHA-256, die nicht zu Job 1 passt, und nicht auf main.
     code, aus, lage = job2(wf, archiv, dict(werte1, sha_bericht="0" * 64))
     soll(code == 1 and nichts_geschrieben(lage), f"Job 2 SHA-256 anders als Job 1: Exit {code}")

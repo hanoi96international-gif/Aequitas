@@ -95,6 +95,8 @@ LAUF_RE = re.compile(r"[1-9][0-9]{0,19}")
 HEX64_RE = re.compile(r"[0-9a-f]{64}")
 PROBEN_RE = re.compile(r"[0-9a-f]{64},[0-9a-f]{64}")
 SHA40_RE = re.compile(r"[0-9a-f]{40}")
+TYP_RE = re.compile(r"[a-z]{1,10}")
+TAG_RE = re.compile(re.escape(TAG_PRAEFIX) + r"[0-9a-f]{64}")
 DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 ADRESSE_RE = re.compile(r"0x[0-9a-f]{40}")
 REPO_RE = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
@@ -631,11 +633,23 @@ def release_pruefen(rel, tag, commit, entwurf):
     return rel
 
 
+def _sicher(wert, muster):
+    """wert fuer eine Meldung, wenn er ganz auf muster passt, sonst "?". Meldungen gehen als
+    ::error:: ins Log des Laufs; ein Wert aus einer Antwort darf dort nichts einschleusen."""
+    return wert if isinstance(wert, str) and muster.fullmatch(wert) else "?"
+
+
 def tag_pruefen(ref, tag, commit):
+    """Das Tag ist ein leichtes Tag (object.type commit) auf commit. Die Meldung nennt den
+    erwarteten Commit und Typ und SHA des Tags, jeden Wert nur, wenn er geprueft ist."""
     obj = ref.get("object") if isinstance(ref, dict) else None
     if (not isinstance(obj, dict) or ref.get("ref") != f"refs/tags/{tag}"
             or obj.get("type") != "commit" or obj.get("sha") != commit):
-        raise Abbruch("Tag zeigt nicht auf den Commit dieses Laufs")
+        o = obj if isinstance(obj, dict) else {}
+        name = "" if isinstance(ref, dict) and ref.get("ref") == f"refs/tags/{tag}" else ", anderer Name"
+        raise Abbruch(f"Tag {_sicher(tag, TAG_RE)} zeigt nicht auf den erwarteten Commit"
+                      f" {_sicher(commit, SHA40_RE)} (gefunden: {_sicher(o.get('type'), TYP_RE)}"
+                      f" {_sicher(o.get('sha'), SHA40_RE)}{name}; ein Mensch prueft es)")
 
 
 def latest_pruefen(rel):
@@ -1255,6 +1269,31 @@ def selbsttest():
     for schlecht in (dict(ref, object={"type": "commit", "sha": "d" * 40}), dict(ref, object={"type": "tag", "sha": c}),
                      dict(ref, ref=f"refs/tags/{tag}x"), dict(ref, object=None), []):
         soll(wirft(lambda: tag_pruefen(schlecht, tag, c)), f"Tag {str(schlecht)[:60]}")
+
+    # Die Meldung nennt den erwarteten Commit und Typ und SHA des Tags. Sie geht als ::error::
+    # ins Log; ein Wert ohne gepruefte Form (Zeilenumbruch, Grossbuchstaben, zu lang, kein
+    # Text) erscheint als "?".
+    def meldung(f):
+        try:
+            f()
+        except Abbruch as e:
+            return str(e)
+        return ""
+    m = meldung(lambda: tag_pruefen(dict(ref, object={"type": "commit", "sha": "d" * 40}), tag, c))
+    soll(m == f"Tag {tag} zeigt nicht auf den erwarteten Commit {c} (gefunden: commit {'d' * 40};"
+              " ein Mensch prueft es)", f"Tag-Meldung: {m}")
+    m = meldung(lambda: tag_pruefen(dict(ref, object={"type": "tag", "sha": c}), tag, c))
+    soll(f"(gefunden: tag {c};" in m, f"Tag-Meldung annotiert: {m}")
+    m = meldung(lambda: tag_pruefen(dict(ref, ref=f"refs/tags/{tag}x"), tag, c))
+    soll(f"(gefunden: commit {c}, anderer Name;" in m, f"Tag-Meldung anderer Name: {m}")
+    for typ, sha, gefunden in (("tag\n::warning::x", c, f"? {c}"), ("commit", "D" * 40, "commit ?"),
+                               ("a" * 11, c + "\n", "? ?"), (None, 5, "? ?")):
+        m = meldung(lambda: tag_pruefen(dict(ref, object={"type": typ, "sha": sha}), tag, c))
+        soll(f"(gefunden: {gefunden};" in m and "\n" not in m and "::" not in m,
+             f"Tag-Meldung {typ!r} {sha!r}: {m!r}")
+    m = meldung(lambda: tag_pruefen(ref, tag + "\n::x", "C" * 40))
+    soll(m.startswith(f"Tag ? zeigt nicht auf den erwarteten Commit ? (gefunden: commit {c}, anderer Name;")
+         and "\n" not in m, f"Tag-Meldung mit fremdem Tag und Commit: {m!r}")
     soll(not wirft(lambda: latest_pruefen({"tag_name": "app-v1.3.3"})), "latest gut")
     for schlecht in ({"tag_name": tag}, {"tag_name": TAG_PRAEFIX + "x"}, {"tag_name": None}, {}):
         soll(wirft(lambda: latest_pruefen(schlecht)), f"latest {schlecht}")

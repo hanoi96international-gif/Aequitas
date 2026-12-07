@@ -306,9 +306,10 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
     öffentliche Abruf ist gleich. So verdeckt eine Wiederholung keinen früheren Abbruch.
   - Ein schon vorhandenes Tag nutzt GitHub beim Veröffentlichen, und `target_commitish` gilt
     dann nicht. Die Reihenfolge der Abfragen ist darum fest: zuerst das Release per Tag
-    (`releases/tags/quanten-s-nachweis-K`: 200 führt zum Dateivergleich oben, und der Lauf
-    endet dort; 404 geht weiter), dann `git/ref/tags/quanten-s-nachweis-K`
-    (nur 404 geht weiter; gibt es das Tag ohne veröffentlichtes Release, bricht er mit Meldung
+    (`releases/tags/quanten-s-nachweis-K`: 200 führt zum Dateivergleich und zu den Prüfungen
+    nach dem Veröffentlichen, beides oben; die Abfrage nach einem Tag ohne Release und die
+    Suche nach einem Entwurf entfallen dann; 404 geht weiter), dann
+    `git/ref/tags/quanten-s-nachweis-K` (nur 404 geht weiter; gibt es das Tag ohne veröffentlichtes Release, bricht er mit Meldung
     ab), dann die Suche nach einem Entwurf. Direkt vor dem Veröffentlichen fragt Job 2
     `git/ref/tags/…` noch einmal ab; wieder geht nur 404 weiter. Nach dem Veröffentlichen muss
     das Tag auf `github.sha` zeigen (`object.type` gleich `commit`, `object.sha` gleich
