@@ -1704,8 +1704,10 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 // saveNullifierNeu ist SaveNullifier und sagt dazu, welchen kanonischen
 // Nullifier es schrieb und ob dieser Aufruf ihn neu eingetragen hat. Nur dann
 // ist er in nullifierSetXOR eingerechnet. registerHumanConcurrent nimmt ihn
-// damit bei einem Abbruch vor dem Commit wieder aus dem Speicher. Mit einem
-// Fehler hat es den Speicher nicht veraendert.
+// damit bei einem Abbruch vor dem Commit wieder aus dem Speicher; im
+// gesperrten Weg (runAtomicWithOutbox) vermerkt es ihn im Schnappschuss aus
+// ctx, und das Zurueckrollen nimmt ihn heraus. Mit einem Fehler hat es den
+// Speicher nicht veraendert.
 func (cs *ChainState) saveNullifierNeu(ctx context.Context, nullifier, walletAddress string) (kanon string, neu bool, err error) {
 	if nullifier == "" {
 		return "", false, nil
@@ -1789,6 +1791,16 @@ func (cs *ChainState) saveNullifierNeu(ctx context.Context, nullifier, walletAdd
 		cs.nullifiers[nullifier] = walletAddress
 	}
 	cs.nullifiersMu.Unlock()
+	// Im gesperrten Weg (runAtomicWithOutbox, ctx mit mitZuruecknahme): Ein
+	// neu eingetragener Nullifier kommt in den Schnappschuss, damit ein
+	// Zurueckrollen vor dem Commit ihn aus cs.nullifiers nimmt. Stand die
+	// Zeile schon vorher (neu == false), gehoert der Eintrag zu ihr und
+	// bleibt.
+	if neu {
+		if snap := zuruecknahmeAus(ctx); snap != nil {
+			snap.neueNullifier = append(snap.neueNullifier, nullifier)
+		}
+	}
 	return nullifier, neu, nil
 }
 
