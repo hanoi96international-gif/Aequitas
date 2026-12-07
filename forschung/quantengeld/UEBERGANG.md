@@ -319,7 +319,8 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
   - Bei jeder Abfrage sind nur die hier genannten Antworten geregelt; jede andere (etwa 403
     oder 5xx) bricht mit Meldung ab. Für `releases/latest` heißt das: 200 wird geprüft, 404
     heißt, es gibt kein latest. Die Abfrage des Tags nach dem Veröffentlichen stellt Job 2 bei
-    404 höchstens fünfmal, im Abstand von 3 s, falls die API das neue Tag noch nicht kennt.
+    404 höchstens fünfmal, im Abstand von 3 s, falls die API das neue Tag noch nicht kennt;
+    bleibt es bei 404, bricht er mit Meldung ab.
   - Zum Schluss lädt er beide Dateien über die öffentliche Adresse neu und vergleicht sie.
   - Ein Release je Token reicht für die Nachweise von Stufe 0 und den Anfang von Stufe 1. Für
     viele Token braucht das Archiv eine gebündelte Form; das gehört zu Schritt B3 (Tabelle
@@ -329,8 +330,9 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
   Zeilenumbruch; beim Fortsetzen auch ein Entwurf auf einem anderen Commit; nach dem
   Veröffentlichen ein Tag auf einem anderen Commit), Schritt in `ci.yml`. Dazu ein Test ohne
   Netz, der den Ablauf von Job 2 aus dem Workflow gegen eine nachgestellte API laufen lässt:
-  Gutfall, Fortsetzen, jede Abbruchstelle, auch Antworten wie 403 und 5xx. Nach dem Merge
-  zuerst ein Lauf ohne Ablegen, dann ablegen.
+  Gutfall, Fortsetzen, jede Abbruchstelle, auch Antworten wie 403 und 5xx und fünfmal 404 bei
+  der Abfrage des Tags nach dem Veröffentlichen. Nach dem Merge zuerst ein Lauf ohne Ablegen,
+  dann ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
 Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.
