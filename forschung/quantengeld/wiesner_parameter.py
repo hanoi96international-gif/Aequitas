@@ -58,6 +58,7 @@ from __future__ import annotations
 import math
 import random
 import sys
+import time
 
 ZIEL_FAELSCHER = 2.0 ** -40     # hoechstens so oft besteht eine Faelschung eine Pruefung
 ZIEL_EHRLICH = 1e-6             # hoechstens so oft faellt eine echte Note durch
@@ -256,6 +257,74 @@ def p_mehrphoton(mu: float) -> float:
     return 1 - (1 + mu) * math.exp(-mu)
 
 
+def _h(d: float) -> float:
+    """Exponent der Chernoff-Schranke: (1 + d) ln(1 + d) - d."""
+    return (1 + d) * math.log1p(d) - d
+
+
+def anteil_oben(p: float, n: float, ziel: float) -> float:
+    """Obere Schranke nu fuer den Anteil X / n, X binomialverteilt mit n
+    Versuchen zu je p: X >= nu * n kommt hoechstens mit ziel / 2 vor.
+
+    Chernoff mit mu = p n, nu = p (1 + delta) und L = ln(2 / ziel):
+    P(X >= (1 + delta) mu) <= exp(-mu h(delta)) fuer jedes delta > 0. Solange
+    h(delta) >= delta^2 / 3 (delta bis etwa 1,8), gilt auch die einfachere
+    Form exp(-delta^2 mu / 3), und delta = sqrt(3 L / mu). Sonst loest die
+    Bisektion mu h(delta) = L und nimmt das obere Ende. An der Grenze geben
+    beide dasselbe delta: nu faellt mit n, und nu n waechst mit n.
+
+    Ist n nicht positiv oder keine Zahl, wirft sie ValueError, auch bei p = 0.
+    Ebenso, wenn die Schranke nicht endlich ist (3 L / mu laeuft ueber, also
+    mu unter etwa 4e-307; p ist unendlich oder keine Zahl): ValueError statt
+    inf oder nan."""
+    if not n > 0:
+        raise ValueError(f"anteil_oben: n = {n} ist nicht positiv")
+    if p <= 0:
+        return 0.0
+    mu = p * n
+    l2 = math.log(2.000001 / ziel)    # knapp unter ziel / 2 (Rundung)
+    d = math.sqrt(3 * l2 / mu)
+    if not _h(d) >= d * d / 3:
+        lo, hi = 0.0, d
+        while mu * _h(hi) < l2:
+            lo, hi = hi, 2 * hi
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            if mid <= lo or mid >= hi:
+                break
+            if mu * _h(mid) >= l2:
+                hi = mid
+            else:
+                lo = mid
+        d = hi
+    nu = p * (1 + d)
+    if not math.isfinite(nu):
+        raise ValueError(f"anteil_oben: keine endliche Schranke bei p = {p}, n = {n}")
+    return nu
+
+
+def binom_schwanz(n: int, p: float, m: int) -> float:
+    """P(X >= m) fuer X binomialverteilt mit n Versuchen zu je p, als Summe
+    der Glieder ab m (im Logarithmus gerechnet). Nur fuer p in [0, 1] und m
+    ueber dem Mittel n p, sonst ValueError (unter dem Mittel liefe die Summe
+    bis n): Ab m fallen die Glieder, und die Summe endet, sobald eines
+    hoechstens 1e-17 der Summe ist (auch, wenn es zu 0 unterlaeuft)."""
+    if not 0 <= p <= 1:
+        raise ValueError(f"binom_schwanz: p = {p} liegt nicht in [0, 1]")
+    if not m > n * p:
+        raise ValueError(f"binom_schwanz: m = {m} liegt nicht ueber dem Mittel n p = {n * p}")
+    if m > n or p <= 0:
+        return 0.0
+    lp, lq, ln_fak = math.log(p), math.log1p(-p), math.lgamma(n + 1)
+    s = 0.0
+    for j in range(m, n + 1):
+        g = math.exp(ln_fak - math.lgamma(j + 1) - math.lgamma(n - j + 1) + j * lp + (n - j) * lq)
+        s += g
+        if g <= 1e-17 * s:
+            break
+    return s
+
+
 def _kent_f(g_err: float, b_ps: float, b_pb: float, theta: float, nu: float, g_det: float) -> float:
     """f aus Satz 1, Gl. (8)-(9). Die Klammer (gamma_det - nu) * [...] umfasst
     beide ersten Glieder; so ergibt sich Abb. 5 der Arbeit."""
@@ -283,6 +352,9 @@ def kent_qt1(n_puls: float, p_det: float, e: float, p_noqub: float, theta_grad: 
     nu_cor = a / 2 * (1 - math.sqrt(4 * l2 / (a * n_puls)))
     if nu_cor <= 0:
         return None
+    # Beide Schranken in der Form exp(-delta^2 mu / 3) wie in der Arbeit. Sie
+    # gelten nur fuer delta <= 1; die Pruefung unten verlangt g_err < 2 e und
+    # nu < 2 p_noqub, also delta < 1 (dort gaebe anteil_oben dasselbe nu).
     g_err = e * (1 + math.sqrt(3 * l2 / (e * nu_cor * n_puls)))
     nu = p_noqub * (1 + math.sqrt(3 * l2 / (p_noqub * n_puls)))
     lam = faelscher_schranke(theta_grad, beta_pb)
@@ -302,12 +374,13 @@ def s3_stichprobe(e: float, theta_grad: float, p_noqub: float, gamma_det: float,
                   ziel: float = 1e-9) -> dict | None:
     """Pruefgroesse der Variante S (geheime Stichprobe je Annahmestelle) fuer
     eine Ausgabe ueber eine echte Leitung: frei sind die Mehrphotonen-Stellen
-    (hoechstens nu_unf / gamma_det der gemeldeten, mit derselben Sicherheitsmarge
-    wie Satz 1) plus der Anteil einer Absprache; auf den anderen Stellen hat der
-    Faelscher mindestens lambda(theta, beta_PB). Rechnet dann suche()."""
+    (hoechstens anteil_oben(p_noqub, n_puls, ziel) / gamma_det der gemeldeten; wo
+    die Form aus Satz 1 gilt, ist das dieselbe Marge wie dort) plus der Anteil
+    einer Absprache; auf den anderen Stellen hat der Faelscher mindestens
+    lambda(theta, beta_PB). Rechnet dann suche()."""
     if not (0 < gamma_det < 1 and p_noqub >= 0 and n_puls > 0):
         return None
-    nu = p_noqub * (1 + math.sqrt(3 * math.log(2.000001 / ziel) / (p_noqub * n_puls))) if p_noqub > 0 else 0.0
+    nu = anteil_oben(p_noqub, n_puls, ziel)
     frei = f_absprache + nu / gamma_det
     r = suche(e, frei, schranke=faelscher_schranke(theta_grad, beta_pb))
     if r is not None:
@@ -402,6 +475,82 @@ def selbsttest() -> bool:
              f"S3: {s5} {s0}")
         soll(s3_stichprobe(0.058, 10, p_mehrphoton(0.09), 0.018, 4e7) is None,
              "gemessener Handsender (5,8 %, 10 Grad) passt nicht in k <= 8192")
+        # s3_stichprobe nimmt anteil_oben, auch bei sehr wenigen Mehrphotonen-Pulsen.
+        soll(s0["frei"] == anteil_oben(1e-10, 4e7, 1e-9) / 0.018
+             and s5["frei"] == anteil_oben(p_mehrphoton(0.09), 4e7, 1e-9) / 0.018, "S3: frei aus anteil_oben")
+
+        # 6. anteil_oben gegen die exakte Binomialverteilung: X >= nu n hoechstens
+        # mit ziel / 2, bei jeder Pulszahl, auch wo delta > 1,8 ist. Und nicht viel
+        # vorsichtiger als noetig: hoechstens 10 % (plus eins) ueber dem kleinsten
+        # m mit P(X >= m) <= ziel / 2.
+        zf = 1e-9
+        # Weit im Schwanz unterlaeuft schon das erste Glied zu 0: binom_schwanz
+        # endet sofort (die Suche unten ruft es so auf; sonst liefe sie bis n).
+        t0 = time.perf_counter()
+        soll(binom_schwanz(40_000_000, 1e-3, 1_000_000) == 0.0, "binom_schwanz: weit im Schwanz 0")
+        if time.perf_counter() - t0 > 5:
+            raise RuntimeError("binom_schwanz endet weit im Schwanz nicht sofort, Abschnitt 6 abgebrochen")
+
+        def m_exakt(n: int, p: float) -> int:
+            # P(X >= floor(n p)) >= 1/2 (der Median ist floor oder ceil von n p),
+            # P(X >= n + 1) = 0. Die Suche ruft binom_schwanz nur ueber dem Mittel.
+            lo, hi = math.floor(n * p), n + 1
+            while hi - lo > 1:
+                mid = (lo + hi) // 2
+                if binom_schwanz(n, p, mid) <= zf / 2:
+                    hi = mid
+                else:
+                    lo = mid
+            return hi
+
+        for p, n in ((1e-10, 40_000_000), (p_mehrphoton(0.01), 26_274), (p_mehrphoton(0.006), 232_421),
+                     (2e-3, 3_000), (1e-3, 19_000), (1e-3, 20_000), (p_mehrphoton(0.1), 26_274),
+                     (p_mehrphoton(0.09), 40_000_000)):
+            m, me = math.ceil(anteil_oben(p, n, zf) * n), m_exakt(n, p)
+            soll(binom_schwanz(n, p, m) <= zf / 2, f"anteil_oben haelt nicht: p = {p:.3g}, n = {n}, m = {m}")
+            soll(m <= 1.1 * me + 1, f"anteil_oben zu vorsichtig: p = {p:.3g}, n = {n}, m = {m} statt {me}")
+        # Gegenprobe: die einfache Form p (1 + sqrt(3 L / (p n))) bricht bei delta > 1,8.
+        p, n = p_mehrphoton(0.01), 26_274
+        l2 = math.log(2.000001 / zf)
+        soll(binom_schwanz(n, p, math.ceil(p * (1 + math.sqrt(3 * l2 / (p * n))) * n)) > zf / 2,
+             "einfache Form muesste bei p n = 1,3 brechen")
+        # Wo delta <= 1,8 ist (p n ab etwa 19,5), ist es genau die einfache Form wie in Satz 1.
+        for p, n in ((p_mehrphoton(0.09), 4e7), (1e-3, 20_000), (0.01, 1e6)):
+            soll(anteil_oben(p, n, zf) == p * (1 + math.sqrt(3 * l2 / (p * n))), f"einfache Form bei p n = {p * n:.4g}")
+        soll(anteil_oben(1e-3, 19_000, zf) > 1e-3 * (1 + math.sqrt(3 * l2 / 19)), "bei p n = 19 die genaue Loesung")
+        soll(anteil_oben(0.0, 1e6, zf) == 0.0, "p = 0")
+
+        def wirft_wert(f) -> bool:
+            """True, wenn f() ValueError wirft."""
+            try:
+                f()
+            except ValueError:
+                return True
+            return False
+
+        # n nicht positiv (auch bei p = 0) oder keine endliche Schranke (mu
+        # unter etwa 4e-307; p unendlich; p oder n keine Zahl): anteil_oben
+        # wirft ValueError statt inf, nan oder einer Division durch 0. Bei
+        # mu = 1e-306 ist sie noch endlich.
+        for p_, n_ in ((0.0, 0), (1e-3, 0), (1e-3, -5), (1e-300, 1e-10), (float("inf"), 1e6), (float("nan"), 1e6),
+                       (1e-3, float("nan"))):
+            soll(wirft_wert(lambda: anteil_oben(p_, n_, zf)), f"anteil_oben({p_}, {n_}) muss ValueError werfen")
+        soll(math.isfinite(anteil_oben(1e-300, 1e-6, zf)), "anteil_oben bei mu = 1e-306 endlich")
+        # nu faellt mit n, nu n waechst mit n -- auch ueber die Grenze bei p n = 19,46.
+        ns = sorted(set(range(2_000, 40_001, 500)) | set(range(19_400, 19_521)))
+        nus = [anteil_oben(1e-3, n, zf) for n in ns]
+        soll(all(a > b for a, b in zip(nus, nus[1:])), "nu muss mit n fallen")
+        soll(all(a * n1 < b * n2 for a, b, n1, n2 in zip(nus, nus[1:], ns, ns[1:])), "nu n muss mit n wachsen")
+        # binom_schwanz: Grenzfaelle und kleine Faelle von Hand, P(X >= 6) als
+        # erstes m ueber dem Mittel 5.
+        soll(binom_schwanz(10, 0.5, 11) == 0.0 and binom_schwanz(10, 0.0, 1) == 0.0 and binom_schwanz(10, 1.0, 11) == 0.0,
+             "binom_schwanz: Grenzfaelle")
+        soll(abs(binom_schwanz(10, 0.5, 9) - 11 / 1024) < 1e-15, "binom_schwanz: P(X >= 9) bei 10 Wuerfen")
+        soll(abs(binom_schwanz(10, 0.5, 6) - 386 / 1024) < 1e-15, "binom_schwanz: P(X >= 6) bei 10 Wuerfen")
+        # Auf oder unter dem Mittel und fuer p ausserhalb [0, 1] wirft es ValueError.
+        for n_, p_, m_ in ((10, 0.5, 5), (10, 0.5, 0), (10, 0.5, -1), (10, 1.0, 10), (10, 1.5, 20),
+                           (10, -0.1, 1), (10, float("nan"), 11)):
+            soll(wirft_wert(lambda: binom_schwanz(n_, p_, m_)), f"binom_schwanz({n_}, {p_}, {m_}) muss ValueError werfen")
     except Exception as ex:
         fehler.append(f"Ausnahme: {type(ex).__name__}: {ex}")
     for f in fehler:
@@ -440,8 +589,7 @@ def main():
             ("Einzelphotonen (angekuendigt)", 0.01, 2, None, 0.05, 1e7)):
         pnq = p_mehrphoton(mu) if mu else 1e-10
         r = s3_stichprobe(e, th, pnq, 0.95 * pd, n_puls)
-        nu = pnq * (1 + math.sqrt(3 * math.log(2.000001 / 1e-9) / (pnq * n_puls)))
-        frei, lam = nu / (0.95 * pd), faelscher_schranke(th)
+        frei, lam = anteil_oben(pnq, n_puls, 1e-9) / (0.95 * pd), faelscher_schranke(th)
         print(f"  {name:<44} | {e:>5.1%} | {th:>4}° | {frei:>6.3f} | {lam:>6.4f} | "
               + (f"{r['tol']:>7}% | {r['k']:>5}" if r else "  nicht sicher bis k = 8192"))
 

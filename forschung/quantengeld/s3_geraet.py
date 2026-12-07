@@ -16,7 +16,7 @@ wird. Grundlage sind dieselben Regeln wie im Knoten:
 Modell (Poisson-Quelle, keine Dunkelzaehlungen -- die gehen in e ein):
   gamma = 1 - exp(-mu * eta * T)       Anteil der Pulse, die gemessen werden
   p2    = 1 - (1 + mu) exp(-mu)        Anteil der Pulse mit >= 2 Photonen
-  frei  = p2' / gamma                  p2' = p2 mit Marge (Hoeffding/Chernoff)
+  frei  = p2' / gamma                  p2' = wp.anteil_oben(p2, n, 1e-9) (Chernoff)
 
 Ehrlich: Das ist eine Vorgabe aus der Spezifikation, keine Messung. Erst die
 Messung am Geraet (C5: Fehler e, Verkippung theta, mu, eta, Seitenkanaele)
@@ -54,11 +54,10 @@ def ehrlich_faellt(k: int, e: float, tol: int) -> float:
 
 
 def frei_anteil(mu: float, gamma: float, n_puls: float) -> float:
-    p2 = wp.p_mehrphoton(mu)
-    if p2 <= 0:
-        return 0.0
-    nu = p2 * (1 + math.sqrt(3 * math.log(2.000001 / ZIEL_MARGE) / (p2 * n_puls)))
-    return nu / gamma
+    """Anteil der Mehrphotonen-Pulse unter den gemeldeten bei n_puls Pulsen, von
+    denen der Anteil gamma gemeldet wird: obere Schranke, die hoechstens mit
+    ZIEL_MARGE / 2 nicht haelt (wp.anteil_oben, gilt fuer jede Pulszahl)."""
+    return wp.anteil_oben(wp.p_mehrphoton(mu), n_puls, ZIEL_MARGE) / gamma
 
 
 def vorgabe(mu: float, eta: float, T: float, e: float, theta_grad: float, rate_hz: float,
@@ -156,6 +155,14 @@ def selbsttest() -> bool:
     soll(not vorgabe(0.1, 0.5, 0.9, 0.12, 2.0, 1e6)["ok"], "Fehlerrate 12 %: keine sichere Toleranz")
     # Monoton: mehr Licht = mehr frei; mehr Verlust = mehr frei.
     soll(frei_anteil(0.2, 0.1, 1e6) > frei_anteil(0.1, 0.1, 1e6) * 1.5, "frei waechst mit mu")
+    # frei aus wp.anteil_oben haelt auch bei wenigen Mehrphotonen-Pulsen (p2 n = 1,3,
+    # delta > 1,8), wo die einfache Chernoff-Form nicht mehr gilt.
+    mu, g, n = 0.01, 0.05, 26_274
+    p2 = wp.p_mehrphoton(mu)
+    fr = frei_anteil(mu, g, n)
+    soll(fr == wp.anteil_oben(p2, n, ZIEL_MARGE) / g, "frei_anteil nimmt wp.anteil_oben")
+    soll(wp.binom_schwanz(n, p2, math.ceil(fr * g * n)) <= ZIEL_MARGE / 2, "frei haelt exakt bei p2 n = 1,3")
+    soll(fr * g > p2 * (1 + math.sqrt(3 * math.log(2.000001 / ZIEL_MARGE) / (p2 * n))), "groesser als die einfache Form")
     a = vorgabe(0.10, 0.50, 0.90, 0.020, 2.0, 1e6)
     b = vorgabe(0.10, 0.25, 0.90, 0.020, 2.0, 1e6)
     soll(a["ok"] and (not b["ok"] or b["frei"] > a["frei"]), "weniger Wirkungsgrad = mehr frei")
