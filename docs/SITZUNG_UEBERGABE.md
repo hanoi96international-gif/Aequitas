@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 12:44 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld), #751
+Stand: 07.12.2026, 13:10 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld), #751
 (`dc673d76`, Schritt 9; Archiv vom 07.12.). Offen: #753 (Kern, Schritt 5a, mit dieser Übergabe;
-Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU` angefragt) und #752 (Quantengeld, unten); sonst kein
-PR offen. #746: Prüfung und Nachprüfung nach dem Merge gepostet, nichts offen.
+Prüfung gepostet: Code richtig, Hinweise H1 bis H4, im PR behoben; Nachprüfung bei
+`session_01TjisVyzgQphKKA6LoxALpU` angefragt) und #752 (Quantengeld, unten); sonst keiner.
 
 ## Aufträge des Betreibers
 
@@ -45,7 +45,7 @@ PR offen. #746: Prüfung und Nachprüfung nach dem Merge gepostet, nichts offen.
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 07.12., zuletzt #747, #750 und #751 (07.12.).
+- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 07.12.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -57,14 +57,16 @@ PR offen. #746: Prüfung und Nachprüfung nach dem Merge gepostet, nichts offen.
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und Nachzug (#737),
 Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), `ProduceBlock` (#747), 9 (#751). Je ein
-Kern-PR, in dieser Reihenfolge: 5a (#753) bis 5c (`commit-neustart`, `-schnellpfade`,
-`-schnappschuss`), die übrigen Befunde vom 06. und 07.12. (`OFFEN.md`; Wurzel:
-`wurzel-wettlauf`), ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
+Kern-PR, in dieser Reihenfolge: 5a (#753) bis 5c, Zeile 37 von `OFFEN.md` (gesperrter Weg), die
+übrigen Befunde vom 06. und 07.12. (Wurzel: `wurzel-wettlauf`), ein Test mit Datenbank zur Lücke
+aus #747, 5d, 3, 4, 6, 7, 8.
 In der Historie des Sitzungszweigs, je nach dem Vorgänger per Cherry-Pick auf `main`: 5a
-(`cc5386f4`, auf `main` gesetzt als `55dc89be` in #753), 5b (`7cdeb818`, dazu `ad860029`:
-`neustartBeiAbbruch` statt `beiPanik`, sonst meldet `TestSperre_ImmerMitDefer` das `defer`), 5c
-(`b3e56621`). Gegenproben am 07.12.: 5b 23 von 23 rot, 5c 13 von 13 rot. Die vollen Läufe mit
-Datenbank für 5b und 5c stehen noch aus.
+(`cc5386f4`; in #753 als `55dc89be`, gleiche `patch-id`; auf `main` mit dessen Merge), 5b
+(`7cdeb818`, dazu `ad860029`: `neustartBeiAbbruch` statt `beiPanik`, sonst meldet
+`TestSperre_ImmerMitDefer` das `defer`), 5c (`b3e56621`), Zeile 37, gesperrter Weg (`2c9617a4`).
+Gegenproben am 07.12.: 5b 23 von 23, 5c 13 von 13, Zeile 37 5 von 5 rot; die vollen Läufe mit
+Datenbank stehen aus. Seit #753 (H1) rollt ein Commit, der sicher nichts festschrieb
+(`pq.ErrInFailedTransaction`, `errNichtFestgeschrieben`), zurück; in 5b und 5c nachziehen.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -72,10 +74,9 @@ Datenbank für 5b und 5c stehen noch aus.
    (`OFFEN.md`: 209 an 74 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
    in `sperreOhneDefer`, danach dateiweise Umbau. Ihre Grenzen (eigenes
    Interface, anderer Name; #737, „Nicht hier“) kommen in ihren Kommentar.
-5. **Zurückrollen, wenn ein Commit als gescheitert galt, aber geschah** (Prüfung von #712,
-   Befund 1): Neustart unter der Sperre, ohne den Speicher anzufassen. a: Wege unter
-   `cs.mu`; b: Schnellpfade, mit Panik ab `Begin` und Nullifier beim Abbruch; c: Import und
-   Resync, die WAL-Untergrenze in ihrer Transaktion; d: V7-Upgrade (Sicherung fail-closed).
+5. **Commit gescheitert gemeldet, aber geschehen** (Prüfung von #712, Befund 1): Neustart unter
+   der Sperre. a: Wege unter `cs.mu`; b: Schnellpfade, mit Panik ab `Begin` und Nullifier beim
+   Abbruch; c: Import und Resync, WAL-Untergrenze in ihrer Transaktion; d: V7-Upgrade.
 6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für
    den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
@@ -125,8 +126,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   neuen Prüfung ein Missbrauchstest. Gegenprobe durch Mutation: die Regel
   zurückdrehen, dann muss der Test rot werden. Die Mutation muss bauen.
 - Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR
-  behoben und nachgeprüft (05.12.). Lokale Commits, die nicht auf den Zweig
-  können, sofort als Patch an den Betreiber (ein neuer Container hat sie nicht).
+  behoben und nachgeprüft (05.12.). Lokale Commits, die noch nicht in einen PR
+  gehören, sichert ein Merge `-s ours` im Sitzungszweig (Historie, kein Diff).
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
@@ -144,7 +145,6 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
-  eine Prüfsitzung für mehrere PRs (#745, #746: `session_01Y8yGduqNfhRn7AexcZ5VNr`; #747:
-  `session_01TjisVzJeAGqezmrdsdXGe3`; Nachprüfungen von #747, dazu #751:
-  `session_01TjisVyzgQphKKA6LoxALpU`; am Nutzungslimit per `send_message` fortsetzen, nicht
-  erreichbar: eine neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5).
+  eine Prüfsitzung für mehrere PRs (seit #751: `session_01TjisVyzgQphKKA6LoxALpU`; am
+  Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine neue), im Hintergrund
+  warten. Nur ohne `send_message`: Prüf-Agent (D5).

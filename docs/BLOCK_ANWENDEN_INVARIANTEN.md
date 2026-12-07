@@ -53,9 +53,13 @@ Innerhalb von `replayTransactions` gibt es für jede Transaktion drei Ausgänge:
 Am Ende des Blocks schreibt ein Commit alles fest. Meldet er einen Fehler,
 startet der Knoten unter `cs.mu` neu, ohne Speicher, Nullifier oder Datenbank
 zurückzurollen (`commitOderNeustart`): Der Ausgang eines solchen Commits ist
-unbekannt, der Zustand kommt nach dem Start aus der Datenbank. Ebenso startet
-der Knoten neu, wenn eine Panik oder ein `runtime.Goexit` die Ausführung unter
-`cs.mu` verlässt.
+unbekannt, der Zustand kommt nach dem Start aus der Datenbank. Nur wenn lib/pq
+meldet, dass die Transaktion schon gescheitert war (`pq.ErrInFailedTransaction`,
+etwa weil `MarkBlockReplayed` scheiterte und nur eine Warnung schrieb), ist
+sicher nichts festgeschrieben. Dann rollt der Knoten zurück und weist den Block
+ab wie nach einem hardFailure, mit der Replay-Mauer (`errNichtFestgeschrieben`).
+Ebenso startet der Knoten neu, wenn eine Panik oder ein `runtime.Goexit` die
+Ausführung unter `cs.mu` verlässt.
 
 **Übersprungen wird heute:**
 - bei einer deterministischen Ablehnung aus dem eigenen Zustand
@@ -115,7 +119,8 @@ StateRoot weist ab, statt nur zu melden.
    (`runAtomicWithOutbox`). Meldet der Commit einen Fehler, rollt der Knoten
    nicht mehr zurück, sondern startet ebenso neu (`commitOderNeustart`,
    #753); sonst schrieb das Zurückrollen nach einem Commit, der trotz Fehler
-   geschah, den alten Stand über den festgeschriebenen. Befund vom 02.12.:
+   geschah, den alten Stand über den festgeschriebenen. Zurück rollt er nur,
+   wenn sicher nichts festgeschrieben ist (Abschnitt 3). Befund vom 02.12.:
    Scheiterte das Zurückrollen, stand nur `CRITICAL` im Log. Die Schnellpfade
    (`transferConcurrent`, `registerHumanConcurrent`,
    `processTransferBatchConcurrent`) folgen (`docs/OFFEN.md`).
