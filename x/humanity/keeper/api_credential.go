@@ -130,25 +130,28 @@ func (a *APIServer) handleHumanityCredential(w http.ResponseWriter, r *http.Requ
 }
 
 // GetNullifierByWallet returns the nullifier hex string for a wallet, or "".
-// Queries the nullifiers table which is indexed on lower(wallet_address).
+//
+// Mit Datenbank fragt es nur die Tabelle nullifiers ab (Index auf
+// lower(wallet_address)), nicht den Zwischenspeicher cs.nullifiers. Den
+// koennte es nur ganz durchsuchen, bis zu maxInMemNullifiers Eintraege, und
+// das unter nullifiersMu: Der Schnellpfad der Registrierung schreibt die Map
+// unter cs.mu.RLock mit dieser Sperre (SaveNullifier), und ein Zugriff ohne
+// sie neben einem Schreiben beendet den Prozess (concurrent map read and map
+// write). Eine solche Suche je Anfrage an einem oeffentlichen Endpunkt
+// hielte die Registrierungen auf. Ohne Datenbank ist die Map die Quelle und
+// wird unter cs.mu.RLock und nullifiersMu durchsucht.
 func (cs *ChainState) GetNullifierByWallet(wallet string) string {
 	wallet = strings.ToLower(wallet)
-	// Fast path: in-memory cache
-	if n, ok := func() (string, bool) {
+	if cs.db == nil {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
+		cs.nullifiersMu.Lock()
+		defer cs.nullifiersMu.Unlock()
 		for nullifier, w := range cs.nullifiers {
 			if w == wallet {
-				return nullifier, true
+				return nullifier
 			}
 		}
-		return "", false
-	}(); ok {
-		return n
-	}
-
-	// DB fallback
-	if cs.db == nil {
 		return ""
 	}
 	var nullifier string
