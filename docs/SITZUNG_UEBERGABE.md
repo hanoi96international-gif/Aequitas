@@ -5,10 +5,15 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 14:35 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
+Stand: 07.12.2026, 14:50 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
 Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5).
 Offen: #754 (Quantengeld A4, unten) und #753 (Kern, Schritt 5a, andere Sitzung). #746: Prüfung
 und Nachprüfung gepostet, nichts offen.
+
+**#754 jetzt (07.12., 14:50 UTC, Limit fast erreicht):** Der Prüfkommentar liegt vor (2 niedrig, 5 Hinweise; Rohtext per `list_events` der Sitzung `session_01Y8yGduBWr1xyDyBM35txLk`, `send_message` um 14:37:30, `input.message`) und ist **noch nicht gepostet**: mit Herkunftszeile wie bei #752 und Fußzeile posten, mit `cmp` prüfen.
+Der Commit nach `c61b6d4` hat erste Fixes: Befund 1 (`empfaenger_lesen`, streng wie C3, mit Tests), Teil von 5 (`token_beweis`) und eigene Befunde (Doku: jeder Sender kennt nur seinen Teil der Stichprobe; Listen-Typen und Salz-Länge in `stelle_laden_pfade`; `Baum.pfad` und `Sender.anteil` begrenzt; Breidbart aus `kipp / 2`; Satz zum Zufall). Selbsttest grün, 5,6 s, 316 MiB.
+**Offen für #754:** Befund 2 (Tests w = −1, 1 << (SALZ_BITS + 2), 1 << 200), 3 (Test `nummer` 2 und −1), 4 (getrennte Meldungen: Stelle doppelt, Stelle außerhalb, Wert außerhalb), 5 (auch `offenlegung` und `Inhaberin.festlegen` mit `Abgewiesen`), 6 (Satz in Docstring und PR: die Doppelvorlage zeigt die Mechanik, die Sicherheit von k kommt aus `K_LEITUNG`), 7 (nur CI 16/16 abwarten).
+Danach: Mutationen neu (die 51 aus dem PR-Text, K25/K26 auf `empfaenger_lesen` umstellen, je neue Prüfung eine), lokale CI (71 Schritte), PR-Text (Befunde, eigene Befunde, neue Zahlen), Nachprüfung durch dieselbe Prüfsitzung, posten, CI 16/16, Merge mit voller SHA.
 
 ## Aufträge des Betreibers
 
@@ -101,7 +106,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 - `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748 bis
   #750 und #752 (A5, `leitung_pruefen.py`, `MESSPROTOKOLL.md`). Plan (`UEBERGANG.md` 10, „Alles
-  umsetzen wie es am besten ist“, 06.12.): A4 ist #754 (`kasse.py`), danach A3 (ablegen erst nach
+  umsetzen wie es am besten ist“, 06.12.): A4 ist #754 (`kasse.py`, Stand oben), danach A3 (ablegen erst nach
   dem Ja, F7, Frist 19.02.2027). A3 liegt als Patch beim Betreiber.
 
 ## Angehalten (nicht weiterbauen)

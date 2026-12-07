@@ -16,8 +16,10 @@ leitung_pruefen.simulieren (Poisson-Quelle, Verlust, Fehler, Verkippung).
      (aequitas-empfaenger-v1, WEG_C.md C3).
   4. Die Inhaberin meldet die gemessenen Pulse, die Kette zieht die Teilmenge.
   5. Ausgabe mit Stichprobe erst nach der Bindung (v2): Jeder Sender bindet je
-     Annahmestelle einen gesalzenen Teil-Hash seiner Stellen. Danach kennt
-     niemand eine Stichprobe, auch der Ausgeber nicht.
+     Annahmestelle einen gesalzenen Teil-Hash seiner Stellen. Bis zur Bindung
+     kennt keine Annahmestelle und auch der Ausgeber keine Stelle einer
+     Stichprobe; jeder Sender kennt nur die Stellen aus seinem Abschnitt, bei
+     1 von 1 also alle (DEZENTRAL.md 16).
   6. Die Inhaberin bindet ihre Basen und waehlt die Stelle (d und c).
   7. Teil 2 (WEG_C.md C2b-2b-3c), Annahmestelle ueber Pfade: Die Stelle laedt
      nicht alle N Blaetter, sondern die n Blaetter des Tokens mit EINEM
@@ -37,6 +39,10 @@ Versuch C3) und mit drei Sendern (2 von 3). Er zeigt ausserdem die Angriffe:
 Ehrlich: Die Simulation zeigt, dass die Teile zusammenpassen und woran die
 Angriffe scheitern. Ein Geraet misst sie nicht, das tut C5 mit echten Daten.
 Teil 2 im Knoten und in der App bleibt Arbeit fuer C4 (UEBERGANG.md 10).
+
+Zufall: Alles zieht hier aus random.Random mit fester Saat, damit der
+Selbsttest wiederholbar ist. Im Betrieb kommen Werte, Salze, Geheimnisse und
+z aus einem kryptografischen Zufall (os.urandom, secrets).
 
 Aufruf:  python3 -I kasse.py --selbsttest
 """
@@ -65,6 +71,7 @@ lp = _laden("leitung_pruefen")
 
 Abgewiesen = sk.Abgewiesen
 FORMAT_EMPFAENGER = "aequitas-empfaenger-v1"
+MESSUNGEN_MAX = lp.MESSUNGEN_MAX    # 10^6 Messungen je Datei, wie aequitas-empfaenger-v1 (WEG_C.md C3)
 
 
 # ---------------------------------------------------------------- Baum
@@ -76,6 +83,7 @@ class Baum:
     def __init__(self, blaetter: list[bytes]):
         if not blaetter:
             raise Abgewiesen("Baum: keine Blaetter")
+        self.n = len(blaetter)
         self.ebenen: list[list[bytes]] = []
         ebene = list(blaetter)
         while len(ebene) > 1:
@@ -86,6 +94,8 @@ class Baum:
         self.wurzel = ebene[0]
 
     def pfad(self, i: int) -> list[bytes]:
+        if not 0 <= i < self.n:
+            raise Abgewiesen(f"Baum: kein Blatt {i}")
         aus = []
         for e in self.ebenen:
             aus.append(e[i ^ 1])
@@ -159,6 +169,8 @@ class Sender:
     def anteil(self, i: int, xv: int) -> int:
         """Anteil von Validator xv (1-basiert) am Wert von Puls i, Schwelle t
         von v (wiesner_kette.teilen). Einmal gezogen, danach fest."""
+        if not 1 <= xv <= self.v:
+            raise Abgewiesen(f"Sender {self.x}: Validator {xv} nicht in 1..{self.v}")
         a = self._anteile.get(i)
         if a is None:
             a = self._anteile[i] = wk.teilen(self.wert(i), self.t, self.v, self._rng)
@@ -225,8 +237,11 @@ class Ausgeber:
         """Oeffentlich: die n Blaetter des Tokens (Stelle j = Puls teil[j]) und
         EIN Mehrfach-Beweis fuer sie (s_kette.s3_mehrfachbeweis). Gleich fuer
         beide Stellen, verraet also keine Stichprobe."""
+        e = kette.token.get(self.K)
+        if e is None or e.get("pulse") is None:
+            raise Abgewiesen("Ausgeber: Token nicht ausgegeben")
         self.wurzel()
-        teil = kette.token[self.K]["pulse"]
+        teil = e["pulse"]
         if self._beweis is None:
             self._beweis = ([self._alle[i] for i in teil], sk.s3_mehrfachbeweis(self._alle, teil))
         return list(self._beweis[0]), list(self._beweis[1])
@@ -259,16 +274,44 @@ class Kasse:
 
 
 # ---------------------------------------------------------------- Inhaberin
+def empfaenger_lesen(datei, K: str, n_puls: int, messungen_max: int = MESSUNGEN_MAX) -> dict[int, tuple[int, int]]:
+    """Liest die Datei der Kasse streng wie die App (WEG_C.md C3): genau die
+    Felder format, k, n_puls und messungen; K und N wie in der Vormerkung;
+    hoechstens messungen_max Messungen [puls, basis, bit] aus ganzen Zahlen
+    (kein Wahrheitswert), Pulse aufsteigend, verschieden und unter n_puls,
+    basis und bit 0 oder 1. Sonst Abgewiesen. Rueckgabe: je Puls (basis, bit).
+    Die Datei kommt hier schon als Objekt; die Groesse vor dem Parsen begrenzt
+    die App (C3)."""
+    if type(datei) is not dict or set(datei) != {"format", "k", "n_puls", "messungen"}:
+        raise Abgewiesen("Inhaberin: Datei mit genau format, k, n_puls, messungen")
+    if datei["format"] != FORMAT_EMPFAENGER or datei["k"] != K or type(datei["n_puls"]) is not int \
+            or datei["n_puls"] != n_puls:
+        raise Abgewiesen("Inhaberin: Datei passt nicht zur Vormerkung")
+    mess = datei["messungen"]
+    if type(mess) is not list or len(mess) > messungen_max:
+        raise Abgewiesen(f"Inhaberin: hoechstens {messungen_max} Messungen")
+    aus: dict[int, tuple[int, int]] = {}
+    vorher = -1
+    for m in mess:
+        if type(m) is not list or len(m) != 3 or any(type(w) is not int for w in m):
+            raise Abgewiesen("Inhaberin: Messung [puls, basis, bit] aus ganzen Zahlen")
+        p, b, u = m
+        if not vorher < p < n_puls or b not in (0, 1) or u not in (0, 1):
+            raise Abgewiesen("Inhaberin: Pulse streng aufsteigend und unter n_puls, basis und bit 0 oder 1")
+        aus[p] = (b, u)
+        vorher = p
+    return aus
+
+
 class Inhaberin:
     """Haelt nach der Messung an der Kasse nur Klartext: je gemessenem Puls
-    Basis und Bit. Sie meldet, bindet, waehlt und unterschreibt ihre Vorlage.
-    Keiner dieser Schritte braucht einen Quantenspeicher."""
+    Basis und Bit. Sie liest die Datei der Kasse streng (empfaenger_lesen),
+    meldet, bindet, waehlt und unterschreibt ihre Vorlage. Keiner dieser
+    Schritte braucht einen Quantenspeicher."""
 
     def __init__(self, konto: str, schluessel: bytes, datei: dict, K: str, n_puls: int, rng: random.Random):
-        if datei.get("format") != FORMAT_EMPFAENGER or datei.get("k") != K or datei.get("n_puls") != n_puls:
-            raise Abgewiesen("Inhaberin: Datei passt nicht zur Vormerkung")
+        self.mess = empfaenger_lesen(datei, K, n_puls)
         self.konto, self._schluessel, self.K, self._rng = konto, schluessel, K, rng
-        self.mess = {p: (b, u) for p, b, u in datei["messungen"]}
         self.x: list[int] | None = None
 
     def meldung(self) -> str:
@@ -328,13 +371,17 @@ def stelle_laden_pfade(nummer: int, kette, K: str, blaetter: list[bytes], beweis
     if e["d"] is None or e["c"] is None:
         raise Abgewiesen("Ladung: erst nach Bindung und Wahl")
     teil, n = e["pulse"], e["n"]
+    form = "Ladung: Form der Blaetter, des Beweises oder der Oeffnungen"
+    if type(blaetter) is not list or type(beweis) is not list or type(oeffnungen) is not list:
+        raise Abgewiesen(form)
     if nummer not in (0, 1) or len(blaetter) != n or len(oeffnungen) != e["n_val"]:
         raise Abgewiesen("Ladung: Stelle, Zahl der Blaetter oder der Sender")
     if len(beweis) > sk.BEWEIS_MAX:
         raise Abgewiesen("Ladung: Beweis zu lang")
     if any(type(h_) is not bytes or len(h_) != 32 for h_ in blaetter + beweis) or any(
-            type(o) is not tuple or len(o) != 2 or type(o[0]) is not dict or type(o[1]) is not bytes for o in oeffnungen):
-        raise Abgewiesen("Ladung: Form der Blaetter, des Beweises oder der Oeffnungen")
+            type(o) is not tuple or len(o) != 2 or type(o[0]) is not dict or type(o[1]) is not bytes or len(o[1]) != 32
+            for o in oeffnungen):
+        raise Abgewiesen(form)
     if not sk.s3_mehrfach_pruefen(e["wurzel"], e["n_puls"], teil, blaetter, beweis):
         raise Abgewiesen("Ladung: Mehrfach-Beweis passt nicht zur Wurzel")
     werte: dict[int, int] = {}
@@ -468,12 +515,15 @@ def _t_baum(z: dict, p: _Pruefer):
         b_ = Baum(bl)
         p.soll(b_.wurzel == wk.merkle_wurzel(bl), f"Baum: Wurzel bei {n_b} Blaettern")
         p.soll(all(b_.pfad(i) == wk.merkle_pfad(bl, i) for i in range(n_b)), f"Baum: Pfade bei {n_b} Blaettern")
+        for i in (-1, n_b):
+            p.abgewiesen(lambda: b_.pfad(i), f"Baum: Pfad zu Blatt {i} bei {n_b} Blaettern", f"Baum: kein Blatt {i}")
 
 
 def _t_leitung(z: dict, p: _Pruefer):
     """Schritt 1: das Labor misst (A5), leitung_pruefen rechnet, die Pruefer tragen ein."""
     z["phys"] = phys = {"mu": 0.05, "eta": 0.5, "T": 0.9, "e": 0.02}
-    labor = lp.simulieren(z["rng"], **phys, kipp=0.5, n_puls=1 << 20, laeufe=2, tomo_n=1_000_000)
+    z["kipp"] = 0.5     # Grad auf der Bloch-Kugel; die wahre Verkippung ist kipp / 2 (simulieren)
+    labor = lp.simulieren(z["rng"], **phys, kipp=z["kipp"], n_puls=1 << 20, laeufe=2, tomo_n=1_000_000)
     z["r"] = r = lp.auswerten(lp.lesen(json.dumps(labor).encode()))
     p.soll(r["ok"] and r["tol"] == 5 and r["k"] == 2288, f"Leitung angenommen mit tol 5 und k 2288: {r.get('grund')}, {r.get('k')}")
     z["kette"] = kette = neue_kette()
@@ -534,6 +584,8 @@ def _t_teil2(z: dict, p: _Pruefer):
     p.abgewiesen(laden(bl1, bw1 + ["x" * 32], oe1), "Beweis mit fremdem Typ", form)
     p.abgewiesen(laden(bl1, [bytes(32)] * (sk.BEWEIS_MAX + 1), oe1), "Beweis ueber BEWEIS_MAX", "Ladung: Beweis zu lang")
     p.abgewiesen(laden(bl1, bw1, [[w1, salz1]]), "Oeffnung als Liste", form)
+    p.abgewiesen(laden(bl1, tuple(bw1), oe1), "Beweis als Tupel", form)
+    p.abgewiesen(laden(bl1, bw1, [(w1, salz1[:31])]), "Salz mit 31 Bytes", form)
     p.abgewiesen(laden(bl1, bw1, [({**w1, j0: w1[j0] ^ 2}, salz1)]), "Wert gekippt",
                  f"Ladung: Stelle {j0} passt nicht zu ihrem Blatt")
     p.abgewiesen(laden(bl1, bw1, [({**w1, e1["n"]: w1[j0]}, salz1)]), "Stelle ausserhalb des Tokens",
@@ -591,7 +643,8 @@ def _t_doppelvorlage(z: dict, p: _Pruefer):
     beherrscht. Sie sieht die Photonenzahl jedes Pulses. Aus Mehrphotonen-
     Pulsen behaelt sie zwei Photonen und misst je eines in jeder Basis, kennt
     also den Wert in beiden. Einzelphotonen misst sie in der Breidbart-Basis
-    (in beiden Basen mit (1 + cos(45 Grad - theta)) / 2 richtig) oder in einer
+    (in beiden Basen mit (1 + cos(45 Grad - theta)) / 2 richtig, theta die
+    wahre Verkippung der Leitung) oder in einer
     zufaelligen Basis. Sie meldet alle Mehrphotonen-Pulse und fuellt je
     Abschnitt mit Einzelphotonen bis gamma des Registers auf: der groesste
     Anteil freier Stellen, den sie erreichen kann."""
@@ -614,7 +667,7 @@ def _t_doppelvorlage(z: dict, p: _Pruefer):
     z["frei2"] = frei2 = sum(1 for i in teil if photonen[i] >= 2) / len(teil)
     p.soll(_nahe(N, len(multi), 1 - p0 - p1) and frei2 <= r["frei_ppm"] / 1e6,
            f"freie Stellen im Token {frei2:.1%}, Register {r['frei_ppm'] / 1e6:.1%}")
-    p_breidbart = (1 + math.cos(math.radians(45 - 0.25))) / 2
+    p_breidbart = (1 + math.cos(math.radians(45 - z["kipp"] / 2))) / 2
     wahr = [sender_von(a2.sender, i).puls(i) for i in teil]
     y = [rng.getrandbits(1) for _ in teil]
     zm = rng.getrandbits(1)
@@ -665,6 +718,25 @@ def _t_schwache_leitung(z: dict, p: _Pruefer):
                      "Inhaberin: Datei passt nicht zur Vormerkung")
         p.abgewiesen(lambda: Inhaberin("anna", b"", {**schwach, "n_puls": N + 1}, K3, N, rng), "Datei mit anderem N",
                      "Inhaberin: Datei passt nicht zur Vormerkung")
+        p.soll(empfaenger_lesen(schwach, K3, N) == {q: (b, u) for q, b, u in schwach["messungen"]}, "Datei: ehrlich gelesen")
+        felder = "Inhaberin: Datei mit genau format, k, n_puls, messungen"
+        p.abgewiesen(lambda: empfaenger_lesen({**schwach, "geraet": "x"}, K3, N), "Datei mit zusaetzlichem Feld", felder)
+        p.abgewiesen(lambda: empfaenger_lesen({q: w for q, w in schwach.items() if q != "format"}, K3, N),
+                     "Datei ohne format", felder)
+        p.abgewiesen(lambda: empfaenger_lesen([schwach], K3, N), "Datei als Liste", felder)
+        form, folge = "Inhaberin: Messung [puls, basis, bit] aus ganzen Zahlen", \
+            "Inhaberin: Pulse streng aufsteigend und unter n_puls, basis und bit 0 oder 1"
+        for name, mess, grund in (("Messung mit zwei Werten", [[1, 0]], form), ("Bit als Wahrheitswert", [[1, 0, True]], form),
+                                  ("Messung als Tupel", [(1, 0, 1)], form), ("Puls als Text", [["1", 0, 1]], form),
+                                  ("Pulse absteigend", [[3, 0, 1], [1, 1, 0]], folge),
+                                  ("Puls doppelt", [[1, 0, 1], [1, 1, 0]], folge), ("Puls negativ", [[-1, 0, 1]], folge),
+                                  ("Puls nicht unter n_puls", [[N, 0, 1]], folge), ("Basis 2", [[1, 2, 1]], folge),
+                                  ("Bit 2", [[1, 0, 2]], folge), ("Messungen keine Liste", "[]", "Inhaberin: hoechstens 1000000 Messungen")):
+            p.abgewiesen(lambda: empfaenger_lesen({**schwach, "messungen": mess}, K3, N), f"Datei: {name}", grund)
+        drei = {**schwach, "messungen": [[1, 0, 1], [2, 1, 0], [3, 0, 1]]}
+        p.abgewiesen(lambda: empfaenger_lesen(drei, K3, N, messungen_max=2), "Datei mit zu vielen Messungen",
+                     "Inhaberin: hoechstens 2 Messungen")
+        p.soll(len(empfaenger_lesen(drei, K3, N, messungen_max=3)) == 3, "Datei: Messungen genau an der Grenze")
     finally:
         kette.frist(K3, 9000 + sk.S3_FRIST + 1)
 
@@ -691,7 +763,10 @@ def _t_ausgeber(z: dict, p: _Pruefer):
     p.soll(au.wurzel() == wk.merkle_wurzel(s1.blaetter() + s2.blaetter()), "Wurzel ueber beide Abschnitte der Reihe nach")
     p.abgewiesen(lambda: au.blaetter_nehmen(2, s2.blaetter()), "Blaetter nach der Wurzel", "Ausgeber: Blaetter von Sender 2 schon da")
     p.abgewiesen(lambda: au.blaetter_nehmen(3, s2.blaetter()), "Sender 3 nach der Wurzel", "S3-Abschnitt: Form")
+    p.abgewiesen(lambda: au.token_beweis(neue_kette()), "Beweis vor der Ausgabe", "Ausgeber: Token nicht ausgegeben")
     p.abgewiesen(lambda: s1.wert(s2.von), "Sender kennt fremden Puls", f"Sender 1: Puls {s2.von} nicht in seinem Abschnitt")
+    for xv in (0, 3):
+        p.abgewiesen(lambda: s1.anteil(s1.von, xv), f"Anteil von Validator {xv} bei v 2", f"Sender 1: Validator {xv} nicht in 1..2")
     p.abgewiesen(lambda: Sender(1, K, 1001, 2, 3, rng), "Schwelle groesser als v", "Sender: Schwelle")
     p.abgewiesen(lambda: au.ausgeben(neue_kette(), [s1, s2], ["s0", "s1"], 1, 2, 10), "Ausgabe ohne Vormerkung",
                  "Ausgeber: Teilmenge nicht gezogen")
