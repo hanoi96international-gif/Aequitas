@@ -399,8 +399,9 @@ type ChainState struct {
 	// acquiring this extra mutex is uncontended and free for them — it's the
 	// ACTUAL synchronization only for IsNullifierUsed (already RLock-based
 	// before this field existed) and SaveNullifier's callers under RLock.
-	// Ebenso fuer jeden, der nullifierSetXOR unter cs.mu.RLock liest
-	// (wurzelSummenLocked: StateRoot, StateRootComponentBreakdown).
+	// Ebenso fuer jeden anderen Leser unter cs.mu.RLock: wurzelSummenLocked
+	// (nullifierSetXOR; StateRoot, StateRootComponentBreakdown) sowie
+	// GetWalletByNullifier und GetNullifierByWallet (cs.nullifiers).
 	nullifiersMu sync.Mutex
 	// accountSetXOR / nullifierSetXOR are incremental commitments to the FULL
 	// account set and nullifier set, maintained by XORing each element's leaf

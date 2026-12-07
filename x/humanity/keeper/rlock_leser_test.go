@@ -10,11 +10,18 @@ import (
 	"time"
 )
 
-// OFFEN.md Zeile 36: Die Schnellpfade schreiben accountSetXOR und
-// nullifierSetXOR unter cs.mu.RLock mit accountSetXORMu bzw. nullifiersMu.
-// Wer die Wurzel unter cs.mu.RLock bildet (StateRoot, stateRootMitCheckpoint,
-// StateRootComponentBreakdown), liest beide ueber wurzelSummenLocked unter
-// denselben Sperren. Ohne sie meldet `go test -race` in diesen Tests einen
+// Leser unter cs.mu.RLock neben den Schnellpfaden. Die Schnellpfade fuer
+// Ueberweisungen und Registrierungen halten nur cs.mu.RLock und schreiben
+// accountSetXOR unter accountSetXORMu, nullifierSetXOR und die Map
+// cs.nullifiers unter nullifiersMu. Jeder andere Leser unter cs.mu.RLock
+// nimmt dieselbe Sperre:
+//   - die Wurzel (StateRoot, stateRootMitCheckpoint,
+//     StateRootComponentBreakdown) ueber wurzelSummenLocked (OFFEN.md
+//     Zeile 36);
+//   - GetWalletByNullifier und GetNullifierByWallet fuer die Map. Ohne die
+//     Sperre kann Go den Prozess beenden (concurrent map read and map
+//     write).
+// Ohne die Sperren meldet `go test -race` in diesen Tests einen
 // Datenwettlauf.
 
 // summeAusHex liest eine Summe aus StateRootComponents zurueck.
@@ -150,12 +157,71 @@ func TestWurzel_SummenUnterIhrerSperre_OhneDB(t *testing.T) {
 	summenWieNeuBerechnet(t, cs)
 }
 
-// TestWurzel_ParallelZuSchnellpfaden_RealDB: die Wurzel parallel zu echten
-// Ueberweisungen (transferConcurrent) und Registrierungen
-// (registerHumanConcurrent), die beide nur cs.mu.RLock halten. Unter
-// `go test -race` mit Datenbank zeigt der Test einen Datenwettlauf, wenn die
-// Wurzel die Summen ohne ihre Sperre liest; ohne -race prueft er die
-// Aufschluesselung und den Endstand.
+// TestNullifierAbfragen_UnterNullifiersMu_OhneDB: SaveNullifier unter
+// cs.mu.RLock schreibt cs.nullifiers wie der Schnellpfad der Registrierung;
+// gleichzeitig fragen GetWalletByNullifier und GetNullifierByWallet ab. Ohne
+// Datenbank, laeuft also auch im Race-Job der CI.
+func TestNullifierAbfragen_UnterNullifiersMu_OhneDB(t *testing.T) {
+	cs := newAccumTestState()
+	const runden = 2000
+	// Dezimal: die kanonische Form (nullifier_canonical.go), unter der
+	// SaveNullifier speichert und GetWalletByNullifier nachschlaegt.
+	nullifierNr := func(i int) string { return fmt.Sprintf("%d", 0x36100000+i) }
+	walletNr := func(i int) string { return distTestAddr(0x361000 + i) }
+
+	stop := make(chan struct{})
+	var leser sync.WaitGroup
+	var abfragen atomic.Int64
+	for k := 0; k < 2; k++ {
+		leser.Add(1)
+		go func(k int) {
+			defer leser.Done()
+			for i := 0; ; i++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if k == 0 {
+					_ = cs.GetWalletByNullifier(nullifierNr(i % runden))
+				} else {
+					_ = cs.GetNullifierByWallet(walletNr(i % runden))
+				}
+				abfragen.Add(1)
+			}
+		}(k)
+	}
+	var fehler error
+	for i := 0; i < runden && fehler == nil; i++ {
+		cs.mu.RLock()
+		fehler = cs.SaveNullifier(context.Background(), nullifierNr(i), walletNr(i))
+		cs.mu.RUnlock()
+	}
+	close(stop)
+	leser.Wait()
+
+	if fehler != nil {
+		t.Fatalf("SaveNullifier: %v", fehler)
+	}
+	if abfragen.Load() == 0 {
+		t.Fatal("Testaufbau: keine Abfrage kam zum Zug")
+	}
+	for _, i := range []int{0, runden / 2, runden - 1} {
+		if got := cs.GetWalletByNullifier(nullifierNr(i)); got != walletNr(i) {
+			t.Errorf("GetWalletByNullifier(%s) = %q, erwartet %q", nullifierNr(i), got, walletNr(i))
+		}
+		if got := cs.GetNullifierByWallet(walletNr(i)); got != nullifierNr(i) {
+			t.Errorf("GetNullifierByWallet(%s) = %q, erwartet %q", walletNr(i), got, nullifierNr(i))
+		}
+	}
+}
+
+// TestWurzel_ParallelZuSchnellpfaden_RealDB: die Wurzel und die
+// Nullifier-Abfragen parallel zu echten Ueberweisungen (transferConcurrent)
+// und Registrierungen (registerHumanConcurrent), die beide nur cs.mu.RLock
+// halten. Unter `go test -race` mit Datenbank zeigt der Test einen
+// Datenwettlauf, wenn ein Leser ohne die Sperre liest; ohne -race prueft er
+// die Aufschluesselung und den Endstand.
 func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	const n = 20
@@ -166,6 +232,10 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 		seedConcurrentTestAccount(t, cs, addrs[i], 1000, time.Now().Unix())
 	}
 
+	wallet := func(i int) string { return distTestAddr(0x3800 + i) }
+	// Die kanonische (dezimale) Form, unter der der Schnellpfad speichert.
+	nullifier := func(i int) string { return fmt.Sprintf("%d", 0x37000000+i) }
+
 	stop := make(chan struct{})
 	var leser sync.WaitGroup
 	var gelesen int
@@ -174,9 +244,25 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 		defer leser.Done()
 		gelesen = wurzelLesen(t, cs, stop)
 	}()
+	var abfragen atomic.Int64
+	leser.Add(1)
+	go func() {
+		defer leser.Done()
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			_ = cs.GetWalletByNullifier(nullifier(i % n))
+			_ = cs.GetNullifierByWallet(wallet(i % n))
+			abfragen.Add(1)
+		}
+	}()
 
 	var wg sync.WaitGroup
 	var ueberwiesen, registriert atomic.Int32
+	var registriertNr [n]atomic.Bool
 	for i := 0; i < n; i++ {
 		wg.Add(2)
 		go func(i int) {
@@ -195,7 +281,7 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 		}(i)
 		go func(i int) {
 			defer wg.Done()
-			w := distTestAddr(0x3800 + i)
+			w := wallet(i)
 			ok, err := cs.registerHumanConcurrent(w, Transaction{
 				Type: "register_human", Wallet: w, Nullifier: fmt.Sprintf("0x%064x", 0x37000000+i), TxHash: fmt.Sprintf("0xwurzelreg%03d", i),
 			})
@@ -205,6 +291,7 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 			}
 			if ok {
 				registriert.Add(1)
+				registriertNr[i].Store(true)
 			}
 		}(i)
 	}
@@ -212,11 +299,46 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 	close(stop)
 	leser.Wait()
 
-	if gelesen == 0 {
-		t.Fatal("Testaufbau: der Leser kam nicht zum Zug")
+	if gelesen == 0 || abfragen.Load() == 0 {
+		t.Fatalf("Testaufbau: ein Leser kam nicht zum Zug (Wurzel %d, Nullifier-Abfragen %d)", gelesen, abfragen.Load())
 	}
 	if ueberwiesen.Load() == 0 || registriert.Load() == 0 {
 		t.Fatalf("Testaufbau: kein Schnellpfad lief (Ueberweisungen %d, Registrierungen %d)", ueberwiesen.Load(), registriert.Load())
 	}
 	summenWieNeuBerechnet(t, cs)
+	for i := 0; i < n; i++ {
+		if !registriertNr[i].Load() {
+			continue
+		}
+		if got := cs.GetWalletByNullifier(nullifier(i)); got != wallet(i) {
+			t.Errorf("GetWalletByNullifier(%s) = %q, erwartet %q", nullifier(i), got, wallet(i))
+		}
+		if got := cs.GetNullifierByWallet(wallet(i)); got != nullifier(i) {
+			t.Errorf("GetNullifierByWallet(%s) = %q, erwartet %q", wallet(i), got, nullifier(i))
+		}
+	}
+}
+
+// TestGetNullifierByWallet_MitDBNurDieTabelle_RealDB: Mit Datenbank liest
+// GetNullifierByWallet nur die Tabelle nullifiers, nicht den
+// Zwischenspeicher. Ein Eintrag, der nur im Zwischenspeicher steht (etwa nach
+// einer gescheiterten Registrierung, OFFEN.md Zeile 37), wird nicht gemeldet;
+// eine Zeile der Tabelle schon.
+func TestGetNullifierByWallet_MitDBNurDieTabelle_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	nurImSpeicher, inTabelle := distTestAddr(0x3900), distTestAddr(0x3901)
+	cs.mu.Lock()
+	cs.nullifiersMu.Lock()
+	cs.nullifiers["3900"] = nurImSpeicher
+	cs.nullifiersMu.Unlock()
+	cs.mu.Unlock()
+	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, "3901", inTabelle); err != nil {
+		t.Fatalf("Testaufbau: %v", err)
+	}
+	if got := cs.GetNullifierByWallet(nurImSpeicher); got != "" {
+		t.Errorf("GetNullifierByWallet meldet %q aus dem Zwischenspeicher, erwartet \"\" (nur die Tabelle zaehlt)", got)
+	}
+	if got := cs.GetNullifierByWallet(inTabelle); got != "3901" {
+		t.Errorf("GetNullifierByWallet = %q, erwartet \"3901\" aus der Tabelle", got)
+	}
 }
