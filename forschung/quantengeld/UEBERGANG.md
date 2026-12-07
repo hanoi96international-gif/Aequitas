@@ -287,28 +287,34 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
   die API, nie das Ziel einer Weiterleitung. Abgelegt werden genau diese zwei Dateien. Jeder
   Token bekommt ein eigenes Release mit Tag `quanten-s-nachweis-K`. Das Tag entsteht beim
   Veröffentlichen auf dem Commit des Archiv-Laufs (`github.sha`), aus dem auch `aequitasd`
-  gebaut ist; der Text des Releases nennt dazu den Commit des Nachweis-Laufs (`head_sha`).
+  gebaut ist: Job 2 setzt beim Anlegen `target_commitish` ausdrücklich auf `github.sha` und
+  prüft es in jeder Antwort der API zu seinem Entwurf und nach dem Veröffentlichen. Der Text
+  des Releases nennt dazu den Commit des Nachweis-Laufs (`head_sha`).
   Job 2 legt das Release selbst an: zuerst als Entwurf, dann beide Dateien hochladen (nie
   überschreiben), erst danach veröffentlichen, mit `make_latest` false beim Anlegen und beim
   Veröffentlichen. Danach prüft er, dass `releases/latest` kein Nachweis-Release ist. Ein
   gemeinsames Release für alle Token nähme keine Dateien mehr an, wenn unveränderliche
   Releases eingeschaltet sind. Ob sie es sind, kann eine Sitzung nicht sehen (REST antwortet
   403).
-  - Gibt es das Release schon, wird nie überschrieben oder gelöscht: Sind beide Dateien gleich
-    (SHA-256), überspringt der Lauf das Ablegen, sonst bricht er ab.
+  - Gibt es das Release schon (auch von einem früheren Lauf auf einem älteren Commit), wird
+    nie überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf
+    das Ablegen, sonst bricht er ab.
   - Ein Entwurf hat noch kein Tag; nur die Liste der Releases zeigt ihn (höchstens 10 Seiten
     zu 100, sonst Abbruch). Liegt von einem abgebrochenen Lauf genau ein Entwurf mit diesem
     Tag da, macht der Lauf dort weiter: vorhandene Dateien über die API laden und vergleichen,
-    gleiche überspringen, fehlende hochladen, dann veröffentlichen. Weicht eine ab oder ist sie
-    nicht fertig hochgeladen, bricht er mit klarer Meldung ab; dann löscht ein Mensch den
-    Entwurf. Mehr als ein Entwurf mit diesem Tag: Abbruch.
+    gleiche überspringen, fehlende hochladen, dann veröffentlichen. Weicht eine ab, ist sie
+    nicht fertig hochgeladen oder zeigt der Entwurf auf einen anderen Commit
+    (`target_commitish` ungleich `github.sha`, etwa weil `main` inzwischen weiter ist), bricht
+    er mit klarer Meldung ab; dann löscht ein Mensch den Entwurf. Mehr als ein Entwurf mit
+    diesem Tag: Abbruch.
   - Zum Schluss lädt er beide Dateien über die öffentliche Adresse neu und vergleicht sie.
   - Ein Release je Token reicht für die Nachweise von Stufe 0 und den Anfang von Stufe 1. Für
-    viele Token braucht das Archiv eine gebündelte Form; das gehört zur Entscheidung B3.
+    viele Token braucht das Archiv eine gebündelte Form; das gehört zu Schritt B3 (Tabelle
+    oben).
 - Prüflogik als Skript `scripts/quanten_s_archiv.py` mit `--selbsttest` (Missbrauchstests; bei
   den Proben auch eine einzelne Probe, drei Proben, Großbuchstaben, Leerzeichen und
-  Zeilenumbruch), Schritt in `ci.yml`. Nach dem Merge zuerst ein Lauf ohne Ablegen, dann
-  ablegen.
+  Zeilenumbruch; beim Fortsetzen auch ein Entwurf auf einem anderen Commit), Schritt in
+  `ci.yml`. Nach dem Merge zuerst ein Lauf ohne Ablegen, dann ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
 Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.
