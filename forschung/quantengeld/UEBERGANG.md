@@ -318,8 +318,8 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
     diesem Tag: Abbruch.
   - Bei jeder Abfrage sind nur die hier genannten Antworten geregelt; jede andere (etwa 403
     oder 5xx) bricht mit Meldung ab. Für `releases/latest` heißt das: 200 wird geprüft, 404
-    heißt, es gibt kein latest. Die Abfrage des Tags nach dem Veröffentlichen wiederholt Job 2
-    bei 404 höchstens fünfmal, falls die API das neue Tag noch nicht kennt.
+    heißt, es gibt kein latest. Die Abfrage des Tags nach dem Veröffentlichen stellt Job 2 bei
+    404 höchstens fünfmal, im Abstand von 3 s, falls die API das neue Tag noch nicht kennt.
   - Zum Schluss lädt er beide Dateien über die öffentliche Adresse neu und vergleicht sie.
   - Ein Release je Token reicht für die Nachweise von Stufe 0 und den Anfang von Stufe 1. Für
     viele Token braucht das Archiv eine gebündelte Form; das gehört zu Schritt B3 (Tabelle
