@@ -30,7 +30,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,6 +48,9 @@ type quantenSMessVerzeichnis struct {
 	vormerkGesamt  int
 	vormerkJe      map[string]int
 	vormerkGesehen map[string]bool
+	// nachLstat: nur Tests. Laeuft zwischen Lstat und Lesen eines Eintrags,
+	// um ihn genau dort auszutauschen oder wachsen zu lassen. Im Betrieb nil.
+	nachLstat func(pfad string)
 }
 
 // quantenSMessName: Dateiname des Abschnitts zu den Basen yText (gleich in
@@ -76,14 +78,20 @@ func (m *quantenSMessVerzeichnis) abschnitt(y []int) ([]int, []int, []int, strin
 	if info.Size() > quantenSMessEintragMax {
 		return nil, nil, nil, "", quantenWFehler("Messquelle: Eintrag zu gross")
 	}
-	roh, err := quantenSMessEintragLesen(pfad, info)
+	if m.nachLstat != nil {
+		m.nachLstat(pfad)
+	}
+	// Liest genau die Datei, die Lstat gesehen hat; wurde sie dazwischen
+	// ausgetauscht, wird nichts gelesen, und ist sie gewachsen, hoechstens
+	// quantenSMessEintragMax Byte (quantenSMessLesen).
+	roh, err := quantenSMessLesen(pfad, info, quantenSMessEintragMax)
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
 	var d quantenSMessDatensatz
 	dec := json.NewDecoder(bytes.NewReader(roh))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&d); err != nil || dec.More() {
+	if err := dec.Decode(&d); err != nil || !quantenSMessNurLeerraum(dec) {
 		return nil, nil, nil, "", quantenWFehler("Messquelle: Eintrag unlesbar")
 	}
 	if d.Y != soll {
@@ -101,23 +109,4 @@ func (m *quantenSMessVerzeichnis) abschnitt(y []int) ([]int, []int, []int, strin
 		return nil, nil, nil, "", quantenWFehler("Messquelle: Eintrag nicht entfernbar")
 	}
 	return u, t, x, d.Wo + " " + d.Job, nil
-}
-
-// quantenSMessEintragLesen: liest die Datei, die Lstat gesehen hat -- wurde
-// sie dazwischen ausgetauscht, wird nichts gelesen.
-func quantenSMessEintragLesen(pfad string, info fs.FileInfo) ([]byte, error) {
-	f, err := os.Open(pfad)
-	if err != nil {
-		return nil, quantenWFehler("Messquelle nicht lesbar")
-	}
-	defer f.Close()
-	offen, err := f.Stat()
-	if err != nil || !os.SameFile(info, offen) {
-		return nil, quantenWFehler("Messquelle: Eintrag ausgetauscht")
-	}
-	roh, err := io.ReadAll(io.LimitReader(f, quantenSMessEintragMax+1))
-	if err != nil || len(roh) > quantenSMessEintragMax {
-		return nil, quantenWFehler("Messquelle: Eintrag zu gross")
-	}
-	return roh, nil
 }

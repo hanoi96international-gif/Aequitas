@@ -5,10 +5,11 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 06:59 UTC. #747 gemergt (`3f3e49e8`). Offen: #751 (Kern, Schritt 9, mit
-dieser Übergabe) und #750 (Kern, Quantengeld-Sitzung, unten); in den anderen Repos keiner.
-Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) fehlt noch: von
-`session_01Y8yGduqNfhRn7AexcZ5VNr` holen oder neu prüfen lassen, posten, H7/H8 beheben.
+Stand: 07.12.2026, 08:45 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld).
+Offen: #751 (Kern, Schritt 9, mit dieser Übergabe) und #752 (Quantengeld, unten); in den
+anderen Repos keiner. #751: Prüfung gepostet, Code richtig; Punkt 1 und H2 bis H5 behoben,
+dann Nachprüfung, CI, mergen. #746: Prüfung nach dem Merge gepostet (kein Befund; H1 in der
+Beschreibung von #746, H2 mit #751); der erste Prüftext ist verloren.
 
 ## Aufträge des Betreibers
 
@@ -60,8 +61,9 @@ Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), dazu `ProduceBlock` (#747).
 Kern-PR, in dieser Reihenfolge: 9 (`goexit`, #751), 5a bis 5c (`commit-neustart`,
 `-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom 06. und 07.12. (`OFFEN.md`;
 Wurzel: `wurzel-wettlauf`), ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
-5a und 5b sind gebaut und liegen in der Historie des Sitzungszweigs (`cc5386f4`, `7cdeb818`);
-nach dem Merge des Vorgängers kommen sie per Cherry-Pick auf `main`.
+5a und 5b liegen in der Historie des Sitzungszweigs (`cc5386f4`, `7cdeb818`) und kommen nach
+dem Merge des Vorgängers per Cherry-Pick auf `main`. Bei 5b ist `TestSperre_ImmerMitDefer`
+noch rot (die Wache kennt `schnellpfadFenster` nicht). 5c ist lokal in Arbeit.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -99,11 +101,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`; #748 gemergt
-  (`a39e2d0`). #749 offen (3. Nachprüfung): `UEBERGANG.md`, `uebergang.py`, Betreiberliste
-  A15, F1, F2, F7 bis F10. „Alles umsetzen wie es am besten ist“ (06.12.) auf den Plan
-  (`UEBERGANG.md` 10): A1 (#749), A2 (lokal fertig), A4, A5; A3 nur Entwurf bis zum Ja (F7).
-- #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge `main` nach #748.
+- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748,
+  #749. Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A2 ist #750
+  (Befunde der Prüfung behoben, Nachprüfung). Lokal fertig, danach je ein PR: A5
+  (`leitung_pruefen.py`, `MESSPROTOKOLL.md`), A4 (`kasse.py`). A3 nur Entwurf bis zum Ja (F7).
 
 ## Angehalten (nicht weiterbauen)
 

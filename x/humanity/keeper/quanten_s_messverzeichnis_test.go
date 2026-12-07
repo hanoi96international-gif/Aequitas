@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
@@ -77,6 +78,15 @@ func TestQuantenSMessVerzeichnis_Streng(t *testing.T) {
 		"Text nach dem Datensatz": func(t *testing.T, dir, p string) {
 			os.WriteFile(p, []byte(gut+` {"u":"1"}`), 0o600)
 		},
+		"geschweifte Klammer nach dem Datensatz": func(t *testing.T, dir, p string) {
+			os.WriteFile(p, []byte(gut+`}`), 0o600)
+		},
+		"eckige Klammer nach dem Datensatz": func(t *testing.T, dir, p string) {
+			os.WriteFile(p, []byte(gut+`]`), 0o600)
+		},
+		"Klammer und Text nach dem Datensatz": func(t *testing.T, dir, p string) {
+			os.WriteFile(p, []byte(gut+` }irgendwas`), 0o600)
+		},
 		"kaputte Bits": func(t *testing.T, dir, p string) {
 			os.WriteFile(p, []byte(`{"u":"01a1","t":"0011","y":"0110","x":"0010"}`), 0o600)
 		},
@@ -110,6 +120,101 @@ func TestQuantenSMessVerzeichnis_Streng(t *testing.T) {
 			}
 			if !qsmvDa(p) {
 				t.Fatal("abgewiesener Eintrag wurde entfernt")
+			}
+		})
+	}
+}
+
+// Nur Leerraum hinter dem Datensatz: angenommen und verwendet.
+func TestQuantenSMessVerzeichnis_Leerraum(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, quantenSMessName("0110"))
+	gut := `{"u":"0101","t":"0011","y":"0110","x":"0010","wo":"fake","job":"j"}`
+	if err := os.WriteFile(p, []byte(gut+" \n\t\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := &quantenSMessVerzeichnis{dir: dir}
+	if _, _, _, _, err := m.abschnitt([]int{0, 1, 1, 0}); err != nil || qsmvDa(p) {
+		t.Fatalf("Leerraum hinter dem Datensatz: %v, Eintrag noch da: %v", err, qsmvDa(p))
+	}
+}
+
+// Verdrahtung im Verzeichnis: Was zwischen Lstat und Lesen am Pfad passiert,
+// liest der Dienst nicht (quantenSMessLesen mit der Lstat-Info und
+// quantenSMessEintragMax). Ein Verweis, eine andere Datei oder eine FIFO an
+// derselben Stelle: "ausgetauscht". Waechst der Eintrag ueber die Grenze:
+// "zu gross". Jedes Mal wird nichts verwendet, was dort liegt, bleibt
+// liegen, und der Dienst kehrt sofort zurueck.
+func TestQuantenSMessVerzeichnis_NachLstat(t *testing.T) {
+	gut := `{"u":"0101","t":"0011","y":"0110","x":"0010","wo":"fake","job":"j"}`
+	// tausch laeuft im Haken, also in der Goroutine von qsmBinnen30s und
+	// nicht in der des Tests. Darum gibt sie Fehler zurueck, statt t.Fatal
+	// zu rufen. anderswo ist ein zweites Verzeichnis fuer das Ziel des
+	// Verweises.
+	for _, f := range []struct {
+		name, soll string
+		tausch     func(dir, anderswo, p string) error
+	}{
+		{"Verweis auf einen gueltigen Eintrag", "ausgetauscht", func(dir, anderswo, p string) error {
+			ziel := filepath.Join(anderswo, "echt.json")
+			if err := os.WriteFile(ziel, []byte(gut), 0o600); err != nil {
+				return err
+			}
+			if err := os.Remove(p); err != nil {
+				return err
+			}
+			return os.Symlink(ziel, p)
+		}},
+		{"andere gueltige Datei", "ausgetauscht", func(dir, anderswo, p string) error {
+			neu := filepath.Join(dir, "neu.tmp")
+			if err := os.WriteFile(neu, []byte(gut), 0o600); err != nil {
+				return err
+			}
+			return os.Rename(neu, p)
+		}},
+		{"FIFO", "ausgetauscht", func(dir, anderswo, p string) error {
+			if err := os.Remove(p); err != nil {
+				return err
+			}
+			return syscall.Mkfifo(p, 0o600)
+		}},
+		{"waechst ueber die Grenze", "zu gross", func(dir, anderswo, p string) error {
+			a, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			if _, err := a.WriteString(strings.Repeat(" ", quantenSMessEintragMax)); err != nil {
+				a.Close()
+				return err
+			}
+			return a.Close()
+		}},
+	} {
+		t.Run(f.name, func(t *testing.T) {
+			dir, anderswo := t.TempDir(), t.TempDir()
+			p := filepath.Join(dir, quantenSMessName("0110"))
+			if err := os.WriteFile(p, []byte(gut), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var aufrufe atomic.Int32
+			m := &quantenSMessVerzeichnis{dir: dir, nachLstat: func(pfad string) {
+				aufrufe.Add(1)
+				if pfad != p {
+					t.Errorf("nachLstat mit %s, erwartet %s", pfad, p)
+				}
+				if err := f.tausch(dir, anderswo, pfad); err != nil {
+					t.Errorf("Austausch: %v", err)
+				}
+			}}
+			err := qsmBinnen30s(t, f.name, func() error {
+				_, _, _, _, err := m.abschnitt([]int{0, 1, 1, 0})
+				return err
+			}, p)
+			if err == nil || !strings.Contains(err.Error(), f.soll) {
+				t.Fatalf("%v, erwartet %q", err, f.soll)
+			}
+			if aufrufe.Load() != 1 || !qsmvDa(p) {
+				t.Fatalf("nachLstat %d Mal, Eintrag noch da: %v", aufrufe.Load(), qsmvDa(p))
 			}
 		})
 	}
