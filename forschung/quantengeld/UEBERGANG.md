@@ -282,17 +282,29 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
   `TestQuantenSNachweis_AbwartenUndBefehl`), genau einen Validator und eine stimmige Zählung.
   Ergebnis sind zwei Dateien: der rohe Nachweis unverändert und der neue Bericht aus Job 1.
   Sie gehen als Artefakt `archiv-K` an Job 2, ihre SHA-256 als Ausgabe des Jobs.
-- Job 2 (`needs:` Job 1, nur mit `ablegen`; `contents: write`, `actions: read`): lädt
-  `archiv-K` und prüft beide SHA-256 aus Job 1. Den Token bekommt nur die API, nie das Ziel
-  einer Weiterleitung. Abgelegt werden genau diese zwei Dateien. Jeder Token bekommt ein
-  eigenes Release mit Tag `quanten-s-nachweis-K` auf dem Commit des Laufs und `make_latest`
-  false. Job 2 legt es selbst an: zuerst als Entwurf, dann beide Dateien hochladen (nie
-  überschreiben), erst danach veröffentlichen. Ein gemeinsames Release für alle Token nähme
-  keine Dateien mehr an, wenn unveränderliche Releases eingeschaltet sind. Ob sie es sind,
-  kann eine Sitzung nicht sehen (REST antwortet 403). Gibt es das Release schon, wird nie
-  überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf das
-  Ablegen, sonst bricht er ab. Zum Schluss lädt er beide Dateien über die öffentliche Adresse
-  neu und vergleicht sie.
+- Job 2 (`needs:` Job 1, nur mit `ablegen` und nur auf `main`; `contents: write`,
+  `actions: read`): lädt `archiv-K` und prüft beide SHA-256 aus Job 1. Den Token bekommt nur
+  die API, nie das Ziel einer Weiterleitung. Abgelegt werden genau diese zwei Dateien. Jeder
+  Token bekommt ein eigenes Release mit Tag `quanten-s-nachweis-K`. Das Tag entsteht beim
+  Veröffentlichen auf dem Commit des Archiv-Laufs (`github.sha`), aus dem auch `aequitasd`
+  gebaut ist; der Text des Releases nennt dazu den Commit des Nachweis-Laufs (`head_sha`).
+  Job 2 legt das Release selbst an: zuerst als Entwurf, dann beide Dateien hochladen (nie
+  überschreiben), erst danach veröffentlichen, mit `make_latest` false beim Anlegen und beim
+  Veröffentlichen. Danach prüft er, dass `releases/latest` kein Nachweis-Release ist. Ein
+  gemeinsames Release für alle Token nähme keine Dateien mehr an, wenn unveränderliche
+  Releases eingeschaltet sind. Ob sie es sind, kann eine Sitzung nicht sehen (REST antwortet
+  403).
+  - Gibt es das Release schon, wird nie überschrieben oder gelöscht: Sind beide Dateien gleich
+    (SHA-256), überspringt der Lauf das Ablegen, sonst bricht er ab.
+  - Ein Entwurf hat noch kein Tag; nur die Liste der Releases zeigt ihn (höchstens 10 Seiten
+    zu 100, sonst Abbruch). Liegt von einem abgebrochenen Lauf genau ein Entwurf mit diesem
+    Tag da, macht der Lauf dort weiter: vorhandene Dateien über die API laden und vergleichen,
+    gleiche überspringen, fehlende hochladen, dann veröffentlichen. Weicht eine ab oder ist sie
+    nicht fertig hochgeladen, bricht er mit klarer Meldung ab; dann löscht ein Mensch den
+    Entwurf. Mehr als ein Entwurf mit diesem Tag: Abbruch.
+  - Zum Schluss lädt er beide Dateien über die öffentliche Adresse neu und vergleicht sie.
+  - Ein Release je Token reicht für die Nachweise von Stufe 0 und den Anfang von Stufe 1. Für
+    viele Token braucht das Archiv eine gebündelte Form; das gehört zur Entscheidung B3.
 - Prüflogik als Skript `scripts/quanten_s_archiv.py` mit `--selbsttest` (Missbrauchstests; bei
   den Proben auch eine einzelne Probe, drei Proben, Großbuchstaben, Leerzeichen und
   Zeilenumbruch), Schritt in `ci.yml`. Nach dem Merge zuerst ein Lauf ohne Ablegen, dann
