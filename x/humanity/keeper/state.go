@@ -393,17 +393,22 @@ type ChainState struct {
 	// (register_concurrent.go): that path holds cs.mu.RLock(), not Lock(), so
 	// multiple registrations can run genuinely in parallel — and Go's native
 	// maps are not safe for concurrent access even to different keys, let
-	// alone the same one. Every EXISTING cs.mu.Lock()-based caller
-	// (tryClaimNullifierLocked, releaseNullifierLocked, snapshot import,
-	// startup load) already has full exclusivity from cs.mu itself, so for
-	// them this extra mutex can only contend with IsNullifierUsed — it's the
-	// ACTUAL synchronization only for IsNullifierUsed (which holds no cs.mu
-	// at all and takes this mutex for one map lookup) and SaveNullifier's
-	// callers under RLock.
-	// Ebenso fuer jeden anderen Leser unter cs.mu.RLock: wurzelSummenLocked
-	// (nullifierSetXOR; StateRoot, StateRootComponentBreakdown) sowie
-	// GetWalletByNullifier und GetNullifierByWallet (cs.nullifiers). Wer
-	// diese Sperre haelt, fordert cs.mu nicht an.
+	// alone the same one.
+	//
+	// Jedes Schreiben der Map und des Felds cs.nullifiers haelt diese Sperre,
+	// auch unter der Schreibsperre cs.mu: tryClaimNullifierLocked,
+	// releaseNullifierLocked, SaveNullifier, der Umzug, Snapshot-Import und
+	// Resync, das Laden beim Start. Denn IsNullifierUsed liest die Map ohne
+	// cs.mu, nur unter dieser Sperre, auch waehrend einer Registrierung ueber
+	// die oeffentliche API; ein Schreiben ohne sie daneben beendet den Prozess
+	// (concurrent map read and map write). Ebenso haelt sie jeder Leser ohne
+	// die Schreibsperre: IsNullifierUsed, wurzelSummenLocked (nullifierSetXOR;
+	// StateRoot, StateRootComponentBreakdown), GetWalletByNullifier,
+	// GetNullifierByWallet, CountChainNullifiers. Leser unter der
+	// Schreibsperre (ExportSnapshot, rebuildStateAccumulators, die Sicherung
+	// im Resync) brauchen sie nicht: Jeder Schreiber haelt cs.mu, nur das
+	// Laden beim Start nicht, und dann laeuft noch nichts parallel. Wer diese
+	// Sperre haelt, fordert cs.mu nicht an.
 	nullifiersMu sync.Mutex
 	// accountSetXOR / nullifierSetXOR are incremental commitments to the FULL
 	// account set and nullifier set, maintained by XORing each element's leaf
@@ -2760,7 +2765,10 @@ func (cs *ChainState) loadFromDB() {
 
 	// Load nullifiers into memory so IsNullifierUsed is O(1) without a DB hit.
 	if nrows, nerr := cs.db.Query("SELECT nullifier, wallet_address FROM nullifiers"); nerr == nil {
-		// defer replaced by explicit Close at end of block
+		// defer replaced by explicit Close at end of block. nullifiersMu wie
+		// bei jedem Schreiben der Map (siehe das Feld), auch wenn beim Start
+		// noch nichts parallel laeuft.
+		cs.nullifiersMu.Lock()
 		for nrows.Next() {
 			var nul, wal string
 			// P2-FIX: check scan error to skip malformed rows.
@@ -2773,8 +2781,10 @@ func (cs *ChainState) loadFromDB() {
 			}
 			cs.nullifiers[nul] = wal
 		}
+		geladen := len(cs.nullifiers)
+		cs.nullifiersMu.Unlock()
 		nrows.Close()
-		fmt.Printf("✓ Loaded %d nullifiers from PostgreSQL\n", len(cs.nullifiers))
+		fmt.Printf("✓ Loaded %d nullifiers from PostgreSQL\n", geladen)
 	}
 
 	cs.loadOrInitPool()
