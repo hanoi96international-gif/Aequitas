@@ -202,9 +202,10 @@ func commitOderNeustart(tx *sql.Tx, wo string) error {
 // w.neustartBeiAbbruch() nach dem letzten Sperren, damit es vor dem Freigeben
 // laeuft. w.oeffnen(tx) direkt nach cs.db.Begin(). w.schliessen(), sobald der
 // Speicher wieder zur Datenbank passt: nach dem Zuruecknehmen vor dem Commit
-// (Rollback, accountSetXOR und Nullifier zurueck), im Zweig nach einem Fehler
-// des Commits (der Neustart ist dort schon gerufen) und sobald der Speicher
-// den Vorgang traegt.
+// und nach einem Commit, der sicher nichts festschrieb
+// (errNichtFestgeschrieben; Rollback, accountSetXOR und Nullifier zurueck),
+// im Zweig nach jedem anderen Fehler des Commits (der Neustart ist dort schon
+// gerufen) und sobald der Speicher den Vorgang traegt.
 type schnellpfadFenster struct {
 	wo string
 	tx *sql.Tx // nil: das Fenster ist zu
