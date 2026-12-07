@@ -98,12 +98,11 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Bis 07.12. nachmittags `session_01Y8yGds4mEXFsMfvMt1ZZSP` (am Nutzungslimit), seitdem „Übergabe
-  Quantengeld“ (`session_011TNNxDJckmRRYt6Fi2kVpX`, Zweig `claude/uebergabe-quantengeld-0z97q9`).
-  Gemergt: #748 bis #750, #752 (A5). Plan: `UEBERGANG.md` 10. **A4 ist #755** (`kasse.py`; Prüfung:
-  `session_011TNNxCY3s2mPsvnaQgXWVe`, Befunde behoben, Nachprüfung dort), **danach A3** (R7-Nachweise
-  dauerhaft ablegen, Frist 19.02.2027; Ja am 07.12., vor dem ersten Ablegen nachfragen, F7; Patch nur
-  beim Betreiber, sonst neu: nachrechnen mit `aequitasd quanten-s-nachweis` gegen `http://127.0.0.1`).
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4). Plan: `UEBERGANG.md` 10. Seit 07.12. 16:15 UTC
+  `session_014qgGeFo5kYJJWpSuHqT5Zy` (Zweig `claude/quantengeld-uebergabe-offene-qungc7`),
+  Prüfsitzung `session_014qgGeHtobkdNv83UJS6QU8`. Frühere Sitzungen: Archiv vom 07.12.
+- **Als Nächstes A3** (F7). Ja zum öffentlichen Ablegen am 07.12.: „Ja Erlaubnis erteil für
+  a3“. **Frist 19.02.2027.** Bauplan mit allen Sicherheitspunkten: `UEBERGANG.md` 10.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -146,5 +145,5 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
   eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`;
   Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Am 07.12. unerreichbar:
-  `session_01Y8yGds4mEXFsMfvMt1ZZSP`, `session_01Y8yGduBWr1xyDyBM35txLk`; Prüftexte darum sofort posten.
+  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Sitzungen können
+  unerreichbar werden (Archiv vom 07.12.): Prüftexte darum sofort posten.
