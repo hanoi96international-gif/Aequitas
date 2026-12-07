@@ -98,9 +98,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4). Plan: `UEBERGANG.md` 10. Seit 07.12. 16:15 UTC
-  `session_014qgGeFo5kYJJWpSuHqT5Zy` (Zweig `claude/quantengeld-uebergabe-offene-qungc7`),
-  Prüfsitzung `session_014qgGeHtobkdNv83UJS6QU8`. Frühere Sitzungen: Archiv vom 07.12.
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4). Plan: `UEBERGANG.md` 10. Seit 07.12. 18:51 UTC
+  `session_011TNNxDUGS77JFhH9JFd9Cy` (Zweig `claude/quantengeld-uebergabe-b6lpdp`), Prüfsitzung im
+  PR. Offen: #758 (übernimmt #757, Bauplan A3). Frühere Sitzungen: Archiv vom 07.12.
 - **Als Nächstes A3** (F7). Ja zum öffentlichen Ablegen am 07.12.: „Ja Erlaubnis erteil für
   a3“. **Frist 19.02.2027.** Bauplan mit allen Sicherheitspunkten: `UEBERGANG.md` 10.
 

@@ -37,3 +37,8 @@ Abschnitt Quantengeld.
   `session_014qgGeFo5kYJJWpSuHqT5Zy`; sie übernahm #756 als #757 (Cherry-Pick, gleiche
   `patch-id`), schloss #756 mit Verweis und ließ die Nachprüfung von der neuen Prüfsitzung
   `session_014qgGeHtobkdNv83UJS6QU8` machen.
+- **#757 übernommen:** `session_014qgGeFo5kYJJWpSuHqT5Zy` und `session_014qgGeHtobkdNv83UJS6QU8`
+  waren gegen 18:50 UTC nicht mehr erreichbar. #757 wurde zuletzt um 17:52 UTC geändert (Kopf
+  `2945c239`, CI grün, Nachprüfung dieses Commits ausstehend) und kollidierte seit #753 mit `main`.
+  Weiter macht `session_011TNNxDUGS77JFhH9JFd9Cy` (Zweig `claude/quantengeld-uebergabe-b6lpdp`). Sie
+  übernahm #757 als #758 per Merge, die Commits unverändert, und schloss #757 mit Verweis.
