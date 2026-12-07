@@ -223,6 +223,11 @@ Fälschungen 3,7× teurer als die volle (`schwache_pruefung.py`).
 - **`MESSPROTOKOLL.md`** (06.12.2026): was ein Labor für eine Leitung misst (Weg C, Schritt
   A5). Rechnung: `leitung_pruefen.py` (θ, frei, γ und k aus den Rohdaten, je vorsichtig
   geschätzt, und ob die Kette Token über die Leitung annähme).
+- `kasse.py` (07.12.2026): Weg C als Software von Anfang bis Ende (Schritt A4): Leitung aus
+  dem Labor, Ausgeber-Werkzeug, Kasse, Meldung und Teilmenge, Ausgabe mit Stichprobe v2,
+  Annahmestelle über einen Mehrfach-Beweis (Teil 2 aus `WEG_C.md` C2b-2b-3c), Vorlage und
+  Einlösen. Dazu die Angriffe: Fälschungen an der Stelle, Doppelvorlage mit beherrschtem
+  Kanal, eine störende Kasse, eine schwächere Leitung als gemessen.
 - `wiesner_hardware.py`: dieselbe Note auf echter Hardware (`hardware_ibm.py --wiesner`):
   prägen, halten, teleportieren, klassisch prüfen, die erste Note durch die Prüfung der Kette.
 - `wiesner_kette.py`: die Regeln der Variante W auf der Kette als ausführbare Spezifikation
