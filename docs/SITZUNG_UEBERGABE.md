@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 12:45 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld), #751
-(`dc673d76`, Schritt 9; Archiv vom 07.12.). Offen: #752 (Quantengeld, unten); sonst kein PR offen.
-Als Nächstes 5a als Kern-PR über den Sitzungszweig (unten). #746: Prüfung und Nachprüfung nach dem
-Merge gepostet, nichts offen.
+Stand: 07.12.2026, 12:44 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld), #751
+(`dc673d76`, Schritt 9; Archiv vom 07.12.). Offen: #753 (Kern, Schritt 5a, mit dieser Übergabe;
+Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU` angefragt) und #752 (Quantengeld, unten); sonst kein
+PR offen. #746: Prüfung und Nachprüfung nach dem Merge gepostet, nichts offen.
 
 ## Aufträge des Betreibers
 
@@ -57,13 +57,14 @@ Merge gepostet, nichts offen.
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und Nachzug (#737),
 Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), `ProduceBlock` (#747), 9 (#751). Je ein
-Kern-PR, in dieser Reihenfolge: 5a bis 5c (`commit-neustart`, `-schnellpfade`,
+Kern-PR, in dieser Reihenfolge: 5a (#753) bis 5c (`commit-neustart`, `-schnellpfade`,
 `-schnappschuss`), die übrigen Befunde vom 06. und 07.12. (`OFFEN.md`; Wurzel:
 `wurzel-wettlauf`), ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 In der Historie des Sitzungszweigs, je nach dem Vorgänger per Cherry-Pick auf `main`: 5a
-(`cc5386f4`), 5b (`7cdeb818`, dazu `ad860029`: `neustartBeiAbbruch` statt `beiPanik`, sonst
-meldet `TestSperre_ImmerMitDefer` das `defer`), 5c (`b3e56621`). Für 5b und 5c stehen die
-Gegenproben und die vollen Läufe mit Datenbank noch aus.
+(`cc5386f4`, auf `main` gesetzt als `55dc89be` in #753), 5b (`7cdeb818`, dazu `ad860029`:
+`neustartBeiAbbruch` statt `beiPanik`, sonst meldet `TestSperre_ImmerMitDefer` das `defer`), 5c
+(`b3e56621`). Gegenproben am 07.12.: 5b 23 von 23 rot, 5c 13 von 13 rot. Die vollen Läufe mit
+Datenbank für 5b und 5c stehen noch aus.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.

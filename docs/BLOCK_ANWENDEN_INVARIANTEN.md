@@ -1,9 +1,10 @@
 # Was beim Anwenden eines Blocks gilt
 
-Stand 02.12.2026. Diese Seite ist der Prüfauftrag für die externe Prüfung
-(Betreiberliste D1, `docs/AUDIT_ANFRAGE.md`). Sie beschreibt, was der Code
-**tut**, nicht was er tun sollte. Wo beides auseinandergeht, steht es unter
-„Offen“. Grundlage: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`, Befund H3.
+Stand 02.12.2026, Abschnitte 3 und 6 nachgeführt am 07.12.2026. Diese Seite
+ist der Prüfauftrag für die externe Prüfung (Betreiberliste D1,
+`docs/AUDIT_ANFRAGE.md`). Sie beschreibt, was der Code **tut**, nicht was er
+tun sollte. Wo beides auseinandergeht, steht es unter „Offen“. Grundlage:
+`docs/ANALYSE_UEBERBLICK_2026-12-02.md`, Befund H3.
 
 ## 1. Zwei Wege in den Zustand
 
@@ -47,7 +48,14 @@ Innerhalb von `replayTransactions` gibt es für jede Transaktion drei Ausgänge:
 |---|---|
 | **angewandt** | Der Zustand ändert sich, der Block läuft weiter. |
 | **übersprungen** (`continue`) | Die Transaktion wirkt nicht, der Rest des Blocks läuft weiter. |
-| **hardFailure** | Der ganze Block wird zurückgerollt: SQL-Rollback und Wiederherstellung des Speichers aus dem Schnappschuss vor dem Block. Der Block gilt als abgewiesen. Scheitert derselbe Block immer wieder, löst die Replay-Mauer die Heilung aus (`replay_mauer.go`, Resync vom signierten Snapshot). |
+| **hardFailure** | Der ganze Block wird zurückgerollt: SQL-Rollback und Wiederherstellung des Speichers aus dem Schnappschuss vor dem Block. Scheitert die Wiederherstellung, startet der Knoten unter `cs.mu` neu (`zurueckrollenOderNeustart`). Der Block gilt als abgewiesen. Scheitert derselbe Block immer wieder, löst die Replay-Mauer die Heilung aus (`replay_mauer.go`, Resync vom signierten Snapshot). |
+
+Am Ende des Blocks schreibt ein Commit alles fest. Meldet er einen Fehler,
+startet der Knoten unter `cs.mu` neu, ohne Speicher, Nullifier oder Datenbank
+zurückzurollen (`commitOderNeustart`): Der Ausgang eines solchen Commits ist
+unbekannt, der Zustand kommt nach dem Start aus der Datenbank. Ebenso startet
+der Knoten neu, wenn eine Panik oder ein `runtime.Goexit` die Ausführung unter
+`cs.mu` verlässt.
 
 **Übersprungen wird heute:**
 - bei einer deterministischen Ablehnung aus dem eigenen Zustand
@@ -59,9 +67,8 @@ Innerhalb von `replayTransactions` gibt es für jede Transaktion drei Ausgänge:
   `register_human` Wallet oder Nullifier). Das ist für alle Knoten gleich.
 - wenn eine Runde der Ausschüttung schon angewandt ist (Schutz gegen doppelte
   Auszahlung).
-- bei `register_human`, wenn Wallet oder Nullifier schon registriert sind.
-  Bis zur Korrektur in Offen 1 auch bei **jedem anderen** Fehler aus
-  `registerHumanMitZeitenLocked`.
+- bei `register_human`, wenn Wallet oder Nullifier schon registriert sind
+  (seit #711 nur dann, Offen 1).
 
 **hardFailure** ist der Ausgang für alles andere: ungültiger Groth16-Beweis
 oder ungültige Felder bei `register_human`, jeder Fehler bei Swaps,
@@ -97,29 +104,24 @@ StateRoot weist ab, statt nur zu melden.
 
 ## 6. Offen (für die Prüfung)
 
-1. **`register_human` überspringt bei jedem Fehler.** Beim Nachspielen führt
-   ein Fehler aus `registerHumanMitZeitenLocked` zum Überspringen, auch wenn er
-   aus der Datenbank kommt (Konto speichern, Vermögensgrenze). Die Funktion hat
-   das Konto im Speicher dann schon geändert (Mensch, Startbetrag). Der
-   Nullifier wird freigegeben, der Block läuft weiter. Andere Arten setzen
-   bei Datenbankfehlern hardFailure. **Korrektur liegt vor** (Kern-Commit
-   `626ec7f6` auf dem Zweig `claude/weiter-2ttz7w`, eigener PR): nur „schon
-   registriert“ wird übersprungen, alles andere setzt hardFailure. Bis zum
-   Merge gilt der alte Stand.
-2. **Scheitert das Zurückrollen, läuft der Knoten weiter.** Nach einem
-   hardFailure schreibt `restoreFromRollbackLocked` den alten Stand zurück.
-   Scheitert das, steht nur `CRITICAL` im Log, beim Nachspielen wie beim
-   Annehmen (`runAtomicWithOutbox`). Speicher und Datenbank können dann
-   abweichen. Neu gestartet wird nur nach einer Panik
-   (`atomic_abschluss.go`). Der Kommentar an `restoreFromRollback` nennt das
-   selbst als offene Aufgabe. **Korrektur liegt vor** (Kern-Commit
-   `9b2ecdbb`, eigener PR): Alle sieben Fehlerpfade gehen über
-   `zurueckrollenOderNeustart`. Scheitert das Zurückrollen, startet der
-   Knoten unter der gehaltenen Sperre neu, und der Zustand kommt aus der
-   Datenbank. Bis zum Merge gilt der alte Stand.
-3. **41 Sperren ohne `defer`**, darunter in `replayTransactions` und
-   `AddPeerBlock` (`sperre_mit_defer_test.go`). Eine Panik dazwischen lässt die
-   Sperre liegen.
+1. **Erledigt mit #711:** `register_human` überspringt beim Nachspielen nur
+   noch, wenn Wallet oder Nullifier schon registriert sind; jeder andere Fehler
+   aus `registerHumanMitZeitenLocked` setzt hardFailure. Befund vom 02.12.:
+   Jeder Fehler führte zum Überspringen, auch einer aus der Datenbank, obwohl
+   das Konto im Speicher schon geändert war.
+2. **Erledigt mit #712 und #753:** Scheitert das Zurückrollen nach einem
+   hardFailure, startet der Knoten unter der gehaltenen Sperre neu
+   (`zurueckrollenOderNeustart`, #712), beim Nachspielen wie beim Annehmen
+   (`runAtomicWithOutbox`). Meldet der Commit einen Fehler, rollt der Knoten
+   nicht mehr zurück, sondern startet ebenso neu (`commitOderNeustart`,
+   #753); sonst schrieb das Zurückrollen nach einem Commit, der trotz Fehler
+   geschah, den alten Stand über den festgeschriebenen. Befund vom 02.12.:
+   Scheiterte das Zurückrollen, stand nur `CRITICAL` im Log. Die Schnellpfade
+   (`transferConcurrent`, `registerHumanConcurrent`,
+   `processTransferBatchConcurrent`) folgen (`docs/OFFEN.md`).
+3. **Sperren ohne `defer`:** Am 02.12. 41 Stellen (`sperre_mit_defer_test.go`).
+   Eine Panik dazwischen lässt die Sperre liegen. Stand und Rest:
+   `docs/OFFEN.md`, Code 7b.
 4. **Prüfungen, die nur für einen Erzeuger gelten:** GHOSTDAG-Werte stehen
    nicht im Blockhash, und es gibt keine Grenze „ein Block je Slot und
    Erzeuger“ (`docs/OFFEN.md`, Code 10). Snapshot und Selbstheilung vertrauen
