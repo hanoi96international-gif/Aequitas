@@ -271,36 +271,45 @@ def anteil_oben(p: float, n: float, ziel: float) -> float:
     h(delta) >= delta^2 / 3 (delta bis etwa 1,8), gilt auch die einfachere
     Form exp(-delta^2 mu / 3), und delta = sqrt(3 L / mu). Sonst loest die
     Bisektion mu h(delta) = L und nimmt das obere Ende. An der Grenze geben
-    beide dasselbe delta: nu faellt mit n, und nu n waechst mit n."""
+    beide dasselbe delta: nu faellt mit n, und nu n waechst mit n.
+
+    Ist die Schranke nicht endlich (3 L / mu laeuft ueber, also mu unter etwa
+    4e-307; p ist unendlich; p oder n ist keine Zahl), wirft sie ValueError
+    statt inf oder nan zurueckzugeben."""
     if p <= 0:
         return 0.0
     mu = p * n
     l2 = math.log(2.000001 / ziel)    # knapp unter ziel / 2 (Rundung)
     d = math.sqrt(3 * l2 / mu)
-    if _h(d) >= d * d / 3:
-        return p * (1 + d)
-    lo, hi = 0.0, d
-    while mu * _h(hi) < l2:
-        lo, hi = hi, 2 * hi
-    for _ in range(200):
-        mid = (lo + hi) / 2
-        if mid <= lo or mid >= hi:
-            break
-        if mu * _h(mid) >= l2:
-            hi = mid
-        else:
-            lo = mid
-    return p * (1 + hi)
+    if not _h(d) >= d * d / 3:
+        lo, hi = 0.0, d
+        while mu * _h(hi) < l2:
+            lo, hi = hi, 2 * hi
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            if mid <= lo or mid >= hi:
+                break
+            if mu * _h(mid) >= l2:
+                hi = mid
+            else:
+                lo = mid
+        d = hi
+    nu = p * (1 + d)
+    if not math.isfinite(nu):
+        raise ValueError(f"anteil_oben: keine endliche Schranke bei p = {p}, n = {n}")
+    return nu
 
 
 def binom_schwanz(n: int, p: float, m: int) -> float:
     """P(X >= m) fuer X binomialverteilt mit n Versuchen zu je p, als Summe
-    der Glieder ab m (im Logarithmus gerechnet). Gedacht fuer m ueber dem
-    Mittel n p: Hinter dem Mittel fallen die Glieder, und die Summe endet,
-    sobald eines hoechstens 1e-17 der Summe ist (auch, wenn es zu 0
-    unterlaeuft)."""
-    if m <= 0:
-        return 1.0
+    der Glieder ab m (im Logarithmus gerechnet). Nur fuer p in [0, 1] und m
+    ueber dem Mittel n p, sonst ValueError (unter dem Mittel liefe die Summe
+    bis n): Ab m fallen die Glieder, und die Summe endet, sobald eines
+    hoechstens 1e-17 der Summe ist (auch, wenn es zu 0 unterlaeuft)."""
+    if not 0 <= p <= 1:
+        raise ValueError(f"binom_schwanz: p = {p} liegt nicht in [0, 1]")
+    if not m > n * p:
+        raise ValueError(f"binom_schwanz: m = {m} liegt nicht ueber dem Mittel n p = {n * p}")
     if m > n or p <= 0:
         return 0.0
     lp, lq, ln_fak = math.log(p), math.log1p(-p), math.lgamma(n + 1)
@@ -308,7 +317,7 @@ def binom_schwanz(n: int, p: float, m: int) -> float:
     for j in range(m, n + 1):
         g = math.exp(ln_fak - math.lgamma(j + 1) - math.lgamma(n - j + 1) + j * lp + (n - j) * lq)
         s += g
-        if j > n * p and g <= 1e-17 * s:
+        if g <= 1e-17 * s:
             break
     return s
 
@@ -480,7 +489,9 @@ def selbsttest() -> bool:
             raise RuntimeError("binom_schwanz endet weit im Schwanz nicht sofort, Abschnitt 6 abgebrochen")
 
         def m_exakt(n: int, p: float) -> int:
-            lo, hi = 0, n + 1          # P(X >= 0) = 1, P(X >= n + 1) = 0
+            # P(X >= floor(n p)) >= 1/2 (der Median ist floor oder ceil von n p),
+            # P(X >= n + 1) = 0. Die Suche ruft binom_schwanz nur ueber dem Mittel.
+            lo, hi = math.floor(n * p), n + 1
             while hi - lo > 1:
                 mid = (lo + hi) // 2
                 if binom_schwanz(n, p, mid) <= zf / 2:
@@ -505,15 +516,36 @@ def selbsttest() -> bool:
             soll(anteil_oben(p, n, zf) == p * (1 + math.sqrt(3 * l2 / (p * n))), f"einfache Form bei p n = {p * n:.4g}")
         soll(anteil_oben(1e-3, 19_000, zf) > 1e-3 * (1 + math.sqrt(3 * l2 / 19)), "bei p n = 19 die genaue Loesung")
         soll(anteil_oben(0.0, 1e6, zf) == 0.0, "p = 0")
+
+        def wirft_wert(f) -> bool:
+            """True, wenn f() ValueError wirft."""
+            try:
+                f()
+            except ValueError:
+                return True
+            return False
+
+        # Ohne endliche Schranke (mu unter etwa 4e-307; p unendlich; p oder n
+        # keine Zahl) wirft anteil_oben ValueError statt inf oder nan; bei
+        # mu = 1e-306 ist sie noch endlich.
+        for p_, n_ in ((1e-300, 1e-10), (float("inf"), 1e6), (float("nan"), 1e6), (1e-3, float("nan"))):
+            soll(wirft_wert(lambda: anteil_oben(p_, n_, zf)), f"anteil_oben({p_}, {n_}) muss ValueError werfen")
+        soll(math.isfinite(anteil_oben(1e-300, 1e-6, zf)), "anteil_oben bei mu = 1e-306 endlich")
         # nu faellt mit n, nu n waechst mit n -- auch ueber die Grenze bei p n = 19,46.
         ns = sorted(set(range(2_000, 40_001, 500)) | set(range(19_400, 19_521)))
         nus = [anteil_oben(1e-3, n, zf) for n in ns]
         soll(all(a > b for a, b in zip(nus, nus[1:])), "nu muss mit n fallen")
         soll(all(a * n1 < b * n2 for a, b, n1, n2 in zip(nus, nus[1:], ns, ns[1:])), "nu n muss mit n wachsen")
-        # binom_schwanz: Grenzfaelle und ein kleiner Fall von Hand.
-        soll(binom_schwanz(10, 0.5, 0) == 1.0 and binom_schwanz(10, 0.5, 11) == 0.0 and binom_schwanz(10, 0.0, 1) == 0.0,
+        # binom_schwanz: Grenzfaelle und kleine Faelle von Hand, P(X >= 6) als
+        # erstes m ueber dem Mittel 5.
+        soll(binom_schwanz(10, 0.5, 11) == 0.0 and binom_schwanz(10, 0.0, 1) == 0.0 and binom_schwanz(10, 1.0, 11) == 0.0,
              "binom_schwanz: Grenzfaelle")
         soll(abs(binom_schwanz(10, 0.5, 9) - 11 / 1024) < 1e-15, "binom_schwanz: P(X >= 9) bei 10 Wuerfen")
+        soll(abs(binom_schwanz(10, 0.5, 6) - 386 / 1024) < 1e-15, "binom_schwanz: P(X >= 6) bei 10 Wuerfen")
+        # Auf oder unter dem Mittel und fuer p ausserhalb [0, 1] wirft es ValueError.
+        for n_, p_, m_ in ((10, 0.5, 5), (10, 0.5, 0), (10, 0.5, -1), (10, 1.0, 10), (10, 1.5, 20),
+                           (10, -0.1, 1), (10, float("nan"), 11)):
+            soll(wirft_wert(lambda: binom_schwanz(n_, p_, m_)), f"binom_schwanz({n_}, {p_}, {m_}) muss ValueError werfen")
     except Exception as ex:
         fehler.append(f"Ausnahme: {type(ex).__name__}: {ex}")
     for f in fehler:

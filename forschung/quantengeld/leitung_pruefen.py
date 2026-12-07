@@ -697,9 +697,17 @@ def _pruefungen(fehler: list[str]) -> None:
         p2 = wp.p_mehrphoton(mu_)
         soll(wp.binom_schwanz(math.ceil(n_k), p2, math.ceil(ent["frei"] * g_reg * n_k)) <= s3g.ZIEL_MARGE / 2,
              f"frei haelt nicht gegen den exakten Schwanz bei mu {mu_}, gamma {g_}")
-    alt = p2 * (1 + math.sqrt(3 * math.log(2.000001 / s3g.ZIEL_MARGE) / (p2 * n_k)))
-    soll(wp.binom_schwanz(math.ceil(n_k), p2, math.ceil(alt * n_k)) > s3g.ZIEL_MARGE / 2,
+    # Gegenprobe mit festen Werten, denen der letzten Runde: mu 0,0016, gamma
+    # 0,0015 (im Register 0,95 * 0,0015 = 1425 ppm), Stufe 0 mit k_min 552.
+    # Dort ist p2 n = 0,99. Die Form exp(-delta^2 mu / 3) allein gaebe m = 9,
+    # und P(X >= 9) liegt ueber ziel / 2; frei_anteil haelt an derselben Stelle.
+    p2_g, g_g = wp.p_mehrphoton(0.0016), 1425e-6
+    n_g = 2 * 552 / g_g
+    alt = p2_g * (1 + math.sqrt(3 * math.log(2.000001 / s3g.ZIEL_MARGE) / (p2_g * n_g)))
+    soll(wp.binom_schwanz(math.ceil(n_g), p2_g, math.ceil(alt * n_g)) > s3g.ZIEL_MARGE / 2,
          "Gegenprobe: die Form exp(-delta^2 mu / 3) allein waere hier zu tief")
+    soll(wp.binom_schwanz(math.ceil(n_g), p2_g, math.ceil(s3g.frei_anteil(0.0016, g_g, n_g) * g_g * n_g))
+         <= s3g.ZIEL_MARGE / 2, "Gegenprobe: frei_anteil haelt an derselben Stelle")
 
     # 6. Eine gute Leitung im Rechner: angenommen, jede Groesse vorsichtig.
     d = simulieren(rng)

@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 13:35 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Quantengeld), #751
-(`dc673d76`, Kern, Schritt 9). Offen: #752 (Quantengeld A5, unten; die 15 Befunde der Prüfung sind
-behoben, Nachprüfung bei `session_01Y8yGduBWr1xyDyBM35txLk`) und #753 (Kern, Schritt 5a, andere
-Sitzung). #746: Prüfung und Nachprüfung nach dem Merge gepostet, nichts offen.
+Stand: 07.12.2026, 13:45 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
+Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9). Offen: #752 (Quantengeld A5, unten:
+15 Befunde und 5 Hinweise behoben, letzte Nachprüfung bei `session_01Y8yGduBWr1xyDyBM35txLk`)
+und #753 (Kern, Schritt 5a, andere Sitzung). #746: Prüfung und Nachprüfung gepostet, nichts offen.
 
 ## Aufträge des Betreibers
 
