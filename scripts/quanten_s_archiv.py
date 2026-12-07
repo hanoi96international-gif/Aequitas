@@ -1362,11 +1362,29 @@ def selbsttest():
     with open(os.path.join(wurzel_repo, NACHWEIS_WORKFLOW), encoding="utf-8") as f:
         soll(f'C1_VALIDATOR: "{C1_VALIDATOR}"' in f.read(), "C1 wie in quanten-s-nachweis.yml")
 
-    # Der Quelltext beider Dateien enthaelt kein unsichtbares Zeichen: Steuer-, Format- und
-    # Trennzeichen (etwa eines, das die Anzeige umdreht) stehen nur als Escape.
-    for datei in (os.path.abspath(__file__), os.path.join(wurzel_repo, "scripts", "test_quanten_s_archiv.py")):
-        with open(datei, encoding="utf-8") as f:
-            roh = [hex(ord(z)) for z in f.read() if not z.isprintable() and z not in "\n\t"]
+    # Quelltextwache: Skript, Test ohne Netz und Workflow enthalten kein unsichtbares
+    # Zeichen. Steuer-, Format- und Trennzeichen (etwa eines, das die Anzeige umdreht)
+    # stehen nur als Escape; erlaubt sind nur Zeilenumbruch und Tab. Gelesen wird ohne
+    # Umwandlung der Zeilenenden (newline=""), sonst wuerde jedes CR vorher zum
+    # Zeilenumbruch. Ein einzelnes CR beendet fuer Python die Zeile, und manche Anzeige
+    # schreibt den Code dahinter ueber einen Kommentar.
+    def unsichtbar(pfad):
+        with open(pfad, encoding="utf-8", newline="") as f:
+            return [hex(ord(z)) for z in f.read() if not z.isprintable() and z not in "\n\t"]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = os.path.join(tmp, "probe.py")
+        for name, inhalt, erwartet in (("gut", "a = 1  # cömmit\n\tb = 2\n", []),
+                                       ("CR", "a = 1  # x\rb = 2\n", ["0xd"]),
+                                       ("CRLF", "a = 1\r\nb = 2\n", ["0xd"]),
+                                       ("U+202E", "# " + chr(0x202E) + "x\n", ["0x202e"]),
+                                       ("U+FEFF", chr(0xFEFF) + "a = 1\n", ["0xfeff"])):
+            with open(probe, "w", encoding="utf-8", newline="") as f:
+                f.write(inhalt)
+            soll(unsichtbar(probe) == erwartet, f"Quelltextwache {name}: {unsichtbar(probe)}")
+    for datei in (os.path.abspath(__file__), os.path.join(wurzel_repo, "scripts", "test_quanten_s_archiv.py"),
+                  os.path.join(wurzel_repo, ".github", "workflows", "quanten-s-archiv.yml")):
+        roh = unsichtbar(datei)
         soll(not roh, f"{os.path.basename(datei)}: unsichtbare Zeichen {roh[:5]}")
 
     for f in fehler:
