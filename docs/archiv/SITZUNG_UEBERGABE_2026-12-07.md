@@ -43,3 +43,18 @@ Abschnitt Quantengeld.
   `2945c239`, CI grün, Nachprüfung dieses Commits ausstehend) und kollidierte seit #753 mit `main`.
   Weiter macht `session_011TNNxDUGS77JFhH9JFd9Cy` (Zweig `claude/quantengeld-uebergabe-b6lpdp`). Sie
   übernahm #757 als #758 per Merge, die Commits unverändert, und schloss #757 mit Verweis.
+- **#758 übernommen:** `session_011TNNxDUGS77JFhH9JFd9Cy` und ihre Prüfsitzung
+  `session_011TNNxD6v45dtswFAXpsCJK` fand `get_session` gegen 21:20 UTC nicht mehr. #758 war zuletzt
+  um 20:41 UTC geändert (Kopf `4c1af9ed`, CI 16 von 16 grün, Nachprüfung von Befund 1 angefragt).
+  Weiter macht `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`). Die
+  Nachprüfung am Kopf `4c1af9ed` machte `session_014qgGeHtobkdNv83UJS6QU8`, die Prüfsitzung von
+  #756 und #757 (Kommentar `7496829779` in #758: Befund 1 behoben, drei Hinweise). Die Sitzung
+  übernahm #758 als #759: Ihr Zweig zeigt auf den Kopf von #758 (dieselben Commits, ohne
+  Cherry-Pick), die Hinweise sind dort behoben, #758 ist mit Verweis geschlossen.
+- **„Not found“ heißt nicht sicher beendet:** `session_014qgGeHtobkdNv83UJS6QU8` stand ab etwa
+  18 Uhr am Nutzungslimit und ist seit 21:10 UTC wieder erreichbar. `session_011TNNxDUGS77JFhH9JFd9Cy`
+  meldete sie um 18:50 UTC als „not found“. Umgekehrt findet `get_session` aus den Sitzungen
+  `session_014…` die Sitzungen `session_011…` nicht.
+- **CI am 07.12.:** Die Läufe 47900284417 und 47900364066 (Kopf `cd6afdb1`, 19:22 UTC) blieben
+  ohne Job auf „queued“. Abbrechen lehnt GitHub ab, auch `force-cancel` (409, „not queued yet“).
+  Sie blockieren nichts; die Prüfungen gelten je Commit.

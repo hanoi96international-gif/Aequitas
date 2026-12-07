@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 20:41 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.).
-Offen: #758 (Quantengeld: Bauplan und Bau A3, Nachprüfung läuft). Kern-Sitzung #753: nicht erreichbar.
+Stand: 07.12.2026, 21:55 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.).
+Offen: #759 (Quantengeld A3, übernimmt #758, Nachprüfung läuft). Kern-Sitzung #753: nicht erreichbar.
 
 ## Aufträge des Betreibers
 
@@ -97,13 +97,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4); Plan: `UEBERGANG.md` 10. Seit 07.12.
-  `session_011TNNxDUGS77JFhH9JFd9Cy` (Zweig `claude/quantengeld-uebergabe-b6lpdp`), Prüfsitzung
-  `session_011TNNxD6v45dtswFAXpsCJK` (Antworten auch per `list_events`); frühere: Archiv 07.12.
-- **Offen: #758**, Bauplan A3 und, auf Wahl des Betreibers, Bau A3. Prüfung `7495379727`: Befund 1
-  in `45104ed` behoben, Nachprüfung angefragt. Merge erst ohne offenen Punkt und mit grüner CI am
-  letzten Kopf. Danach `quanten-s-archiv.yml` auf `main`, erst ohne `ablegen` (Lauf 44909811057; K,
-  Wurzel, Proben: Archiv bis 02.12., Lauf 44904131085), dann mit. **Frist 19.02.2027** (F7).
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4); Plan: `UEBERGANG.md` 10. Seit 07.12. abends
+  `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
+  `session_014qgGeHtobkdNv83UJS6QU8`; frühere und die Übernahme von #758: Archiv 07.12.
+- **Offen: #759** (übernimmt #758, dieselben Commits): Bauplan und Bau A3; die drei Hinweise der
+  Nachprüfung `7496829779` behoben, Nachprüfung angefragt. Nach dem Merge `quanten-s-archiv.yml`
+  auf `main` mit Lauf 44909811057 (K, Wurzel, Proben: Archiv bis 02.12., Lauf 44904131085), erst
+  ohne `ablegen` (Eingabe weglassen), dann mit (F7, am 07.12. bestätigt). **Frist 19.02.2027**.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -146,5 +146,5 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
   eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`;
   Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Sitzungen können
-  unerreichbar werden (Archiv vom 07.12.): Prüftexte darum sofort posten.
+  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Prüftexte sofort posten:
+  Sitzungen werden unerreichbar, und „not found“ heißt nicht sicher beendet (Archiv vom 07.12.).
