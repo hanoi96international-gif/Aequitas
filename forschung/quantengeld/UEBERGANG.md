@@ -261,9 +261,12 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 `a5acd868…ab0f`; Wurzel und Proben der Ausgabe voll ausgeschrieben in
 `docs/archiv/SITZUNG_UEBERGABE_bis_2026-12-02.md`, beim Lauf 44904131085).
 - Workflow `quanten-s-archiv.yml`, nur `workflow_dispatch`. Eingaben: Lauf, K, Wurzel, Proben
-  und `ablegen` (Vorgabe false). Streng geprüft (Lauf nur Ziffern; K, Wurzel und Proben genau
-  64 Hex-Zeichen) und nur über `env:` in die Shell, nie `${{ inputs.* }}` direkt in `run:`.
-  Actions per SHA gepinnt, `persist-credentials: false` beim Checkout.
+  und `ablegen` (Vorgabe false). Wurzel und Proben sind Pflicht, denn A3 verlangt
+  `wurzel_gegen == "kette"`. Streng geprüft: Lauf nur Ziffern (1 bis 20); K und Wurzel genau
+  64 Hex-Zeichen, klein; Proben genau zwei mal 64 Hex-Zeichen, klein, mit Komma getrennt
+  (`^[0-9a-f]{64},[0-9a-f]{64}$`, wie in `quanten-s-nachweis.yml`). Nur über `env:` in die
+  Shell, nie `${{ inputs.* }}` direkt in `run:`. Actions per SHA gepinnt,
+  `persist-credentials: false` beim Checkout.
 - Job 1 (`actions: read`, `contents: read`): Lauf per REST prüfen (Workflow
   `quanten-s-nachweis.yml`, grün), Artefakt `nachweis-K` laden (nicht verfallen, Größe
   begrenzt), `aequitasd` aus diesem Stand bauen und nachrechnen: die Datei unter
@@ -274,8 +277,9 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 - Job 2 (`needs:` Job 1, nur mit `ablegen`, `contents: write`): legt genau diese Dateien im
   Release `quanten-nachweise` ab (`make_latest` false), Namen aus dem geprüften K. Gibt es den
   Namen schon, wird nie überschrieben: gleich überspringen, anders abbrechen.
-- Prüflogik als Skript mit `--selbsttest` (Missbrauchstests), Schritt in `ci.yml`. Nach dem
-  Merge zuerst ein Lauf ohne Ablegen, dann ablegen.
+- Prüflogik als Skript mit `--selbsttest` (Missbrauchstests; bei den Proben auch eine einzelne
+  Probe, drei Proben, Großbuchstaben, Leerzeichen und Zeilenumbruch), Schritt in `ci.yml`. Nach
+  dem Merge zuerst ein Lauf ohne Ablegen, dann ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
 Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.

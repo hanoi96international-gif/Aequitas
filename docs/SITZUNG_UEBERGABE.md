@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 16:10 UTC. Gemergt am 07.12.: #747, #750 bis #752, #755 (mit SHA im Archiv
+Stand: 07.12.2026, 16:45 UTC. Gemergt am 07.12.: #747, #750 bis #752, #755 (mit SHA im Archiv
 vom 07.12.). Offen: #753 (Kern, Schritt 5a, andere Sitzung). Als Nächstes: Quantengeld A3.
 
 ## Aufträge des Betreibers
@@ -97,8 +97,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4). Plan: `UEBERGANG.md` 10. Prüfsitzung:
-  `session_011TNNxCY3s2mPsvnaQgXWVe`; Sitzungen bis 07.12.: Archiv vom 07.12.
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4). Plan: `UEBERGANG.md` 10. Seit 07.12. 16:15 UTC
+  `session_014qgGeFo5kYJJWpSuHqT5Zy` (Zweig `claude/quantengeld-uebergabe-offene-qungc7`),
+  Prüfsitzung `session_014qgGeHtobkdNv83UJS6QU8`. Frühere Sitzungen: Archiv vom 07.12.
 - **Als Nächstes A3** (F7). Ja zum öffentlichen Ablegen am 07.12.: „Ja Erlaubnis erteil für
   a3“. **Frist 19.02.2027.** Bauplan mit allen Sicherheitspunkten: `UEBERGANG.md` 10.
 
