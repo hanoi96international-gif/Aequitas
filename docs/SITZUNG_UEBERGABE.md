@@ -5,11 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 06.12.2026, 18:45 UTC. Offen nur #747 (Kern `ProduceBlock`, mit dieser
-Übergabe); sonst kein PR offen. #747: Prüfung und Nachprüfung gepostet, beide auf das Wort
-des Betreibers („Lösen und dann mergen“) behoben; zweite Nachprüfung, CI, mergen; dann 9.
-Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) von `session_01Y8yGduqNfhRn7AexcZ5VNr`
-holen und auf #746 posten (fehlte um 18:00 UTC), H7/H8 beheben.
+Stand: 07.12.2026, 07:10 UTC. Offen: #750 (Kern, Befunde aus #748, Quantengeld unten); in
+Aequitas-App, biometric, proof-server keiner. #747 ist gemergt (07.12., 06:49 UTC); weiter mit 9.
+Aus der Sitzung von #747 noch offen: Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) von
+`session_01Y8yGduqNfhRn7AexcZ5VNr` holen und auf #746 posten, H7/H8 beheben.
 
 ## Aufträge des Betreibers
 
@@ -57,8 +56,8 @@ holen und auf #746 posten (fehlte um 18:00 UTC), H7/H8 beheben.
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und
-Nachzug (#737), Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746). Je ein
-Kern-PR, in dieser Reihenfolge: `ProduceBlock` (#747), 9 (`goexit`), 5a bis 5c
+Nachzug (#737), Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), `ProduceBlock`
+(#747). Je ein Kern-PR, in dieser Reihenfolge: 9 (`goexit`), 5a bis 5c
 (`commit-neustart`, `-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom
 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
 weg; Patches an den Betreiber (D6), sonst neu bauen.
@@ -99,11 +98,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`; #748 gemergt
-  (`a39e2d0`). #749 offen (3. Nachprüfung): `UEBERGANG.md`, `uebergang.py`, Betreiberliste
-  A15, F1, F2, F7 bis F10. „Alles umsetzen wie es am besten ist“ (06.12.) auf den Plan
-  (`UEBERGANG.md` 10): A1 (#749), A2 (lokal fertig), A4, A5; A3 nur Entwurf bis zum Ja (F7).
-- #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge `main` nach #748.
+- `session_01Y8yGds4mEXFsMfvMt1ZZSP`, Zweig `claude/confident-goldberg-9rzgc6`. Gemergt: #748,
+  #749. Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A2 ist #750
+  (Befunde der Prüfung behoben, Nachprüfung). Lokal fertig, danach je ein PR: A5
+  (`leitung_pruefen.py`, `MESSPROTOKOLL.md`), A4 (`kasse.py`). A3 nur Entwurf bis zum Ja (F7).
 
 ## Angehalten (nicht weiterbauen)
 

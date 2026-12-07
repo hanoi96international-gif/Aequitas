@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -468,6 +469,33 @@ func TestQuantenSMessDatei(t *testing.T) {
 			t.Fatalf("%s angenommen", name)
 		}
 	}
+	// Hinter dem Objekt noch etwas ausser Leerraum: abgewiesen, und die Datei
+	// bleibt, wie sie ist (der passende Abschnitt davor wird nicht verbraucht).
+	// } und ] erkennt dec.More nicht, darum auch diese Faelle.
+	eins := `{"abschnitte":[{"u":"01","t":"01","y":"01","x":"01"}]}`
+	for name, s := range map[string]string{
+		"zweites Objekt":          eins + ` {"abschnitte":[]}`,
+		"Text dahinter":           eins + ` x`,
+		"geschweifte Klammer":     eins + `}`,
+		"eckige Klammer":          eins + `]`,
+		"Klammer und Text":        eins + `}irgendwas`,
+		"eckige Klammer und Text": eins + ` ]x`,
+		"null dahinter":           eins + ` null`,
+		"angefangenes Objekt":     eins + ` {`,
+	} {
+		os.WriteFile(p, []byte(s), 0o600)
+		if _, _, _, _, err := m.abschnitt([]int{0, 1}); err == nil || !strings.Contains(err.Error(), "unlesbar") {
+			t.Fatalf("%s: %v, erwartet unlesbar", name, err)
+		}
+		if nachher, _ := os.ReadFile(p); string(nachher) != s {
+			t.Fatalf("%s: Datei veraendert: %q", name, nachher)
+		}
+	}
+	// Nur Leerraum dahinter: angenommen.
+	os.WriteFile(p, []byte(eins+" \n\t\r\n"), 0o600)
+	if _, _, _, _, err := m.abschnitt([]int{0, 1}); err != nil {
+		t.Fatalf("Leerraum hinter dem Objekt: %v", err)
+	}
 	os.Remove(p)
 	if _, _, _, _, err := m.abschnitt([]int{0, 1}); err == nil {
 		t.Fatal("fehlende Datei angenommen")
@@ -477,7 +505,8 @@ func TestQuantenSMessDatei(t *testing.T) {
 // Grenze der Messdatei: genau quantenSMessDateiMax Byte werden gelesen, ein
 // Byte mehr wird abgewiesen. Eine sehr grosse Datei (8 GiB, duenn belegt)
 // wird nach der Grenze abgewiesen, statt den Speicher zu fuellen; ein Geraet
-// ohne Ende (/dev/zero) gar nicht erst gelesen.
+// ohne Ende (/dev/zero) und eine FIFO ohne Schreiber werden gar nicht erst
+// geoeffnet. Haengt ein Fall, wird der Test nach 30 s rot.
 func TestQuantenSMessDatei_Grenze(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "mess.json")
@@ -507,25 +536,103 @@ func TestQuantenSMessDatei_Grenze(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.Close()
+	fifo := filepath.Join(dir, "fifo.json")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, f := range []struct {
 		pfad, soll string
 	}{
 		{gross, "zu gross"},
 		{"/dev/zero", "keine gewoehnliche Datei"},
+		{fifo, "keine gewoehnliche Datei"},
 	} {
 		q := &quantenSMessDatei{pfad: f.pfad}
-		fertig := make(chan error, 1)
-		go func() {
+		err := qsmBinnen30s(t, f.pfad, func() error {
 			_, _, _, _, err := q.abschnitt([]int{0, 1})
-			fertig <- err
-		}()
+			return err
+		}, fifo)
+		if err == nil || !strings.Contains(err.Error(), f.soll) {
+			t.Fatalf("%s: %v, erwartet %q", f.pfad, err, f.soll)
+		}
+	}
+}
+
+// qsmBinnen30s: ruft f in einer eigenen Goroutine auf. Kehrt f nach 30 s
+// nicht zurueck, ist der Test rot. Vorher oeffnet die Wache fifo zum
+// Schreiben; das gibt einen Leser frei, der dort wartet. Dann wartet sie
+// hoechstens 5 s, bis f endet: Riefe f nach dem Ende des Tests noch
+// t.Errorf, braeche Go mit einer unklaren Meldung ab.
+func qsmBinnen30s(t *testing.T, name string, f func() error, fifo string) error {
+	t.Helper()
+	fertig := make(chan error, 1)
+	go func() { fertig <- f() }()
+	select {
+	case err := <-fertig:
+		return err
+	case <-time.After(30 * time.Second):
+		if w, err := os.OpenFile(fifo, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			w.Close()
+		}
 		select {
-		case err := <-fertig:
-			if err == nil || !strings.Contains(err.Error(), f.soll) {
-				t.Fatalf("%s: %v, erwartet %q", f.pfad, err, f.soll)
+		case <-fertig:
+		case <-time.After(5 * time.Second):
+		}
+		t.Fatalf("%s: nach 30 s noch nicht zurueck", name)
+		return nil
+	}
+}
+
+// Wettlauf zwischen der Pruefung des Aufrufers und dem Oeffnen: Liegt am
+// Pfad danach etwas anderes als die gepruefte gewoehnliche Datei, liest
+// quantenSMessLesen nichts und kehrt sofort zurueck, auch bei einer FIFO
+// ohne Schreiber. Beide Messquellen lesen ueber diese Funktion.
+func TestQuantenSMessLesen_Ausgetauscht(t *testing.T) {
+	dir := t.TempDir()
+	echt := filepath.Join(dir, "echt.json")
+	anders := filepath.Join(dir, "anders.json")
+	fifo := filepath.Join(dir, "fifo.json")
+	for _, p := range []string{echt, anders} {
+		if err := os.WriteFile(p, []byte(`{"abschnitte":[]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	infoEcht, err := os.Stat(echt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	infoFifo, err := os.Lstat(fifo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Gutfall: genau die gepruefte Datei, bis zur Grenze.
+	if roh, err := quantenSMessLesen(echt, infoEcht, 17); err != nil || string(roh) != `{"abschnitte":[]}` {
+		t.Fatalf("Gutfall: %q, %v", roh, err)
+	}
+	if _, err := quantenSMessLesen(echt, infoEcht, 16); err == nil || !strings.Contains(err.Error(), "zu gross") {
+		t.Fatalf("ein Byte ueber der Grenze: %v", err)
+	}
+	for _, f := range []struct {
+		name, pfad string
+		info       os.FileInfo
+	}{
+		{"FIFO nach der Pruefung", fifo, infoEcht},
+		{"andere Datei nach der Pruefung", anders, infoEcht},
+		{"Geraet nach der Pruefung", "/dev/zero", infoEcht},
+		{"FIFO ohne Pruefung des Aufrufers", fifo, infoFifo},
+	} {
+		err := qsmBinnen30s(t, f.name, func() error {
+			roh, err := quantenSMessLesen(f.pfad, f.info, quantenSMessEintragMax)
+			if err == nil {
+				t.Errorf("%s: %d Byte gelesen", f.name, len(roh))
 			}
-		case <-time.After(30 * time.Second):
-			t.Fatalf("%s: nach 30 s noch nicht abgewiesen", f.pfad)
+			return err
+		}, fifo)
+		if err == nil || !strings.Contains(err.Error(), "ausgetauscht") {
+			t.Fatalf("%s: %v, erwartet ausgetauscht", f.name, err)
 		}
 	}
 }

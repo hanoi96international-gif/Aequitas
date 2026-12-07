@@ -695,11 +695,12 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(ctx context.Context, reg *quan
 	// einziger Validator das ganze Geheimnis (Pruefauftrag W2, S8).
 	ansicht := map[string]interface{}{"k": k, "art": "s", "n": t.N, "t": t.T, "v": t.NVal, "tol": t.Tol, "inhaber": t.Inhaber,
 		"stellen": e.Stellen, "gebunden": t.D != nil, "gewaehlt": t.C != -1, "fehl": t.Fehl,
-		// Die Deckung (oeffentlich, steht in der Ausgabe): die App prueft damit,
-		// dass pfand_bindung ueber der Deckung liegt.
+		// Die Deckung (oeffentlich, steht in der Ausgabe), als Angabe fuer
+		// die App.
 		"deckung": t.Deckung,
 		// P3: was die Bindung ab dem Stichtag der Pfaender als Pfand nimmt
-		// (Deckung + 10 %) -- die App unterschreibt genau diesen Betrag.
+		// (Deckung + 10 %). Gibt ein Pfandgeber das Pfand, unterschreibt er
+		// genau diesen Betrag (quantenSIPfandNachricht).
 		"pfand_bindung": quantenSIPfandFuer(t.Deckung),
 		"wert_mikro":    quantenWert(e.Anteile, cs.quantenWMikroLocked(ctx, quantenWTopfAddr), reg.summeAnteile())}
 	// Stichprobe v2 (quanten_s_probe_v2.go): nur gesetzt, wenn der Token so

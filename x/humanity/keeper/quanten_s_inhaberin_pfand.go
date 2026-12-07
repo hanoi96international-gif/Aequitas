@@ -57,11 +57,12 @@ const (
 	quantenSIPfandHoechstens = quantenSLoseHoechstens
 )
 
-// quantenSIPfand: das Pfand einer Inhaberin zu einem Token K.
+// quantenSIPfand: das Pfand der Inhaberin (P3) zu einem Token K. Gezahlt hat
+// es die Inhaberin oder ein Pfandgeber (quantenSIPfandBindenLocked).
 type quantenSIPfand struct {
 	Betrag int64
-	Konto  string // die Inhaberin bei der Bindung
-	N      string // ihr Nullifier ("" = keiner)
+	Konto  string // wer das Pfand gezahlt hat (Inhaberin oder Pfandgeber)
+	N      string // dessen Nullifier ("" = keiner)
 	Ende   int64  // 0 = Token laeuft
 }
 
@@ -110,8 +111,10 @@ func quantenSIPfandFormen(m map[string]quantenSIPfand) []quantenSIPfandForm {
 
 // quantenSIPfandLesen: fail-closed. r traegt schon Token und Tote. Ein
 // laufendes Pfand (Ende 0) gehoert zu einem gebundenen Token, mit Betrag =
-// quantenSIPfandFuer(Deckung); sein Konto ist die Inhaberin oder ihr
-// Pfandgeber. Ein beendetes Pfand gehoert zu keinem lebenden Token.
+// quantenSIPfandFuer(Deckung). Sein Konto ist gedacht als das dessen, der
+// gezahlt hat (Inhaberin oder Pfandgeber); geprueft wird nur, dass es
+// kanonisch ist und keine Systemadresse. Ein beendetes Pfand gehoert zu
+// keinem lebenden Token.
 func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) (map[string]quantenSIPfand, error) {
 	if len(fs) > quantenSIPfandHoechstens {
 		return nil, fmt.Errorf("quanten_w: %d Pfaender der Inhaberinnen, hoechstens %d", len(fs), quantenSIPfandHoechstens)
@@ -124,7 +127,7 @@ func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) (map[stri
 		}
 		e := r.Token[f.K]
 		if f.Ende == 0 {
-			// Konto: die Inhaberin oder ihr Pfandgeber -- beides kanonisch, oben geprueft.
+			// Konto: oben nur auf die Form geprueft (kanonisch, keine Systemadresse).
 			if e == nil || e.token.D == nil || quantenSIPfandFuer(e.token.Deckung) != f.Betrag {
 				return nil, fmt.Errorf("quanten_w: Pfand der Inhaberin %s: kein gebundener Token dazu", f.K[:12])
 			}
@@ -149,11 +152,14 @@ func quantenSIPfandNachricht(pfandVon, K, inhaber string, betrag int64) string {
 // quantenSIPfandBindenLocked: R-P4 bei der Bindung (ab dem Stichtag). u traegt
 // schon das neue Register; das Pfand kommt dazu -- oder ein Befund.
 //
-// PFANDGEBER: Der Schluessel der Inhaberin ist je Token frisch (App) und hat
-// kein Guthaben. Darum darf ein anderes Konto -- die Menschen-Wallet der
-// Inhaberin -- das Pfand geben (q.PfandVon), mit eigener Unterschrift ueber
-// K, Inhaberin und Betrag (q.PfandSig). Dann gehoert das Pfand ihm: Konto und
-// Nullifier sind die des Pfandgebers, die Rueckgabe geht an ihn.
+// PFANDGEBER: Statt der Inhaberin darf ein anderes Konto das Pfand geben
+// (q.PfandVon), mit eigener Unterschrift ueber K, Inhaberin und Betrag
+// (q.PfandSig). Gedacht ist das fuer die Menschen-Wallet der Inhaberin, wenn
+// ihr Schluessel fuer diesen Token kein Guthaben hat. Geprueft wird nur: Das
+// Konto ist kanonisch, keine Systemadresse und nicht die Inhaberin selbst,
+// und die Unterschrift passt. Dann gehoert das Pfand ihm: Konto und Nullifier
+// sind die des Pfandgebers, die Rueckgabe geht an die Wallet seines
+// Nullifiers, ohne Nullifier an sein Konto (quantenSEmpfaengerLocked).
 func (cs *ChainState) quantenSIPfandBindenLocked(ctx context.Context, u *quantenWBescheid, q *QuantenWAngaben, wallet string, deckung int64) (quantenWBescheid, error) {
 	K := q.K
 	betrag := quantenSIPfandFuer(deckung)
