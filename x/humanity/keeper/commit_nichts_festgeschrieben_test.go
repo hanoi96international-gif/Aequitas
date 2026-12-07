@@ -3,7 +3,10 @@ package keeper
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"math/big"
+	"os"
 	"testing"
 
 	"github.com/lib/pq"
@@ -204,6 +207,38 @@ func TestVerteilung_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
 	kontoInDB(t, cs, atomicB, 0)
 }
 
+// chainBlocksSperren: ein Trigger verweigert jedes UPDATE auf chain_blocks.
+// MarkBlockReplayed scheitert damit in der Transaktion des Blocks, und
+// replayTransactions uebergeht den Fehler mit einer Warnung.
+func chainBlocksSperren(t *testing.T, cs *ChainState) {
+	t.Helper()
+	for _, q := range []string{
+		`CREATE OR REPLACE FUNCTION test_chain_blocks_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'chain_blocks gesperrt (Test)'; END $$`,
+		`DROP TRIGGER IF EXISTS test_chain_blocks_gesperrt ON chain_blocks`,
+		`CREATE TRIGGER test_chain_blocks_gesperrt BEFORE UPDATE ON chain_blocks FOR EACH STATEMENT EXECUTE FUNCTION test_chain_blocks_gesperrt()`,
+	} {
+		if _, err := cs.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		cs.db.Exec(`DROP TRIGGER IF EXISTS test_chain_blocks_gesperrt ON chain_blocks`)
+		cs.db.Exec(`DROP FUNCTION IF EXISTS test_chain_blocks_gesperrt()`)
+	})
+}
+
+// nachspielDAG: ein DAG, der Bloecke auf cs nachspielt.
+func nachspielDAG(cs *ChainState) *BlockDAG {
+	dag := newOrphanTestDAG()
+	dag.state = cs
+	dag.bootHeight = 0
+	dag.replayedBlocks = make(map[string]bool)
+	dag.replayFailures = make(map[string]replayFailureState)
+	dag.stateRootMismatches = map[string]int{}
+	dag.stateRootMismatchLastAt = map[string]int64{}
+	return dag
+}
+
 // Missbrauch (Nachspielen eines Peer-Blocks), ohne Eingriff in den Commit:
 // MarkBlockReplayed scheitert (ein Trigger verweigert jedes UPDATE auf
 // chain_blocks), und replayTransactions uebergeht den Fehler mit einer
@@ -223,26 +258,8 @@ func TestNachspielen_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs.mu.Unlock()
-	for _, q := range []string{
-		`CREATE OR REPLACE FUNCTION test_chain_blocks_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'chain_blocks gesperrt (Test)'; END $$`,
-		`DROP TRIGGER IF EXISTS test_chain_blocks_gesperrt ON chain_blocks`,
-		`CREATE TRIGGER test_chain_blocks_gesperrt BEFORE UPDATE ON chain_blocks FOR EACH STATEMENT EXECUTE FUNCTION test_chain_blocks_gesperrt()`,
-	} {
-		if _, err := cs.db.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Cleanup(func() {
-		cs.db.Exec(`DROP TRIGGER IF EXISTS test_chain_blocks_gesperrt ON chain_blocks`)
-		cs.db.Exec(`DROP FUNCTION IF EXISTS test_chain_blocks_gesperrt()`)
-	})
-	dag := newOrphanTestDAG()
-	dag.state = cs
-	dag.bootHeight = 0
-	dag.replayedBlocks = make(map[string]bool)
-	dag.replayFailures = make(map[string]replayFailureState)
-	dag.stateRootMismatches = map[string]int{}
-	dag.stateRootMismatchLastAt = map[string]int64{}
+	chainBlocksSperren(t, cs)
+	dag := nachspielDAG(cs)
 	block := &Block{Height: 1, Hash: "commit-ohne-wirkung-1",
 		Transactions: []Transaction{{Type: "transfer", Wallet: sender, To: empfaenger, Amount: 10}}}
 	code, _ := neustartMerken(t, cs)
@@ -272,4 +289,136 @@ func TestNachspielen_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
 	}
 	kontoInDB(t, cs, sender, 100)
 	kontoNichtInDB(t, cs, empfaenger)
+}
+
+// bioBeweisFuerTx: der gute Beweis aus testdata/bioverifier_v4_beweise.json
+// (bioverifier_beweis_test.go) in den Feldern von tx, dezimal wie in
+// verifyZKProof. Liefert den Nullifier, an den der Beweis gebunden ist
+// (pubSignals[1]).
+func bioBeweisFuerTx(t *testing.T, tx *Transaction) string {
+	t.Helper()
+	roh, err := os.ReadFile("testdata/bioverifier_v4_beweise.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Gut bioBeweis `json:"gut"`
+	}
+	if err := json.Unmarshal(roh, &f); err != nil {
+		t.Fatal(err)
+	}
+	var pA, pC, pub [2]string
+	var pB [2][2]string
+	for i, ziel := range []any{&pA, &pB, &pC, &pub} {
+		if err := json.Unmarshal(f.Gut[i], ziel); err != nil {
+			t.Fatalf("Fixtur Teil %d: %v", i, err)
+		}
+	}
+	dez := func(s string) string {
+		n, ok := new(big.Int).SetString(s, 0)
+		if !ok {
+			t.Fatalf("keine Zahl: %q", s)
+		}
+		return n.String()
+	}
+	tx.ProofA = []string{dez(pA[0]), dez(pA[1])}
+	tx.ProofB = [][]string{{dez(pB[0][0]), dez(pB[0][1])}, {dez(pB[1][0]), dez(pB[1][1])}}
+	tx.ProofC = []string{dez(pC[0]), dez(pC[1])}
+	tx.PubSignals = []string{dez(pub[0]), dez(pub[1])}
+	return tx.PubSignals[1]
+}
+
+// Missbrauch wie im Test davor, mit einer Registrierung im Block (Pruefung
+// von #753, H6): Der Block beansprucht einen Nullifier, mit einem echten
+// Beweis, den der BioVerifier der Kette prueft. Dann scheitert
+// MarkBlockReplayed, und der Commit schreibt sicher nichts fest. Der Zweig
+// errNichtFestgeschrieben gibt den Nullifier frei. Danach ist er weder im
+// Speicher noch in der Tabelle belegt, die Summe nullifierSetXOR steht wie
+// vorher, und die Wallet ist kein Mensch. Ohne die Freigabe bliebe er im
+// Speicher belegt, und eine Registrierung mit ihm gaelte als schon vergeben.
+func TestNachspielen_CommitOhneWirkungGibtNullifierFrei_RealDB(t *testing.T) {
+	// V7: Unter V8 verlangte das Nachspielen zusaetzlich die Unterschrift der
+	// Wallet (pruefeRegistrierungV8); um die geht es hier nicht.
+	zurueck := _setVertragForTest(&vertragKonfig{version: vertragVersionV7})
+	defer zurueck()
+	truncateDistTestTables(t)
+	cs := testKnoten(t, "unused-commit-ohne-wirkung-nullifier-test.json")
+	if !cs.useDB {
+		t.Fatal("expected a live PostgreSQL connection (cs.useDB == false) -- check DATABASE_URL")
+	}
+	evm, err := NewEVMEngine(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	EnsureContractsDeployed(evm, cs, "0x00000000000000000000000000000000000d0e01")
+	chainBlocksSperren(t, cs)
+	dag := nachspielDAG(cs)
+	dag.evm = evm
+
+	wallet := distTestAddr(323)
+	tx := Transaction{Type: "register_human", Wallet: wallet}
+	nullifier := bioBeweisFuerTx(t, &tx)
+	tx.Nullifier = nullifier
+	if cs.IsNullifierUsed(nullifier) {
+		t.Fatal("Testaufbau: der Nullifier ist schon vor dem Block belegt")
+	}
+	cs.mu.RLock()
+	summeVorher := cs.nullifierSetXOR
+	cs.mu.RUnlock()
+	block := &Block{Height: 1, Hash: "commit-ohne-wirkung-2", Transactions: []Transaction{tx}}
+	code, _ := neustartMerken(t, cs)
+	// Unmittelbar vor dem Commit (cs.mu haelt replayTransactions): Der Block
+	// hat den Nullifier beansprucht. Sonst prueft dieser Test die Freigabe
+	// nicht.
+	beansprucht := false
+	commits, gemeldet := commitBeobachten(t, func(*sql.Tx) {
+		cs.nullifiersMu.Lock()
+		_, beansprucht = cs.nullifiers[nullifier]
+		cs.nullifiersMu.Unlock()
+	})
+
+	if dag.replayTransactions(block, false) {
+		t.Fatal("Block als nachgespielt gemeldet, obwohl sein Commit nichts festschrieb")
+	}
+	if *commits != 1 {
+		t.Fatalf("Testaufbau: %d Commits, erwartet einer -- scheiterte der Block schon vor dem Commit?", *commits)
+	}
+	if !beansprucht {
+		t.Fatal("Testaufbau: der Block hat den Nullifier vor dem Commit nicht beansprucht")
+	}
+	if !errors.Is(*gemeldet, pq.ErrInFailedTransaction) {
+		t.Fatalf("Testaufbau: der Commit meldete %v, erwartet pq.ErrInFailedTransaction", *gemeldet)
+	}
+	if *code != -1 {
+		t.Fatalf("Neustart (Code %d), obwohl sicher nichts festgeschrieben ist", *code)
+	}
+	sperreFrei(t, cs)
+	if n := dag.replayMauer.abweisungen.Load(); n != 1 {
+		t.Fatalf("Replay-Mauer zaehlt %d Abweisungen, erwartet eine wie nach einem hardFailure", n)
+	}
+	if cs.IsNullifierUsed(nullifier) {
+		t.Fatal("Nullifier nach dem abgewiesenen Block belegt: eine Registrierung damit gaelte als schon vergeben")
+	}
+	cs.nullifiersMu.Lock()
+	_, imSpeicher := cs.nullifiers[nullifier]
+	cs.nullifiersMu.Unlock()
+	if imSpeicher {
+		t.Fatal("Nullifier steht nach dem abgewiesenen Block im Zwischenspeicher")
+	}
+	var zeilen int
+	if err := cs.db.QueryRow(`SELECT count(*) FROM nullifiers WHERE nullifier = $1`, nullifier).Scan(&zeilen); err != nil {
+		t.Fatal(err)
+	}
+	if zeilen != 0 {
+		t.Fatalf("%d Zeilen in nullifiers, obwohl nichts festgeschrieben wurde", zeilen)
+	}
+	cs.mu.RLock()
+	summeNachher := cs.nullifierSetXOR
+	cs.mu.RUnlock()
+	if summeNachher != summeVorher {
+		t.Fatal("nullifierSetXOR steht nach dem abgewiesenen Block anders als vorher")
+	}
+	if cs.IsHuman(wallet) {
+		t.Fatal("Wallet ist ein Mensch, obwohl der Block abgewiesen ist")
+	}
 }
