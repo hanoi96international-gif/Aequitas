@@ -301,8 +301,8 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
     das Ablegen, sonst bricht er ab.
   - Ein schon vorhandenes Tag nutzt GitHub beim Veröffentlichen, und `target_commitish` gilt
     dann nicht. Die Reihenfolge der Abfragen ist darum fest: zuerst das Release per Tag
-    (`releases/tags/quanten-s-nachweis-K`; ein veröffentlichtes Release führt zum
-    Dateivergleich oben, und der Lauf endet dort), dann `git/ref/tags/quanten-s-nachweis-K`
+    (`releases/tags/quanten-s-nachweis-K`: 200 führt zum Dateivergleich oben, und der Lauf
+    endet dort; 404 geht weiter), dann `git/ref/tags/quanten-s-nachweis-K`
     (nur 404 geht weiter; gibt es das Tag ohne veröffentlichtes Release, bricht er mit Meldung
     ab), dann die Suche nach einem Entwurf. Direkt vor dem Veröffentlichen fragt Job 2
     `git/ref/tags/…` noch einmal ab; wieder geht nur 404 weiter. Nach dem Veröffentlichen muss
@@ -316,6 +316,10 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
     (`target_commitish` ungleich `github.sha`, etwa weil `main` inzwischen weiter ist), bricht
     er mit klarer Meldung ab; dann löscht ein Mensch den Entwurf. Mehr als ein Entwurf mit
     diesem Tag: Abbruch.
+  - Bei jeder Abfrage sind nur die hier genannten Antworten geregelt; jede andere (etwa 403
+    oder 5xx) bricht mit Meldung ab. Für `releases/latest` heißt das: 200 wird geprüft, 404
+    heißt, es gibt kein latest. Die Abfrage des Tags nach dem Veröffentlichen wiederholt Job 2
+    bei 404 höchstens fünfmal, falls die API das neue Tag noch nicht kennt.
   - Zum Schluss lädt er beide Dateien über die öffentliche Adresse neu und vergleicht sie.
   - Ein Release je Token reicht für die Nachweise von Stufe 0 und den Anfang von Stufe 1. Für
     viele Token braucht das Archiv eine gebündelte Form; das gehört zu Schritt B3 (Tabelle
@@ -323,7 +327,9 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 - Prüflogik als Skript `scripts/quanten_s_archiv.py` mit `--selbsttest` (Missbrauchstests; bei
   den Proben auch eine einzelne Probe, drei Proben, Großbuchstaben, Leerzeichen und
   Zeilenumbruch; beim Fortsetzen auch ein Entwurf auf einem anderen Commit; nach dem
-  Veröffentlichen ein Tag auf einem anderen Commit), Schritt in `ci.yml`. Nach dem Merge
+  Veröffentlichen ein Tag auf einem anderen Commit), Schritt in `ci.yml`. Dazu ein Test ohne
+  Netz, der den Ablauf von Job 2 aus dem Workflow gegen eine nachgestellte API laufen lässt:
+  Gutfall, Fortsetzen, jede Abbruchstelle, auch Antworten wie 403 und 5xx. Nach dem Merge
   zuerst ein Lauf ohne Ablegen, dann ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
