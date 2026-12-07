@@ -1494,8 +1494,12 @@ func (cs *ChainState) flushWALNowGesperrt() {
 const walRecoveryFloorKey = "wal_recovery_floor_seq"
 
 // markWALSupersededByStateReplacement records the WAL's current head sequence
-// as a permanent recovery floor. Call it from EVERY path that replaces
-// chain_accounts wholesale (snapshot import, authoritative resync).
+// as a permanent recovery floor, in a transaction of its own. Every path that
+// replaces chain_accounts wholesale needs that floor: snapshot import and
+// authoritative resync write it inside their replacing transaction
+// (walKopfFuerBoden, walBodenSetzen), so it cannot go missing if the process
+// dies right after their commit. This function serves the deliberate discard
+// of a WAL remainder (AEQUITAS_WAL_REST_VERWERFEN, wal_rest.go).
 //
 // FIX (P0, 2026-07-25 night — live state corruption on Contabo2, the one node
 // running the WAL fast path): recoverFromWAL's idempotency test is per
@@ -1529,55 +1533,93 @@ func (cs *ChainState) markWALSupersededByStateReplacement() {
 	if cs.db == nil {
 		return
 	}
-	head := uint64(0)
-	if cs.wal != nil {
-		head = cs.wal.HeadSeq()
-	} else {
-		// WAL not open in this process (disabled, or a boot-time resync that
-		// runs before initWALIfEnabled): read the head straight off the file,
-		// so the floor still covers everything already written to it.
-		path := os.Getenv("AEQUITAS_WAL_PATH")
-		if path == "" {
-			path = "aequitas_transfers.wal"
-		}
-		if _, err := os.Stat(path); err != nil {
-			// No WAL file at all (or not readable right now) — nothing to
-			// fence off, und NICHTS verwerfen: ein Stat-Fehler ist auch ein
-			// nicht eingehaengtes Volume oder fehlende Rechte. Die Datei kann
-			// wieder auftauchen; ohne wal_seq und Boden wendete der naechste
-			// Start dann alles doppelt an (Pruefung #332, 2. Durchgang,
-			// LOW-A). Eine wirklich neue Datei faengt die Startsperre ab
-			// (walVermerkeStimmigMitDatei); VERWERFEN laeuft dann ueber die
-			// leere Datei unten.
-			fmt.Printf("[WAL] ⚠ %s nicht lesbar (%v) -- kein Boden gesetzt, nichts verworfen\n", path, err)
-			return
-		}
-		if _, _, err := wal.ReplayFile(path, func(entry wal.Entry) error {
-			if entry.Seq > head {
-				head = entry.Seq
-			}
-			return nil
-		}); err != nil {
-			fmt.Printf("[WAL] ⚠ could not read %s to record a recovery floor after state replacement: %v — a later WAL recovery may re-apply superseded records\n", path, err)
-			return
-		}
-	}
-	if head == 0 {
-		// Leere Datei: kein Boden noetig, aber fremde Vermerke weg (Pruefung
-		// #332, LOW-4 -- sonst sperrten sie jeden Start).
-		if err := cs.walVermerkeVerwerfen(0); err != nil {
-			fmt.Printf("[WAL] ⚠ Ausgangsvermerke nicht verworfen: %v\n", err)
-		}
+	head, ok, err := cs.walKopfFuerBoden()
+	if err != nil {
+		fmt.Printf("[WAL] ⚠ %v — a later WAL recovery may re-apply superseded records\n", err)
 		return
 	}
-	if err := cs.setConfigValueDB(walRecoveryFloorKey, strconv.FormatUint(head, 10)); err != nil {
+	if !ok {
+		return
+	}
+	tx, err := cs.db.Begin()
+	if err != nil {
 		fmt.Printf("[WAL] ⚠ could not persist recovery floor %d: %v\n", head, err)
 		return
 	}
-	if err := cs.walVermerkeVerwerfen(head); err != nil {
-		fmt.Printf("[WAL] ⚠ Ausgangsvermerke bis %d nicht verworfen: %v\n", head, err)
+	if err := walBodenSetzen(tx, head); err != nil {
+		tx.Rollback()
+		fmt.Printf("[WAL] ⚠ %v\n", err)
+		return
 	}
-	fmt.Printf("[WAL] ✓ Recovery floor set to seq %d — account state was just replaced wholesale, so every WAL record up to that point is superseded and will never be replayed again\n", head)
+	if err := tx.Commit(); err != nil {
+		fmt.Printf("[WAL] ⚠ could not persist recovery floor %d: %v\n", head, err)
+		return
+	}
+	walBodenMelden(head)
+}
+
+// walKopfFuerBoden: der Kopf des WAL fuer die Untergrenze nach einem
+// Zustandsersatz. Ist das WAL in diesem Prozess offen, sein Kopf; sonst (das
+// WAL ist aus, oder ein Resync beim Start laeuft vor initWALIfEnabled) der
+// hoechste Satz der Datei, damit der Boden alles deckt, was schon darin
+// steht.
+//
+// ok == false: Die Datei ist nicht lesbar (os.Stat scheitert). Dann gibt es
+// keinen Boden, und nichts wird verworfen: Ein Stat-Fehler ist auch ein nicht
+// eingehaengtes Volume oder fehlende Rechte. Die Datei kann wieder auftauchen;
+// ohne wal_seq und Boden wendete der naechste Start dann alles doppelt an
+// (Pruefung #332, 2. Durchgang, LOW-A). Eine wirklich neue Datei faengt die
+// Startsperre ab (walVermerkeStimmigMitDatei); VERWERFEN laeuft dann ueber die
+// leere Datei (Kopf 0).
+//
+// err: Die Datei ist da, laesst sich aber nicht oeffnen. Import und Resync
+// ersetzen dann nichts.
+func (cs *ChainState) walKopfFuerBoden() (head uint64, ok bool, err error) {
+	if cs.wal != nil {
+		return cs.wal.HeadSeq(), true, nil
+	}
+	path := os.Getenv("AEQUITAS_WAL_PATH")
+	if path == "" {
+		path = "aequitas_transfers.wal"
+	}
+	if _, statErr := os.Stat(path); statErr != nil {
+		fmt.Printf("[WAL] ⚠ %s nicht lesbar (%v) -- kein Boden gesetzt, nichts verworfen\n", path, statErr)
+		return 0, false, nil
+	}
+	if _, _, err := wal.ReplayFile(path, func(entry wal.Entry) error {
+		if entry.Seq > head {
+			head = entry.Seq
+		}
+		return nil
+	}); err != nil {
+		return 0, false, fmt.Errorf("could not read %s to record a recovery floor after state replacement: %w", path, err)
+	}
+	return head, true, nil
+}
+
+// walBodenSetzen: die Untergrenze head in ex schreiben, bei Import und Resync
+// in der Transaktion ihres Ersatzes. Kopf 0 (leere Datei): kein Boden noetig,
+// aber fremde Vermerke weg (Pruefung #332, LOW-4 -- sonst sperrten sie jeden
+// Start). Sonst wal_recovery_floor_seq auf head und die Vermerke bis head weg
+// (walVermerkeVerwerfenIn).
+func walBodenSetzen(ex sqlExecutor, head uint64) error {
+	if head > 0 {
+		if _, err := ex.Exec(`INSERT INTO chain_config (key, value) VALUES ($1, $2)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, walRecoveryFloorKey, strconv.FormatUint(head, 10)); err != nil {
+			return fmt.Errorf("could not persist recovery floor %d: %w", head, err)
+		}
+	}
+	if err := walVermerkeVerwerfenIn(ex, head); err != nil {
+		return fmt.Errorf("Ausgangsvermerke bis %d nicht verworfen: %w", head, err)
+	}
+	return nil
+}
+
+// walBodenMelden: die Meldung, sobald der Boden festgeschrieben ist.
+func walBodenMelden(head uint64) {
+	if head > 0 {
+		fmt.Printf("[WAL] ✓ Recovery floor set to seq %d — account state was just replaced wholesale, so every WAL record up to that point is superseded and will never be replayed again\n", head)
+	}
 }
 
 // walRecoveryFloor reads the floor recorded by
