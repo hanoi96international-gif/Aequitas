@@ -273,9 +273,12 @@ def anteil_oben(p: float, n: float, ziel: float) -> float:
     Bisektion mu h(delta) = L und nimmt das obere Ende. An der Grenze geben
     beide dasselbe delta: nu faellt mit n, und nu n waechst mit n.
 
-    Ist die Schranke nicht endlich (3 L / mu laeuft ueber, also mu unter etwa
-    4e-307; p ist unendlich; p oder n ist keine Zahl), wirft sie ValueError
-    statt inf oder nan zurueckzugeben."""
+    Ist n nicht positiv oder keine Zahl, wirft sie ValueError, auch bei p = 0.
+    Ebenso, wenn die Schranke nicht endlich ist (3 L / mu laeuft ueber, also
+    mu unter etwa 4e-307; p ist unendlich oder keine Zahl): ValueError statt
+    inf oder nan."""
+    if not n > 0:
+        raise ValueError(f"anteil_oben: n = {n} ist nicht positiv")
     if p <= 0:
         return 0.0
     mu = p * n
@@ -525,10 +528,12 @@ def selbsttest() -> bool:
                 return True
             return False
 
-        # Ohne endliche Schranke (mu unter etwa 4e-307; p unendlich; p oder n
-        # keine Zahl) wirft anteil_oben ValueError statt inf oder nan; bei
+        # n nicht positiv (auch bei p = 0) oder keine endliche Schranke (mu
+        # unter etwa 4e-307; p unendlich; p oder n keine Zahl): anteil_oben
+        # wirft ValueError statt inf, nan oder einer Division durch 0. Bei
         # mu = 1e-306 ist sie noch endlich.
-        for p_, n_ in ((1e-300, 1e-10), (float("inf"), 1e6), (float("nan"), 1e6), (1e-3, float("nan"))):
+        for p_, n_ in ((0.0, 0), (1e-3, 0), (1e-3, -5), (1e-300, 1e-10), (float("inf"), 1e6), (float("nan"), 1e6),
+                       (1e-3, float("nan"))):
             soll(wirft_wert(lambda: anteil_oben(p_, n_, zf)), f"anteil_oben({p_}, {n_}) muss ValueError werfen")
         soll(math.isfinite(anteil_oben(1e-300, 1e-6, zf)), "anteil_oben bei mu = 1e-306 endlich")
         # nu faellt mit n, nu n waechst mit n -- auch ueber die Grenze bei p n = 19,46.
