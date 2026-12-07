@@ -300,7 +300,10 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
   403).
   - Gibt es das Release schon (auch von einem früheren Lauf auf einem älteren Commit), wird
     nie überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf
-    das Ablegen, sonst bricht er ab.
+    das Ablegen, sonst bricht er ab. Er holt aber die Prüfungen nach dem Veröffentlichen nach
+    (unten): Das Tag zeigt auf `target_commitish` des Releases (ein 40-stelliger SHA, sonst
+    Abbruch für einen Menschen), `releases/latest` ist kein Nachweis-Release, und der
+    öffentliche Abruf ist gleich. So verdeckt eine Wiederholung keinen früheren Abbruch.
   - Ein schon vorhandenes Tag nutzt GitHub beim Veröffentlichen, und `target_commitish` gilt
     dann nicht. Die Reihenfolge der Abfragen ist darum fest: zuerst das Release per Tag
     (`releases/tags/quanten-s-nachweis-K`: 200 führt zum Dateivergleich oben, und der Lauf

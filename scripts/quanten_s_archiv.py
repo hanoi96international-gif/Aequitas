@@ -738,9 +738,36 @@ def release_text(k, lauf, head_sha, commit, lauf_id, wurzel, proben, bericht, sh
     ])
 
 
+def nachpruefen(netz, repo, tag, commit, namen, dateien, abstand):
+    """Die Pruefungen nach dem Veroeffentlichen, auch fuer ein schon
+    veroeffentlichtes Release: Das Tag zeigt auf commit (die API kennt es
+    vielleicht kurz noch nicht), releases/latest ist kein Nachweis-Release,
+    und jede Datei ist ueber die oeffentliche Adresse gleich abrufbar (ohne
+    Token)."""
+    for versuch in range(1, TAG_VERSUCHE + 1):
+        status, roh = netz.api_json("GET", f"/repos/{repo}/git/ref/tags/{tag}")
+        if status == 200:
+            tag_pruefen(json_lesen(roh, "Tag"), tag, commit)
+            break
+        if status != 404 or versuch == TAG_VERSUCHE:
+            raise Abbruch(f"Tag nach dem Veroeffentlichen: HTTP {status}")
+        time.sleep(abstand)
+    status, roh = netz.api_json("GET", f"/repos/{repo}/releases/latest")
+    if status == 200:
+        latest_pruefen(json_lesen(roh, "latest"))
+    elif status != 404:
+        raise Abbruch(f"releases/latest: HTTP {status}")
+    for n in namen:
+        url = f"{netz.oeffentlich}/{repo}/releases/download/{tag}/{n}"
+        status, roh = netz.anfrage("GET", url, grenze=len(dateien[n]), annehmen="application/octet-stream")
+        if status != 200 or sha256(roh) != sha256(dateien[n]):
+            raise Abbruch(f"{n}: oeffentlich nicht gleich abrufbar (HTTP {status})")
+
+
 def ablegen(netz, repo, lauf, k, wurzel, proben, commit, lauf_id, head_sha, sha_n, sha_b, abstand=TAG_ABSTAND):
-    """Job 2. Gibt "gleich" (schon abgelegt, gleiche Dateien) oder "abgelegt"
-    zurueck. Die Reihenfolge der Abfragen steht in UEBERGANG.md 10 (Bauplan A3)."""
+    """Job 2. Gibt "gleich" (schon abgelegt, gleiche Dateien, die Pruefungen
+    nach dem Veroeffentlichen bestanden) oder "abgelegt" zurueck. Die
+    Reihenfolge der Abfragen steht in UEBERGANG.md 10 (Bauplan A3)."""
     tag = TAG_PRAEFIX + k
     name_n, name_b = dateinamen(k)
     daten = artefakt_laden(netz, repo, lauf_id, f"archiv-{k}")
@@ -750,12 +777,19 @@ def ablegen(netz, repo, lauf, k, wurzel, proben, commit, lauf_id, head_sha, sha_
     nachweis = nachweis_pruefen(dateien[name_n], k)
     bericht = bericht_pruefen(json_lesen(dateien[name_b], "Bericht"), k, wurzel, proben.split(","), nachweis["n"])
 
-    # 1. Schon veroeffentlicht? Dann nur vergleichen, nie ueberschreiben.
+    # 1. Schon veroeffentlicht (vielleicht von einem frueheren Lauf auf einem
+    #    aelteren Commit)? Dann nie ueberschreiben: beide Dateien vergleichen
+    #    und die Pruefungen nach dem Veroeffentlichen (7. bis 9.) nachholen,
+    #    mit dem Commit, auf den das Release zeigt.
     status, roh = netz.api_json("GET", f"/repos/{repo}/releases/tags/{tag}")
     if status == 200:
         rel = release_pruefen(json_lesen(roh, "Release"), tag, None, entwurf=False)
         for name, aid in dateien_pruefen(rel.get("assets"), dateien, vollstaendig=True).items():
             datei_vergleichen(netz, repo, aid, name, dateien[name])
+        frueher = rel.get("target_commitish")
+        if not isinstance(frueher, str) or not SHA40_RE.fullmatch(frueher):
+            raise Abbruch("Release: target_commitish ist kein Commit (ein Mensch prueft es)")
+        nachpruefen(netz, repo, tag, frueher, (name_n, name_b), dateien, abstand)
         return "gleich"
     if status != 404:
         raise Abbruch(f"releases/tags: HTTP {status}")
@@ -797,27 +831,9 @@ def ablegen(netz, repo, lauf, k, wurzel, proben, commit, lauf_id, head_sha, sha_
         "draft": False, "make_latest": "false"})
     if release_pruefen(erwarte(status, roh, 200, "Veroeffentlichen"), tag, commit, entwurf=False)["id"] != rid:
         raise Abbruch("Veroeffentlichen: anderes Release")
-    # 7. Das Tag zeigt auf diesen Commit (die API kennt es vielleicht kurz noch nicht).
-    for versuch in range(1, TAG_VERSUCHE + 1):
-        status, roh = netz.api_json("GET", f"/repos/{repo}/git/ref/tags/{tag}")
-        if status == 200:
-            tag_pruefen(json_lesen(roh, "Tag"), tag, commit)
-            break
-        if status != 404 or versuch == TAG_VERSUCHE:
-            raise Abbruch(f"Tag nach dem Veroeffentlichen: HTTP {status}")
-        time.sleep(abstand)
-    # 8. latest ist kein Nachweis-Release.
-    status, roh = netz.api_json("GET", f"/repos/{repo}/releases/latest")
-    if status == 200:
-        latest_pruefen(json_lesen(roh, "latest"))
-    elif status != 404:
-        raise Abbruch(f"releases/latest: HTTP {status}")
-    # 9. Ueber die oeffentliche Adresse neu laden und vergleichen (ohne Token).
-    for n in (name_n, name_b):
-        url = f"{netz.oeffentlich}/{repo}/releases/download/{tag}/{n}"
-        status, roh = netz.anfrage("GET", url, grenze=len(dateien[n]), annehmen="application/octet-stream")
-        if status != 200 or sha256(roh) != sha256(dateien[n]):
-            raise Abbruch(f"{n}: oeffentlich nicht gleich abrufbar (HTTP {status})")
+    # 7. Das Tag zeigt auf diesen Commit, 8. latest ist kein Nachweis-Release,
+    # 9. ueber die oeffentliche Adresse gleich abrufbar.
+    nachpruefen(netz, repo, tag, commit, (name_n, name_b), dateien, abstand)
     return "abgelegt"
 
 

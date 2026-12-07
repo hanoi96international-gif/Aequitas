@@ -613,8 +613,35 @@ def main():
     def setze(**feld):
         return lambda lage: lage.__dict__.update(feld)
 
+    def frueher_abgelegt(**tag):
+        """Ein frueherer Lauf (Commit e...e) hat veroeffentlicht; tag aendert sein Tag."""
+        def f(lage):
+            lage.release(False, "e" * 40, archiv)
+            lage.tags[TAG].update(tag)
+        return f
+
+    def nachgeprueft(lage):
+        """Nichts geschrieben, aber Tag, latest und beide oeffentlichen Dateien abgefragt."""
+        oeffentlich = {a[2] for a in lage.anfragen if a[0] == "fremd" and "/releases/download/" in a[2]}
+        return (nichts_geschrieben(lage) and lage.git_ref_abfragen == 1 and len(oeffentlich) == 2
+                and any(a[0] == "api" and a[2].endswith("/releases/latest") for a in lage.anfragen))
+
     faelle = (
-        ("schon abgelegt, gleich", lambda l: l.release(False, "e" * 40, archiv), 0, nichts_geschrieben),
+        ("schon abgelegt, gleich", lambda l: l.release(False, "e" * 40, archiv), 0, nachgeprueft),
+        # Schon veroeffentlicht: die Pruefungen nach dem Veroeffentlichen gelten auch hier,
+        # mit dem Commit, auf den das Release zeigt.
+        ("schon abgelegt, Tag auf anderem Commit", frueher_abgelegt(sha="d" * 40), 1, nichts_geschrieben),
+        ("schon abgelegt, Tag annotiert", frueher_abgelegt(typ="tag"), 1, nichts_geschrieben),
+        ("schon abgelegt, ohne Tag", lambda l: (l.release(False, "e" * 40, archiv), l.tags.clear()), 1,
+         lambda l: nichts_geschrieben(l) and l.git_ref_abfragen == 5),
+        ("schon abgelegt, Release zeigt auf einen Zweig", lambda l: l.release(False, "main", archiv), 1,
+         lambda l: nichts_geschrieben(l) and l.git_ref_abfragen == 0),
+        ("schon abgelegt, latest ist ein Nachweis", mehrere(frueher_abgelegt(), setze(latest="nachweis")), 1,
+         nichts_geschrieben),
+        ("schon abgelegt, 403 bei latest", mehrere(frueher_abgelegt(), stoerung("latest", 403)), 1,
+         nichts_geschrieben),
+        ("schon abgelegt, oeffentlich anders", mehrere(frueher_abgelegt(), setze(oeffentlich="anders")), 1,
+         nichts_geschrieben),
         ("schon abgelegt, anders", lambda l: l.release(False, COMMIT, anders), 1, nichts_geschrieben),
         ("schon abgelegt, unvollstaendig", lambda l: l.release(False, COMMIT, nur_n), 1, nichts_geschrieben),
         ("Tag ohne Release", lambda l: l.tags.__setitem__(TAG, {"typ": "commit", "sha": COMMIT, "verzoegert": 0}),
