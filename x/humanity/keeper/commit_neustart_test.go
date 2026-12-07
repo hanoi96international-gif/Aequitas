@@ -251,14 +251,18 @@ var commitRuecknahmen = map[string]bool{
 // (snapshotForRollbackLocked), haelt cs.mu und veraendert den Speicher vor
 // dem Commit. Er committet nur ueber commitOderNeustart, nie direkt ueber
 // Commit oder txCommit, und nach dem Commit steht kein Zurueckrollen und
-// keine Freigabe eines Nullifiers. Als Commit gilt ein Aufruf von
-// commitOderNeustart oder einer lokalen Funktion, die es ruft
-// (commitOrRollback in replayTransactions), ausser mit dem Argument false.
-// txCommit ruft nur commitOderNeustart, und nur Tests weisen es neu zu.
+// keine Freigabe eines Nullifiers, ausser im Rumpf eines
+// `if errors.Is(…, errNichtFestgeschrieben)`: Dort ist sicher, dass der
+// Commit nichts festschrieb. Die drei Aufrufer von commitOderNeustart haben
+// einen solchen Zweig. Als Commit gilt ein Aufruf von commitOderNeustart oder
+// einer lokalen Funktion, die es ruft (commitOrRollback in
+// replayTransactions), ausser mit dem Argument false. txCommit ruft nur
+// commitOderNeustart, und nur Tests weisen es neu zu.
 //
 // Die Pruefung liest Stellen im Quelltext, keine Wege: Ein Zurueckrollen, das
 // vor dem Commit steht und erst danach laeuft (etwa in einem defer), faende
-// sie nicht.
+// sie nicht, und ob der Fehler im Zweig der des Commits ist, prueft sie
+// nicht (das tun die Tests in commit_nichts_festgeschrieben_test.go).
 func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 	dateien, err := filepath.Glob("*.go")
 	if err != nil {
@@ -266,6 +270,7 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 	}
 	var funde []string
 	ueberHelfer := map[string]bool{}
+	mitZweig := map[string]bool{}
 	for _, datei := range dateien {
 		if strings.HasSuffix(datei, "_test.go") {
 			continue
@@ -356,8 +361,10 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 				continue
 			}
 			ueberHelfer[name] = true
+			zweige := nichtFestgeschriebenZweige(fd.Body)
+			mitZweig[name] = len(zweige) > 0
 			for _, a := range aufrufe {
-				if commitRuecknahmen[a.name] && a.pos > commitPos {
+				if commitRuecknahmen[a.name] && a.pos > commitPos && !innerhalbVon(zweige, a.pos) {
 					funde = append(funde, fs.Position(a.pos).String()+": "+name+" ruft "+a.name+" nach dem Commit -- sein Ausgang kann unbekannt sein")
 				}
 			}
@@ -371,7 +378,48 @@ func TestSchnappschuss_CommitNurUeberCommitOderNeustart(t *testing.T) {
 		if !ueberHelfer[n] {
 			t.Errorf("%s committet nicht (mehr) ueber commitOderNeustart -- liest die Pruefung noch die richtige Stelle?", n)
 		}
+		if !mitZweig[n] {
+			t.Errorf("%s hat keinen Zweig errors.Is(…, errNichtFestgeschrieben) -- nach einem Commit, der sicher nichts festschrieb, bliebe der Speicher veraendert", n)
+		}
 	}
+}
+
+// nichtFestgeschriebenZweige: die Ruempfe der if-Anweisungen in body mit der
+// Bedingung errors.Is(x, errNichtFestgeschrieben), genau so geschrieben.
+func nichtFestgeschriebenZweige(body ast.Node) []*ast.BlockStmt {
+	var zweige []*ast.BlockStmt
+	ast.Inspect(body, func(n ast.Node) bool {
+		is, ok := n.(*ast.IfStmt)
+		if !ok {
+			return true
+		}
+		c, ok := is.Cond.(*ast.CallExpr)
+		if !ok || len(c.Args) != 2 {
+			return true
+		}
+		sel, ok := c.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Is" {
+			return true
+		}
+		if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "errors" {
+			return true
+		}
+		if id, ok := c.Args[1].(*ast.Ident); ok && id.Name == "errNichtFestgeschrieben" {
+			zweige = append(zweige, is.Body)
+		}
+		return true
+	})
+	return zweige
+}
+
+// innerhalbVon: pos liegt in einem der Bloecke.
+func innerhalbVon(bloecke []*ast.BlockStmt, pos token.Pos) bool {
+	for _, b := range bloecke {
+		if b.Pos() <= pos && pos < b.End() {
+			return true
+		}
+	}
+	return false
 }
 
 // ruftFunktion: body enthaelt einen Aufruf der Funktion name.

@@ -2,9 +2,12 @@ package keeper
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
+
+	"github.com/lib/pq"
 )
 
 // atomicAbschluss: was runAtomicWithOutbox und
@@ -30,9 +33,11 @@ type atomicAbschluss struct {
 	snap     *blockRollbackSnapshot
 	gesperrt bool
 	// imCommit: vom Commit (commitOderNeustart) bis zum Ende seiner
-	// Behandlung. Paniert es hier (im Treiber, oder nach einem gescheiterten
-	// Commit vor dem Neustart), ist der Ausgang der Transaktion unbekannt --
-	// Neustart (Pruefung #339).
+	// Behandlung. Paniert es hier, startet der Knoten neu (Pruefung #339):
+	// im Treiber oder nach einem gescheiterten Commit vor dem Neustart ist
+	// der Ausgang der Transaktion unbekannt, beim Zurueckrollen nach einem
+	// Commit, der sicher nichts festschrieb (errNichtFestgeschrieben), ist
+	// der Speicher halb zurueckgerollt.
 	imCommit bool
 	// abgeschlossen: tx.Commit ist gelungen; die Datenbank traegt den neuen
 	// Stand, der Speicher auch -- nichts zurueckrollen.
@@ -97,7 +102,8 @@ func (a *atomicAbschluss) zurueckrollen() (ok bool) {
 // runAtomicDistributionWithOutbox nach einem Fehler, replayTransactions nach
 // einem hardFailure oder einem Fehler beim Kontenschreiben. Der Aufrufer hat
 // die Transaktion schon zurueckgerollt und haelt cs.mu. Nach einem
-// gescheiterten Commit rollt niemand zurueck (commitOderNeustart).
+// gescheiterten Commit rollt nur zurueck, wem commitOderNeustart meldet, dass
+// sicher nichts festgeschrieben ist (errNichtFestgeschrieben).
 //
 // restoreFromRollbackLocked setzt den Speicher auf den Schnappschuss und
 // schreibt die alten Werte noch einmal in die Datenbank. Scheitert das (ein
@@ -123,28 +129,48 @@ func (cs *ChainState) zurueckrollenOderNeustart(snap *blockRollbackSnapshot, wo 
 // Datenbank geschah und trotzdem einen Fehler meldet).
 var txCommit = (*sql.Tx).Commit
 
+// errNichtFestgeschrieben: commitOderNeustart meldet einen Commit, der sicher
+// nichts festgeschrieben hat. Der Aufrufer rollt dann zurueck wie bei einem
+// Fehler vor dem Commit.
+var errNichtFestgeschrieben = errors.New("commit: nichts festgeschrieben")
+
 // commitOderNeustart: der Commit eines Vorgangs unter cs.mu, der den Speicher
 // schon veraendert hat (runAtomicWithOutbox, runAtomicDistributionWithOutbox,
 // replayTransactions). Der Aufrufer haelt cs.mu.
 //
-// Meldet der Commit einen Fehler, ist sein Ausgang unbekannt: Reisst etwa die
-// Verbindung ab, nachdem die Datenbank festgeschrieben hat, kommt der Fehler
-// trotzdem. Ein Zurueckrollen schriebe dann den alten Stand ueber den
-// festgeschriebenen, und eine Versionspruefung haben dabei nur Kontozeilen:
-// Neue Konten loeschte es aus chain_accounts, Werte in chain_config setzte es
-// zurueck. Die Datenbank truege einen Mischstand, den der naechste Start
-// laedt (Pruefung von #712, Befund 1). Deshalb startet der Knoten sofort neu,
-// unter der gehaltenen Sperre und ohne Speicher oder Datenbank anzufassen.
-// Danach kommt der Zustand aus der Datenbank, mit dem Vorgang oder ohne ihn,
-// aber nicht halb.
+// Meldet der Commit einen Fehler, ist sein Ausgang in der Regel unbekannt:
+// Reisst etwa die Verbindung ab, nachdem die Datenbank festgeschrieben hat,
+// kommt der Fehler trotzdem. Ein Zurueckrollen schriebe dann den alten Stand
+// ueber den festgeschriebenen, und eine Versionspruefung haben dabei nur
+// Kontozeilen: Neue Konten loeschte es aus chain_accounts, Werte in
+// chain_config setzte es zurueck. Die Datenbank truege einen Mischstand, den
+// der naechste Start laedt (Pruefung von #712, Befund 1). Deshalb startet der
+// Knoten sofort neu, unter der gehaltenen Sperre und ohne Speicher oder
+// Datenbank anzufassen. Danach kommt der Zustand aus der Datenbank, mit dem
+// Vorgang oder ohne ihn, aber nicht halb.
 //
-// Gibt den Fehler des Commits zurueck. Mit einem Fehler kehrt es nur zurueck,
-// wenn atomicNeustart im Test ersetzt ist; der Aufrufer gibt dann die Sperre
-// frei, ohne zurueckzurollen. wo nennt den Aufrufer im Log.
+// Sicher ist der Ausgang nur bei pq.ErrInFailedTransaction: War in der
+// Transaktion vorher eine Anweisung gescheitert, schickt lib/pq kein COMMIT,
+// sondern rollt zurueck und meldet diesen Fehler. Postgres hat die
+// Transaktion dann schon beim Scheitern der Anweisung verworfen, und nichts
+// ist festgeschrieben. Das geschieht, wenn ein Schreibvorgang in der
+// Transaktion seinen Fehler uebergeht, etwa uebersprungeneSichern oder
+// MarkBlockReplayed beim Nachspielen. Dann startet der Knoten nicht neu:
+// commitOderNeustart gibt errNichtFestgeschrieben zurueck, und der Aufrufer
+// rollt zurueck und weist ab wie bei einem Fehler vor dem Commit.
+//
+// Gibt den Fehler des Commits zurueck. Mit errNichtFestgeschrieben kehrt es
+// ohne Neustart zurueck; mit jedem anderen Fehler nur, wenn atomicNeustart im
+// Test ersetzt ist, und der Aufrufer gibt dann die Sperre frei, ohne
+// zurueckzurollen. wo nennt den Aufrufer im Log.
 func commitOderNeustart(tx *sql.Tx, wo string) error {
 	err := txCommit(tx)
 	if err == nil {
 		return nil
+	}
+	if errors.Is(err, pq.ErrInFailedTransaction) {
+		fmt.Printf("[COMMIT] ✗ %s: die Transaktion war schon gescheitert (%v) -- nichts festgeschrieben; Zurueckrollen wie vor dem Commit\n", wo, err)
+		return fmt.Errorf("%w: %w", errNichtFestgeschrieben, err)
 	}
 	fmt.Printf("[COMMIT] ✗ %s: Commit meldet einen Fehler (%v) -- ob er geschah, ist unbekannt; Neustart ohne Zurueckrollen\n", wo, err)
 	os.Stdout.Sync()

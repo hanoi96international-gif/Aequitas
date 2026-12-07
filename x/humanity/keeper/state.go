@@ -5273,14 +5273,22 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 	}
 
 	phCommit := time.Now()
-	ab.imCommit = true // ab hier: eine Panik heisst Ausgang unbekannt -> Neustart
+	ab.imCommit = true // ab hier: eine Panik heisst Neustart (siehe imCommit)
 	// Meldet der Commit einen Fehler, startet commitOderNeustart den Knoten
-	// unter der Sperre neu, ohne zurueckzurollen (Ausgang unbekannt). Der
-	// Zweig darunter laeuft nur, wenn atomicNeustart im Test ersetzt ist.
+	// unter der Sperre neu, ohne zurueckzurollen (Ausgang unbekannt). Nur
+	// wenn sicher nichts festgeschrieben ist (errNichtFestgeschrieben), kehrt
+	// es ohne Neustart zurueck, und der Zweig darunter rollt zurueck wie vor
+	// dem Commit. Mit jedem anderen Fehler laeuft der Zweig nur, wenn
+	// atomicNeustart im Test ersetzt ist.
 	commitFehler := commitOderNeustart(tx, "runAtomicWithOutbox")
 	atomicPhasenStand.notiere(&atomicPhasenStand.commitNs, phCommit)
 	if err := commitFehler; err != nil {
 		cs.setActiveTx(nil)
+		if errors.Is(err, errNichtFestgeschrieben) {
+			cs.zurueckrollenOderNeustart(snap, "runAtomicWithOutbox nach einem Commit, der nichts festschrieb")
+			ab.entsperren()
+			return fmt.Errorf("commit failed, nothing committed (state mutation rolled back): %w", err)
+		}
 		ab.entsperren()
 		return fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
@@ -5393,9 +5401,16 @@ func (cs *ChainState) runAtomicDistributionWithOutbox(fn func(ctx context.Contex
 
 	ab.imCommit = true
 	// Wie in runAtomicWithOutbox: Ein Fehler des Commits startet den Knoten
-	// ohne Zurueckrollen neu; der Zweig laeuft nur im Test.
+	// ohne Zurueckrollen neu. Nur wenn sicher nichts festgeschrieben ist
+	// (errNichtFestgeschrieben), rollt der Zweig zurueck wie vor dem Commit;
+	// mit jedem anderen Fehler laeuft er nur im Test.
 	if err := commitOderNeustart(tx, "runAtomicDistributionWithOutbox"); err != nil {
 		cs.setActiveTx(nil)
+		if errors.Is(err, errNichtFestgeschrieben) {
+			cs.zurueckrollenOderNeustart(snap, "runAtomicDistributionWithOutbox nach einem Commit, der nichts festschrieb")
+			ab.entsperren()
+			return fmt.Errorf("commit failed, nothing committed (state mutation rolled back): %w", err)
+		}
 		ab.entsperren()
 		return fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
