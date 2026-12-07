@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 15:40 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
+Stand: 07.12.2026, 15:45 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
 Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5).
 Offen: #755 (Quantengeld A4, unten) und #753 (Kern, Schritt 5a, andere Sitzung).
 #746: Prüfung und Nachprüfung gepostet, nichts offen.
@@ -101,9 +101,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 - Bis 07.12. nachmittags `session_01Y8yGds4mEXFsMfvMt1ZZSP` (am Nutzungslimit), seitdem „Übergabe
   Quantengeld“ (`session_011TNNxDJckmRRYt6Fi2kVpX`, Zweig `claude/uebergabe-quantengeld-0z97q9`).
-  Gemergt: #748 bis #750, #752 (A5). Plan: `UEBERGANG.md` 10. **A4 ist #755** (`kasse.py`, übernimmt
-  #754; offen: Prüfung durch eine neue Sitzung, Nachprüfung, Merge), **danach A3** (R7-Nachweise
-  dauerhaft ablegen, Frist 19.02.2027; Ja am 07.12., F7; Patch nur beim Betreiber, sonst neu bauen).
+  Gemergt: #748 bis #750, #752 (A5). Plan: `UEBERGANG.md` 10. **A4 ist #755** (`kasse.py`; Prüfung:
+  `session_011TNNxCY3s2mPsvnaQgXWVe`, Befunde behoben, Nachprüfung dort), **danach A3** (R7-Nachweise
+  dauerhaft ablegen, Frist 19.02.2027; Ja am 07.12., vor dem ersten Ablegen nachfragen, F7; Patch nur
+  beim Betreiber, sonst neu: nachrechnen mit `aequitasd quanten-s-nachweis` gegen `http://127.0.0.1`).
 
 ## Angehalten (nicht weiterbauen)
 
@@ -148,5 +149,5 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
   eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`;
   Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Sitzungen können
-  unerreichbar werden (07.12.: `session_01Y8yGd…`): Prüftexte sofort mit Herkunft in den PR posten.
+  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Am 07.12. unerreichbar:
+  `session_01Y8yGds4mEXFsMfvMt1ZZSP`, `session_01Y8yGduBWr1xyDyBM35txLk`; Prüftexte darum sofort posten.

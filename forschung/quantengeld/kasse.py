@@ -30,12 +30,14 @@ leitung_pruefen.simulieren (Poisson-Quelle, Verlust, Fehler, Verkippung).
 Der Selbsttest geht diesen Weg mit einem Sender (1 von 1, wie der erste
 Versuch C3) und mit drei Sendern (2 von 3). Er zeigt ausserdem die Angriffe:
 - Faelschungen an der Stelle: Beweis, Blatt, Wert, Stellen-Bit, Salz,
-  zurueckgehaltene, doppelte oder fremde Stelle, Stelle oder Wert ausserhalb,
-  Oeffnung vor der Bindung, zu kleine Stichprobe.
+  zurueckgehaltene, doppelte oder fremde Stelle, Stelle im Abschnitt eines
+  anderen Senders, Stelle oder Wert ausserhalb, Oeffnung vor der Bindung, zu
+  kleine Stichprobe, Ladung eines eingeloesten oder toten Tokens.
 - eine Doppelvorlage der Inhaberin im Bund mit der Kasse, die den Kanal
   beherrscht (Mehrphotonen-Pulse geteilt, Breidbart-Messung). Das zeigt die
   Mechanik an einem Lauf; die Schranke fuer jede Faelscherin kommt aus k
-  (K_LEITUNG in wiesner_kette), nicht aus diesem Test;
+  (K_LEITUNG in wiesner_kette; hoechstens 2^-39,6 je Versuch, s3_versuch.py),
+  nicht aus diesem Test;
 - eine Kasse, die stoert;
 - eine Kasse mit schwaecherer Leitung als gemessen.
 
@@ -97,8 +99,8 @@ class Baum:
         self.wurzel = ebene[0]
 
     def pfad(self, i: int) -> list[bytes]:
-        if not 0 <= i < self.n:
-            raise Abgewiesen(f"Baum: kein Blatt {i}")
+        if type(i) is not int or not 0 <= i < self.n:
+            raise Abgewiesen(f"Baum: kein Blatt dieser Nummer (0..{self.n - 1})")
         aus = []
         for e in self.ebenen:
             aus.append(e[i ^ 1])
@@ -117,6 +119,8 @@ class Sender:
     Annahmestelle."""
 
     def __init__(self, x: int, K: str, n_puls: int, v: int, t: int, rng: random.Random):
+        if any(type(a) is not int for a in (x, n_puls, v, t)):
+            raise Abgewiesen("Sender: x, n_puls, v und t ganze Zahlen")
         if not 1 <= t <= v:
             raise Abgewiesen("Sender: Schwelle")
         self.x, self.K, self.v, self.t, self._rng = x, K, v, t, rng
@@ -133,8 +137,8 @@ class Sender:
         return [wk.pruefsumme(self.K, self.von + j, w) for j, w in enumerate(self._w)]
 
     def wert(self, i: int) -> int:
-        if not self.von <= i < self.bis:
-            raise Abgewiesen(f"Sender {self.x}: Puls {i} nicht in seinem Abschnitt")
+        if type(i) is not int or not self.von <= i < self.bis:
+            raise Abgewiesen(f"Sender {self.x}: Puls nicht in seinem Abschnitt {self.von}..{self.bis - 1}")
         return self._w[i - self.von]
 
     def puls(self, i: int) -> tuple[int, int]:
@@ -153,7 +157,7 @@ class Sender:
     def probe_teil(self, teil: list[int], b: int) -> bytes:
         """Fuer die Ausgabe: der Teil-Hash seiner Stellen fuer Annahmestelle b
         (s_kette.probe_teil_hash). Gesalzen, verraet also keine Stelle."""
-        if b not in (0, 1):
+        if type(b) is not int or b not in (0, 1):
             raise Abgewiesen("Teil-Hash: Stelle 0 oder 1")
         return sk.probe_teil_hash(self.K, b, self.x, self._salz(b), self.stellen(teil, b))
 
@@ -166,19 +170,22 @@ class Sender:
         e = kette.token.get(self.K)
         if e is None or e.get("pulse") is None or e["d"] is None or e["c"] is None:
             raise Abgewiesen("Oeffnung: erst nach Bindung und Wahl auf der Kette")
-        if b not in (0, 1):
+        if type(b) is not int or b not in (0, 1):
             raise Abgewiesen("Oeffnung: Stelle 0 oder 1")
         teil = e["pulse"]
         return {j: self.wert(teil[j]) for j in self.stellen(teil, b)}, self._salz(b)
 
     def anteil(self, i: int, xv: int) -> int:
         """Anteil von Validator xv (1-basiert) am Wert von Puls i, Schwelle t
-        von v (wiesner_kette.teilen). Einmal gezogen, danach fest."""
-        if not 1 <= xv <= self.v:
-            raise Abgewiesen(f"Sender {self.x}: Validator {xv} nicht in 1..{self.v}")
+        von v (wiesner_kette.teilen). Einmal gezogen, danach fest. Puls und
+        Validator prueft er bei jedem Aufruf, auch wenn der Anteil schon
+        gezogen ist."""
+        if type(xv) is not int or not 1 <= xv <= self.v:
+            raise Abgewiesen(f"Sender {self.x}: Validator nicht in 1..{self.v}")
+        w = self.wert(i)
         a = self._anteile.get(i)
         if a is None:
-            a = self._anteile[i] = wk.teilen(self.wert(i), self.t, self.v, self._rng)
+            a = self._anteile[i] = wk.teilen(w, self.t, self.v, self._rng)
         return a[xv - 1]
 
 
@@ -201,6 +208,8 @@ class Ausgeber:
     auf der Kette."""
 
     def __init__(self, konto: str, K: str, n_puls: int, v: int):
+        if type(n_puls) is not int or type(v) is not int:
+            raise Abgewiesen("Ausgeber: n_puls und v ganze Zahlen")
         self.konto, self.K, self.n_puls, self.v = konto, K, n_puls, v
         self._blaetter: dict[int, list[bytes]] = {}
         self._alle: list[bytes] | None = None
@@ -211,6 +220,8 @@ class Ausgeber:
         # Nur x in 1..v (s3_abschnitt_pulse), jeder Sender einmal. Nach der
         # Wurzel kommt nichts mehr dazu: Sie verlangt alle Sender 1..v, also
         # ist dann jeder schon da.
+        if type(x) is not int:
+            raise Abgewiesen("Ausgeber: Sender keine ganze Zahl")
         von, bis = sk.s3_abschnitt_pulse(self.n_puls, self.v, x)
         if x in self._blaetter:
             raise Abgewiesen(f"Ausgeber: Blaetter von Sender {x} schon da")
@@ -301,7 +312,9 @@ def empfaenger_lesen(datei, K: str, n_puls: int, messungen_max: int = MESSUNGEN_
             or datei["n_puls"] != n_puls:
         raise Abgewiesen("Inhaberin: Datei passt nicht zur Vormerkung")
     mess = datei["messungen"]
-    if type(mess) is not list or len(mess) > messungen_max:
+    if type(mess) is not list:
+        raise Abgewiesen("Inhaberin: messungen keine Liste")
+    if len(mess) > messungen_max:
         raise Abgewiesen(f"Inhaberin: hoechstens {messungen_max} Messungen")
     aus: dict[int, tuple[int, int]] = {}
     vorher = -1
@@ -365,7 +378,11 @@ class StellePfade(sk.Annahmestelle):
     """Annahmestelle eines Tokens ueber eine Leitung. Sie urteilt mit der
     Toleranz des Tokens auf der Kette und mit wiesner_kette.MIN_TREFFER, also
     nach derselben Regel wie das Offenlegen (KetteS.offenlegen). Eine andere
-    Toleranz nimmt pruefen nicht an."""
+    Toleranz nimmt pruefen nicht an. Jeden Token nimmt sie hoechstens einmal
+    an (gesehen, wie s_kette.Annahmestelle); hier haelt das nur der Speicher.
+    Im Betrieb muss gesehen einen Neustart ueberdauern und fuer alle Geraete
+    der Stelle gelten: stelle_laden_pfade sieht nur den Stand der Kette beim
+    Laden (eingeloest oder tot), danach nimmt die Stelle ohne Netz an."""
 
     def __init__(self, nummer: int, K: str, probe: list[int], u, t, tol: int):
         super().__init__(nummer, K, probe, u, t)
@@ -379,25 +396,31 @@ def stelle_laden_pfade(nummer: int, kette, K: str, blaetter: list[bytes], beweis
                        oeffnungen: list[tuple[dict[int, int], bytes]]) -> StellePfade:
     """TEIL 2 (WEG_C.md C2b-2b-3c): Die Stelle laedt ueber Pfade statt aller N
     Blaetter. Aus der Kette liest sie Wurzel, n_puls, die Pulse des Tokens,
-    k_min, die Zahl der Sender und die Bindung ihrer Stichprobe. Dann prueft
-    sie selbst:
+    k_min, die Zahl der Sender und die Bindung ihrer Stichprobe. Einen
+    eingeloesten oder toten Token laedt sie nicht. Dann prueft sie selbst:
       - Der Mehrfach-Beweis stellt die n Blaetter an genau die Pulse teil[j]
         unter die Wurzel ueber alle N Pulse.
+      - Die Oeffnung von Sender x enthaelt nur Stellen aus seinem Abschnitt
+        (s_kette.abschnitte, dieselbe Teilung wie die Bindung). Die
+        Abschnitte sind disjunkt, also kommt keine Stelle zweimal vor.
       - Jeder geoeffnete Wert passt zu seinem Blatt und hat das Stellen-Bit b.
       - Die geoeffneten Stellen ergeben mit den Salzen die Bindung ihrer
         Stichprobe (probe_v2_pruefen). Kein Sender hat also eine Stelle
         zurueckgehalten oder eine fremde untergeschoben.
       - Es sind mindestens k_min Stellen.
-    oeffnungen: je Sender 1..v, was oeffnung_nach_bindung liefert. Passt etwas
-    nicht, laedt die Stelle nicht (fail-closed), und jede Abweichung hat ihre
-    eigene Meldung. Eine Zahl ausserhalb ihres Bereichs steht nicht in der
-    Meldung (sie kann beliebig lang sein). Die Stelle glaubt keinem Sender und
-    keinem Ausgeber. Begrenzt: genau n Blaetter, hoechstens BEWEIS_MAX Hashes
-    (vor jeder Schleife darueber geprueft), je Sender eine Oeffnung; jede
-    Stelle hoechstens einmal, also hoechstens n + 1 Werte bis zur Abweisung."""
+    oeffnungen: je Sender 1..v der Reihe nach, was oeffnung_nach_bindung
+    liefert. Passt etwas nicht, laedt die Stelle nicht (fail-closed), und
+    jede Abweichung hat ihre eigene Meldung. Eine Zahl ausserhalb ihres
+    Bereichs steht nicht in der Meldung (sie kann beliebig lang sein). Die
+    Stelle glaubt keinem Sender und keinem Ausgeber. Begrenzt: genau n
+    Blaetter, hoechstens BEWEIS_MAX Hashes (vor jeder Schleife darueber
+    geprueft), je Sender eine Oeffnung; jede Stelle hoechstens einmal, also
+    hoechstens n + 1 Werte bis zur Abweisung."""
     e = kette.token.get(K)
     if e is None or e.get("pulse") is None or e["probe_art"] != 2:
         raise Abgewiesen("Ladung: kein Token ueber eine Leitung mit Stichprobe v2")
+    if e["eingeloest"] or e["tot"]:
+        raise Abgewiesen("Ladung: Token eingeloest oder tot")
     if e["d"] is None or e["c"] is None:
         raise Abgewiesen("Ladung: erst nach Bindung und Wahl")
     teil, n = e["pulse"], e["n"]
@@ -419,14 +442,16 @@ def stelle_laden_pfade(nummer: int, kette, K: str, blaetter: list[bytes], beweis
     if not sk.s3_mehrfach_pruefen(e["wurzel"], e["n_puls"], teil, blaetter, beweis):
         raise Abgewiesen("Ladung: Mehrfach-Beweis passt nicht zur Wurzel")
     werte: dict[int, int] = {}
-    for werte_x, _ in oeffnungen:
+    abschnitt = sk.abschnitte(n, e["n_val"])
+    for x, (werte_x, _) in enumerate(oeffnungen, 1):
+        lo, hi = abschnitt[x - 1][0], abschnitt[x - 1][-1]
         for j, w in werte_x.items():
             if type(j) is not int or type(w) is not int:
                 raise Abgewiesen(form)
             if not 0 <= j < n:
                 raise Abgewiesen("Ladung: Stelle ausserhalb des Tokens")
-            if j in werte:
-                raise Abgewiesen(f"Ladung: Stelle {j} doppelt")
+            if not lo <= j <= hi:
+                raise Abgewiesen(f"Ladung: Stelle {j} nicht im Abschnitt von Sender {x}")
             if not 0 <= w < (1 << (wk.SALZ_BITS + 2)):
                 raise Abgewiesen(f"Ladung: Wert von Stelle {j} ausserhalb")
             if wk.pruefsumme(K, teil[j], w) != blaetter[j]:
@@ -528,6 +553,11 @@ class _Bytes(bytes):
     nur bytes selbst an."""
 
 
+class _Liste(list):
+    """Fuer den Selbsttest: eine Unterklasse von list. Die Pruefungen nehmen
+    nur list selbst an."""
+
+
 class _Pruefer:
     def __init__(self, fehler: list[str]):
         self.fehler = fehler
@@ -565,8 +595,11 @@ def _t_baum(z: dict, p: _Pruefer):
         b_ = Baum(bl)
         p.soll(b_.wurzel == wk.merkle_wurzel(bl), f"Baum: Wurzel bei {n_b} Blaettern")
         p.soll(all(b_.pfad(i) == wk.merkle_pfad(bl, i) for i in range(n_b)), f"Baum: Pfade bei {n_b} Blaettern")
-        for i in (-1, n_b):
-            p.abgewiesen(lambda: b_.pfad(i), f"Baum: Pfad zu Blatt {i} bei {n_b} Blaettern", f"Baum: kein Blatt {i}")
+        # Eine Zahl mit 5001 Ziffern steht nicht in der Meldung; True und 0.0
+        # liegen im Bereich und scheitern nur am Typ.
+        for name, i in (("-1", -1), ("n", n_b), ("10^5000", 10 ** 5000), ("True", True), ("0.0", 0.0)):
+            p.abgewiesen(lambda: b_.pfad(i), f"Baum: Pfad zu Blatt {name} bei {n_b} Blaettern",
+                         f"Baum: kein Blatt dieser Nummer (0..{n_b - 1})")
 
 
 def _t_leitung(z: dict, p: _Pruefer):
@@ -692,12 +725,21 @@ def _t_teil2(z: dict, p: _Pruefer):
         p.abgewiesen(lambda: a1.laden(b1), "Token mit Stichprobe v1", "Ladung: kein Token ueber eine Leitung mit Stichprobe v2")
     finally:
         e1["probe_art"] = 2
+    e1["tot"] = True
+    try:
+        p.abgewiesen(laden(bl1, bw1, oe1), "Ladung eines toten Tokens", "Ladung: Token eingeloest oder tot")
+    finally:
+        e1["tot"] = False
+    for nr in (2, True, 1.0):
+        p.abgewiesen(lambda: a1.sender[0].oeffnung_nach_bindung(nr, kette), f"Oeffnung fuer Annahmestelle {nr!r}",
+                     "Oeffnung: Stelle 0 oder 1")
 
 
 def _t_einloesen(z: dict, p: _Pruefer):
     """Schritt 8: Vorlage ohne Netz, dann Einloesen auf der Kette."""
-    rng, kette, K1, a1, b1, st1 = (z[k] for k in ("rng", "kette", "K1", "a1", "b1", "st1"))
+    rng, kette, K1, a1, b1, st1, bl1, bw1 = (z[k] for k in ("rng", "kette", "K1", "a1", "b1", "st1", "bl1", "bw1"))
     e1 = kette.token[K1]
+    oe1 = a1.oeffnungen(b1)
     x1, sig1 = a1.inhaberin.vorlage(b1)
     p.soll(st1.pruefen(K1, x1) is True, "ehrliche Vorlage an der gewaehlten Stelle")
     # Eine Kasse, die stoert, kippt 10 % der Bits: Die Stelle (frisch geladen)
@@ -705,7 +747,7 @@ def _t_einloesen(z: dict, p: _Pruefer):
     st1b = a1.laden(b1)
     gestoert = [xj ^ (rng.random() < 0.1) for xj in x1]
     p.soll(st1b.pruefen(K1, gestoert) is False, "Kasse, die stoert: die Stelle lehnt ab")
-    salze1 = [s for _, s in a1.oeffnungen(b1)]
+    salze1 = [s for _, s in oe1]
     p.abgewiesen(lambda: offenlegung(a1.sender, a1.ausgeber, neue_kette(), K1, [0], [1]), "Offenlegung vor der Ausgabe",
                  "Offenlegung: Token nicht ausgegeben")
     for name, j_ in (("-1", -1), ("n", e1["n"]), ("als Text", "0")):
@@ -719,6 +761,10 @@ def _t_einloesen(z: dict, p: _Pruefer):
     off1 = offenlegung(a1.sender, a1.ausgeber, kette, K1, sorted(st1.daten), [1])
     p.soll(einloesen(kette, K1, b1, f"s{b1}", x1, sig1, st1, salze1, off1, 2000) is True and e1["eingeloest"]
            and kette.konten[f"s{b1}"] == vorher + 1000, "Einloesen ueber die Pulse der Leitung")
+    # Ein zweites Geraet der Stelle (oder dieselbe nach einem Neustart, ohne
+    # ihr gesehen) laedt den eingeloesten Token nicht mehr.
+    p.abgewiesen(lambda: stelle_laden_pfade(b1, kette, K1, bl1, bw1, oe1), "Ladung nach dem Einloesen",
+                 "Ladung: Token eingeloest oder tot")
 
 
 def _t_doppelvorlage(z: dict, p: _Pruefer):
@@ -731,10 +777,13 @@ def _t_doppelvorlage(z: dict, p: _Pruefer):
     zufaelligen Basis. Sie meldet alle Mehrphotonen-Pulse und fuellt je
     Abschnitt mit Einzelphotonen bis gamma des Registers auf: der groesste
     Anteil freier Stellen, den sie erreichen kann.
-    Der Test zeigt die Mechanik an einem Lauf, keine Schranke. Dass jede
-    Faelscherin hoechstens mit 2^-40 an beiden Stellen besteht, folgt aus der
-    Pruefgroesse k = k_leitung (K_LEITUNG in wiesner_kette, exakt gerechnet mit
-    wiesner_parameter.bedingt)."""
+    Der Test zeigt die Mechanik an einem Lauf, keine Schranke. Die Schranke
+    kommt aus der Pruefgroesse k = k_leitung (K_LEITUNG in wiesner_kette,
+    exakt gerechnet mit wiesner_parameter.bedingt): Mit dem festen Anteil
+    frei der Leitung besteht jede Faelscherin hoechstens mit 2^-40 an beiden
+    Stellen. Die Zahl freier Stellen in der gezogenen Teilmenge schwankt aber;
+    damit sind es hoechstens 2^-39,6 je Versuch (s3_versuch.py), und jeder
+    Versuch kostet das Pfand (s_kette.s3_pfand)."""
     rng, kette, r, N, phys = z["rng"], z["kette"], z["r"], z["N"], z["phys"]
     K2 = "c2" * 32
     p0 = math.exp(-phys["mu"])
@@ -823,7 +872,9 @@ def _t_schwache_leitung(z: dict, p: _Pruefer):
                                   ("Pulse absteigend", [[3, 0, 1], [1, 1, 0]], folge),
                                   ("Puls doppelt", [[1, 0, 1], [1, 1, 0]], folge), ("Puls negativ", [[-1, 0, 1]], folge),
                                   ("Puls nicht unter n_puls", [[N, 0, 1]], folge), ("Basis 2", [[1, 2, 1]], folge),
-                                  ("Bit 2", [[1, 0, 2]], folge), ("Messungen keine Liste", "[]", "Inhaberin: hoechstens 1000000 Messungen")):
+                                  ("Bit 2", [[1, 0, 2]], folge), ("Messungen keine Liste", "[]", "Inhaberin: messungen keine Liste"),
+                                  ("Messungen als Unterklasse von list", _Liste([[1, 0, 1]]),
+                                   "Inhaberin: messungen keine Liste")):
             p.abgewiesen(lambda: empfaenger_lesen({**schwach, "messungen": mess}, K3, N), f"Datei: {name}", grund)
         drei = {**schwach, "messungen": [[1, 0, 1], [2, 1, 0], [3, 0, 1]]}
         p.abgewiesen(lambda: empfaenger_lesen(drei, K3, N, messungen_max=2), "Datei mit zu vielen Messungen",
@@ -840,6 +891,17 @@ def _t_ausgeber(z: dict, p: _Pruefer):
     au = Ausgeber("aus", K, 1001, 2)
     s1, s2 = (Sender(x, K, 1001, 2, 1, rng) for x in (1, 2))
     p.abgewiesen(lambda: au.wurzel(), "Wurzel ohne Blaetter", "Ausgeber: Blaetter eines Senders fehlen")
+    for x_ in (True, 1.0):
+        p.abgewiesen(lambda: au.blaetter_nehmen(x_, s1.blaetter()), f"Blaetter von Sender {x_!r}",
+                     "Ausgeber: Sender keine ganze Zahl")
+    for name, a_ in (("n_puls 1001.0", (1001.0, 2)), ("v True", (1001, True))):
+        p.abgewiesen(lambda: Ausgeber("aus", K, *a_), f"Ausgeber mit {name}", "Ausgeber: n_puls und v ganze Zahlen")
+    # Eigener Zufall: abgewiesen wird vor dem ersten Zug.
+    for name, a_ in (("x True", (True, K, 1001, 2, 1)), ("n_puls 1001.0", (1, K, 1001.0, 2, 1)),
+                     ("v 2.0", (1, K, 1001, 2.0, 1)), ("t True", (1, K, 1001, 2, True))):
+        p.abgewiesen(lambda: Sender(*a_, random.Random(35)), f"Sender mit {name}", "Sender: x, n_puls, v und t ganze Zahlen")
+    for b_ in (2, True, 1.0):
+        p.abgewiesen(lambda: s1.probe_teil([], b_), f"Teil-Hash fuer Annahmestelle {b_!r}", "Teil-Hash: Stelle 0 oder 1")
     for x in (0, 3):
         p.abgewiesen(lambda: au.blaetter_nehmen(x, s1.blaetter()), f"Sender {x} bei v 2", "S3-Abschnitt: Form")
     p.abgewiesen(lambda: au.blaetter_nehmen(1, s1.blaetter()[:-1]), "ein Blatt zu wenig",
@@ -860,9 +922,19 @@ def _t_ausgeber(z: dict, p: _Pruefer):
     p.abgewiesen(lambda: au.blaetter_nehmen(2, s2.blaetter()), "Blaetter nach der Wurzel", "Ausgeber: Blaetter von Sender 2 schon da")
     p.abgewiesen(lambda: au.blaetter_nehmen(3, s2.blaetter()), "Sender 3 nach der Wurzel", "S3-Abschnitt: Form")
     p.abgewiesen(lambda: au.token_beweis(neue_kette()), "Beweis vor der Ausgabe", "Ausgeber: Token nicht ausgegeben")
-    p.abgewiesen(lambda: s1.wert(s2.von), "Sender kennt fremden Puls", f"Sender 1: Puls {s2.von} nicht in seinem Abschnitt")
-    for xv in (0, 3):
-        p.abgewiesen(lambda: s1.anteil(s1.von, xv), f"Anteil von Validator {xv} bei v 2", f"Sender 1: Validator {xv} nicht in 1..2")
+    # Eine Zahl mit 5001 Ziffern steht nicht in der Meldung; True und 0.0
+    # liegen im Bereich und scheitern nur am Typ.
+    for name, i_ in (("fremden Puls", s2.von), ("Puls 10^5000", 10 ** 5000), ("Puls True", True), ("Puls 0.0", 0.0)):
+        p.abgewiesen(lambda: s1.wert(i_), f"Sender kennt {name} nicht", f"Sender 1: Puls nicht in seinem Abschnitt 0..{s1.bis - 1}")
+    for name, xv in (("0", 0), ("3", 3), ("10^5000", 10 ** 5000), ("True", True), ("1.0", 1.0)):
+        p.abgewiesen(lambda: s1.anteil(s1.von, xv), f"Anteil von Validator {name} bei v 2", "Sender 1: Validator nicht in 1..2")
+    # Ein gezogener Anteil gilt nur fuer seinen Puls: True und 1.0 sind als
+    # Schluessel gleich 1, scheitern aber am Typ. Eigener Zufall.
+    s9 = Sender(1, K, 1001, 2, 1, random.Random(35))
+    p.soll(s9.anteil(1, 1) == s9.anteil(1, 1), "Anteil einmal gezogen, danach fest")
+    for i_ in (True, 1.0):
+        p.abgewiesen(lambda: s9.anteil(i_, 1), f"Anteil fuer Puls {i_!r} nach Puls 1",
+                     f"Sender 1: Puls nicht in seinem Abschnitt 0..{s9.bis - 1}")
     p.abgewiesen(lambda: Sender(1, K, 1001, 2, 3, rng), "Schwelle groesser als v", "Sender: Schwelle")
     p.abgewiesen(lambda: au.ausgeben(neue_kette(), [s1, s2], ["s0", "s1"], 1, 2, 10), "Ausgabe ohne Vormerkung",
                  "Ausgeber: Teilmenge nicht gezogen")
@@ -904,12 +976,21 @@ def _t_drei_sender(z: dict, p: _Pruefer):
     p.abgewiesen(lambda: stelle_laden_pfade(b4, kette, K4, bl4, bw4, [oe4[0], ({**w4, j4: w4[j4] ^ 2}, s4), oe4[2]]),
                  "Sender 2 oeffnet einen falschen Wert", f"Ladung: Stelle {j4} passt nicht zu ihrem Blatt")
     p.abgewiesen(lambda: stelle_laden_pfade(b4, kette, K4, bl4, bw4, [oe4[0], oe4[2], oe4[1]]),
-                 "Oeffnungen in falscher Reihenfolge der Sender", "Ladung: Stichprobe passt nicht zu ihrer Bindung")
+                 "Oeffnungen in falscher Reihenfolge der Sender",
+                 f"Ladung: Stelle {min(oe4[2][0])} nicht im Abschnitt von Sender 2")
     p.abgewiesen(lambda: stelle_laden_pfade(b4, kette, K4, bl4, bw4, oe4[:2]), "ein Sender fehlt",
                  "Ladung: 2 Oeffnungen, verlangt 3")
     w0, s0 = oe4[0]
     p.abgewiesen(lambda: stelle_laden_pfade(b4, kette, K4, bl4, bw4, [({**w0, j4: w4[j4]}, s0), oe4[1], oe4[2]]),
-                 "Stelle von zwei Sendern geoeffnet", f"Ladung: Stelle {j4} doppelt")
+                 "Stelle von zwei Sendern geoeffnet", f"Ladung: Stelle {j4} nicht im Abschnitt von Sender 1")
+    # Verschoben statt doppelt: Die Vereinigung und damit die Bindung bleiben
+    # gleich; abgewiesen wird die Zuordnung.
+    ohne_j4 = {j: w for j, w in w4.items() if j != j4}
+    p.abgewiesen(lambda: stelle_laden_pfade(b4, kette, K4, bl4, bw4, [({**w0, j4: w4[j4]}, s0), (ohne_j4, s4), oe4[2]]),
+                 "Stelle von Sender 2 in die Oeffnung von Sender 1 verschoben",
+                 f"Ladung: Stelle {j4} nicht im Abschnitt von Sender 1")
+    p.abgewiesen(lambda: stelle_laden_pfade(b4, kette, K4, bl4, bw4, [(w0, s4), (w4, s0), oe4[2]]),
+                 "Salze zweier Sender vertauscht", "Ladung: Stichprobe passt nicht zu ihrer Bindung")
     st4 = a4.laden(b4)
     x4, sig4 = a4.inhaberin.vorlage(b4)
     p.soll(st4.pruefen(K4, x4) is True, "drei Sender: ehrliche Vorlage")
