@@ -5,10 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 16:10 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
-Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5),
-#755 (`405964d6`, Quantengeld A4). Offen: #753 (Kern, Schritt 5a, andere Sitzung). Als Nächstes:
-Quantengeld A3 (unten).
+Stand: 07.12.2026, 16:10 UTC. Gemergt am 07.12.: #747, #750 bis #752, #755 (mit SHA im Archiv
+vom 07.12.). Offen: #753 (Kern, Schritt 5a, andere Sitzung). Als Nächstes: Quantengeld A3.
 
 ## Aufträge des Betreibers
 
@@ -45,7 +43,7 @@ Quantengeld A3 (unten).
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 06.12., zuletzt #747, #750 bis #752 und #755 (07.12.).
+- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 07.12.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -99,16 +97,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Bis 07.12. nachmittags `session_01Y8yGds4mEXFsMfvMt1ZZSP`, dann `session_011TNNxDJckmRRYt6Fi2kVpX`
-  (Zweig `claude/uebergabe-quantengeld-0z97q9`, bei 90 %). Gemergt: #748 bis #750, #752 (A5), #755 (A4).
-  Plan: `UEBERGANG.md` 10. Prüfsitzung: `session_011TNNxCY3s2mPsvnaQgXWVe`.
-- **Als Nächstes A3** (F7). Ja zum öffentlichen Ablegen am 07.12.: „Ja Erlaubnis erteil für a3“.
-  **Frist 19.02.2027** (Artefakte der Läufe 44908263239 und 44909811057, Token `a5acd868…ab0f`;
-  Wurzel und Proben im Archiv bis 02.12.). Plan: Workflow `quanten-s-archiv.yml` (Lauf, K, Wurzel,
-  Proben, `ablegen`); Job 1 (`actions: read`) lädt das Artefakt und rechnet mit `aequitasd
-  quanten-s-nachweis` gegen `python3 -m http.server --bind 127.0.0.1` nach (`wurzel_gegen ==
-  "kette"`); Job 2 (`contents: write`) legt im Release `quanten-nachweise` ab (`make_latest` false,
-  nie überschreiben). Prüflogik als Skript mit `--selbsttest`; erst ein Lauf ohne Ablegen.
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4). Plan: `UEBERGANG.md` 10. Prüfsitzung:
+  `session_011TNNxCY3s2mPsvnaQgXWVe`; Sitzungen bis 07.12.: Archiv vom 07.12.
+- **Als Nächstes A3** (F7). Ja zum öffentlichen Ablegen am 07.12.: „Ja Erlaubnis erteil für
+  a3“. **Frist 19.02.2027.** Bauplan mit allen Sicherheitspunkten: `UEBERGANG.md` 10.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -153,5 +145,5 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
   eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`;
   Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Am 07.12. unerreichbar:
-  `session_01Y8yGds4mEXFsMfvMt1ZZSP`, `session_01Y8yGduBWr1xyDyBM35txLk`; Prüftexte darum sofort posten.
+  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Sitzungen können
+  unerreichbar werden (Archiv vom 07.12.): Prüftexte darum sofort posten.
