@@ -1717,10 +1717,10 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 	// > 0), never on a conflict no-op — otherwise a nullifier already counted by
 	// tryClaimNullifierLocked would be XORed in a second time and cancel itself.
 	// nullifiersMu guards this mutation (see that field's own comment) --
-	// uncontended/free for every existing cs.mu.Lock()-based caller
-	// (RegisterHumanAtomic), the actual synchronization for
-	// registerHumanConcurrent (register_concurrent.go), which only holds
-	// cs.mu.RLock().
+	// for every existing cs.mu.Lock()-based caller (RegisterHumanAtomic) it
+	// can only contend with IsNullifierUsed, which holds no cs.mu; it is the
+	// actual synchronization for registerHumanConcurrent
+	// (register_concurrent.go), which only holds cs.mu.RLock().
 	if n, _ := res.RowsAffected(); n > 0 {
 		cs.nullifiersMu.Lock()
 		xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
