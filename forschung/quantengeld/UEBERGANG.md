@@ -200,9 +200,9 @@ Kurz:
 2. **Partner und Gerät für Weg C** (F2): kostenlos über eine Uni (Vorlage 5) oder Kent und
    Bristol (Vorlage 4); Messung C5. Der Plan dazu steht in Abschnitt 10.
 3. **Präparatorinnen für Weg B** (F2): mindestens 12.
-4. **Dauerhaftes Archiv der R7-Nachweise** (neu, F7): ja oder nein. Mit ja baue ich es
-   außerhalb des Kerns, als eigenen PR. Wo es liegt (Anhang eines Releases im Repo oder ein
-   Archiv mit DOI), klären wir dabei.
+4. **Dauerhaftes Archiv der R7-Nachweise** (F7): Ja am 07.12.2026. Es liegt als Anhang
+   eines Releases im Repo, gebaut außerhalb des Kerns als eigener PR (Bauplan A3 in
+   Abschnitt 10).
 5. Später: die Ausnahme vom Feature-Stopp für den Stichtag von Weg C (P7), E10 und E11.
 
 ## 10. Umsetzung ohne Kapital (Plan vom 06.12.2026)
@@ -243,7 +243,7 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 |---|---|---|---|---|
 | A1 | PR „Übergang“ prüfen lassen und mergen | ich | 0 € | dein Ja zum PR |
 | A2 | Fehler N1 bis N3, H1 bis H6 aus der Prüfung von #748 (Kern, Fehlerkorrektur) | ich | 0 € | A1 |
-| A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns) | ich | 0 € | F7 |
+| A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns); Bauplan unten | ich | 0 € | F7: Ja am 07.12. |
 | A4 | Software-Kasse: Weg C von Anfang bis Ende mit simuliertem Empfänger, dazu Teil 2 (Prüfung über Merkle-Pfade) und Ausgeber-Werkzeug als Spezifikation in `forschung/`. Gebaut 07.12.: `kasse.py` | ich | 0 € | – |
 | A5 | Messprotokoll und Werkzeug „Leitung prüfen“: aus den Rohdaten eines Labors θ, freier Anteil, γ und k, und ob die Kette die Leitung annimmt. Gebaut 06.12.: `MESSPROTOKOLL.md`, `leitung_pruefen.py` | ich | 0 € | – |
 | B1 | Präparatorinnen gewinnen, mindestens 12 | du | 0 € | – |
@@ -254,6 +254,28 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 | C3 | Erster Versuch im Labor: ein Sender (1 von 1, offen gekennzeichnet), Messung nach A5 | Partner, ich | 0 € | C2, A4, A5 |
 | C4 | Teil 2 im Knoten (die Validatoren liefern die Merkle-Pfade), Leitung ins Register, Stichtag Weg C, erster Token im Hauptnetz mit Nachweis | du, ich | 0 € | C3; deine Ausnahme vom Feature-Stopp |
 | C5 | Gutachten durch die betreuende Gruppe | Partner | 0 € | C3 |
+
+**Bauplan A3** (Ja des Betreibers am 07.12.2026: „Ja Erlaubnis erteil für a3“). **Frist
+19.02.2027:** Dann verfallen die Artefakte der Läufe 44908263239 und 44909811057 von
+`quanten-s-nachweis.yml` mit dem bisher einzigen Nachweis aus dem Hauptnetz (Token
+`a5acd868…ab0f`; Wurzel und Proben der Ausgabe voll ausgeschrieben in
+`docs/archiv/SITZUNG_UEBERGABE_bis_2026-12-02.md`, beim Lauf 44904131085).
+- Workflow `quanten-s-archiv.yml`, nur `workflow_dispatch`. Eingaben: Lauf, K, Wurzel, Proben
+  und `ablegen` (Vorgabe false). Streng geprüft (Lauf nur Ziffern; K, Wurzel und Proben genau
+  64 Hex-Zeichen) und nur über `env:` in die Shell, nie `${{ inputs.* }}` direkt in `run:`.
+  Actions per SHA gepinnt, `persist-credentials: false` beim Checkout.
+- Job 1 (`actions: read`, `contents: read`): Lauf per REST prüfen (Workflow
+  `quanten-s-nachweis.yml`, grün), Artefakt `nachweis-K` laden (nicht verfallen, Größe
+  begrenzt), `aequitasd` aus diesem Stand bauen und nachrechnen: die Datei unter
+  `api/quanten-w/validator/nachweis` hinter `python3 -m http.server --bind 127.0.0.1`, dann
+  `aequitasd quanten-s-nachweis --validatoren <C1>=http://127.0.0.1:<Port> --wurzel … --proben …`.
+  Verlangt `.k == K` und `wurzel_gegen == "kette"` (im Kern getestet:
+  `TestQuantenSNachweis_AbwartenUndBefehl`). Ergebnis als Artefakt mit SHA-256 an Job 2.
+- Job 2 (`needs:` Job 1, nur mit `ablegen`, `contents: write`): legt genau diese Dateien im
+  Release `quanten-nachweise` ab (`make_latest` false), Namen aus dem geprüften K. Gibt es den
+  Namen schon, wird nie überschrieben: gleich überspringen, anders abbrechen.
+- Prüflogik als Skript mit `--selbsttest` (Missbrauchstests), Schritt in `ci.yml`. Nach dem
+  Merge zuerst ein Lauf ohne Ablegen, dann ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
 Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.
