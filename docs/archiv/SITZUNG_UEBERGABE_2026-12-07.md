@@ -57,4 +57,6 @@ Abschnitt Quantengeld.
   `session_014…` die Sitzungen `session_011…` nicht.
 - **CI am 07.12.:** Die Läufe 47900284417 und 47900364066 (Kopf `cd6afdb1`, 19:22 UTC) blieben
   ohne Job auf „queued“. Abbrechen lehnt GitHub ab, auch `force-cancel` (409, „not queued yet“).
-  Sie blockieren nichts; die Prüfungen gelten je Commit.
+  Sie blockieren nichts; die Prüfungen gelten je Commit. Ebenso hängt der Neustart von „Supply drift
+  watch“ #112, und #113 (21:31 UTC) endete mit `startup_failure`. Von Hand gestartet lief sie um
+  21:49 UTC grün (#114, Differenz 0). Geplante Läufe kommen bei GitHub oft Stunden zu spät (`wache.yml`).

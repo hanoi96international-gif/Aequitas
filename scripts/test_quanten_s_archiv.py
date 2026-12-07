@@ -12,7 +12,9 @@ Adressen der Releases.
 
 Geprueft werden der Gutfall, das Fortsetzen eines Entwurfs, jede
 Abbruchstelle von Job 2 (auch Antworten wie 403 und 5xx), Abbrueche von
-Job 1 und dass der Token nie an den zweiten Server geht. Dazu feste
+Job 1 (auch ein Fehlertext von aequitasd mit Steuerzeichen: im Log steht
+davon nur eine Zeile ::error::) und dass der Token nie an den zweiten
+Server geht. Dazu feste
 Eigenschaften des Workflows: Rechte je Job, gepinnte Actions, keine
 Ausdruecke in run:, Job 2 nur mit `ablegen` und nur auf main.
 
@@ -62,6 +64,10 @@ USES_ERLAUBT = {
     "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
 }
 GO_BUILD = 'go build -o "$RUNNER_TEMP/aequitasd" ./cmd/aequitasd'
+# Fehlertext eines feindlichen aequitasd: Wagenruecklauf, Zeilenumbruch und NEL vor
+# Workflow-Befehlen. Im Log darf daraus nur die eine Zeile STEUER_ZEILE werden.
+STEUER = b"x\r::warning::y\n::notice::z\xc2\x85::debug::w"
+STEUER_ZEILE = "::error::aequitasd: Exit 1: x ::warning::y | ::notice::z ::debug::w"
 
 FEHLER = []
 ZAHL = [0]
@@ -411,8 +417,8 @@ class Umgebung:
 def platzhalter(pfad, verhalten="gut"):
     """aequitasd: holt den Nachweis vom Dienst des Skripts, prueft ihn und gibt
     BERICHT aus; "befund" meldet einen Befund wie aequitasd (Exit 1, nichts auf
-    stdout), "nicht_kette" gibt einen Bericht aus, der nicht gegen Wurzel und
-    Proben der Ausgabe geprueft ist."""
+    stdout), "steuer" ebenso mit STEUER als Fehlertext, "nicht_kette" gibt einen
+    Bericht aus, der nicht gegen Wurzel und Proben der Ausgabe geprueft ist."""
     with open(pfad, "w", encoding="utf-8") as f:
         f.write(f"""#!{sys.executable}
 import json, sys, urllib.request
@@ -420,6 +426,9 @@ a = sys.argv[1:]
 api = a[a.index("--validatoren") + 1].split("=", 1)[1]
 roh = urllib.request.build_opener(urllib.request.ProxyHandler({{}})).open(
     api + "/api/quanten-w/validator/nachweis?k=" + a[a.index("--k") + 1], timeout=5).read()
+if roh == {NACHWEIS!r} and {verhalten!r} == "steuer":
+    sys.stderr.buffer.write({STEUER!r})
+    sys.exit(1)
 if roh != {NACHWEIS!r} or {verhalten!r} == "befund":
     print("FEHLER: BEFUND", file=sys.stderr)
     sys.exit(1)
@@ -554,6 +563,7 @@ def main():
             ("Nachweis eines anderen Validators",
              artefakt(zip=zip_aus([(NAME_N, NACHWEIS.replace(C1.encode(), b"0x" + b"1" * 40))])), "gut", K, 1),
             ("aequitasd meldet einen Befund", None, "befund", K, 1),
+            ("aequitasd mit Steuerzeichen im Fehlertext", None, "steuer", K, 1),
             ("Bericht nicht gegen die Kette", None, "nicht_kette", K, 1),
             ("403 beim Lauf", stoerung("lauf", 403), "gut", K, 1),
             ("500 bei den Artefakten", stoerung("artefakte", 500), "gut", K, 1),
@@ -562,6 +572,11 @@ def main():
         soll(code == erwartet, f"Job 1 {was}: Exit {code} statt {erwartet}\n{aus[-600:]}")
         soll(not archiv_x and not werte, f"Job 1 {was}: Ergebnis trotz Abbruch")
         ohne_token_beim_speicher(lage, f"Job 1 {was}")
+        if verhalten == "steuer":
+            # Der Runner erkennt einen Befehl am Zeilenanfang, nach Leerzeichen; splitlines
+            # teilt an mehr Zeichen als er.
+            befehle = [z for z in aus.splitlines() if z.lstrip().startswith("::")]
+            soll(befehle == [STEUER_ZEILE], f"Job 1 {was}: Befehle im Log {befehle!r}")
 
     if not archiv:  # ohne Ergebnis von Job 1 laesst sich Job 2 nicht pruefen
         return ende()

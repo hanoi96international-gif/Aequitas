@@ -35,7 +35,10 @@ uploads.github.com), nie an das Ziel einer Weiterleitung. Verbindungen gehen
 ohne Proxy und nur per https; http nur zum eigenen Rechner, wenn auch die API
 dort liegt (Test).
 
-Jeder Fehler bricht ab: Exit 1, eine falsch geformte Eingabe Exit 2.
+Jeder Fehler bricht ab: Exit 1, eine falsch geformte Eingabe Exit 2. Die
+Meldung steht als eine Zeile ::error:: im Log; jedes nicht druckbare Zeichen
+darin (auch Zeilenumbruch und Wagenruecklauf) wird ein Leerzeichen, damit kein
+Text aus einer Antwort oder aus aequitasd einen Workflow-Befehl einschleust.
 
 Aufruf:  python3 -I scripts/quanten_s_archiv.py eingaben
          python3 -I scripts/quanten_s_archiv.py nachrechnen --aequitasd PFAD --aus VERZEICHNIS
@@ -112,6 +115,15 @@ class Abbruch(Exception):
 
 class Abgewiesen(Abbruch):
     """Eine falsch geformte Eingabe (Exit 2)."""
+
+
+def _einzeilig(text):
+    """text als eine Zeile fuer das Log des Laufs: Jedes nicht druckbare Zeichen
+    (Zeilenumbruch, Wagenruecklauf, andere Steuer-, Format- und Trennzeichen)
+    wird ein Leerzeichen. Der Runner liest das Log zeilenweise und erkennt einen
+    Workflow-Befehl (::name::) nur am Anfang einer Zeile; mitten in einer
+    Meldung beginnt so keine neue."""
+    return "".join(z if z.isprintable() else " " for z in text)
 
 
 def sha256(daten):
@@ -465,7 +477,7 @@ class _DienstAnfrage(http.server.BaseHTTPRequestHandler):
         self.wfile.write(self.server.roh)
 
     def log_message(self, form, *args):
-        sys.stderr.write("Dienst: " + (form % args)[:200] + "\n")
+        sys.stderr.write("Dienst: " + _einzeilig((form % args)[:200]) + "\n")
 
 
 class Dienst:
@@ -939,12 +951,9 @@ def main(argv):
         return selbsttest()
     try:
         return _ausfuehren(argv)
-    except Abgewiesen as e:
-        print(f"::error::{e}")
-        return 2
     except Abbruch as e:
-        print(f"::error::{e}")
-        return 1
+        print(f"::error::{_einzeilig(str(e))}")
+        return 2 if isinstance(e, Abgewiesen) else 1
 
 
 # --- Selbsttest ---------------------------------------------------------------------
@@ -1109,6 +1118,24 @@ def selbsttest():
         time.sleep(1.0)
         soll(wirft(lambda: holen(d.port, f"{NACHWEIS_PFAD}?k={K}"), OSError), "Dienst nach seiner Zeit zu")
 
+    # Eine Zeile im Log: Der Runner teilt an \r und \n; die uebrigen Steuer-, Format- und
+    # Trennzeichen werden zur Sicherheit auch Leerzeichen. Druckbares bleibt.
+    soll(_einzeilig("Prüfung „gut“ – 5 € … ok") == "Prüfung „gut“ – 5 € … ok", "einzeilig: Druckbares bleibt")
+    for z in ("\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x85", " ", " ", "\x00", "\x1b", "\t",
+              "\x7f", "‮", " "):
+        e = _einzeilig(f"x{z}::warning::y")
+        soll(e == "x" + " " * len(z) + "::warning::y" and len(e.splitlines()) == 1, f"einzeilig {z!r}: {e!r}")
+    # Das Protokoll des Dienstes geht nach stderr, also auch ins Log.
+    puffer, alt_fehler = io.StringIO(), sys.stderr
+    sys.stderr = puffer
+    try:
+        object.__new__(_DienstAnfrage).log_message('"%s" %s %s', "GET /x\r::warning::y ::notice::z HTTP/1.1",
+                                                   "404", "-")
+    finally:
+        sys.stderr = alt_fehler
+    soll(puffer.getvalue() == 'Dienst: "GET /x ::warning::y ::notice::z HTTP/1.1" 404 -\n',
+         f"Protokoll des Dienstes: {puffer.getvalue()!r}")
+
     # aequitasd: ein Platzhalter holt den Nachweis vom Dienst und gibt einen Bericht aus.
     with tempfile.TemporaryDirectory() as tmp:
         def platzhalter(name, verhalten):
@@ -1130,6 +1157,28 @@ def selbsttest():
             soll(wirft(lambda: aequitasd_rechnen(platzhalter("haengt", "haengt"), nachweis, K, W, P, dauer=1)),
                  "aequitasd haengt")
             soll(wirft(lambda: aequitasd_rechnen(os.path.join(tmp, "fehlt"), nachweis, K, W, P)), "aequitasd fehlt")
+
+            # Der Fehlertext von aequitasd kommt ueber main als genau eine Zeile ::error:: ins
+            # Log; Wagenruecklauf, Zeilenumbruch und NEL darin beginnen keinen eigenen Befehl.
+            # Eine abgewiesene Eingabe endet ebenso, mit Exit 2.
+            pfad_n = os.path.join(tmp, "nachweis.json")
+            with open(pfad_n, "wb") as f:
+                f.write(nachweis)
+
+            def main_ausgabe(argv):
+                puffer, alt_aus = io.StringIO(), sys.stdout
+                sys.stdout = puffer
+                try:
+                    return main(argv), puffer.getvalue()
+                finally:
+                    sys.stdout = alt_aus
+            code, aus = main_ausgabe(["pruefen", "--nachweis", pfad_n, "--aequitasd",
+                                      platzhalter("steuer", "exit1_steuer"), "--k", K, "--wurzel", W, "--proben", P])
+            soll(code == 1 and aus == "::error::aequitasd: Exit 1: x ::warning::y | ::notice::z ::debug::w\n",
+                 f"Meldung aus aequitasd mit Steuerzeichen: {code} {aus!r}")
+            code, aus = main_ausgabe(["pruefen", "--nachweis", pfad_n, "--aequitasd", platzhalter("gut", "gut"),
+                                      "--k", K.upper(), "--wurzel", W, "--proben", P])
+            soll(code == 2 and aus == "::error::K: genau 64 Hex-Zeichen, klein\n", f"abgewiesen: {code} {aus!r}")
         finally:
             if alt is None:
                 del os.environ["GH_TOKEN"]
@@ -1271,8 +1320,9 @@ def selbsttest():
         soll(wirft(lambda: tag_pruefen(schlecht, tag, c)), f"Tag {str(schlecht)[:60]}")
 
     # Die Meldung nennt den erwarteten Commit und Typ und SHA des Tags. Sie geht als ::error::
-    # ins Log; ein Wert ohne gepruefte Form (Zeilenumbruch, Grossbuchstaben, zu lang, kein
-    # Text) erscheint als "?".
+    # ins Log; ein Wert ohne gepruefte Form (Zeilenumbruch, Wagenruecklauf, Grossbuchstaben,
+    # Leerzeichen, Umlaut, zu lang, kein Text) erscheint als "?". Die kurzen Typen pruefen die
+    # Zeichenklasse von TYP_RE, die langen die Laenge.
     def meldung(f):
         try:
             f()
@@ -1287,9 +1337,11 @@ def selbsttest():
     m = meldung(lambda: tag_pruefen(dict(ref, ref=f"refs/tags/{tag}x"), tag, c))
     soll(f"(gefunden: commit {c}, anderer Name;" in m, f"Tag-Meldung anderer Name: {m}")
     for typ, sha, gefunden in (("tag\n::warning::x", c, f"? {c}"), ("commit", "D" * 40, "commit ?"),
-                               ("a" * 11, c + "\n", "? ?"), (None, 5, "? ?")):
+                               ("a" * 11, c + "\n", "? ?"), (None, 5, "? ?"), ("\n::x", c, f"? {c}"),
+                               ("\r::x", c, f"? {c}"), ("Commit", c, f"? {c}"), ("co mmit", c, f"? {c}"),
+                               ("cömmit", c, f"? {c}")):
         m = meldung(lambda: tag_pruefen(dict(ref, object={"type": typ, "sha": sha}), tag, c))
-        soll(f"(gefunden: {gefunden};" in m and "\n" not in m and "::" not in m,
+        soll(f"(gefunden: {gefunden};" in m and "\n" not in m and "\r" not in m and "::" not in m,
              f"Tag-Meldung {typ!r} {sha!r}: {m!r}")
     m = meldung(lambda: tag_pruefen(ref, tag + "\n::x", "C" * 40))
     soll(m.startswith(f"Tag ? zeigt nicht auf den erwarteten Commit ? (gefunden: commit {c}, anderer Name;")
@@ -1332,6 +1384,9 @@ if roh.decode() != ERWARTET:
     sys.exit(4)
 if verhalten == "exit1":
     print("FEHLER: BEFUND", file=sys.stderr)
+    sys.exit(1)
+if verhalten == "exit1_steuer":
+    sys.stderr.buffer.write(b"x\r::warning::y\n::notice::z\xc2\x85::debug::w")
     sys.exit(1)
 if verhalten == "zu_viel":
     sys.stdout.write("x" * (70 * 1024))

@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 21:55 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.).
-Offen: #759 (Quantengeld A3, übernimmt #758, Nachprüfung läuft). Kern-Sitzung #753: nicht erreichbar.
+Stand: 07.12.2026, 22:09 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.).
+Offen: #759 (Quantengeld A3, übernimmt #758, zweite Nachprüfung läuft). Kern-Sitzung #753: nicht erreichbar.
 
 ## Aufträge des Betreibers
 
@@ -100,8 +100,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Gemergt: #748 bis #750, #752 (A5), #755 (A4); Plan: `UEBERGANG.md` 10. Seit 07.12. abends
   `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
   `session_014qgGeHtobkdNv83UJS6QU8`; frühere und die Übernahme von #758: Archiv 07.12.
-- **Offen: #759** (übernimmt #758, dieselben Commits): Bauplan und Bau A3; die drei Hinweise der
-  Nachprüfung `7496829779` behoben, Nachprüfung angefragt. Nach dem Merge `quanten-s-archiv.yml`
+- **Offen: #759** (übernimmt #758, dieselben Commits): Bau A3; Hinweise der Nachprüfungen `7496829779`
+  und `7497395504` (kein Befund) behoben, Nachprüfung angefragt. Nach dem Merge `quanten-s-archiv.yml`
   auf `main` mit Lauf 44909811057 (K, Wurzel, Proben: Archiv bis 02.12., Lauf 44904131085), erst
   ohne `ablegen` (Eingabe weglassen), dann mit (F7, am 07.12. bestätigt). **Frist 19.02.2027**.
 
