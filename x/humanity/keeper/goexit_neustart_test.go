@@ -107,10 +107,12 @@ func TestReplay_RegulaerOhneNeustart(t *testing.T) {
 
 // Am Quelltext: In replayTransactions steht direkt vor jedem return nach
 // dag.state.mu.Lock() die Anweisung regulaer = true, und sie steht nirgends
-// sonst. Ein return in einem Funktionsliteral verlaesst replayTransactions
-// nicht und zaehlt nicht. Fehlte der Merker an einem Ausgang, startete der
-// Knoten dort auf dem regulaeren Weg neu; stuende er frueher, verdeckte er ein
-// spaeteres runtime.Goexit.
+// sonst. Jedes solche return gibt nur Bezeichner oder Literale zurueck. Ein
+// return in einem Funktionsliteral verlaesst replayTransactions nicht und
+// zaehlt nicht. Fehlte der Merker an einem Ausgang, startete der Knoten dort
+// auf dem regulaeren Weg neu; stuende er frueher, verdeckte er ein spaeteres
+// runtime.Goexit. Ein Aufruf im return liefe nach dem Merker, ein
+// runtime.Goexit darin ebenso (Pruefung von #751, H3).
 func TestReplayTransactions_JedesReturnSetztRegulaer(t *testing.T) {
 	fs := token.NewFileSet()
 	datei, err := parser.ParseFile(fs, "block.go", nil, 0)
@@ -164,6 +166,13 @@ func TestReplayTransactions_JedesReturnSetztRegulaer(t *testing.T) {
 				if i == 0 || !istMerker(stmts[i-1]) {
 					t.Errorf("%s: return nach dag.state.mu.Lock() ohne regulaer = true direkt davor", fs.Position(r.Pos()))
 				}
+				for _, e := range r.Results {
+					switch e.(type) {
+					case *ast.Ident, *ast.BasicLit:
+					default:
+						t.Errorf("%s: return %s nach dag.state.mu.Lock() -- nach dem Merker nur Bezeichner oder Literale, ein Aufruf liefe ohne Neustart bei runtime.Goexit", fs.Position(r.Pos()), text(e))
+					}
+				}
 			}
 		}
 	}
@@ -189,5 +198,26 @@ func TestReplayTransactions_JedesReturnSetztRegulaer(t *testing.T) {
 	}
 	if merker != returns {
 		t.Fatalf("%d-mal regulaer = true, aber %d return nach der Sperre", merker, returns)
+	}
+}
+
+// Pruefung von #751, H4: Verliess runtime.Goexit die Sperre, meldete
+// panikNeustart „Panik in … (<nil>)“, und wer das Log las, suchte eine Panik.
+// Jetzt nennt die Meldung Goexit; eine echte Panik meldet sie wie bisher mit
+// ihrem Wert.
+func TestPanikGrund_GoexitIstKeinePanik(t *testing.T) {
+	if g := panikGrund("Nachspielen Block #7", nil); strings.HasPrefix(g, "Panik in") || g != "runtime.Goexit oder Abbruch ohne Panik in Nachspielen Block #7" {
+		t.Fatalf("ohne Panik: %q -- erwartet runtime.Goexit und den Ort, nicht „Panik in … (<nil>)“", g)
+	}
+	if g := panikGrund("zustandAendern", "kaputt"); g != "Panik in zustandAendern (kaputt)" {
+		t.Fatalf("mit Panik: %q", g)
+	}
+	var r interface{}
+	func() {
+		defer func() { r = recover() }()
+		panic(nil)
+	}()
+	if g := panikGrund("Test", r); !strings.HasPrefix(g, "Panik in Test (") {
+		t.Fatalf("panic(nil): %q -- erwartet eine Panik (seit Go 1.21 *runtime.PanicNilError)", g)
 	}
 }

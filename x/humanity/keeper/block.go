@@ -7569,8 +7569,11 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	var phBlock replayBlockPhasen
 	var exclusiveAcquired time.Time
 	// regulaer: Die Funktion verlaesst die Sperre ueber ein return. Jedes
-	// return ab hier setzt es direkt davor; der Test
-	// TestReplayTransactions_JedesReturnSetztRegulaer prueft das am Quelltext.
+	// return ab hier setzt es direkt davor und gibt nur Bezeichner oder
+	// Literale zurueck: Ein Aufruf im return liefe nach dem Merker, und ein
+	// runtime.Goexit darin bliebe ohne Neustart. Der Test
+	// TestReplayTransactions_JedesReturnSetztRegulaer prueft beides am
+	// Quelltext.
 	regulaer := false
 	dag.state.mu.Lock()
 	// Freigabe, danach die Uhren. Als erstes defer registriert, laeuft es

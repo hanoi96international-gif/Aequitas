@@ -146,15 +146,27 @@ func (cs *ChainState) zustandAendern(label string, fn func()) {
 	regulaer = true
 }
 
-// panikNeustart: meldet die Panik r in wo mit Stack und startet neu. Der
-// Aufrufer haelt die Sperre, unter der die Panik geschah, und gibt sie erst
-// danach frei: Niemand sonst sieht oder speichert den halben Zustand, bevor
-// der Prozess endet. Kehrt nur zurueck, wenn atomicNeustart im Test ersetzt
-// ist.
+// panikNeustart: meldet mit Stack, wie wo die Sperre verliess (panikGrund),
+// und startet neu. r ist der Wert aus recover(). Der Aufrufer haelt die
+// Sperre, unter der es geschah, und gibt sie erst danach frei: Niemand sonst
+// sieht oder speichert den halben Zustand, bevor der Prozess endet. Kehrt nur
+// zurueck, wenn atomicNeustart im Test ersetzt ist.
 func panikNeustart(wo string, r interface{}) {
-	fmt.Printf("[ZUSTAND] ✗ Panik in %s (%v) -- der Zustand kann halb geschrieben sein; Neustart\n%s\n", wo, r, debug.Stack())
+	fmt.Printf("[ZUSTAND] ✗ %s -- der Zustand kann halb geschrieben sein; Neustart\n%s\n", panikGrund(wo, r), debug.Stack())
 	os.Stdout.Sync()
 	atomicNeustart(9)
+}
+
+// panikGrund: die erste Zeile der Meldung von panikNeustart. r != nil ist die
+// Panik. r == nil heisst: wo verliess die Sperre ohne Panik und ohne seinen
+// regulaeren Ausgang, durch runtime.Goexit (in Tests auch t.FailNow) oder weil
+// ein spaeter registriertes defer die Panik schon auffing. panic(nil) kommt
+// seit Go 1.21 als *runtime.PanicNilError an, also nicht als nil.
+func panikGrund(wo string, r interface{}) string {
+	if r == nil {
+		return "runtime.Goexit oder Abbruch ohne Panik in " + wo
+	}
+	return fmt.Sprintf("Panik in %s (%v)", wo, r)
 }
 
 // neustartSperre: cs.mu fuer Wege, die die Sperre an mehreren Ausgaengen
