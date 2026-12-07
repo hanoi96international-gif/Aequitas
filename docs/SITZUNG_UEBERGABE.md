@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 18:15 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
+Stand: 07.12.2026, 17:55 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
 Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5),
 #755 (`405964d6`, Quantengeld A4). Offen: #753 (Kern, 5a, mit dieser Übergabe; Hinweise H1
 bis H4 behoben, Nachprüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
