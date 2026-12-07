@@ -5,10 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 19:25 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
-Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5),
-#755 (`405964d6`, Quantengeld A4), #753 (`ddf5b328`, Kern, 5a). Offen: #758 (Quantengeld).
-Die Kern-Sitzung von #753 ist nicht mehr erreichbar; #758 hat ihren Stand nachgeführt.
+Stand: 07.12.2026, 20:28 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs in den Archiven
+vom 06. und 07.12.). Offen: #758 (Quantengeld: Bauplan und Bau A3). Die Kern-Sitzung von #753
+ist nicht mehr erreichbar.
 
 ## Aufträge des Betreibers
 
@@ -99,11 +98,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4). Plan: `UEBERGANG.md` 10. Seit 07.12. 18:51 UTC
-  `session_011TNNxDUGS77JFhH9JFd9Cy` (Zweig `claude/quantengeld-uebergabe-b6lpdp`), Prüfsitzung im
-  PR. Offen: #758 (übernimmt #757, Bauplan A3). Frühere Sitzungen: Archiv vom 07.12.
-- **Als Nächstes A3** (F7). Ja zum öffentlichen Ablegen am 07.12.: „Ja Erlaubnis erteil für
-  a3“. **Frist 19.02.2027.** Bauplan mit allen Sicherheitspunkten: `UEBERGANG.md` 10.
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4); Plan: `UEBERGANG.md` 10. Seit 07.12.
+  `session_011TNNxDUGS77JFhH9JFd9Cy` (Zweig `claude/quantengeld-uebergabe-b6lpdp`), Prüfsitzung
+  `session_011TNNxD6v45dtswFAXpsCJK`; frühere: Archiv vom 07.12. Offen: #758 (Bauplan und Bau A3).
+- **A3** (F7, „Ja Erlaubnis erteil für a3“, **Frist 19.02.2027**): nach dem Merge von #758
+  `quanten-s-archiv.yml` von Hand auf `main`, erst ohne `ablegen` (Lauf 44909811057; K, Wurzel,
+  Proben: Archiv bis 02.12., Lauf 44904131085), dann mit `ablegen`.
 
 ## Angehalten (nicht weiterbauen)
 
