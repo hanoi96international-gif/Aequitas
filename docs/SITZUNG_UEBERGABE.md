@@ -5,10 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 07.12.2026, 07:00 UTC. Offen: #747 (Kern `ProduceBlock`, andere Sitzung) und
-#750 (Kern, Befunde aus #748, Quantengeld unten); in Aequitas-App, biometric,
-proof-server keiner. CI und Prüfung abwarten, Befunde beheben, mergen.
-Weiter: der Stapel (unten).
+Stand: 07.12.2026, 07:10 UTC. Offen: #750 (Kern, Befunde aus #748, Quantengeld unten); in
+Aequitas-App, biometric, proof-server keiner. #747 ist gemergt (07.12., 06:49 UTC); weiter mit 9.
+Aus der Sitzung von #747 noch offen: Prüftext zu #746 (kein Befund, H7, H8 zur Beschreibung) von
+`session_01Y8yGduqNfhRn7AexcZ5VNr` holen und auf #746 posten, H7/H8 beheben.
 
 ## Aufträge des Betreibers
 
@@ -45,7 +45,7 @@ Weiter: der Stapel (unten).
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #743 und #745.
+- **Gemergt am 03. bis 06.12.:** Archive vom 04. bis 06.12., zuletzt #745 und #746.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -56,15 +56,12 @@ Weiter: der Stapel (unten).
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1 (#735, #736), Methodenwerte aus 9 und
-Nachzug (#737), Testbefunde vom 06.12. (#741), 2a (#745). Je ein Kern-PR, in
-dieser Reihenfolge: 2b (#746), `ProduceBlock` (`OFFEN.md`, 06.12.), 9
-(`goexit`), 5a bis 5c (`commit-neustart`, `-schnellpfade`, `-schnappschuss`),
-die übrigen Befunde vom 06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8.
-Die Zweige `lokal/…` sind weg; Patches an den Betreiber (D6), sonst neu bauen.
+Nachzug (#737), Testbefunde vom 06.12. (#741), 2a (#745), 2b (#746), `ProduceBlock`
+(#747). Je ein Kern-PR, in dieser Reihenfolge: 9 (`goexit`), 5a bis 5c
+(`commit-neustart`, `-schnellpfade`, `-schnappschuss`), die übrigen Befunde vom
+06.12. (Wurzel: `wurzel-wettlauf`), 5d, 3, 4, 6, 7, 8. Die Zweige `lokal/…` sind
+weg; Patches an den Betreiber (D6), sonst neu bauen.
 
-2. **Nachspiel-Sperren:** a (`replayedMu` mit `defer`) ist gemergt (#745). b
-   (Neustart unter `replayMu` nach Panik oder Goexit) ist #746, neu gebaut von der
-   Sitzung von #745 (Patch `schritt2b_neu_2.patch` beim Betreiber, D6).
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
 4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
@@ -79,7 +76,9 @@ Die Zweige `lokal/…` sind weg; Patches an den Betreiber (D6), sonst neu bauen.
    den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
-9. **Goexit einheitlich** (Prüfung von #727, H1): `zustandAendern`, `replayTransactions`.
+9. **Goexit einheitlich** (Prüfung von #727, H1): `zustandAendern` und der `defer` in
+   `replayTransactions` sollen auch bei `runtime.Goexit` neu starten (ein Merker nach
+   `fn()` bzw. vor jedem regulären `return` unter `cs.mu`), mit Missbrauchstests.
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern
 (`OFFEN.md`, je ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne
@@ -103,7 +102,6 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   #749. Plan (`UEBERGANG.md` 10, „Alles umsetzen wie es am besten ist“, 06.12.): A2 ist #750
   (Befunde der Prüfung behoben, Nachprüfung). Lokal fertig, danach je ein PR: A5
   (`leitung_pruefen.py`, `MESSPROTOKOLL.md`), A4 (`kasse.py`). A3 nur Entwurf bis zum Ja (F7).
-- #747 (Kern `ProduceBlock`, andere Sitzung) braucht vor dem Merge den neuen `main`.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -145,6 +143,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an
-  der Grenze): eine Prüfsitzung für mehrere PRs (zuletzt `session_01Y8yGduqNfhRn7AexcZ5VNr`,
-  für #745 und #746; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent, Wortlaut in D5.
+  der Grenze): eine Prüfsitzung für mehrere PRs (#745, #746: `session_01Y8yGduqNfhRn7AexcZ5VNr`;
+  #747: `session_01TjisVzJeAGqezmrdsdXGe3`; am Nutzungslimit per `send_message`
+  fortsetzen, nicht erreichbar: eine neue), im Hintergrund warten. Nur ohne
+  `send_message`: Prüf-Agent, Wortlaut in D5.
