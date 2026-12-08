@@ -4115,11 +4115,12 @@ func (a *APIServer) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 		}
 		registerRateLimit.Store("snapshot-public:"+ip, time.Now())
 	}
-	snap := a.state.ExportSnapshot(a.blockchain.GetSigningKey(), a.blockchain.Height(), includeSensitive)
+	snap := a.state.ExportSnapshotMitHoehe(a.blockchain.GetSigningKey(), a.blockchain.Height, includeSensitive)
 	if snap == nil {
-		// Konsenstabellen nicht lesbar (ExportSnapshot) -- lieber keiner als
-		// ein unvollstaendiger, unterschriebener.
-		jsonError(w, "snapshot unavailable: consensus tables not readable", http.StatusServiceUnavailable)
+		// Konsenstabellen nicht lesbar, oder ein anderer Export las die
+		// Nullifier bis zum Ende der Frist (ExportSnapshot) -- lieber keiner
+		// als ein unvollstaendiger, unterschriebener.
+		jsonError(w, "snapshot unavailable: consensus tables not readable or another export still running", http.StatusServiceUnavailable)
 		return
 	}
 	writeJSON(w)

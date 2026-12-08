@@ -36,9 +36,10 @@ func TestExportSnapshot_NimmtDieExklusiveSperre(t *testing.T) {
 	}
 	inhalt := strings.ReplaceAll(string(roh), "\r\n", "\n")
 
-	start := strings.Index(inhalt, "func (cs *ChainState) ExportSnapshot")
+	// Den Rumpf hat ExportSnapshotMitHoehe; ExportSnapshot ruft sie nur.
+	start := strings.Index(inhalt, "func (cs *ChainState) ExportSnapshotMitHoehe(")
 	if start < 0 {
-		t.Fatal("ExportSnapshot nicht gefunden -- wenn es umbenannt wurde, diesen Test " +
+		t.Fatal("ExportSnapshotMitHoehe nicht gefunden -- wenn sie umbenannt wurde, diesen Test " +
 			"umhaengen statt loeschen")
 	}
 	ende := strings.Index(inhalt[start:], "\n}\n")
