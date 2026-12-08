@@ -10,6 +10,7 @@ dem des geprüften Kopfs.
 | Repo | PR | Inhalt |
 |---|---|---|
 | Aequitas | #759 | Quantengeld A3, außerhalb des Kerns. Übernimmt #758 und damit #757 und #756. Enthält `quanten-s-archiv.yml`, `scripts/quanten_s_archiv.py` (Selbsttest mit 228 Prüfungen), `scripts/test_quanten_s_archiv.py` (331 Prüfungen) und den Bauplan in `UEBERGANG.md` 10. Geprüft in #758 von `session_011TNNxD6v45dtswFAXpsCJK` (7493443539, 7493783014, 7495379727; ein Befund, niedrig). Danach von `session_014qgGeHtobkdNv83UJS6QU8`: 7496829779 in #758, dann 7497395504, 7497917197, 7498270658 und 7507337141 in #759. Die letzte Nachprüfung ergab keinen Befund und keinen Hinweis. Alles im PR behoben. Gegenproben 66 von 66 rot. CI 16 von 16 grün. Squash `f57dcb84` um 05:43 UTC, Baum gleich dem geprüften Kopf `85628c18`. |
+| Aequitas | #760 | Nachtrag zu A3, außerhalb des Kerns. `release_text` schreibt den Satz zur Annahmestelle vollständig („an der gewählten Annahmestelle 0: 0 Fehler bei 283 Treffern“); der Selbsttest prüft ihn mit Annahmestelle 0 und 1 und ohne (231 Prüfungen). Dazu Übergabe, dieses Archiv, Betreiberliste (F7 erledigt, F11 neu) und `UEBERGANG.md`. Geprüft von `session_014qgGeHtobkdNv83UJS6QU8`: 7507724263 (kein Befund, fünf Hinweise, alle im PR behoben), Nachprüfung 7507899168 ohne Befund und ohne Hinweis. Gegenproben 5 von 5 rot. CI 16 von 16 grün. Squash `38829d9f` um 06:26 UTC, Baum gleich dem geprüften Kopf `a88812a1`. |
 
 ## Quantengeld A3: Nachweis abgelegt
 
@@ -30,8 +31,9 @@ dem des geprüften Kopfs.
   und Proben auf der Kette.
 - **Text des Releases:** Bei der Annahmestelle fehlen die Wörter „Fehler“ und „Treffern“. Dort
   steht „an der gewählten Stelle 0 0 bei 283“, gemeint ist „0 Fehler bei 283 Treffern“. Die Zahlen
-  stimmen. Das Skript ist in #760 berichtigt. Das Release selbst bleibt, bis der Betreiber etwas
-  anderes sagt (Betreiberliste F11).
+  stimmen. Das Skript ist in #760 berichtigt. Der Betreiber sagte ja („Ja, mit Vermerk“) und
+  berichtigt den Text von Hand (Betreiberliste F11), denn eine Sitzung darf Releases nicht ändern
+  (unten, „Releases ändern“).
 - **Betreiberliste F7:** erledigt. Die Frist 19.02.2027 (Verfall der Artefakte) ist gegenstandslos.
 
 ## Sitzungen
@@ -39,3 +41,17 @@ dem des geprüften Kopfs.
 - Die schreibende Sitzung `session_014qgGeHKkFLhM32FrvC1158` lief von etwa 22:45 UTC (07.12.) bis
   05:42 UTC (08.12.) nicht weiter. Die Antwort der Prüfsitzung (22:44 UTC) und das Ende der CI kamen
   erst um 05:42 UTC an. Eine Nachricht weckt eine ruhende Sitzung also nicht sicher sofort.
+- **Kommentare unverändert einstellen:** Endet die Datei nach der Fußzeile mit einem Zeilenumbruch,
+  steht in der gespeicherten Kopie vor der Fußzeile eine Leerzeile mehr (7507899168, gleich danach
+  berichtigt). Ohne den letzten Umbruch ist sie gleich der Datei.
+- **Releases ändern:** Diese Art Sitzung darf Releases nicht anlegen, ändern oder löschen. Der
+  PATCH auf den Text des Releases bekam um 06:30 UTC 403 („Creating, editing, or deleting releases
+  is not permitted for this session type“). Danach geprüft: Text, Tag, Dateien und Digests
+  unverändert. Den neuen Text erzeugt das berichtigte `release_text` aus denselben Eingaben; er
+  weicht nur im Satz zur Annahmestelle ab. Einen Workflow oder Token, der die Sperre umgeht, baut
+  die Sitzung nicht.
+- **Kern-Sitzung:** Auf das Wort des Betreibers („Neue Kern-Sitzung (Empfohlen)“) um 06:31 UTC
+  gestartet: `session_014qgGeLLeAJXQvbftnGKNPz` („Weiter mit Übergabe (Kern)“).
+- **Erinnerung an F11:** „Nimm es in die wichtige to do auf mit Erinnerung“, Zeit „Heute 18 Uhr“:
+  `send_later` in `session_014qgGeHKkFLhM32FrvC1158` für 17:00 UTC. Sie sieht zuerst nach, ob der
+  Text schon berichtigt ist.
