@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 05:55 UTC. Gemergt am 08.12.: #759; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
+Stand: 08.12.2026, 06:06 UTC. Gemergt am 08.12.: #759; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
 Offen: #760 (Nachtrag zu A3: Text des Releases, Übergabe). Kern-Sitzung #753: nicht erreichbar.
 
 ## Aufträge des Betreibers
@@ -102,7 +102,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   `session_014qgGeHtobkdNv83UJS6QU8`; frühere Sitzungen: Archiv 07.12.
 - **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag auf `f57dcb84`), Läufe
   47996538976 (ohne `ablegen`) und 47996852816, mit `pruefen` nachgerechnet (Archiv 08.12.). Offen:
-  #760 (Text des Releases). Weiter nur mit dem Betreiber (Betreiberliste F): F1, F2, F10, E10, E11.
+  #760 (Text des Releases). Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis
+  F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 

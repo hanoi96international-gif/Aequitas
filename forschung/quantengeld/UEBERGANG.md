@@ -297,8 +297,10 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
   überschreiben), erst danach veröffentlichen, mit `make_latest` false beim Anlegen und beim
   Veröffentlichen. Danach prüft er, dass `releases/latest` kein Nachweis-Release ist. Ein
   gemeinsames Release für alle Token nähme keine Dateien mehr an, wenn unveränderliche
-  Releases eingeschaltet sind. Ob sie es sind, kann eine Sitzung nicht sehen (REST antwortet
-  403).
+  Releases eingeschaltet sind. Die Einstellung kann eine Sitzung nicht lesen (REST antwortet
+  403), wohl aber das Feld `immutable` eines Releases. Das Release vom 08.12.2026 hat
+  `immutable: false`: Text und Dateien ließen sich mit Schreibrecht ändern. Der Schutz ist das
+  Nachrechnen mit `pruefen` gegen Wurzel und Proben auf der Kette.
   - Gibt es das Release schon (auch von einem früheren Lauf auf einem älteren Commit), wird
     nie überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf
     das Ablegen, sonst bricht er ab. Er holt aber die Prüfungen nach dem Veröffentlichen nach

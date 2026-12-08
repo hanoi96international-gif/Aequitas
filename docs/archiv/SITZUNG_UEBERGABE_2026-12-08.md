@@ -25,10 +25,13 @@ dem des geprüften Kopfs.
   - Beide Dateien sind über die API geladen, und ihre SHA-256 stimmen.
   - Mit `aequitasd` aus `f57dcb84` hat `scripts/quanten_s_archiv.py pruefen` den Nachweis bestätigt.
   - Der neu gerechnete Bericht ist gleich dem abgelegten.
+- **Nicht unveränderlich:** Die API zeigt für das Release `immutable: false`. Text und Dateien
+  ließen sich mit Schreibrecht ändern. Der Schutz ist das Nachrechnen mit `pruefen` gegen Wurzel
+  und Proben auf der Kette.
 - **Text des Releases:** Bei der Annahmestelle fehlen die Wörter „Fehler“ und „Treffern“. Dort
   steht „an der gewählten Stelle 0 0 bei 283“, gemeint ist „0 Fehler bei 283 Treffern“. Die Zahlen
   stimmen. Das Skript ist in #760 berichtigt. Das Release selbst bleibt, bis der Betreiber etwas
-  anderes sagt (Betreiberliste F7).
+  anderes sagt (Betreiberliste F11).
 - **Betreiberliste F7:** erledigt. Die Frist 19.02.2027 (Verfall der Artefakte) ist gegenstandslos.
 
 ## Sitzungen

@@ -1099,15 +1099,17 @@ def selbsttest():
     soll(wirft(lambda: bericht_pruefen({f: v for f, v in b.items() if f != "fehler"}, K, W, [P0, P1], 1104)),
          "Bericht ohne Feld")
 
-    # Der Text des Releases nennt die Zaehlung in ganzen Saetzen, mit und ohne gewaehlte
-    # Annahmestelle. Verschiedene Zahlen zeigen, dass kein Feld vertauscht ist.
+    # Der Text des Releases nennt die Zaehlung in ganzen Saetzen, mit Annahmestelle 0 oder 1
+    # und ohne gewaehlte Annahmestelle. Auch die 0 erscheint, obwohl sie als Wahrheitswert
+    # falsch ist. Verschiedene Zahlen zeigen, dass kein Feld vertauscht ist.
     def zaehlzeile(bericht):
         t = release_text(K, "1", "a" * 40, "c" * 40, "2", W, [P0, P1], bericht, ("d" * 64, "e" * 64),
                          "https://github.com", "o/r")
         return [z for z in t.splitlines() if z.startswith("- Über alle")]
-    z = zaehlzeile(dict(b, fehler=7, stelle=1, fehler_stelle=2))
-    soll(z == ["- Über alle 1104 Stellen 7 Fehler bei 540 Treffern, an der gewählten Annahmestelle 1: 2 Fehler"
-               " bei 283 Treffern."], f"Release-Text mit Annahmestelle: {z}")
+    for st in (0, 1):
+        z = zaehlzeile(dict(b, fehler=7, stelle=st, fehler_stelle=2))
+        soll(z == [f"- Über alle 1104 Stellen 7 Fehler bei 540 Treffern, an der gewählten Annahmestelle {st}:"
+                   " 2 Fehler bei 283 Treffern."], f"Release-Text mit Annahmestelle {st}: {z}")
     z = zaehlzeile(dict(ohne_stelle, fehler=7, treffer_stelle=0, fehler_stelle=0))
     soll(z == ["- Über alle 1104 Stellen 7 Fehler bei 540 Treffern."], f"Release-Text ohne Annahmestelle: {z}")
 
