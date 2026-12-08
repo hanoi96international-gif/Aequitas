@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"math"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,13 +23,16 @@ import (
 // Jetzt nimmt jedes Zurueckrollen mit dem Schnappschuss ihn heraus
 // (blockRollbackSnapshot.neueNullifier): nach einem Fehler vor dem Commit,
 // nach einem Commit, der sicher nichts festschrieb (errNichtFestgeschrieben),
-// und nach einer Panik in fn (atomicAbschluss.beiPanik).
+// und nach einer Panik oder runtime.Goexit in fn (atomicAbschluss.beiPanik).
 
 const (
 	gesperrtNullifier  = "0x0000000000000000000000000000000000000000000000000000000000037a01"
 	gesperrtNullifier2 = "0x0000000000000000000000000000000000000000000000000000000000037a02"
 	gesperrtNullifier3 = "0x0000000000000000000000000000000000000000000000000000000000037a03"
 	gesperrtNullifier4 = "0x0000000000000000000000000000000000000000000000000000000000037a04"
+	gesperrtNullifier5 = "0x0000000000000000000000000000000000000000000000000000000000037a05"
+	gesperrtNullifier6 = "0x0000000000000000000000000000000000000000000000000000000000037a06"
+	gesperrtNullifier7 = "0x0000000000000000000000000000000000000000000000000000000000037a07"
 )
 
 // gesperrtImSpeicher: steht der Nullifier in cs.nullifiers?
@@ -204,14 +208,101 @@ func TestNullifier_ZurueckrollenNachPanik_RealDB(t *testing.T) {
 	nullifierZurueckgenommen(t, cs, gesperrtNullifier4, nullXOR)
 }
 
+// Missbrauch: fn beendet seine Goroutine mit runtime.Goexit, nachdem es den
+// Nullifier neu eingetragen hat. atomicAbschluss.beiPanik laeuft auch dann
+// (recover liefert nil), rollt mit demselben Schnappschuss zurueck und gibt
+// die Sperre frei; kein Neustart. fn laeuft dazu in einer eigenen Goroutine,
+// denn runtime.Goexit beendet die Goroutine, die es ruft.
+func TestNullifier_ZurueckrollenNachGoexit_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	code, _ := neustartMerken(t, cs)
+	addr := distTestAddr(1207)
+	nullXOR := nullifierSumme(cs)
+
+	beendet := make(chan struct{})
+	go func() {
+		defer close(beendet)
+		_ = cs.runAtomicWithOutbox([]string{addr}, false, func(ctx context.Context) (Transaction, error) {
+			if err := cs.SaveNullifier(ctx, gesperrtNullifier7, addr); err != nil {
+				t.Errorf("Testaufbau: SaveNullifier: %v", err)
+				return Transaction{}, err
+			}
+			if !gesperrtImSpeicher(cs, gesperrtNullifier7) {
+				t.Error("Testaufbau: der Nullifier steht vor runtime.Goexit nicht in cs.nullifiers")
+			}
+			runtime.Goexit()
+			return Transaction{}, nil
+		})
+		t.Error("runAtomicWithOutbox kehrte zurueck -- fn hat runtime.Goexit nicht erreicht")
+	}()
+	<-beendet
+	if *code != -1 {
+		t.Fatalf("Neustart (Code %d) -- das Zurueckrollen nach runtime.Goexit gelang nicht", *code)
+	}
+	if !cs.mu.TryLock() {
+		t.Fatal("cs.mu bleibt nach runtime.Goexit gesperrt")
+	}
+	cs.mu.Unlock()
+	nullifierZurueckgenommen(t, cs, gesperrtNullifier7, nullXOR)
+}
+
+// Missbrauch: Ein Vorgang im gesperrten Weg speichert erst einen Nullifier X,
+// dessen Zeile fuer dieselbe Wallet schon festgeschrieben ist, dann einen
+// neuen Y, und scheitert danach. Das Zurueckrollen nimmt nur Y heraus. X
+// gehoert zur festgeschriebenen Zeile: Er bleibt in cs.nullifiers und gilt
+// weiter als benutzt.
+func TestNullifier_ZurueckrollenLaesstFestgeschriebenenStehen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	code, _ := neustartMerken(t, cs)
+	addr := distTestAddr(1206)
+	x, y := gesperrtNullifier5, gesperrtNullifier6
+	if err := cs.RegisterHumanAtomic(addr, Transaction{Type: "register_human", Wallet: addr, Nullifier: x, GrantClass: grantKlasseGestaffelt, TxHash: "0xgesperrt1206"}); err != nil {
+		t.Fatalf("Testaufbau: Registrierung mit X: %v", err)
+	}
+	if w, ok := gesperrtInDB(t, cs, x); !ok || w != addr {
+		t.Fatalf("Testaufbau: Zeile von X %v, Wallet %q -- erwartet %q", ok, w, addr)
+	}
+	nullXOR := nullifierSumme(cs)
+
+	fehler := errors.New("Test: Fehler nach den Nullifiern")
+	err := cs.runAtomicWithOutbox([]string{addr}, false, func(ctx context.Context) (Transaction, error) {
+		if err := cs.SaveNullifier(ctx, x, addr); err != nil {
+			t.Errorf("Testaufbau: SaveNullifier(X): %v", err)
+			return Transaction{}, err
+		}
+		if err := cs.SaveNullifier(ctx, y, addr); err != nil {
+			t.Errorf("Testaufbau: SaveNullifier(Y): %v", err)
+			return Transaction{}, err
+		}
+		return Transaction{}, fehler
+	})
+	if !errors.Is(err, fehler) {
+		t.Fatalf("runAtomicWithOutbox meldet %v, erwartet den Fehler aus fn", err)
+	}
+	if *code != -1 {
+		t.Fatalf("Neustart (Code %d) -- das Zurueckrollen gelang nicht", *code)
+	}
+	nullifierZurueckgenommen(t, cs, y, nullXOR)
+	if !gesperrtImSpeicher(cs, x) {
+		t.Fatal("X steht nach dem Zurueckrollen nicht mehr in cs.nullifiers, obwohl seine Zeile festgeschrieben ist")
+	}
+	if w, ok := gesperrtInDB(t, cs, x); !ok || w != addr {
+		t.Fatalf("Zeile von X %v, Wallet %q -- erwartet %q", ok, w, addr)
+	}
+	if !nullifierBelegt(t, cs, x) {
+		t.Fatal("X gilt nach dem Zurueckrollen nicht als benutzt")
+	}
+}
+
 // Missbrauch unter -race: Das Zurueckrollen loescht aus cs.nullifiers,
 // waehrend nullifierBenutzt die Map ohne cs.mu liest (wie eine Registrierung
 // ueber die API). Der erste Leser fragt nach Nullifier 0, der vorher
 // eingetragen ist; er kommt nie an die Datenbank und damit nie an die Sperre
 // ihres Verbindungspools, die die Zugriffe sonst fuer -race ordnen koennte.
-// Der zweite fragt nach dem Nullifier der Registrierung. Acht Registrierungen
-// im gesperrten Weg scheitern am Ausgang; danach gilt der Nullifier als frei,
-// und die neunte gelingt.
+// Der zweite fragt nach dem Nullifier der Registrierung. Beide haben eine
+// Abfrage hinter sich, bevor das erste Zurueckrollen beginnt (leserLaufen).
+// Acht Registrierungen im gesperrten Weg scheitern am Ausgang; danach gilt der
+// Nullifier als frei, und die neunte gelingt.
 func TestNullifier_ZurueckrollenNebenNullifierBenutzt_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	if ok, err := cs.TryClaimNullifier(nullifierNr(0), distTestAddr(0x420000)); err != nil || !ok {
@@ -227,11 +318,14 @@ func TestNullifier_ZurueckrollenNebenNullifierBenutzt_RealDB(t *testing.T) {
 	stop := make(chan struct{})
 	var leser sync.WaitGroup
 	var ausDemSpeicher, abfragen atomic.Int64
-	nullifierLeser(t, cs, stop, &leser, &ausDemSpeicher, func(int) int { return 0 })
-	nullifierLeser(t, cs, stop, &leser, &abfragen, func(int) int { return 3705 })
+	beendet := []<-chan struct{}{
+		nullifierLeser(t, cs, stop, &leser, &ausDemSpeicher, func(int) int { return 0 }),
+		nullifierLeser(t, cs, stop, &leser, &abfragen, func(int) int { return 3705 }),
+	}
 	var einmal sync.Once
 	leserAnhalten := func() { einmal.Do(func() { close(stop); leser.Wait() }) }
 	t.Cleanup(leserAnhalten)
+	leserLaufen(t, beendet, &ausDemSpeicher, &abfragen)
 
 	for i := 0; i < 8; i++ {
 		if err := cs.RegisterHumanAtomic(addr, kaputt); err == nil {
@@ -239,9 +333,6 @@ func TestNullifier_ZurueckrollenNebenNullifierBenutzt_RealDB(t *testing.T) {
 		}
 	}
 	leserAnhalten()
-	if ausDemSpeicher.Load() == 0 || abfragen.Load() == 0 {
-		t.Fatal("Testaufbau: ein Leser kam nicht zum Zug")
-	}
 	nullifierZurueckgenommen(t, cs, n, nullXOR)
 	if err := cs.RegisterHumanAtomic(addr, tx); err != nil {
 		t.Fatalf("Registrierung nach den gescheiterten: %v", err)

@@ -1785,10 +1785,11 @@ func (cs *ChainState) saveNullifierNeu(ctx context.Context, nullifier, walletAdd
 	}
 	cs.nullifiersMu.Unlock()
 	// Im gesperrten Weg (runAtomicWithOutbox, ctx mit mitZuruecknahme): Ein
-	// neu eingetragener Nullifier kommt in den Schnappschuss, damit ein
-	// Zurueckrollen vor dem Commit ihn aus cs.nullifiers nimmt. Stand die
-	// Zeile schon vorher (neu == false), gehoert der Eintrag zu ihr und
-	// bleibt.
+	// neu eingetragener Nullifier kommt in den Schnappschuss, damit jedes
+	// Zurueckrollen mit dem Schnappschuss (Fehler vor dem Commit, Commit ohne
+	// Wirkung, Panik oder runtime.Goexit in fn) ihn aus cs.nullifiers nimmt.
+	// Stand die Zeile schon vorher (neu == false), gehoert der Eintrag zu ihr
+	// und bleibt.
 	if neu {
 		if snap := zuruecknahmeAus(ctx); snap != nil {
 			snap.neueNullifier = append(snap.neueNullifier, nullifier)

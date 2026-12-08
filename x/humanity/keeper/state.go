@@ -808,9 +808,10 @@ func txFromContext(ctx context.Context) *sql.Tx {
 type zuruecknahmeKey struct{}
 
 // mitZuruecknahme: ctx traegt den Schnappschuss, mit dem runAtomicWithOutbox
-// bei einem Fehler vor dem Commit zurueckrollt. saveNullifierNeu vermerkt
-// darin jeden Nullifier, den es neu eingetragen hat
-// (blockRollbackSnapshot.neueNullifier).
+// zurueckrollt. saveNullifierNeu vermerkt darin jeden Nullifier, den es neu
+// eingetragen hat (blockRollbackSnapshot.neueNullifier), und jedes
+// Zurueckrollen mit dem Schnappschuss (Fehler vor dem Commit, Commit ohne
+// Wirkung, Panik oder runtime.Goexit in fn) nimmt ihn aus cs.nullifiers.
 func mitZuruecknahme(ctx context.Context, snap *blockRollbackSnapshot) context.Context {
 	return context.WithValue(ctx, zuruecknahmeKey{}, snap)
 }
@@ -5000,9 +5001,10 @@ func (cs *ChainState) RegisterHuman(address string) error {
 // permanent-StateRoot-mismatch consequence that had. It's now called HERE,
 // inside fn(), while cs.activeTx is set, so it participates in the exact
 // same commit-or-rollback unit as the account mutation and the outbox
-// insert. Rollt runAtomicWithOutbox danach zurueck (der Ausgang scheitert,
-// der Commit schreibt sicher nichts, fn paniert), nimmt es den Nullifier auch
-// aus cs.nullifiers (blockRollbackSnapshot.neueNullifier).
+// insert. Rollt runAtomicWithOutbox danach zurueck (ein Fehler nach fn wie
+// bei der Auftrags-Nonce oder beim Ausgang, ein Commit ohne Wirkung, Panik
+// oder runtime.Goexit in fn), nimmt es den Nullifier auch aus cs.nullifiers
+// (blockRollbackSnapshot.neueNullifier).
 //
 // SHARD-LOCKED FAST PATH (SCALING_ARCHITECTURE.md Phase 8, register_concurrent.go
 // — NOT staging-validated, see registerHumanConcurrent's own doc comment):
@@ -5294,7 +5296,7 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 	// cs.nullifiers eintraegt, nimmt jedes Zurueckrollen mit snap wieder
 	// heraus -- nach einem Fehler vor dem Commit, nach einem Commit, der
 	// sicher nichts festschrieb (errNichtFestgeschrieben), und nach einer
-	// Panik in fn (atomicAbschluss.beiPanik).
+	// Panik oder runtime.Goexit in fn (atomicAbschluss.beiPanik).
 	phFn := time.Now()
 	pendingTx, fnErr := fn(mitZuruecknahme(withTx(context.Background(), tx), snap))
 	if fnErr == nil {
