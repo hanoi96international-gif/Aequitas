@@ -4,11 +4,11 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 14:10 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
-(`38829d9f`, Nachtrag A3), #761 (`a25dfe3d`, F11); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
-Offen: #762 (Kern, `wurzel-wettlauf`, mit dieser Übergabe): fertig geprüft, `main` mit #761 eingemischt.
-**Doppelt:** #763 (`claude/kern-nach-uebergabe-q8dz`) einer zweiten Kern-Sitzung (`session_014qgGeLLeAJXQvbftnGKNPz`,
-gestartet 06:31 UTC, für diese Sitzung nicht sichtbar) behandelt dieselben Zeilen; dort offen N1 (mittel), still seit 07:21 UTC.
+Stand: 08.12.2026, 14:50 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+(`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`); am 07.12.: #747,
+#750 bis #753, #755 (SHAs: Archive). Offen: #764 (Kern, 5b: Schnellpfade, mit dieser Übergabe).
+**Doppelt:** #763 (zweite Kern-Sitzung, dieselben Zeilen wie #762) ist durch #762 überholt; die
+Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 
 ## Aufträge des Betreibers
 
@@ -49,8 +49,8 @@ gestartet 06:31 UTC, für diese Sitzung nicht sichtbar) behandelt dieselben Zeil
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9 und 5a (#735 bis #753). Je ein Kern-PR, in dieser Reihenfolge:
-`wurzel-wettlauf` (#762: Zeilen 36, 42, 44 und 45 von `OFFEN.md`); 5b, 5c, Zeile 37 (gesperrter
+`ProduceBlock`, 9, 5a und `wurzel-wettlauf` (#735 bis #762). Je ein Kern-PR, in dieser
+Reihenfolge: 5b, 5c, Zeile 37 (gesperrter
 Weg), die Kontofelder (Zeile 43), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test
 mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung), je nach dem
@@ -58,16 +58,9 @@ Vorgänger per Cherry-Pick auf `main`: 5b mit dem Zweig `errNichtFestgeschrieben
 `59f5515d`, `7f43702c`), 5c ebenso (`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c).
 Gegenproben am 07.12., alle rot: 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum Zweig
 stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün. Auf #762 aufgesetzt in
-der Historie des Sitzungszweigs (`680aa091`). Nach dem Merge dort `IsNullifierUsed` durch
+der Historie des Sitzungszweigs (`680aa091`). Beim Cherry-Pick `IsNullifierUsed` durch
 `nullifierBelegt` ersetzen (`commit_schnellpfade_test.go`, `nullifier_zuruecknahme_test.go`,
 Kommentar in `state.go`); lokal schon in `lokal/37-auf-5c-762h`.
-
-**#762 bis zum Merge:** Prüfung (`session_01TjisVyzgQphKKA6LoxALpU`, Kopf `22ae1e9e`): kein Befund,
-Hinweise H1 bis H3, behoben in `35057c15` (H2: `festlegen` wartet unter `cs.mu` höchstens 5 s),
-`de3fbab4` (H3) und der Beschreibung (H1). Nachprüfung (Kopf `e4482436`): neu Punkt 1, ein Test
-hing vom Scheduler ab, behoben in `013653ff`. Zweite Nachprüfung am Kopf `ef3000fd` (gepostet,
-7519263809): nichts offen, „Mergen: ja“; CI dort 8 von 8 grün. Danach `main` (#761, nur Doku)
-eingemischt. Offen: CI am neuen Kopf grün und fertig, dann Squash mit voller SHA und Baumvergleich.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
