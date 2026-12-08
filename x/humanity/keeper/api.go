@@ -2719,11 +2719,20 @@ func (a *APIServer) handleCheckNullifier(w http.ResponseWriter, r *http.Request)
 		jsonError(w, "n parameter required (the nullifier to check)", http.StatusBadRequest)
 		return
 	}
-	wallet := a.state.GetWalletByNullifier(nullifier)
+	// Eine Eingabe, die sich nicht in die kanonische Form bringen laesst
+	// (nullifier_canonical.go), ist kein Nullifier: 400 statt einer Aussage.
+	if _, err := canonicalNullifier(nullifier); err != nil {
+		jsonError(w, "n is not a valid nullifier", http.StatusBadRequest)
+		return
+	}
+	// IsNullifierUsed wie die Pruefung beim Registrieren: kanonische Form,
+	// Zeile vorhanden (EXISTS) statt Wallet != "" -- auch eine Zeile ohne
+	// Wallet (oeffentlicher Snapshot) ist belegt, und ein Lesefehler der
+	// Datenbank zaehlt als belegt.
 	// Return only used/unused — never the associated wallet address.
 	// The wallet linkage is a biometric identifier that should not be
 	// publicly enumerable via the nullifier index.
-	json.NewEncoder(w).Encode(map[string]interface{}{"used": wallet != ""})
+	json.NewEncoder(w).Encode(map[string]interface{}{"used": a.state.IsNullifierUsed(nullifier)})
 }
 
 func (a *APIServer) handleRegistered(w http.ResponseWriter, r *http.Request) {

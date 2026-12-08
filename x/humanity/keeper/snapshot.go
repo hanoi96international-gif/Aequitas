@@ -154,6 +154,7 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 		accounts        []*AccountState
 		pool            PoolState
 		nullifiers      map[string]string
+		nullifierFehler error
 	)
 	func() {
 		cs.mu.Lock()
@@ -173,8 +174,13 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 		if cs.pool != nil {
 			pool = *cs.pool
 		}
-		nullifiers = make(map[string]string, len(cs.nullifiers))
-		for k, v := range cs.nullifiers {
+		quelle, nErr := cs.nullifierFuerSnapshotLocked()
+		if nErr != nil {
+			nullifierFehler = nErr
+			return
+		}
+		nullifiers = make(map[string]string, len(quelle))
+		for k, v := range quelle {
 			if includeSensitive {
 				nullifiers[k] = v
 			} else {
@@ -189,6 +195,13 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 			}
 		}
 	}()
+	// Die Nullifier stehen in der StateRoot (nullifierSetXOR). Sind sie
+	// nicht lesbar, gibt es KEINEN Snapshot, wie bei Treuhand und
+	// Validator-Register unten.
+	if nullifierFehler != nil {
+		fmt.Printf("[SNAPSHOT] ✗ Nullifier nicht lesbar -- kein Snapshot: %v\n", nullifierFehler)
+		return nil
+	}
 
 	snap := &StateSnapshot{
 		Version:            SnapshotVersion,
@@ -487,6 +500,47 @@ func fetchAndValidateSnapshot(peerURL, expectedSignerHex string) (*StateSnapshot
 		fmt.Printf("[SNAPSHOT] ✓ Signature verified (signer: %s)\n", recovered)
 	}
 	return &snap, nil
+}
+
+// nullifierFuerSnapshotLocked: alle Nullifier mit ihrer Wallet fuer
+// ExportSnapshot. Der Aufrufer haelt cs.mu als Schreibsperre; so passen sie
+// zu den Konten desselben Zeitpunkts.
+//
+// Mit Datenbank aus der Tabelle nullifiers, nicht aus dem Zwischenspeicher
+// cs.nullifiers: Der ist nur ein Ausschnitt (hoechstens maxInMemNullifiers
+// Eintraege, der Umzug leert seinen Eintrag) und kann einen Eintrag tragen,
+// den die Tabelle nicht hat. Ein Knoten, der aus einem Snapshot mit dem
+// Ausschnitt neu aufsetzt, rechnete eine andere nullifierSetXOR als das Netz
+// und hielte einen fehlenden Nullifier fuer frei. Ein Lesefehler ist ein
+// Fehler (fail-closed): Dann gibt es keinen Snapshot.
+//
+// Ohne Datenbank ist die Map die Quelle; nullifiersMu braucht es unter der
+// Schreibsperre nicht (siehe das Feld nullifiersMu).
+func (cs *ChainState) nullifierFuerSnapshotLocked() (map[string]string, error) {
+	if cs.db == nil {
+		out := make(map[string]string, len(cs.nullifiers))
+		for k, v := range cs.nullifiers {
+			out[k] = v
+		}
+		return out, nil
+	}
+	rows, err := cs.db.Query(`SELECT nullifier, wallet_address FROM nullifiers`)
+	if err != nil {
+		return nil, fmt.Errorf("nullifiers lesen: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var n, w string
+		if err := rows.Scan(&n, &w); err != nil {
+			return nil, fmt.Errorf("nullifiers lesen: %w", err)
+		}
+		out[n] = strings.ToLower(w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("nullifiers lesen: %w", err)
+	}
+	return out, nil
 }
 
 // ImportSnapshotFromURL downloads a StateSnapshot from peerURL and merges it

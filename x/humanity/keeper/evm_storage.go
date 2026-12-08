@@ -1566,9 +1566,15 @@ func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
 	// FIX (P0-02): use EXISTS so nullifiers imported with empty wallet
 	// (public snapshots, where wallet_address = '') are correctly treated as
 	// used. The old wallet != "" check returned false for those rows.
+	//
+	// Ein Lesefehler zaehlt als benutzt (fail-closed), wie eine nicht lesbare
+	// Eingabe oben: Er darf nie eine freie Registrierung melden.
 	var exists bool
-	queryErr := cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE nullifier = $1)`, nullifier).Scan(&exists)
-	return queryErr == nil && exists
+	if queryErr := cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE nullifier = $1)`, nullifier).Scan(&exists); queryErr != nil {
+		fmt.Printf("[NULLIFIER] ✗ Abfrage gescheitert, gilt als benutzt: %v\n", queryErr)
+		return true
+	}
+	return exists
 }
 
 // maxInMemNullifiers caps the in-memory nullifier cache to ~50 MB at 1M entries.
@@ -1828,8 +1834,17 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 }
 
 // GetWalletByNullifier: der Inhaber eines Nullifiers, zuerst aus dem
-// Zwischenspeicher cs.nullifiers, sonst aus der Tabelle; "" ohne Eintrag.
+// Zwischenspeicher cs.nullifiers, sonst aus der Tabelle; "" ohne Eintrag,
+// bei einer Zeile ohne Wallet und bei einer Eingabe, die sich nicht in die
+// kanonische Form bringen laesst. Nachgeschlagen wird in der kanonischen
+// Form (nullifier_canonical.go), unter der jeder Nullifier gespeichert wird.
+// Ob ein Nullifier belegt ist, sagt IsNullifierUsed, nicht diese Funktion.
 func (cs *ChainState) GetWalletByNullifier(nullifier string) string {
+	canon, err := canonicalNullifier(nullifier)
+	if err != nil {
+		return ""
+	}
+	nullifier = canon
 	w, ok := func() (string, bool) {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
