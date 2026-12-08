@@ -11,6 +11,7 @@ dem des geprüften Kopfs.
 |---|---|---|
 | Aequitas | #759 | Quantengeld A3, außerhalb des Kerns. Übernimmt #758 und damit #757 und #756. Enthält `quanten-s-archiv.yml`, `scripts/quanten_s_archiv.py` (Selbsttest mit 228 Prüfungen), `scripts/test_quanten_s_archiv.py` (331 Prüfungen) und den Bauplan in `UEBERGANG.md` 10. Geprüft in #758 von `session_011TNNxD6v45dtswFAXpsCJK` (7493443539, 7493783014, 7495379727; ein Befund, niedrig). Danach von `session_014qgGeHtobkdNv83UJS6QU8`: 7496829779 in #758, dann 7497395504, 7497917197, 7498270658 und 7507337141 in #759. Die letzte Nachprüfung ergab keinen Befund und keinen Hinweis. Alles im PR behoben. Gegenproben 66 von 66 rot. CI 16 von 16 grün. Squash `f57dcb84` um 05:43 UTC, Baum gleich dem geprüften Kopf `85628c18`. |
 | Aequitas | #760 | Nachtrag zu A3, außerhalb des Kerns. `release_text` schreibt den Satz zur Annahmestelle vollständig („an der gewählten Annahmestelle 0: 0 Fehler bei 283 Treffern“); der Selbsttest prüft ihn mit Annahmestelle 0 und 1 und ohne (231 Prüfungen). Dazu Übergabe, dieses Archiv, Betreiberliste (F7 erledigt, F11 neu) und `UEBERGANG.md`. Geprüft von `session_014qgGeHtobkdNv83UJS6QU8`: 7507724263 (kein Befund, fünf Hinweise, alle im PR behoben), Nachprüfung 7507899168 ohne Befund und ohne Hinweis. Gegenproben 5 von 5 rot. CI 16 von 16 grün. Squash `38829d9f` um 06:26 UTC, Baum gleich dem geprüften Kopf `a88812a1`. |
+| Aequitas | #762 | Kern, `wurzel-wettlauf` (`OFFEN.md`, Zeilen 36, 42, 44 und 45): Jeder Schreiber von `cs.nullifiers` hält `nullifiersMu`, die StateRoot-Summen nehmen ihre Sperren nacheinander. `ExportSnapshot` liest die Nullifier aus der Tabelle (`snapshot_nullifier.go`: Stand unter `cs.mu` festgelegt, höchstens ein Export, Wartezeiten 30 s und unter der Sperre 5 s). Abfrage und Registrierung prüfen über `nullifierBenutzt`; `IsNullifierUsed` gelöscht. Geprüft von `session_01TjisVyzgQphKKA6LoxALpU`: Prüfung 7509175258 am Kopf `22ae1e9e` (kein Befund, Hinweise H1 bis H3), Nachprüfung 7518295259 am Kopf `e4482436` (Punkt 1, niedrig: Test hing vom Scheduler ab), zweite Nachprüfung 7519263809 am Kopf `ef3000fd` (nichts offen). Alles im PR behoben. Gegenproben 54 von 54 rot. Danach `main` (#761, nur Doku) eingemischt. CI am Kopf `6adc6305` fertig und grün. Squash `fe544cf1` um 14:23 UTC, Baum gleich dem Kopf `6adc6305`. |
 
 ## Quantengeld A3: Nachweis abgelegt
 
@@ -55,3 +56,13 @@ dem des geprüften Kopfs.
 - **Erinnerung an F11:** „Nimm es in die wichtige to do auf mit Erinnerung“, Zeit „Heute 18 Uhr“:
   `send_later` in `session_014qgGeHKkFLhM32FrvC1158` für 17:00 UTC. Sie sieht zuerst nach, ob der
   Text schon berichtigt ist.
+
+## Kern
+
+- **#762 und #763:** Um 06:31 UTC startete die Quantengeld-Sitzung auf das Wort des Betreibers eine
+  zweite Kern-Sitzung (`session_014qgGeLLeAJXQvbftnGKNPz`), weil die Kern-Sitzung von #753 nicht
+  erreichbar schien. Beide Sitzungen öffneten um 06:46 UTC je einen PR zu denselben Zeilen 36, 42, 44
+  und 45 von `OFFEN.md`: #762 (`session_01TjisVz594BShpXhZ1wT9xe`) und #763
+  (`claude/kern-nach-uebergabe-q8dz`). Bei #763 blieb N1 (mittel) offen; der PR war ab 07:21 UTC
+  still. #762 ist fertig geprüft und gemergt. #763 fasst die Kern-Sitzung nicht an; schließen
+  können ihn der Betreiber oder seine Sitzung.
