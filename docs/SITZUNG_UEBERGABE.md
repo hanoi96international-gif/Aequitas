@@ -13,6 +13,8 @@ Sitzung von #766 ist beendet (Betreiber, 08.12.). Prüfung von `session_011TNNxD
 niedrig, vier Hinweise). Behoben im fünften und sechsten Commit; die Nachprüfung macht dieselbe
 Prüfsitzung. Kern-Sitzung seit 19:11 UTC: `session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig
 `claude/fehlerbehebung-fortsetzen-r18bu6`). #763 ist geschlossen (Archiv 08.12., „Kern“).
+Entwurf zu Zeile 43 (nicht geprüft): `1f6f666f`, im Sitzungszweig gesichert (Merge `-s ours`,
+`7105eb34`). Es fehlen der CI-Schritt mit Datenbank unter `-race`, Gegenproben und Doku.
 
 ## Aufträge des Betreibers
 
