@@ -5,8 +5,8 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 06:06 UTC. Gemergt am 08.12.: #759; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
-Offen: #760 (Nachtrag zu A3: Text des Releases, Übergabe). Kern-Sitzung #753: nicht erreichbar.
+Stand: 08.12.2026, 06:28 UTC. Gemergt am 08.12.: #759, #760; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
+Offen: kein PR (dieser Stand kommt mit dem nächsten auf `main`). Kern-Sitzung #753: nicht erreichbar.
 
 ## Aufträge des Betreibers
 
@@ -42,7 +42,7 @@ Offen: #760 (Nachtrag zu A3: Text des Releases, Übergabe). Kern-Sitzung #753: n
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 08.12.:** Archive vom 04. bis 08.12.; zuletzt #750 bis #753, #755, #759.
+- **Gemergt am 03. bis 08.12.:** Archive vom 04. bis 08.12.; zuletzt #750 bis #753, #755, #759, #760.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -97,13 +97,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 (A3); Plan: `UEBERGANG.md` 10. Seit 07.12.
-  abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 und #760 (A3); Plan: `UEBERGANG.md` 10. Seit
+  07.12. abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
   `session_014qgGeHtobkdNv83UJS6QU8`; frühere Sitzungen: Archiv 07.12.
 - **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag auf `f57dcb84`), Läufe
-  47996538976 (ohne `ablegen`) und 47996852816, mit `pruefen` nachgerechnet (Archiv 08.12.). Offen:
-  #760 (Text des Releases). Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis
-  F11, E10, E11.
+  47996538976 (ohne `ablegen`) und 47996852816, mit `pruefen` nachgerechnet (Archiv 08.12.). Das
+  Skript schreibt den Text seit #760 richtig; das Release selbst bleibt bis F11. Weiter nur mit dem
+  Betreiber (Betreiberliste E und F): F1, F2, F8 bis F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
