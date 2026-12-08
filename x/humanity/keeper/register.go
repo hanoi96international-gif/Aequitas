@@ -480,6 +480,29 @@ func (a *APIServer) handleRegister(w http.ResponseWriter, r *http.Request) {
 // registerOnV7 builds, signs (with the relayer key), and submits a registerWithSig
 // transaction on the V7 contract. claimedHuman in the contract call is the user's
 // own wallet — verified via the signature, not via msg.sender (which is the relayer).
+// nullifierFuerRegistrierungFrei: nil, wenn der Nullifier frei ist; sonst der
+// Grund. Laesst er sich nicht lesen oder nicht pruefen, gibt es keine
+// Registrierung, mit diesem Grund.
+//
+// FIX (P0-02): nullifierBenutzt (EXISTS check) rather than
+// GetWalletByNullifier != "" — public snapshots store nullifiers with
+// wallet_address="" and GetWalletByNullifier returns "" for those rows,
+// making the old check conclude the nullifier is free when it's not.
+func (a *APIServer) nullifierFuerRegistrierungFrei(nullifier string) error {
+	benutzt, err := a.state.nullifierBenutzt(nullifier)
+	if err != nil {
+		return fmt.Errorf("nullifier check failed: %w", err)
+	}
+	if !benutzt {
+		return nil
+	}
+	existingWallet := a.state.GetWalletByNullifier(nullifier)
+	if existingWallet == "" {
+		existingWallet = "another wallet (public snapshot — wallet address redacted)"
+	}
+	return fmt.Errorf("identity already registered: nullifier used by %s (nullifiers table)", existingWallet)
+}
+
 func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req RegisterRequest) (string, error) {
 	relayerPK := os.Getenv("RELAYER_PRIVATE_KEY")
 	if relayerPK == "" {
@@ -623,16 +646,8 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 	if effectiveNullifier == "" {
 		return "", fmt.Errorf("nullifier required")
 	}
-	// FIX (P0-02): use IsNullifierUsed (EXISTS check) rather than
-	// GetWalletByNullifier != "" — public snapshots store nullifiers with
-	// wallet_address="" and GetWalletByNullifier returns "" for those rows,
-	// making the old check conclude the nullifier is free when it's not.
-	if a.state.IsNullifierUsed(effectiveNullifier) {
-		existingWallet := a.state.GetWalletByNullifier(effectiveNullifier)
-		if existingWallet == "" {
-			existingWallet = "another wallet (public snapshot — wallet address redacted)"
-		}
-		return "", fmt.Errorf("identity already registered: nullifier used by %s (nullifiers table)", existingWallet)
+	if err := a.nullifierFuerRegistrierungFrei(effectiveNullifier); err != nil {
+		return "", err
 	}
 	// NOTE: the v1-circuit BioHash/SHA256-nullifier-derivation checks that
 	// used to live here are gone along with v1 support (see the early

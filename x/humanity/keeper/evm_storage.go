@@ -1538,15 +1538,20 @@ func (cs *ChainState) RemoveFromProofServerSyncQueue(bioHashKey string) {
 // nullifier will be generated inside the Groth16 circuit itself (Semaphore
 // style), removing even the SHA256 link.
 
-func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
+// errNullifierUnlesbar: Die Eingabe ist kein Nullifier (canonicalNullifier
+// lehnt sie ab).
+var errNullifierUnlesbar = errors.New("nullifier not readable")
+
+// nullifierBenutzt: ob der Nullifier belegt ist. Fehler: die Eingabe ist nicht
+// lesbar (errNullifierUnlesbar) oder die Tabelle nicht abfragbar; dann sagt
+// das Ergebnis nichts.
+func (cs *ChainState) nullifierBenutzt(nullifier string) (bool, error) {
 	// Canonical form first — see nullifier_canonical.go. Looking a nullifier
 	// up in the shape the caller happened to type is how nine variants of one
 	// biometric each got their own registration.
 	canon, err := canonicalNullifier(nullifier)
 	if err != nil {
-		// Unparseable: treat as USED rather than free. A value we cannot make
-		// sense of must never open a fresh registration slot.
-		return true
+		return false, fmt.Errorf("%w: %v", errNullifierUnlesbar, err)
 	}
 	nullifier = canon
 	// nullifiersMu, not cs.mu: see that field's own comment -- cs.nullifiers
@@ -1558,17 +1563,27 @@ func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
 	_, inMem := cs.nullifiers[nullifier]
 	cs.nullifiersMu.Unlock()
 	if inMem {
-		return true
+		return true, nil
 	}
 	if cs.db == nil {
-		return false
+		return false, nil
 	}
 	// FIX (P0-02): use EXISTS so nullifiers imported with empty wallet
 	// (public snapshots, where wallet_address = '') are correctly treated as
 	// used. The old wallet != "" check returned false for those rows.
 	var exists bool
-	queryErr := cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE nullifier = $1)`, nullifier).Scan(&exists)
-	return queryErr == nil && exists
+	if err := cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE nullifier = $1)`, nullifier).Scan(&exists); err != nil {
+		return false, fmt.Errorf("nullifiers abfragen: %w", err)
+	}
+	return exists, nil
+}
+
+// IsNullifierUsed: nullifierBenutzt, bei jedem Fehler "belegt". Was sich
+// nicht lesen oder nicht pruefen laesst, oeffnet keinen Platz fuer eine
+// Registrierung.
+func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
+	benutzt, err := cs.nullifierBenutzt(nullifier)
+	return benutzt || err != nil
 }
 
 // maxInMemNullifiers caps the in-memory nullifier cache to ~50 MB at 1M entries.
@@ -1827,9 +1842,17 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 	}
 }
 
-// GetWalletByNullifier: der Inhaber eines Nullifiers, zuerst aus dem
-// Zwischenspeicher cs.nullifiers, sonst aus der Tabelle; "" ohne Eintrag.
+// GetWalletByNullifier: der Inhaber eines Nullifiers (in kanonischer Form,
+// nullifier_canonical.go), zuerst aus dem Zwischenspeicher cs.nullifiers,
+// sonst aus der Tabelle; "" ohne Eintrag, bei einer nicht lesbaren Eingabe und
+// wenn die Tabelle nicht abfragbar ist. Nur fuer Auskuenfte: Ob ein Nullifier
+// belegt ist, sagt nullifierBenutzt (eine Zeile ohne Wallet ist belegt).
 func (cs *ChainState) GetWalletByNullifier(nullifier string) string {
+	canon, err := canonicalNullifier(nullifier)
+	if err != nil {
+		return ""
+	}
+	nullifier = canon
 	w, ok := func() (string, bool) {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()

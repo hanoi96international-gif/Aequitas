@@ -398,11 +398,12 @@ type ChainState struct {
 	// Jedes Schreiben der Map und des Felds cs.nullifiers haelt diese Sperre,
 	// auch unter der Schreibsperre cs.mu: tryClaimNullifierLocked,
 	// releaseNullifierLocked, SaveNullifier, der Umzug, Snapshot-Import und
-	// Resync, das Laden beim Start. Denn IsNullifierUsed liest die Map ohne
-	// cs.mu, nur unter dieser Sperre, auch waehrend einer Registrierung ueber
-	// die oeffentliche API; ein Schreiben ohne sie daneben beendet den Prozess
+	// Resync, das Laden beim Start. Denn nullifierBenutzt (IsNullifierUsed,
+	// /api/check-nullifier, die Registrierung) liest die Map ohne cs.mu, nur
+	// unter dieser Sperre, auch waehrend einer Registrierung ueber die
+	// oeffentliche API; ein Schreiben ohne sie daneben beendet den Prozess
 	// (concurrent map read and map write). Ebenso haelt sie jeder Leser ohne
-	// die Schreibsperre: IsNullifierUsed, wurzelSummenLocked (nullifierSetXOR;
+	// die Schreibsperre: nullifierBenutzt, wurzelSummenLocked (nullifierSetXOR;
 	// StateRoot, StateRootComponentBreakdown), GetWalletByNullifier,
 	// GetNullifierByWallet, CountChainNullifiers. Leser unter der
 	// Schreibsperre (ExportSnapshot, rebuildStateAccumulators, die Sicherung

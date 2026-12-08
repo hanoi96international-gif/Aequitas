@@ -2707,8 +2707,15 @@ func (a *APIServer) handleCheckRegistrationByBioHash(w http.ResponseWriter, r *h
 	})
 }
 
+// checkNullifierLaenge: so lang darf n in /api/check-nullifier hoechstens
+// sein. Ein Nullifier hat dezimal hoechstens 78 Ziffern, als Hex mit 0x
+// hoechstens 66 Zeichen. Die kanonische Form rechnet mit math/big; an einer
+// Million Ziffern rechnet sie gemessen etwa zwei Sekunden.
+const checkNullifierLaenge = 80
+
 // handleCheckNullifier lets the client ask "has this nullifier been used?"
-// before submitting a registration. GET /api/check-nullifier?n=<hex>
+// before submitting a registration. GET /api/check-nullifier?n=<nullifier>,
+// dezimal oder 0x-Hex, wie beim Registrieren in die kanonische Form gebracht.
 func (a *APIServer) handleCheckNullifier(w http.ResponseWriter, r *http.Request) {
 	writeJSONCORS(w)
 	nullifier := r.URL.Query().Get("n")
@@ -2719,11 +2726,26 @@ func (a *APIServer) handleCheckNullifier(w http.ResponseWriter, r *http.Request)
 		jsonError(w, "n parameter required (the nullifier to check)", http.StatusBadRequest)
 		return
 	}
-	wallet := a.state.GetWalletByNullifier(nullifier)
+	if len(nullifier) > checkNullifierLaenge {
+		jsonError(w, "n is too long for a nullifier", http.StatusBadRequest)
+		return
+	}
+	// Dieselbe Pruefung wie beim Registrieren (registerOnV7): kanonische Form,
+	// Zwischenspeicher, sonst EXISTS in der Tabelle, so zaehlt auch eine Zeile
+	// ohne Wallet. Laesst sich nichts sagen, sagt die Antwort nichts.
+	benutzt, err := a.state.nullifierBenutzt(nullifier)
+	if errors.Is(err, errNullifierUnlesbar) {
+		jsonError(w, "n is not a nullifier (decimal or 0x-hex, not zero)", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		jsonError(w, "nullifier check unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	// Return only used/unused — never the associated wallet address.
 	// The wallet linkage is a biometric identifier that should not be
 	// publicly enumerable via the nullifier index.
-	json.NewEncoder(w).Encode(map[string]interface{}{"used": wallet != ""})
+	json.NewEncoder(w).Encode(map[string]interface{}{"used": benutzt})
 }
 
 func (a *APIServer) handleRegistered(w http.ResponseWriter, r *http.Request) {
