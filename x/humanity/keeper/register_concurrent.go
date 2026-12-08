@@ -38,8 +38,8 @@ import (
 // Postgres existence check for a cold address instead of unconditionally
 // bailing. That check is a plain read (no cs.accounts shard lock touched),
 // safe to run at any point under cs.mu.RLock() without the Range-before-
-// TryLockAddrs ordering constraint wealthCapAmountLocked's own comment
-// describes.
+// TryLockAddrs ordering constraint that transferConcurrent's comment on its
+// wealthCapAmountLocked call describes.
 //
 // Returns (applied, err):
 //   - applied=false: this path was not eligible (would touch a pool address
@@ -92,9 +92,10 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		}
 	}
 
-	// Wealth-cap pre-check: Range-based (via getAverageBalanceLocked), must
-	// run before TryLockAddrs below, never after -- same reasoning as
-	// transferConcurrent's own wealthCapAmountLocked call.
+	// Wealth-cap pre-check: Ohne cs.useDB laeuft es mit Range ueber jeden
+	// Shard (humanCountLocked), darum vor TryLockAddrs unten, nie danach --
+	// dieselbe Ueberlegung wie beim Aufruf von wealthCapAmountLocked in
+	// transferConcurrent.
 	capAmt, hasCapAmt := cs.wealthCapAmountLocked()
 	if hasCapAmt && 1000 > capAmt {
 		return false, nil // the flat 1,000 AEQ grant alone exceeds the cap -> touches a pool address
