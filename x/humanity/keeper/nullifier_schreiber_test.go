@@ -1,9 +1,13 @@
 package keeper
 
 import (
+	"context"
 	"crypto/sha256"
+	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -195,7 +199,9 @@ func TestCheckNullifier_ZeileOhneWallet_RealDB(t *testing.T) {
 }
 
 // TestIsNullifierUsed_LesefehlerGiltAlsBenutzt: Scheitert die Abfrage der
-// Tabelle, meldet IsNullifierUsed belegt (fail-closed), nie frei.
+// Tabelle, meldet IsNullifierUsed belegt (fail-closed), nie frei;
+// nullifierBenutzt gibt den Fehler weiter, und /api/check-nullifier
+// antwortet 503 statt einer Aussage.
 func TestIsNullifierUsed_LesefehlerGiltAlsBenutzt(t *testing.T) {
 	cs := newAccumTestState()
 	db, _ := nieVerbindenDB(t)
@@ -203,11 +209,95 @@ func TestIsNullifierUsed_LesefehlerGiltAlsBenutzt(t *testing.T) {
 	if !cs.IsNullifierUsed("4408") {
 		t.Error("IsNullifierUsed bei einem Lesefehler = frei, erwartet belegt")
 	}
+	if _, err := cs.nullifierBenutzt("4408"); err == nil {
+		t.Error("nullifierBenutzt bei einem Lesefehler ohne Fehler")
+	}
 	a := &APIServer{state: cs}
 	rec := httptest.NewRecorder()
 	a.handleCheckNullifier(rec, httptest.NewRequest(http.MethodGet, "/api/check-nullifier?n=4408", nil))
-	if body := strings.TrimSpace(rec.Body.String()); body != `{"used":true}` {
-		t.Errorf("/api/check-nullifier bei einem Lesefehler: %s, erwartet {\"used\":true}", body)
+	if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), `"used"`) {
+		t.Errorf("/api/check-nullifier bei einem Lesefehler: %d %s, erwartet 503 ohne Aussage", rec.Code, rec.Body.String())
+	}
+}
+
+// haengtDB: ein database/sql-Anschluss, dessen Abfragen haengen, bis ihr
+// Kontext ablaeuft -- eine Datenbank, die nicht antwortet, statt einen
+// Fehler zu melden.
+type haengtVerbinder struct{}
+
+func (haengtVerbinder) Connect(context.Context) (driver.Conn, error) { return haengtConn{}, nil }
+func (haengtVerbinder) Driver() driver.Driver                        { return haengtTreiber{} }
+
+type haengtTreiber struct{}
+
+func (haengtTreiber) Open(string) (driver.Conn, error) { return haengtConn{}, nil }
+
+type haengtConn struct{}
+
+func (haengtConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("haengtConn: kein Prepare")
+}
+func (haengtConn) Close() error              { return nil }
+func (haengtConn) Begin() (driver.Tx, error) { return nil, errors.New("haengtConn: kein Begin") }
+func (haengtConn) QueryContext(ctx context.Context, _ string, _ []driver.NamedValue) (driver.Rows, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// TestExportSnapshot_HaengendeDB_FristUndEinerZugleich: Haengt die
+// Datenbank, haelt der Export die Schreibsperre hoechstens fuer die Frist
+// und gibt dann keinen Snapshot. Ein zweiter Export zugleich wartet nicht
+// auf die Sperre, sondern bekommt sofort keinen. Ohne Datenbank-Server.
+func TestExportSnapshot_HaengendeDB_FristUndEinerZugleich(t *testing.T) {
+	cs := newAccumTestState()
+	db := sql.OpenDB(haengtVerbinder{})
+	t.Cleanup(func() { db.Close() })
+	cs.db = db
+	alt := snapshotNullifierFrist
+	snapshotNullifierFrist = 300 * time.Millisecond
+	t.Cleanup(func() { snapshotNullifierFrist = alt })
+
+	erster := make(chan *StateSnapshot, 1)
+	go func() { erster <- cs.ExportSnapshot(nil, 1, true) }()
+	// Warten, bis der erste Export die Schreibsperre haelt.
+	frist := time.Now().Add(5 * time.Second)
+	sperreBelegt := func() bool {
+		if cs.mu.TryRLock() {
+			cs.mu.RUnlock()
+			return false
+		}
+		return true
+	}
+	for !snapshotExportLaeuft.Load() || !sperreBelegt() {
+		if time.Now().After(frist) {
+			t.Fatal("Testaufbau: der erste Export haelt die Sperre nicht")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	start := time.Now()
+	if snap := cs.ExportSnapshot(nil, 1, true); snap != nil {
+		t.Error("zweiter Export zugleich lieferte einen Snapshot")
+	}
+	if d := time.Since(start); d > 100*time.Millisecond {
+		t.Errorf("zweiter Export wartete %v, erwartet sofort", d)
+	}
+	// Ein Leser daneben wartet hoechstens etwa die Frist.
+	cs.mu.RLock()
+	gewartet := time.Since(start)
+	cs.mu.RUnlock()
+	if gewartet > 2*time.Second {
+		t.Errorf("cs.mu.RLock wartete %v neben einem haengenden Export, erwartet hoechstens etwa die Frist", gewartet)
+	}
+	select {
+	case snap := <-erster:
+		if snap != nil {
+			t.Error("Export mit haengender Datenbank lieferte einen Snapshot")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Export mit haengender Datenbank kam nicht zurueck")
+	}
+	if snapshotExportLaeuft.Load() {
+		t.Error("snapshotExportLaeuft blieb gesetzt")
 	}
 }
 
@@ -273,5 +363,19 @@ func TestImport_ZuruecknehmenNurEigeneNullifier_RealDB(t *testing.T) {
 	}
 	if neuDa {
 		t.Error("der Import hat seinen eigenen Nullifier nach dem Fehler nicht zurueckgenommen")
+	}
+}
+
+// TestGetWalletByNullifier_KleinAusDerTabelle_RealDB: Aus der Tabelle kommt
+// die Wallet klein wie aus dem Zwischenspeicher, auch wenn die Zeile sie in
+// anderer Schreibweise traegt.
+func TestGetWalletByNullifier_KleinAusDerTabelle_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	wallet := distTestAddr(0x4413)
+	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, "4413", strings.ToUpper(wallet)); err != nil {
+		t.Fatalf("Testaufbau: %v", err)
+	}
+	if got := cs.GetWalletByNullifier("4413"); got != wallet {
+		t.Errorf("GetWalletByNullifier = %q, erwartet %q", got, wallet)
 	}
 }

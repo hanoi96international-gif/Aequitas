@@ -2725,14 +2725,19 @@ func (a *APIServer) handleCheckNullifier(w http.ResponseWriter, r *http.Request)
 		jsonError(w, "n is not a valid nullifier", http.StatusBadRequest)
 		return
 	}
-	// IsNullifierUsed wie die Pruefung beim Registrieren: kanonische Form,
+	// nullifierBenutzt wie die Pruefung beim Registrieren: kanonische Form,
 	// Zeile vorhanden (EXISTS) statt Wallet != "" -- auch eine Zeile ohne
-	// Wallet (oeffentlicher Snapshot) ist belegt, und ein Lesefehler der
-	// Datenbank zaehlt als belegt.
+	// Wallet (oeffentlicher Snapshot) ist belegt. Ein Lesefehler der
+	// Datenbank ist 503, nie "frei".
+	benutzt, err := a.state.nullifierBenutzt(nullifier)
+	if err != nil {
+		jsonError(w, "nullifier check unavailable, try again shortly", http.StatusServiceUnavailable)
+		return
+	}
 	// Return only used/unused — never the associated wallet address.
 	// The wallet linkage is a biometric identifier that should not be
 	// publicly enumerable via the nullifier index.
-	json.NewEncoder(w).Encode(map[string]interface{}{"used": a.state.IsNullifierUsed(nullifier)})
+	json.NewEncoder(w).Encode(map[string]interface{}{"used": benutzt})
 }
 
 func (a *APIServer) handleRegistered(w http.ResponseWriter, r *http.Request) {
@@ -4126,9 +4131,10 @@ func (a *APIServer) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	snap := a.state.ExportSnapshot(a.blockchain.GetSigningKey(), a.blockchain.Height(), includeSensitive)
 	if snap == nil {
-		// Konsenstabellen nicht lesbar (ExportSnapshot) -- lieber keiner als
-		// ein unvollstaendiger, unterschriebener.
-		jsonError(w, "snapshot unavailable: consensus tables not readable", http.StatusServiceUnavailable)
+		// Konsenstabellen nicht lesbar oder ein anderer Export laeuft
+		// (ExportSnapshot) -- lieber keiner als ein unvollstaendiger,
+		// unterschriebener.
+		jsonError(w, "snapshot unavailable, try again shortly", http.StatusServiceUnavailable)
 		return
 	}
 	writeJSON(w)

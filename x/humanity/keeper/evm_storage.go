@@ -1539,6 +1539,21 @@ func (cs *ChainState) RemoveFromProofServerSyncQueue(bioHashKey string) {
 // style), removing even the SHA256 link.
 
 func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
+	benutzt, err := cs.nullifierBenutzt(nullifier)
+	if err != nil {
+		// fail-closed: Ein Lesefehler darf nie eine freie Registrierung
+		// melden.
+		fmt.Printf("[NULLIFIER] ✗ Abfrage gescheitert, gilt als benutzt: %v\n", err)
+		return true
+	}
+	return benutzt
+}
+
+// nullifierBenutzt: ist der Nullifier belegt? Ein Fehler heisst: nicht
+// lesbar. Wer ihn nicht selbst behandelt, nimmt IsNullifierUsed (Fehler =
+// benutzt). Eine Eingabe, die sich nicht in die kanonische Form bringen
+// laesst, gilt als benutzt, ohne Fehler.
+func (cs *ChainState) nullifierBenutzt(nullifier string) (bool, error) {
 	// Canonical form first — see nullifier_canonical.go. Looking a nullifier
 	// up in the shape the caller happened to type is how nine variants of one
 	// biometric each got their own registration.
@@ -1546,7 +1561,7 @@ func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
 	if err != nil {
 		// Unparseable: treat as USED rather than free. A value we cannot make
 		// sense of must never open a fresh registration slot.
-		return true
+		return true, nil
 	}
 	nullifier = canon
 	// nullifiersMu, not cs.mu: see that field's own comment -- cs.nullifiers
@@ -1558,23 +1573,19 @@ func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
 	_, inMem := cs.nullifiers[nullifier]
 	cs.nullifiersMu.Unlock()
 	if inMem {
-		return true
+		return true, nil
 	}
 	if cs.db == nil {
-		return false
+		return false, nil
 	}
 	// FIX (P0-02): use EXISTS so nullifiers imported with empty wallet
 	// (public snapshots, where wallet_address = '') are correctly treated as
 	// used. The old wallet != "" check returned false for those rows.
-	//
-	// Ein Lesefehler zaehlt als benutzt (fail-closed), wie eine nicht lesbare
-	// Eingabe oben: Er darf nie eine freie Registrierung melden.
 	var exists bool
-	if queryErr := cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE nullifier = $1)`, nullifier).Scan(&exists); queryErr != nil {
-		fmt.Printf("[NULLIFIER] ✗ Abfrage gescheitert, gilt als benutzt: %v\n", queryErr)
-		return true
+	if err := cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE nullifier = $1)`, nullifier).Scan(&exists); err != nil {
+		return false, err
 	}
-	return exists
+	return exists, nil
 }
 
 // maxInMemNullifiers caps the in-memory nullifier cache to ~50 MB at 1M entries.
@@ -1862,9 +1873,11 @@ func (cs *ChainState) GetWalletByNullifier(nullifier string) string {
 	if cs.db == nil {
 		return ""
 	}
+	// Ein Lesefehler gibt "" wie ein fehlender Eintrag; jeder Aufrufer
+	// antwortet dann ablehnend. Klein wie der Zwischenspeicher.
 	var wallet string
 	cs.db.QueryRow(`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, nullifier).Scan(&wallet)
-	return wallet
+	return strings.ToLower(wallet)
 }
 
 // ─── PRICE HISTORY ───────────────────────────────────────────────────────────

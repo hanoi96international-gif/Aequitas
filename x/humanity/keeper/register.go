@@ -623,11 +623,19 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 	if effectiveNullifier == "" {
 		return "", fmt.Errorf("nullifier required")
 	}
-	// FIX (P0-02): use IsNullifierUsed (EXISTS check) rather than
+	// FIX (P0-02): use nullifierBenutzt (EXISTS check) rather than
 	// GetWalletByNullifier != "" — public snapshots store nullifiers with
 	// wallet_address="" and GetWalletByNullifier returns "" for those rows,
 	// making the old check conclude the nullifier is free when it's not.
-	if a.state.IsNullifierUsed(effectiveNullifier) {
+	// Ein Lesefehler ist ein Fehler zum Wiederholen, nie "frei" und nie
+	// "schon registriert" (das hielte eine echte Person davon ab, es noch
+	// einmal zu versuchen).
+	benutzt, pruefErr := a.state.nullifierBenutzt(effectiveNullifier)
+	if pruefErr != nil {
+		fmt.Printf("[REGISTER] ✗ Nullifier-Pruefung nicht lesbar: %v\n", pruefErr)
+		return "", fmt.Errorf("nullifier check temporarily unavailable — please try again shortly")
+	}
+	if benutzt {
 		existingWallet := a.state.GetWalletByNullifier(effectiveNullifier)
 		if existingWallet == "" {
 			existingWallet = "another wallet (public snapshot — wallet address redacted)"

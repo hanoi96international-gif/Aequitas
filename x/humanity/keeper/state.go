@@ -7973,7 +7973,11 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 // cs.mu.RLock, also gleichzeitig mit jedem anderen Halter von cs.mu.RLock;
 // ohne diese Sperren waere das ein Datenwettlauf, und eine Wurzel koennte aus
 // einem halb geschriebenen Wert entstehen. Der Aufrufer haelt cs.mu (lesend
-// oder schreibend) und keine der beiden Sperren. Unter der Schreibsperre
+// oder schreibend) und keine der beiden Sperren. Die beiden Summen liest es
+// nacheinander: Unter cs.mu.RLock kann ein Schnellpfad dazwischen schreiben,
+// die Summen gehoeren dann nicht zu einem gemeinsamen Zeitpunkt (nur fuer
+// Abfragen; ein Block entsteht und wird nachgespielt unter der
+// Schreibsperre). Einen gemeinsamen Zeitpunkt gibt nur die Schreibsperre. Unter der Schreibsperre
 // schreibt niemand sonst; nullifiersMu haelt dann hoechstens IsNullifierUsed
 // fuer ein Nachschlagen in der Map, ohne cs.mu anzufordern.
 func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte) {
