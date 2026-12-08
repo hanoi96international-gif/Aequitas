@@ -31,8 +31,9 @@ dem des geprüften Kopfs.
   und Proben auf der Kette.
 - **Text des Releases:** Bei der Annahmestelle fehlen die Wörter „Fehler“ und „Treffern“. Dort
   steht „an der gewählten Stelle 0 0 bei 283“, gemeint ist „0 Fehler bei 283 Treffern“. Die Zahlen
-  stimmen. Das Skript ist in #760 berichtigt. Das Release selbst bleibt, bis der Betreiber etwas
-  anderes sagt (Betreiberliste F11).
+  stimmen. Das Skript ist in #760 berichtigt. Der Betreiber sagte ja („Ja, mit Vermerk“) und
+  berichtigt den Text von Hand (Betreiberliste F11), denn eine Sitzung darf Releases nicht ändern
+  (unten, „Releases ändern“).
 - **Betreiberliste F7:** erledigt. Die Frist 19.02.2027 (Verfall der Artefakte) ist gegenstandslos.
 
 ## Sitzungen
@@ -43,3 +44,14 @@ dem des geprüften Kopfs.
 - **Kommentare unverändert einstellen:** Endet die Datei nach der Fußzeile mit einem Zeilenumbruch,
   steht in der gespeicherten Kopie vor der Fußzeile eine Leerzeile mehr (7507899168, gleich danach
   berichtigt). Ohne den letzten Umbruch ist sie gleich der Datei.
+- **Releases ändern:** Diese Art Sitzung darf Releases nicht anlegen, ändern oder löschen. Der
+  PATCH auf den Text des Releases bekam um 06:30 UTC 403 („Creating, editing, or deleting releases
+  is not permitted for this session type“). Danach geprüft: Text, Tag, Dateien und Digests
+  unverändert. Den neuen Text erzeugt das berichtigte `release_text` aus denselben Eingaben; er
+  weicht nur im Satz zur Annahmestelle ab. Einen Workflow oder Token, der die Sperre umgeht, baut
+  die Sitzung nicht.
+- **Kern-Sitzung:** Auf das Wort des Betreibers („Neue Kern-Sitzung (Empfohlen)“) um 06:31 UTC
+  gestartet: `session_014qgGeLLeAJXQvbftnGKNPz` („Weiter mit Übergabe (Kern)“).
+- **Erinnerung an F11:** „Nimm es in die wichtige to do auf mit Erinnerung“, Zeit „Heute 18 Uhr“:
+  `send_later` in `session_014qgGeHKkFLhM32FrvC1158` für 17:00 UTC. Sie sieht zuerst nach, ob der
+  Text schon berichtigt ist.
