@@ -7,11 +7,29 @@ import (
 	"time"
 )
 
-// snapshotNullifierFrist begrenzt, wie lange ExportSnapshot auf die Tabelle
-// nullifiers wartet: auf den Platz (snapshotNullifierPlatz), die Verbindung,
-// den Rundgang unter cs.mu und das Lesen danach. Laeuft sie ab, gibt es keinen
-// Snapshot. Eine Variable nur fuer Tests.
+// snapshotNullifierFrist: die Frist eines ExportSnapshot fuer die Tabelle
+// nullifiers, ab nullifierStandOeffnen. Sicher begrenzt sie das Warten auf den
+// Platz (snapshotNullifierPlatz) und auf eine freie Verbindung des Pools. Bei
+// den Anweisungen an die Datenbank (BEGIN vor cs.mu, das Lesen danach)
+// schickt lib/pq bei Ablauf nur eine CancelRequest und wartet weiter auf den
+// Server; antwortet er gar nicht, warten sie laenger, halten dabei aber keine
+// Sperre, nur den Platz. Unter cs.mu wartet der Export hoechstens
+// snapshotFestlegenFrist (festlegen). Eine Variable nur fuer Tests.
 var snapshotNullifierFrist = 30 * time.Second
+
+// snapshotFestlegenFrist: so lange wartet ExportSnapshot unter cs.mu
+// hoechstens auf die Antwort der Datenbank (festlegen), auch wenn sie gar
+// nicht antwortet. Danach gibt es keinen Snapshot, und die Sperre wird frei.
+// Eine Variable nur fuer Tests.
+var snapshotFestlegenFrist = 5 * time.Second
+
+// snapshotFestlegenAbfrage: die Anweisung, mit der festlegen den Stand der
+// Transaktion festlegt. Eine Variable nur fuer Tests (eine Datenbank, die
+// nicht antwortet).
+var snapshotFestlegenAbfrage = func(ctx context.Context, tx *sql.Tx) error {
+	var eins int
+	return tx.QueryRowContext(ctx, `SELECT 1`).Scan(&eins)
+}
 
 // snapshotNullifierPlatz: Hoechstens ein ExportSnapshot zur Zeit haelt eine
 // Verbindung fuer die Nullifier, von vor cs.mu bis nach dem Lesen. Viele
@@ -57,7 +75,11 @@ type nullifierStand struct {
 	tx      *sql.Tx
 	ctx     context.Context
 	abbruch context.CancelFunc
-	zu      bool
+	// zu und abgegeben liest und schreibt nur der Export selbst. abgegeben:
+	// festlegen hat Transaktion und Platz an seine Goroutine abgegeben, die sie
+	// freigibt; schliessen tut dann nichts.
+	zu        bool
+	abgegeben bool
 }
 
 // nullifierStandOeffnen nimmt den Platz und beginnt die Transaktion
@@ -88,9 +110,40 @@ func (cs *ChainState) nullifierStandOeffnen() (*nullifierStand, error) {
 // seinem Commit (die Schnellpfade cs.mu.RLock), also passt der Stand zu den
 // Konten, die ExportSnapshot unter derselben Sperre kopiert. Unter der Sperre
 // kostet das einen Rundgang zur Datenbank, nicht das Lesen der Tabelle.
+//
+// Die Anweisung laeuft in einer eigenen Goroutine: lib/pq bricht eine
+// laufende Anfrage bei Ablauf ihres Kontexts nicht ab, es schickt nur eine
+// CancelRequest und wartet weiter auf den Server. festlegen wartet hoechstens
+// snapshotFestlegenFrist und nie ueber die Frist des Exports hinaus. Kommt bis
+// dahin keine Antwort, bricht es den Kontext ab, gibt Transaktion und Platz an
+// die Goroutine ab und meldet einen Fehler: ExportSnapshot gibt keinen
+// Snapshot, cs.mu wird frei. Die Goroutine gibt beides frei (freigeben),
+// sobald die Anweisung zurueckkehrt. Bis dahin wartet jeder weitere Export
+// ohne Verbindung auf den Platz; mehr als eine haengende Anweisung gibt es so
+// nicht.
 func (n *nullifierStand) festlegen() error {
-	var eins int
-	return n.tx.QueryRowContext(n.ctx, `SELECT 1`).Scan(&eins)
+	antwort := make(chan error)
+	aufgegeben := make(chan struct{})
+	go func() {
+		err := snapshotFestlegenAbfrage(n.ctx, n.tx)
+		select {
+		case antwort <- err:
+		case <-aufgegeben:
+			n.freigeben()
+		}
+	}()
+	warten := time.NewTimer(snapshotFestlegenFrist)
+	defer warten.Stop()
+	select {
+	case err := <-antwort:
+		return err
+	case <-warten.C:
+	case <-n.ctx.Done():
+	}
+	n.abgegeben = true
+	n.abbruch()
+	close(aufgegeben)
+	return fmt.Errorf("Stand der Nullifier nicht festgelegt: keine Antwort der Datenbank binnen %v unter cs.mu", snapshotFestlegenFrist)
 }
 
 // lesen gibt jeden Nullifier des festgelegten Stands mit seiner Wallet
@@ -118,12 +171,20 @@ func (n *nullifierStand) lesen(includeSensitive bool) (map[string]string, error)
 
 // schliessen beendet die Transaktion, die nur gelesen hat, und gibt Platz und
 // Frist frei. Ein zweiter Aufruf tut nichts (ExportSnapshot schliesst nach dem
-// Lesen und noch einmal per defer, fuer jeden frueheren Ausgang).
+// Lesen und noch einmal per defer, fuer jeden frueheren Ausgang). Hat
+// festlegen beides an seine Goroutine abgegeben, tut es ebenfalls nichts.
 func (n *nullifierStand) schliessen() {
-	if n.zu {
+	if n.zu || n.abgegeben {
 		return
 	}
 	n.zu = true
+	n.freigeben()
+}
+
+// freigeben: Rollback der Transaktion, Platz und Frist frei. Genau einmal je
+// Stand: von schliessen oder, nach dem Abgeben, von der Goroutine in
+// festlegen.
+func (n *nullifierStand) freigeben() {
 	_ = n.tx.Rollback()
 	<-snapshotNullifierPlatz
 	n.abbruch()

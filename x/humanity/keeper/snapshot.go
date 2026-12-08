@@ -153,8 +153,9 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 	// Ein Snapshot wird nur auf Anfrage erzeugt, nicht im Betrieb. Der
 	// gesperrte Abschnitt ist ein Durchlauf ueber die Konten im Speicher --
 	// bei den gemessenen 2.037 Konten Mikrosekunden --, mit Datenbank dazu
-	// ein Rundgang zu ihr (festlegen, ein SELECT 1). Dafuer ist er dann das,
-	// was sein Name behauptet.
+	// ein Rundgang zu ihr (festlegen, ein SELECT 1). Antwortet sie darauf
+	// nicht, gibt festlegen nach snapshotFestlegenFrist auf: kein Snapshot,
+	// die Sperre wird frei. Dafuer ist er dann das, was sein Name behauptet.
 	//
 	// defer: Der Abschnitt liest nur und kopiert. Nach einer Panik bleibt
 	// kein halber Zustand, die Sperre wird nur frei.

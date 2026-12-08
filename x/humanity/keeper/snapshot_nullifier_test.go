@@ -1,6 +1,9 @@
 package keeper
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -307,6 +310,99 @@ func TestExportSnapshot_WartetHoechstensBisZurFrist_RealDB(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("der erste Export kam nicht zurueck")
 	}
+}
+
+// offeneTransaktionen: Verbindungen dieser Datenbank, die in einer
+// Transaktion stehen, ausser der eigenen Abfrage.
+func offeneTransaktionen(t *testing.T, cs *ChainState) int {
+	t.Helper()
+	var n int
+	if err := cs.db.QueryRow(`SELECT count(*) FROM pg_stat_activity
+		WHERE datname = current_database() AND pid <> pg_backend_pid()
+		AND state LIKE 'idle in transaction%'`).Scan(&n); err != nil {
+		t.Fatalf("pg_stat_activity: %v", err)
+	}
+	return n
+}
+
+// Missbrauch: Die Datenbank antwortet unter cs.mu nicht (festlegen haengt; wie
+// lib/pq achtet die Anweisung dann nicht auf ihren Kontext). Der Export wartet
+// unter der Sperre hoechstens snapshotFestlegenFrist, gibt keinen Snapshot,
+// und cs.mu ist danach frei. Der Platz bleibt belegt, bis die Anweisung
+// zurueckkehrt: Ein zweiter Export wartet ohne Verbindung und gibt nach
+// seiner Frist keinen Snapshot. Danach sind Platz und Transaktion frei, und
+// der naechste Export gibt seinen Snapshot.
+func TestExportSnapshot_HaengendeDatenbankUnterDerSperre_RealDB(t *testing.T) {
+	cs := exportKnoten(t)
+	exportEinfuegen(t, cs, 1)
+
+	const festlegenFrist = 200 * time.Millisecond
+	vorherFrist, vorherAbfrage := snapshotFestlegenFrist, snapshotFestlegenAbfrage
+	t.Cleanup(func() { snapshotFestlegenFrist, snapshotFestlegenAbfrage = vorherFrist, vorherAbfrage })
+	snapshotFestlegenFrist = festlegenFrist
+	angekommen := make(chan struct{})
+	antworten := make(chan struct{})
+	antwortenLassen := sync.OnceFunc(func() { close(antworten) })
+	t.Cleanup(antwortenLassen)
+	var aufrufe atomic.Int32
+	snapshotFestlegenAbfrage = func(ctx context.Context, tx *sql.Tx) error {
+		if aufrufe.Add(1) > 1 {
+			return vorherAbfrage(ctx, tx)
+		}
+		close(angekommen)
+		<-antworten
+		return errors.New("Verbindung abgerissen")
+	}
+
+	ergebnis := make(chan *StateSnapshot, 1)
+	beginn := time.Now()
+	go func() { ergebnis <- cs.ExportSnapshot(nil, 1, true) }()
+	select {
+	case snap := <-ergebnis:
+		if snap != nil {
+			t.Error("Snapshot, obwohl die Datenbank unter der Sperre nicht antwortete")
+		}
+		if d := time.Since(beginn); d < festlegenFrist {
+			t.Errorf("nach %v aufgegeben, vor der Frist von %v", d, festlegenFrist)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("der Export haelt cs.mu ueber snapshotFestlegenFrist hinaus, weil die Datenbank nicht antwortet")
+	}
+	<-angekommen
+	if !cs.mu.TryLock() {
+		t.Fatal("cs.mu ist nach dem Export noch gesperrt")
+	}
+	cs.mu.Unlock()
+	if len(snapshotNullifierPlatz) != 1 {
+		t.Fatal("der Platz ist frei, obwohl die Anweisung noch haengt")
+	}
+
+	exportFristSetzen(t, 300*time.Millisecond)
+	if snap := cs.ExportSnapshot(nil, 2, true); snap != nil {
+		t.Error("zweiter Export mit Snapshot, obwohl die haengende Anweisung den Platz haelt")
+	}
+	if len(snapshotNullifierPlatz) != 1 {
+		t.Fatal("der zweite Export hat den Platz der haengenden Anweisung freigegeben")
+	}
+
+	antwortenLassen()
+	for ende := time.Now().Add(5 * time.Second); len(snapshotNullifierPlatz) != 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatal("der Platz blieb belegt, nachdem die Anweisung zurueckkehrte")
+		}
+	}
+	for ende := time.Now().Add(5 * time.Second); offeneTransaktionen(t, cs) != 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatal("die Transaktion des aufgegebenen Exports blieb offen")
+		}
+	}
+
+	exportFristSetzen(t, 30*time.Second)
+	snap := cs.ExportSnapshot(nil, 3, true)
+	if snap == nil {
+		t.Fatal("kein Snapshot, nachdem die Datenbank wieder antwortet")
+	}
+	pruefeSnapshotNullifier(t, "danach", snap, map[string]string{exportNullifierNr(1): exportWallet(1)})
 }
 
 // Ohne Datenbank ist die Map cs.nullifiers die Quelle, im Stand unter der
