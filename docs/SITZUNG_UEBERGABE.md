@@ -5,7 +5,7 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 06:44 UTC. Gemergt am 08.12.: #759, #760; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
+Stand: 08.12.2026, 06:48 UTC. Gemergt am 08.12.: #759, #760; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
 Offen: der PR mit F11 und dieser Übergabe. Kern: neue Sitzung `session_014qgGeLLeAJXQvbftnGKNPz` (08.12.).
 
 ## Aufträge des Betreibers
@@ -100,10 +100,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 und #760 (A3); Plan: `UEBERGANG.md` 10. Seit
   07.12. abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
   `session_014qgGeHtobkdNv83UJS6QU8`; frühere Sitzungen: Archiv 07.12.
-- **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag auf `f57dcb84`), mit
-  `pruefen` nachgerechnet (Archiv 08.12.). Den Text berichtigt der Betreiber von Hand (F11; eine
-  Sitzung bekommt 403; Erinnerung hier per `send_later`, 08.12. 17:00 UTC). Weiter nur mit dem
-  Betreiber (Betreiberliste E und F): F1, F2, F8 bis F11, E10, E11.
+- **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag `f57dcb84`), mit `pruefen`
+  nachgerechnet (Archiv 08.12.). Den Text berichtigt der Betreiber von Hand (F11, Sitzungen: 403).
+  Erinnerung per `send_later` in `session_014qgGeHKkFLhM32FrvC1158`, 08.12. 17:00 UTC; fällt sie
+  aus, gilt F11. Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
