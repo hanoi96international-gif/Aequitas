@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 06:46 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.);
-am 08.12.: #759 (`f57dcb84`, Quantengeld A3). Offen: #762 (Kern, `wurzel-wettlauf`, mit dieser
-Übergabe; Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
+Stand: 08.12.2026, 06:48 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+(`38829d9f`, Nachtrag A3); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive). Offen: #762 (Kern,
+`wurzel-wettlauf`, mit dieser Übergabe; Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
 
 ## Aufträge des Betreibers
 
@@ -43,7 +43,7 @@ am 08.12.: #759 (`f57dcb84`, Quantengeld A3). Offen: #762 (Kern, `wurzel-wettlau
   seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 07.12.:** Archive vom 04. bis 07.12.; zuletzt #747, #750 bis #753, #755.
+- **Gemergt am 03. bis 08.12.:** Archive vom 04. bis 08.12.; zuletzt #750 bis #753, #755, #759, #760.
 - **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
   der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
   `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
@@ -96,13 +96,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4); Plan: `UEBERGANG.md` 10. Seit 07.12. abends
-  `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
-  `session_014qgGeHtobkdNv83UJS6QU8`; frühere und die Übernahme von #758: Archiv 07.12.
-- **Offen: #759** (übernimmt #758, dieselben Commits): Bau A3; die Hinweise der vier Nachprüfungen
-  (Kommentare in #758 und #759) behoben, Nachprüfung angefragt. Nach dem Merge `quanten-s-archiv.yml`
-  auf `main` mit Lauf 44909811057 (K, Wurzel, Proben: Archiv bis 02.12., Lauf 44904131085), erst
-  ohne `ablegen` (Eingabe weglassen), dann mit (F7, am 07.12. bestätigt). **Frist 19.02.2027**.
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 (A3); Plan: `UEBERGANG.md` 10. Seit 07.12.
+  abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
+  `session_014qgGeHtobkdNv83UJS6QU8`; frühere Sitzungen: Archiv 07.12.
+- **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag auf `f57dcb84`), Läufe
+  47996538976 (ohne `ablegen`) und 47996852816, mit `pruefen` nachgerechnet (Archiv 08.12.). Offen:
+  #760 (Text des Releases). Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis
+  F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
