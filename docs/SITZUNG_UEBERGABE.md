@@ -4,9 +4,9 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 12:20 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+Stand: 08.12.2026, 13:10 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
 (`38829d9f`, Nachtrag A3); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive). Offen: #762 (Kern,
-`wurzel-wettlauf`, mit dieser Übergabe): Prüfung gepostet, ihre Hinweise H1 bis H3 in Arbeit (unten).
+`wurzel-wettlauf`, mit dieser Übergabe): Hinweise der Prüfung behoben, Nachprüfung läuft (unten).
 
 ## Aufträge des Betreibers
 
@@ -55,20 +55,18 @@ In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung),
 Vorgänger per Cherry-Pick auf `main`: 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`,
 `59f5515d`, `7f43702c`), 5c ebenso (`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c).
 Gegenproben am 07.12., alle rot: 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum Zweig
-stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün. 5b muss nach H3 ohne
-`IsNullifierUsed` auskommen.
+stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün. Auf #762 aufgesetzt in
+der Historie des Sitzungszweigs (`680aa091`). Nach dem Merge dort `IsNullifierUsed` durch
+`nullifierBelegt` ersetzen (`commit_schnellpfade_test.go`, `nullifier_zuruecknahme_test.go`,
+Kommentar in `state.go`); lokal schon in `lokal/37-auf-5c-762h`.
 
-**#762 bis zum Merge:** Kopf `22ae1e9e`, CI 16 von 16 grün; am Code-Kopf `42055769` Gegenproben
-alle rot (Leser 14, Schreiber 11, Export 12, Abfragen 8), `-race` mit Datenbank grün. Prüfung
-(`session_01TjisVyzgQphKKA6LoxALpU`, gepostet): kein hoher oder mittlerer Befund, Hinweise H1 bis
-H3. Alle im PR beheben, Gegenproben neu, Nachprüfung dort per `send_message`, mit Herkunft posten.
-- **H2:** `festlegen` wartet unter `cs.mu` höchstens `snapshotFestlegenFrist` (5 s); hängt die
-  Anweisung, räumt ihre Goroutine danach auf (Rollback, Platz frei). Code und Test
-  `TestExportSnapshot_HaengendeDatenbankUnterDerSperre_RealDB` stehen; offen: Kommentar in
-  `ExportSnapshotMitHoehe`, `OFFEN.md` Zeile 44, PR-Text, Gegenproben zu `festlegen`.
-- **H3:** `IsNullifierUsed` (kein Aufrufer im Betrieb) löschen; Tests auf `nullifierBenutzt` mit
-  Fehlerprüfung, neue Testnamen; Kommentare (`evm_storage.go`, `snapshot.go`, `state.go`), Zeile 45.
-- **H1:** Im PR-Text das Zitat „Ja, gilt auch für die 400 Zeilen…“ streichen, D5 zitieren.
+**#762 bis zum Merge:** Die Prüfung (`session_01TjisVyzgQphKKA6LoxALpU`, am Kopf `22ae1e9e`, gepostet)
+fand keinen Befund, nur die Hinweise H1 bis H3. Behoben: H2 in `35057c15` (`festlegen` wartet unter
+`cs.mu` höchstens `snapshotFestlegenFrist`, 5 s), H3 in `de3fbab4` (`IsNullifierUsed` gelöscht, Tests
+auf `nullifierBenutzt`), H1 in der Beschreibung. Am Kopf `de3fbab4` lokal: CI-Schritte und `-race` mit
+Datenbank grün; Gegenproben alle rot (Leser 14, Schreiber 11, Export 17, Abfragen 9). Offen: die
+Nachprüfung dort (`send_message`), ihren Text mit Herkunft posten, CI am Kopf grün und fertig, dann
+Squash mit voller SHA und Baumvergleich.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
