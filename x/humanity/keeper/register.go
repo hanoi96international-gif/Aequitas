@@ -630,6 +630,11 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 	// Ein Lesefehler ist ein Fehler zum Wiederholen, nie "frei" und nie
 	// "schon registriert" (das hielte eine echte Person davon ab, es noch
 	// einmal zu versuchen).
+	// Eine Eingabe, die sich nicht in die kanonische Form bringen laesst,
+	// ist kein Nullifier: eine eigene Meldung statt "schon registriert".
+	if _, kanonErr := canonicalNullifier(effectiveNullifier); kanonErr != nil {
+		return "", fmt.Errorf("invalid nullifier")
+	}
 	benutzt, pruefErr := a.state.nullifierBenutzt(effectiveNullifier)
 	if pruefErr != nil {
 		fmt.Printf("[REGISTER] ✗ Nullifier-Pruefung nicht lesbar: %v\n", pruefErr)

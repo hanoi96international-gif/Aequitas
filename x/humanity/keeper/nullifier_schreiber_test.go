@@ -246,21 +246,21 @@ func (haengtConn) QueryContext(ctx context.Context, _ string, _ []driver.NamedVa
 
 // TestExportSnapshot_HaengendeDB_FristUndEinerZugleich: Haengt die
 // Datenbank, haelt der Export die Schreibsperre hoechstens fuer die Frist
-// und gibt dann keinen Snapshot. Ein zweiter Export zugleich wartet nicht
-// auf die Sperre, sondern bekommt sofort keinen. Ohne Datenbank-Server.
+// und gibt dann keinen Snapshot. Ein zweiter Export zugleich wartet auf den
+// Platz hoechstens snapshotExportWarten und bekommt danach keinen; ein Leser
+// daneben wartet hoechstens etwa die Frist. Ohne Datenbank-Server.
 func TestExportSnapshot_HaengendeDB_FristUndEinerZugleich(t *testing.T) {
 	cs := newAccumTestState()
 	db := sql.OpenDB(haengtVerbinder{})
 	t.Cleanup(func() { db.Close() })
 	cs.db = db
-	alt := snapshotNullifierFrist
-	snapshotNullifierFrist = 300 * time.Millisecond
-	t.Cleanup(func() { snapshotNullifierFrist = alt })
+	altFrist, altWarten := snapshotNullifierFrist, snapshotExportWarten
+	snapshotNullifierFrist, snapshotExportWarten = 500*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { snapshotNullifierFrist, snapshotExportWarten = altFrist, altWarten })
 
 	erster := make(chan *StateSnapshot, 1)
 	go func() { erster <- cs.ExportSnapshot(nil, 1, true) }()
 	// Warten, bis der erste Export die Schreibsperre haelt.
-	frist := time.Now().Add(5 * time.Second)
 	sperreBelegt := func() bool {
 		if cs.mu.TryRLock() {
 			cs.mu.RUnlock()
@@ -268,7 +268,8 @@ func TestExportSnapshot_HaengendeDB_FristUndEinerZugleich(t *testing.T) {
 		}
 		return true
 	}
-	for !snapshotExportLaeuft.Load() || !sperreBelegt() {
+	frist := time.Now().Add(5 * time.Second)
+	for !sperreBelegt() {
 		if time.Now().After(frist) {
 			t.Fatal("Testaufbau: der erste Export haelt die Sperre nicht")
 		}
@@ -276,28 +277,66 @@ func TestExportSnapshot_HaengendeDB_FristUndEinerZugleich(t *testing.T) {
 	}
 	start := time.Now()
 	if snap := cs.ExportSnapshot(nil, 1, true); snap != nil {
-		t.Error("zweiter Export zugleich lieferte einen Snapshot")
+		t.Error("zweiter Export neben einem haengenden lieferte einen Snapshot")
 	}
-	if d := time.Since(start); d > 100*time.Millisecond {
-		t.Errorf("zweiter Export wartete %v, erwartet sofort", d)
+	if d := time.Since(start); d > 400*time.Millisecond {
+		t.Errorf("zweiter Export wartete %v, erwartet hoechstens etwa snapshotExportWarten (100ms)", d)
 	}
-	// Ein Leser daneben wartet hoechstens etwa die Frist.
-	cs.mu.RLock()
-	gewartet := time.Since(start)
-	cs.mu.RUnlock()
-	if gewartet > 2*time.Second {
-		t.Errorf("cs.mu.RLock wartete %v neben einem haengenden Export, erwartet hoechstens etwa die Frist", gewartet)
+	// Ein Leser daneben wartet hoechstens etwa die Frist -- mit eigener
+	// Frist, damit ein Fehler rot statt haengend endet.
+	gelesen := make(chan time.Duration, 1)
+	go func() {
+		cs.mu.RLock()
+		gelesen <- time.Since(start)
+		cs.mu.RUnlock()
+	}()
+	select {
+	case d := <-gelesen:
+		if d > 2*time.Second {
+			t.Errorf("cs.mu.RLock wartete %v neben einem haengenden Export, erwartet hoechstens etwa die Frist", d)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("cs.mu.RLock nach 3 s nicht frei: der Export haelt die Schreibsperre ueber die Frist hinaus")
 	}
 	select {
 	case snap := <-erster:
 		if snap != nil {
 			t.Error("Export mit haengender Datenbank lieferte einen Snapshot")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(3 * time.Second):
 		t.Fatal("Export mit haengender Datenbank kam nicht zurueck")
 	}
-	if snapshotExportLaeuft.Load() {
-		t.Error("snapshotExportLaeuft blieb gesetzt")
+	if freigeben, ok := cs.snapshotExportBelegen(); !ok {
+		t.Error("der Platz blieb nach dem Export belegt")
+	} else {
+		freigeben()
+	}
+}
+
+// TestExportSnapshot_ZweiterWartetAufDenErsten: Laeuft ein Export, wartet
+// ein zweiter auf ihn und liefert danach einen Snapshot, statt sofort keinen
+// (der Resync eines anderen Knotens wiederholt nur bei 429, nicht bei 503).
+// Ohne Datenbank.
+func TestExportSnapshot_ZweiterWartetAufDenErsten(t *testing.T) {
+	cs := newAccumTestState()
+	freigeben, ok := cs.snapshotExportBelegen() // ein laufender Export
+	if !ok {
+		t.Fatal("Testaufbau: Platz nicht frei")
+	}
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		freigeben()
+	}()
+	if snap := cs.ExportSnapshot(nil, 1, true); snap == nil {
+		t.Error("zweiter Export bekam keinen Snapshot, obwohl der erste nach 200ms fertig war")
+	}
+	// Ein zweiter ChainState hat seinen eigenen Platz.
+	andere := newAccumTestState()
+	belegt, _ := cs.snapshotExportBelegen()
+	defer belegt()
+	start := time.Now()
+	if snap := andere.ExportSnapshot(nil, 1, true); snap == nil || time.Since(start) > time.Second {
+		t.Error("der Export eines anderen ChainState wartete auf diesen Platz")
 	}
 }
 

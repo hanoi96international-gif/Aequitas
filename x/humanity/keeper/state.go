@@ -410,6 +410,11 @@ type ChainState struct {
 	// Laden beim Start nicht, und dann laeuft noch nichts parallel. Wer diese
 	// Sperre haelt, fordert cs.mu nicht an.
 	nullifiersMu sync.Mutex
+	// snapshotExportPlatz: hoechstens ein Export zugleich je ChainState
+	// (ExportSnapshot, snapshotExportBelegen). Kanal mit Platz 1, angelegt
+	// beim ersten Export (snapshotExportOnce), damit der Nullwert taugt.
+	snapshotExportOnce  sync.Once
+	snapshotExportPlatz chan struct{}
 	// accountSetXOR / nullifierSetXOR are incremental commitments to the FULL
 	// account set and nullifier set, maintained by XORing each element's leaf
 	// hash in on add and out on remove. They make StateRoot O(1) instead of

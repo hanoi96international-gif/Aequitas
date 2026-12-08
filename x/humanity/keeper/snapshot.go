@@ -111,11 +111,12 @@ type SnapshotBioRegistration struct {
 // needed (see handleSnapshot). includeSensitive=true (token required)
 // keeps the original full export for authoritative resync/recovery.
 func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64, includeSensitive bool) *StateSnapshot {
-	if !snapshotExportLaeuft.CompareAndSwap(false, true) {
-		fmt.Println("[SNAPSHOT] ✗ ein Export laeuft schon -- kein Snapshot")
+	freigeben, ok := cs.snapshotExportBelegen()
+	if !ok {
+		fmt.Println("[SNAPSHOT] ✗ ein anderer Export laeuft zu lange -- kein Snapshot")
 		return nil
 	}
-	defer snapshotExportLaeuft.Store(false)
+	defer freigeben()
 	// cs.mu.Lock(), NICHT RLock -- der Snapshot muss ein Zustand zu EINEM
 	// Zeitpunkt sein.
 	//
@@ -152,11 +153,12 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 	// eine Abfrage der ganzen Tabelle nullifiers (nullifierFuerSnapshotLocked).
 	// Die hat eine feste Frist (snapshotNullifierFrist); danach gibt es
 	// keinen Snapshot, und die Sperre wird frei. Hoechstens ein Export laeuft
-	// zugleich (snapshotExportLaeuft); ein zweiter bekommt sofort keinen
-	// Snapshot, statt auf die Sperre zu warten. So bindet auch eine Reihe
-	// von Abrufen ueber viele Adressen die Schreibsperre nie laenger als die
-	// Frist am Stueck. Dafuer ist der Snapshot dann das, was sein Name
-	// behauptet.
+	// zugleich (snapshotExportBelegen); ein zweiter wartet auf ihn, aber nur
+	// begrenzt (snapshotExportWarten), und bekommt danach keinen Snapshot.
+	// Zwischen zwei Exporten kommen die anderen Halter von cs.mu zum Zug: So
+	// bindet auch eine Reihe von Abrufen ueber viele Adressen die
+	// Schreibsperre nie laenger als die Frist am Stueck. Dafuer ist der
+	// Snapshot dann das, was sein Name behauptet.
 	//
 	// defer: Der Abschnitt liest nur und kopiert. Nach einer Panik bleibt
 	// kein halber Zustand, die Sperre wird nur frei.
@@ -514,14 +516,34 @@ func fetchAndValidateSnapshot(peerURL, expectedSignerHex string) (*StateSnapshot
 	return &snap, nil
 }
 
-// snapshotExportLaeuft: Ein Export laeuft (ExportSnapshot). Hoechstens einer
-// zugleich, fuer alle Aufrufer zusammen; er haelt cs.mu als Schreibsperre.
-var snapshotExportLaeuft atomic.Bool
-
 // snapshotNullifierFrist: die Frist fuer die Abfrage der Tabelle nullifiers
-// im Export, unter der Schreibsperre. Danach gibt es keinen Snapshot. Eine
-// Variable nur fuer Tests (nullifier_schreiber_test.go).
-var snapshotNullifierFrist = 5 * time.Second
+// im Export, unter der Schreibsperre. Danach gibt es keinen Snapshot.
+// snapshotExportWarten: so lange wartet ein Export hoechstens auf einen
+// anderen, der gerade laeuft; danach gibt es keinen Snapshot (503). Ein
+// gesunder Export braucht Millisekunden; die Wartezeit ist groesser als die
+// Frist, damit ein zweiter Abruf (etwa der Resync eines anderen Knotens, der
+// nur bei 429 wiederholt) einen laufenden Export abwarten kann. Variablen nur
+// fuer Tests (nullifier_schreiber_test.go, ohne t.Parallel); sie gelten je
+// Prozess, der Platz selbst je ChainState.
+var (
+	snapshotNullifierFrist = 5 * time.Second
+	snapshotExportWarten   = 10 * time.Second
+)
+
+// snapshotExportBelegen: den Platz fuer einen Export belegen, hoechstens
+// snapshotExportWarten lang warten. ok=false: ein anderer Export laeuft zu
+// lange. freigeben gibt den Platz frei (genau einmal aufrufen).
+func (cs *ChainState) snapshotExportBelegen() (freigeben func(), ok bool) {
+	cs.snapshotExportOnce.Do(func() { cs.snapshotExportPlatz = make(chan struct{}, 1) })
+	t := time.NewTimer(snapshotExportWarten)
+	defer t.Stop()
+	select {
+	case cs.snapshotExportPlatz <- struct{}{}:
+		return func() { <-cs.snapshotExportPlatz }, true
+	case <-t.C:
+		return nil, false
+	}
+}
 
 // nullifierFuerSnapshotLocked: alle Nullifier mit ihrer Wallet fuer
 // ExportSnapshot. Der Aufrufer haelt cs.mu als Schreibsperre; so passen sie
