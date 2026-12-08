@@ -1,13 +1,12 @@
 # Übergabe für die nächste Sitzung
 
-**Zuerst lesen.** Nur der aktuelle Stand, höchstens etwa 150 Zeilen
-(AGENTS.md); nach jedem Merge und größeren Schritt aktualisieren und pushen.
-Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
-in **`docs/BETREIBER_LISTE.md`**.
+**Zuerst lesen.** Nur der aktuelle Stand, höchstens etwa 150 Zeilen (AGENTS.md); nach jedem Merge
+und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
+Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 06:48 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+Stand: 08.12.2026, 12:20 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
 (`38829d9f`, Nachtrag A3); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive). Offen: #762 (Kern,
-`wurzel-wettlauf`, mit dieser Übergabe; Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
+`wurzel-wettlauf`, mit dieser Übergabe): Prüfung gepostet, ihre Hinweise H1 bis H3 in Arbeit (unten).
 
 ## Aufträge des Betreibers
 
@@ -15,38 +14,32 @@ Stand: 08.12.2026, 06:48 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A
 
 > „Mergen und App bauen sobald fertig“ (03.12.); „Alles Kerne auf einmal nicht
 > ein pro Tag“ (04.12.), dazu: „Ja, gilt auch für die 400 Zeilen, alles in einem
-> PR“ (04.12., in der Prüfsitzung von #715)
+> PR“ (04.12., in der Prüfsitzung von #715; galt nur für #716, danach D5 unten)
 
 > „Auch kleine und niedrige Befunde direkt lösen wenn sie auftreten nicht
 > tolerieren“ (05.12.), dazu „1-9 erstmal fixen“ (05.12., Liste unten)
 
-- **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt
-  der **Feature-Stopp** aus AGENTS.md bis zur externen, menschlichen Prüfung
-  (Grund: `docs/ANALYSE_UEBERBLICK_2026-12-02.md`). **Danach Quantengeld und
-  Quantensicherheit, außerhalb des Kerns** (`forschung/`): „ja ist mir recht“
-  (04.12.) auf diesen Vorschlag. PQ Stufe 1 braucht weiter eine Ausnahme.
-- **Die Sitzung mergt, was fertig ist** (Betreiberliste D5): CI grün und fertig,
-  Prüfkommentar einer anderen Sitzung, jeder Befund (auch niedrig und Hinweis) im
-  selben PR behoben und nachgeprüft, „Squash and merge“ mit der vollen SHA.
-- **Ausnahme von Regel 3** (04.12. abends, D5): „Alle offenen Punkte fixen und du darfst bis
-  wirklich alles sauber, korrekt und fehlerfrei ist mergen ohne abkühlpjase“. Kern-PRs der
-  Fehlerbehebung ohne Abkühlzeit. Es bleiben: ein Kern-PR je Thema, etwa 400 Zeilen, CI grün und
-  fertig, Prüfung nach D5 (oben), Wortlaut im PR.
+- **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt der **Feature-Stopp**
+  aus AGENTS.md bis zur externen, menschlichen Prüfung (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`).
+  **Danach Quantengeld und Quantensicherheit, außerhalb des Kerns** (`forschung/`): „ja ist mir
+  recht“ (04.12.). PQ Stufe 1 braucht weiter eine Ausnahme.
+- **Die Sitzung mergt, was fertig ist** (D5): CI grün und fertig, Prüfkommentar einer anderen
+  Sitzung, jeder Befund (auch Hinweis) im selben PR behoben und nachgeprüft, Squash mit voller SHA.
+  Ausnahme von Regel 3 (04.12. abends): „Alle offenen Punkte fixen und du darfst bis wirklich alles
+  sauber, korrekt und fehlerfrei ist mergen ohne abkühlpjase“. Es bleiben: ein Kern-PR je Thema,
+  etwa 400 Zeilen, CI grün und fertig, Prüfung wie eben, Wortlaut im PR.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
 ## Live
 
-- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein
-  Validator (C1 mit `7bbb98c` seit 01.12.; später Gemergtes hat keinen
-  Deploy-Pfad), ein Vergleichsdienst, Coordinator allein. **App 1.35.1 (74)**
-  seit 04.12. (#165 bis #171 danach ändern nur Tests und Kommentare).
+- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
+  `7bbb98c` seit 01.12.; später Gemergtes hat keinen Deploy-Pfad), ein Vergleichsdienst,
+  Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Gemergt am 03. bis 08.12.:** Archive vom 04. bis 08.12.; zuletzt #750 bis #753, #755, #759, #760.
-- **Vor dem nächsten Deploy des Knotens** (Betreiberliste E9): Seit #723 muss
-  der Knoten seinen Proxy per Name finden (`VERTRAUTER_PROXY`, ohne Variable
-  `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
+- **Vor dem nächsten Deploy des Knotens** (E9): Seit #723 muss der Knoten seinen Proxy per Name
+  finden (`VERTRAUTER_PROXY`, sonst `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
   am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen.
@@ -61,21 +54,31 @@ mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung), je nach dem
 Vorgänger per Cherry-Pick auf `main`: 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`,
 `59f5515d`, `7f43702c`), 5c ebenso (`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c).
-Gegenproben, alle rot: #762 14 von 14 (Leser), 11 von 11 (Schreiber), 12 von 12 (Export), 8 von 8
-(Abfragen); am 07.12. 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum Zweig stehen sie
-aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün.
+Gegenproben am 07.12., alle rot: 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum Zweig
+stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün. 5b muss nach H3 ohne
+`IsNullifierUsed` auskommen.
 
-3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
-   #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
-4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen
-   (`OFFEN.md`: 209 an 74 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen
-   in `sperreOhneDefer`, danach dateiweise Umbau. Ihre Grenzen (eigenes
-   Interface, anderer Name; #737, „Nicht hier“) kommen in ihren Kommentar.
+**#762 bis zum Merge:** Kopf `22ae1e9e`, CI 16 von 16 grün; am Code-Kopf `42055769` Gegenproben
+alle rot (Leser 14, Schreiber 11, Export 12, Abfragen 8), `-race` mit Datenbank grün. Prüfung
+(`session_01TjisVyzgQphKKA6LoxALpU`, gepostet): kein hoher oder mittlerer Befund, Hinweise H1 bis
+H3. Alle im PR beheben, Gegenproben neu, Nachprüfung dort per `send_message`, mit Herkunft posten.
+- **H2:** `festlegen` wartet unter `cs.mu` höchstens `snapshotFestlegenFrist` (5 s); hängt die
+  Anweisung, räumt ihre Goroutine danach auf (Rollback, Platz frei). Code und Test
+  `TestExportSnapshot_HaengendeDatenbankUnterDerSperre_RealDB` stehen; offen: Kommentar in
+  `ExportSnapshotMitHoehe`, `OFFEN.md` Zeile 44, PR-Text, Gegenproben zu `festlegen`.
+- **H3:** `IsNullifierUsed` (kein Aufrufer im Betrieb) löschen; Tests auf `nullifierBenutzt` mit
+  Fehlerprüfung, neue Testnamen; Kommentare (`evm_storage.go`, `snapshot.go`, `state.go`), Zeile 45.
+- **H1:** Im PR-Text das Zitat „Ja, gilt auch für die 400 Zeilen…“ streichen, D5 zitieren.
+
+3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
+   `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
+4. **Die Wache prüft jede Sperre,** auch in `mpc` und `wal`. Die übrigen Stellen (`OFFEN.md`: 209 an
+   74 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen in `sperreOhneDefer`, danach
+   dateiweise Umbau. Ihre Grenzen (eigenes Interface, anderer Name; #737) in ihren Kommentar.
 5. **Commit gescheitert gemeldet, aber geschehen** (Prüfung von #712, Befund 1): Neustart unter
    der Sperre. a: Wege unter `cs.mu`; b: Schnellpfade, mit Panik ab `Begin` und Nullifier beim
    Abbruch; c: Import und Resync, WAL-Untergrenze in ihrer Transaktion; d: V7-Upgrade.
-6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für
-   den SQL-Weg (eine Admin-Aktion wäre ein neuer Endpunkt, Feature-Stopp).
+6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für den SQL-Weg.
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
 
@@ -135,13 +138,11 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,
   `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`). Mit Datenbank,
   `-race`, Gruppen wie `db-tests`, übersprungene Tests: `docs/GO_TESTS.md`.
-- GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets, Inhalte von Artefakten
-  (Angaben mit `expires_at` schon: `gh api …/runs/<id>/artifacts`) und `aequitas.digital`
-  sind aus der Sitzung nicht erreichbar (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
-- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main`
-  oder braucht er Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`, die
-  Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
-  #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
+- GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets, Inhalte von Artefakten und
+  `aequitas.digital` sind nicht erreichbar (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
+- **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main` oder braucht er
+  Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`), Fixes obendrauf, den alten mit
+  Verweis schließen (#740 → #741). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
   eine Prüfsitzung für mehrere PRs (Kern, #751, #753 und #762: `session_01TjisVyzgQphKKA6LoxALpU`;
   Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
