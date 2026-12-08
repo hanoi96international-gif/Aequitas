@@ -5,9 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 06:50 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.);
-am 08.12.: #759 (`f57dcb84`, Quantengeld A3). Offen: kein PR der Kern-Sitzung; als Nächstes
-`wurzel-wettlauf` (unten), mit dieser Übergabe.
+Stand: 08.12.2026, 06:46 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.);
+am 08.12.: #759 (`f57dcb84`, Quantengeld A3). Offen: #762 (Kern, `wurzel-wettlauf`, mit dieser
+Übergabe; Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU`).
 
 ## Aufträge des Betreibers
 
@@ -55,17 +55,15 @@ am 08.12.: #759 (`f57dcb84`, Quantengeld A3). Offen: kein PR der Kern-Sitzung; a
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
 `ProduceBlock`, 9 und 5a (#735 bis #753). Je ein Kern-PR, in dieser Reihenfolge:
-`wurzel-wettlauf`: Zeilen 36 und 42 von `OFFEN.md` (Absturz möglich, darum vorgezogen; 42 mit
-den Schreibern ohne `nullifiersMu`), dazu 44 und 45 (Export der Nullifier, `/api/check-nullifier`);
-5b, 5c, Zeile 37 (gesperrter Weg), die Kontofelder (Zeile 43), 46 und 47, die übrigen Befunde vom
-06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
-In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung von #753), je
-nach dem Vorgänger per Cherry-Pick auf `main`:
-`wurzel-wettlauf` (`e4f6a6a9`, `d1129352`, `86595887`, `8346a928`; Tests zu den Schreibern im
-Arbeitsbaum, Export aus der Tabelle in Arbeit), 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`, `59f5515d`, `7f43702c`), 5c ebenso
-(`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c). Gegenproben am 07.12., alle rot:
-Zeilen 36 und 42 (Leser) 14 von 14, 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum
-Zweig stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün.
+`wurzel-wettlauf` (#762: Zeilen 36, 42, 44 und 45 von `OFFEN.md`); 5b, 5c, Zeile 37 (gesperrter
+Weg), die Kontofelder (Zeile 43), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test
+mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
+In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung), je nach dem
+Vorgänger per Cherry-Pick auf `main`: 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`,
+`59f5515d`, `7f43702c`), 5c ebenso (`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c).
+Gegenproben, alle rot: #762 14 von 14 (Leser), 11 von 11 (Schreiber), 12 von 12 (Export), 8 von 8
+(Abfragen); am 07.12. 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum Zweig stehen sie
+aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von
    #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -145,7 +143,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Prüfung gilt weiter), Fixes obendrauf, den alten mit Verweis schließen (#740 → #741,
   #744 → #745). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
-  eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`;
+  eine Prüfsitzung für mehrere PRs (Kern, #751, #753 und #762: `session_01TjisVyzgQphKKA6LoxALpU`;
   Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
   neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Prüftexte sofort posten:
   Sitzungen werden unerreichbar, und „not found“ heißt nicht sicher beendet (Archiv vom 07.12.).
