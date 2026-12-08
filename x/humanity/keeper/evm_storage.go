@@ -1578,24 +1578,17 @@ func (cs *ChainState) nullifierBenutzt(nullifier string) (bool, error) {
 	return exists, nil
 }
 
-// IsNullifierUsed: nullifierBenutzt, bei jedem Fehler "belegt". Was sich
-// nicht lesen oder nicht pruefen laesst, oeffnet keinen Platz fuer eine
-// Registrierung.
-func (cs *ChainState) IsNullifierUsed(nullifier string) bool {
-	benutzt, err := cs.nullifierBenutzt(nullifier)
-	return benutzt || err != nil
-}
-
 // maxInMemNullifiers caps the in-memory nullifier cache to ~50 MB at 1M entries.
 // P3-7: above this threshold new nullifiers are only written to DB; lookups
-// fall through to the DB automatically via IsNullifierUsed.
+// fall through to the DB automatically via nullifierBenutzt.
 const maxInMemNullifiers = 500_000
 
 // TryClaimNullifier atomically inserts the nullifier and returns true if it
 // was newly inserted (this caller owns the registration), false if it already
 // existed (another goroutine or a previous replay already claimed it).
 // Using a DB-level INSERT … ON CONFLICT eliminates the TOCTOU window between
-// IsNullifierUsed and SaveNullifier — no separate mutex required.
+// a separate lookup (nullifierBenutzt) and SaveNullifier — no separate mutex
+// required.
 func (cs *ChainState) TryClaimNullifier(nullifier, walletAddress string) (bool, error) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -1742,8 +1735,8 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 	// tryClaimNullifierLocked would be XORed in a second time and cancel itself.
 	// nullifiersMu guards this mutation (see that field's own comment) --
 	// for every existing cs.mu.Lock()-based caller (RegisterHumanAtomic) it
-	// can only contend with nullifierBenutzt (IsNullifierUsed,
-	// /api/check-nullifier, registration), which holds no cs.mu; it is the
+	// can only contend with nullifierBenutzt (/api/check-nullifier,
+	// registration), which holds no cs.mu; it is the
 	// actual synchronization for registerHumanConcurrent
 	// (register_concurrent.go), which only holds cs.mu.RLock().
 	if n, _ := res.RowsAffected(); n > 0 {

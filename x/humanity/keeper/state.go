@@ -398,8 +398,8 @@ type ChainState struct {
 	// Jedes Schreiben der Map und des Felds cs.nullifiers haelt diese Sperre,
 	// auch unter der Schreibsperre cs.mu: tryClaimNullifierLocked,
 	// releaseNullifierLocked, SaveNullifier, der Umzug, Snapshot-Import und
-	// Resync, das Laden beim Start. Denn nullifierBenutzt (IsNullifierUsed,
-	// /api/check-nullifier, die Registrierung) liest die Map ohne cs.mu, nur
+	// Resync, das Laden beim Start. Denn nullifierBenutzt (/api/check-nullifier,
+	// die Registrierung) liest die Map ohne cs.mu, nur
 	// unter dieser Sperre, auch waehrend einer Registrierung ueber die
 	// oeffentliche API; ein Schreiben ohne sie daneben beendet den Prozess
 	// (concurrent map read and map write). Ebenso haelt sie jeder Leser ohne
@@ -2764,7 +2764,8 @@ func (cs *ChainState) loadFromDB() {
 	}
 	fmt.Println()
 
-	// Load nullifiers into memory so IsNullifierUsed is O(1) without a DB hit.
+	// Load nullifiers into memory so nullifierBenutzt finds a used one without
+	// a DB hit.
 	if nrows, nerr := cs.db.Query("SELECT nullifier, wallet_address FROM nullifiers"); nerr == nil {
 		// defer replaced by explicit Close at end of block. nullifiersMu wie
 		// bei jedem Schreiben der Map (siehe das Feld), auch wenn beim Start
@@ -7976,7 +7977,7 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 // einem halb geschriebenen Wert entstehen. Der Aufrufer haelt cs.mu (lesend
 // oder schreibend) und keine der beiden Sperren. Unter der Schreibsperre
 // schreibt niemand sonst; nullifiersMu haelt dann hoechstens nullifierBenutzt
-// (IsNullifierUsed, /api/check-nullifier, die Registrierung) fuer ein
+// (/api/check-nullifier, die Registrierung) fuer ein
 // Nachschlagen in der Map, ohne cs.mu anzufordern.
 func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte) {
 	cs.accountSetXORMu.Lock()

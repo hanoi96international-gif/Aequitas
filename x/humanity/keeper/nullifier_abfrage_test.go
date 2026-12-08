@@ -82,8 +82,8 @@ func TestCheckNullifier_KanonischUndBegrenzt(t *testing.T) {
 			t.Errorf("GetWalletByNullifier(%q) = %q, erwartet %q", n, got, erwartet)
 		}
 	}
-	if !cs.IsNullifierUsed("zz") {
-		t.Error("IsNullifierUsed: ein nicht lesbarer Nullifier gilt als frei")
+	if benutzt, err := cs.nullifierBenutzt("zz"); !errors.Is(err, errNullifierUnlesbar) {
+		t.Errorf("nullifierBenutzt(zz) = %v, %v; erwartet errNullifierUnlesbar", benutzt, err)
 	}
 
 	if err := a.nullifierFuerRegistrierungFrei(hex); err == nil || !strings.Contains(err.Error(), inhaber) {
@@ -100,7 +100,7 @@ func TestCheckNullifier_KanonischUndBegrenzt(t *testing.T) {
 // Mit Datenbank: Eine Zeile nur in der Tabelle zaehlt, auch ohne Wallet (aus
 // einem alten oeffentlichen Snapshot), in jeder Schreibweise. Missbrauch:
 // Laesst sich die Tabelle nicht abfragen, sagt keine Antwort "frei" --
-// /api/check-nullifier 503, IsNullifierUsed "belegt", die Registrierung
+// /api/check-nullifier 503, nullifierBenutzt einen Fehler, die Registrierung
 // scheitert mit diesem Grund.
 func TestCheckNullifier_TabelleUndFehler_RealDB(t *testing.T) {
 	cs := exportKnoten(t)
@@ -139,8 +139,8 @@ func TestCheckNullifier_TabelleUndFehler_RealDB(t *testing.T) {
 	if status, used := checkNullifier(t, a, freiDez); status != http.StatusServiceUnavailable {
 		t.Errorf("Tabelle nicht abfragbar: Status %d, used %v; erwartet 503", status, used)
 	}
-	if !cs.IsNullifierUsed(freiDez) {
-		t.Error("Tabelle nicht abfragbar: IsNullifierUsed sagt frei")
+	if benutzt, err := cs.nullifierBenutzt(freiDez); err == nil || errors.Is(err, errNullifierUnlesbar) {
+		t.Errorf("Tabelle nicht abfragbar: nullifierBenutzt = %v, %v; erwartet einen Abfragefehler", benutzt, err)
 	}
 	err := a.nullifierFuerRegistrierungFrei(freiDez)
 	if err == nil || errors.Is(err, errNullifierUnlesbar) || !strings.Contains(err.Error(), "nullifier check failed") {

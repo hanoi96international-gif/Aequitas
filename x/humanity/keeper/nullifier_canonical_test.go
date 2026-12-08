@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"encoding/hex"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -71,12 +72,13 @@ func TestCanonicalNullifier_RejectsUnusableValues(t *testing.T) {
 	}
 }
 
-// IsNullifierUsed must fail CLOSED on something it cannot parse: reporting
-// "free" for an unreadable value hands out a registration slot.
-func TestIsNullifierUsed_UnparseableCountsAsUsed(t *testing.T) {
+// nullifierBenutzt must fail CLOSED on something it cannot parse: an error,
+// never "free" -- reporting "free" for an unreadable value hands out a
+// registration slot.
+func TestNullifierBenutzt_UnparseableIsAnError(t *testing.T) {
 	cs := newTestState()
-	if !cs.IsNullifierUsed("not-a-number") {
-		t.Error("an unparseable nullifier must read as USED, not as free")
+	if benutzt, err := cs.nullifierBenutzt("not-a-number"); !errors.Is(err, errNullifierUnlesbar) {
+		t.Errorf("nullifierBenutzt(unparseable) = %v, %v; expected errNullifierUnlesbar, never free", benutzt, err)
 	}
 }
 

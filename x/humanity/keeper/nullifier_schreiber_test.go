@@ -18,7 +18,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-// OFFEN.md Zeile 42, Schreiber: IsNullifierUsed liest die Map cs.nullifiers
+// OFFEN.md Zeile 42, Schreiber: nullifierBenutzt liest die Map cs.nullifiers
 // ohne cs.mu, nur unter nullifiersMu, bei jeder Registrierung ueber die API.
 // Darum haelt jedes Schreiben der Map und des Felds diese Sperre, auch unter
 // der Schreibsperre cs.mu (siehe das Feld nullifiersMu): tryClaimNullifierLocked,
@@ -133,7 +133,7 @@ func TestNullifierMap_SchreibenNurUnterNullifiersMu(t *testing.T) {
 				if r >= 0 {
 					name = ruempfe[r].name
 				}
-				t.Errorf("%s: %s schreibt %s ohne nullifiersMu.Lock() davor -- IsNullifierUsed liest die Map ohne cs.mu, ein Schreiben daneben beendet den Prozess",
+				t.Errorf("%s: %s schreibt %s ohne nullifiersMu.Lock() davor -- nullifierBenutzt liest die Map ohne cs.mu, ein Schreiben daneben beendet den Prozess",
 					fs.Position(p), name, was)
 			}
 		}
@@ -167,10 +167,11 @@ func TestNullifierMap_SchreibenNurUnterNullifiersMu(t *testing.T) {
 // nullifierNr: ein Nullifier in kanonischer Form (dezimal).
 func nullifierNr(i int) string { return fmt.Sprintf("%d", 0x42000000+i) }
 
-// nullifierLeser fragt IsNullifierUsed bis stop in einer Schleife, wie eine
+// nullifierLeser fragt nullifierBenutzt bis stop in einer Schleife, wie eine
 // Registrierung ueber die API (registerOnV7), ohne cs.mu; im i-ten Durchgang
-// nach dem Nullifier welcher(i).
-func nullifierLeser(cs *ChainState, stop <-chan struct{}, wg *sync.WaitGroup, zaehler *atomic.Int64, welcher func(i int) int) {
+// nach dem Nullifier welcher(i). Ein Fehler der Abfrage laesst den Test
+// scheitern und beendet den Leser.
+func nullifierLeser(t *testing.T, cs *ChainState, stop <-chan struct{}, wg *sync.WaitGroup, zaehler *atomic.Int64, welcher func(i int) int) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -180,10 +181,24 @@ func nullifierLeser(cs *ChainState, stop <-chan struct{}, wg *sync.WaitGroup, za
 				return
 			default:
 			}
-			_ = cs.IsNullifierUsed(nullifierNr(welcher(i)))
+			if _, err := cs.nullifierBenutzt(nullifierNr(welcher(i))); err != nil {
+				t.Errorf("nullifierBenutzt im Leser: %v", err)
+				return
+			}
 			zaehler.Add(1)
 		}
 	}()
+}
+
+// nullifierBelegt fragt nullifierBenutzt; ein Fehler laesst den Test sofort
+// scheitern, er gilt nie als Antwort.
+func nullifierBelegt(t *testing.T, cs *ChainState, nullifier string) bool {
+	t.Helper()
+	benutzt, err := cs.nullifierBenutzt(nullifier)
+	if err != nil {
+		t.Fatalf("nullifierBenutzt(%s): %v", nullifier, err)
+	}
+	return benutzt
 }
 
 // alleDer64 laesst nullifierLeser reihum nach den Nullifiern 0 bis 63 fragen.
@@ -220,21 +235,21 @@ func snapshotMitNullifiern(von, bis int) *StateSnapshot {
 	return &StateSnapshot{Timestamp: time.Now().Unix(), Nullifiers: n}
 }
 
-// Missbrauch ohne Datenbank (wie im Race-Job der CI): IsNullifierUsed laeuft
+// Missbrauch ohne Datenbank (wie im Race-Job der CI): nullifierBenutzt laeuft
 // in einer Schleife, waehrend TryClaimNullifier und ReleaseNullifier
 // (tryClaimNullifierLocked, releaseNullifierLocked; ebenso das Nachspielen),
 // replaceInMemoryFromSnapshotLocked (Resync) und ein Snapshot-Import die Map
 // unter der Schreibsperre schreiben. Dazu CountChainNullifiers unter
 // cs.mu.RLock neben SaveNullifier unter cs.mu.RLock (wie im Schnellpfad der
 // Registrierung).
-func TestNullifierSchreiber_NebenIsNullifierUsed_OhneDB(t *testing.T) {
+func TestNullifierSchreiber_NebenNullifierBenutzt_OhneDB(t *testing.T) {
 	cs := newAccumTestState()
 	url, signer := signierterPeer(t, snapshotMitNullifiern(32, 96))
 
 	stop := make(chan struct{})
 	var leser sync.WaitGroup
 	var abfragen, zaehlungen atomic.Int64
-	nullifierLeser(cs, stop, &leser, &abfragen, alleDer64)
+	nullifierLeser(t, cs, stop, &leser, &abfragen, alleDer64)
 	leser.Add(1)
 	go func() {
 		defer leser.Done()
@@ -285,7 +300,7 @@ func TestNullifierSchreiber_NebenIsNullifierUsed_OhneDB(t *testing.T) {
 	}
 	// Endstand: 0..31 aus dem Resync, 32..95 aus dem Import, 96..159 gespeichert.
 	for _, i := range []int{0, 31, 32, 95, 96, 159} {
-		if !cs.IsNullifierUsed(nullifierNr(i)) {
+		if !nullifierBelegt(t, cs, nullifierNr(i)) {
 			t.Errorf("Nullifier %d fehlt nach Resync, Import und Speichern", i)
 		}
 	}
@@ -326,13 +341,13 @@ func imZwischenspeicher(cs *ChainState, nullifier string) (string, bool, int) {
 
 // Missbrauch mit Datenbank (Job db-tests; lokal auch mit -race): dieselben
 // Schreiber auf ihren Wegen mit Datenbank -- TryClaimNullifier und
-// ReleaseNullifier, ein Snapshot-Import, ein Resync --, neben IsNullifierUsed
+// ReleaseNullifier, ein Snapshot-Import, ein Resync --, neben nullifierBenutzt
 // in einer Schleife. Dazu die Fehlerwege, ausgeloest von einem Trigger, der
 // das Einfuegen eines Nullifiers scheitern laesst: Der Import nimmt dann nur
 // seine neuen Eintraege aus dem Zwischenspeicher zurueck, nie einen, der
 // vorher schon da war, auch nicht mit derselben Wallet; der Resync setzt die
 // alte Map wieder ein.
-func TestNullifierSchreiber_NebenIsNullifierUsed_RealDB(t *testing.T) {
+func TestNullifierSchreiber_NebenNullifierBenutzt_RealDB(t *testing.T) {
 	truncateDistTestTables(t)
 	// Ohne WAL-Datei setzen Import und Resync keinen Boden fuer das WAL.
 	t.Setenv("AEQUITAS_WAL_PATH", filepath.Join(t.TempDir(), "gibt-es-nicht.wal"))
@@ -368,8 +383,8 @@ func TestNullifierSchreiber_NebenIsNullifierUsed_RealDB(t *testing.T) {
 	stop := make(chan struct{})
 	var leser sync.WaitGroup
 	var abfragen, ausDemSpeicher atomic.Int64
-	nullifierLeser(cs, stop, &leser, &abfragen, alleDer64)
-	nullifierLeser(cs, stop, &leser, &ausDemSpeicher, func(int) int { return 0 })
+	nullifierLeser(t, cs, stop, &leser, &abfragen, alleDer64)
+	nullifierLeser(t, cs, stop, &leser, &ausDemSpeicher, func(int) int { return 0 })
 	var einmal sync.Once
 	leserAnhalten := func() { einmal.Do(func() { close(stop); leser.Wait() }) }
 	t.Cleanup(leserAnhalten)
@@ -377,12 +392,12 @@ func TestNullifierSchreiber_NebenIsNullifierUsed_RealDB(t *testing.T) {
 	pruefe := func(schritt string, belegt, frei []int, eintraege int) {
 		t.Helper()
 		for _, i := range belegt {
-			if !cs.IsNullifierUsed(nullifierNr(i)) {
+			if !nullifierBelegt(t, cs, nullifierNr(i)) {
 				t.Errorf("%s: Nullifier %d gilt als frei", schritt, i)
 			}
 		}
 		for _, i := range frei {
-			if cs.IsNullifierUsed(nullifierNr(i)) {
+			if nullifierBelegt(t, cs, nullifierNr(i)) {
 				t.Errorf("%s: Nullifier %d gilt als belegt", schritt, i)
 			}
 		}

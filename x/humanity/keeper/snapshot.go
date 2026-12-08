@@ -100,7 +100,7 @@ type SnapshotBioRegistration struct {
 // blocks — that's what SNAPSHOT_TOKEN actually protects, NOT data a new
 // node needs to function. A bootstrapping node doesn't need either field:
 // nullifier UNIQUENESS depends on the key being present in the map — see
-// IsNullifierUsed (which does an EXISTS check, not wallet != ""). The
+// nullifierBenutzt (which does an EXISTS check, not wallet != ""). The
 // public snapshot uses a sentinel wallet address so importing nodes write
 // a non-zero value into the EVM usedNullifiers slot (the V7 contract
 // treats zero address as "not used"). bio_registrations is
