@@ -100,16 +100,14 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	// Pre-check phase: existence only, via plain Get() (self-locking per
 	// call, released immediately -- no shard lock held once it returns).
 	// Deliberately does NOT read anything through the returned
-	// *AccountState pointer, only the comma-ok bool (an ordinary local
-	// copy, never shared memory). Dereferencing the pointer's fields here
-	// (checking Balance, calling effectiveBalance, etc.) would race
-	// against a DIFFERENT concurrent transferConcurrent call's own
-	// publish-phase writes to that same account below (*fromAcc =
-	// fromScratch etc.), if this address happens to be one of THAT call's
-	// from/to too -- caught by -race the first time this ran under real
-	// overlapping-address contention. Every field read now happens
-	// exclusively after LockAddrs, via GetLocked, synchronized against
-	// every other concurrent caller touching the same address.
+	// *AccountState pointer, only the comma-ok bool. Seit dem 08.12.2026
+	// (OFFEN.md Zeile 43) aendert kein Schnellpfad ein Konto, das in
+	// cs.accounts steht; er setzt beim Veroeffentlichen eine Kopie ein
+	// (SetLocked, unten). Ein Feld hier zu lesen waere also kein
+	// Datenwettlauf mehr, koennte aber ein Konto lesen, das ein anderer
+	// Schnellpfad gleich danach ersetzt. Jedes Feld wird deshalb erst nach
+	// TryLockAddrs ueber GetLocked gelesen: Dann ist es das aktuelle Konto,
+	// und bis unlock() ersetzt es niemand.
 	//
 	// wealthCapAmountLocked internally Ranges over every shard -- it and
 	// anything else that does the same MUST run before LockAddrs below,
@@ -188,10 +186,11 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 
-	// Mutate scratch COPIES, never the live fromAcc/toAcc pointers, until
-	// every DB write and the commit itself have succeeded — so most
-	// failure paths need no revert at all, since the live accounts were
-	// never touched. The one thing a scratch copy does NOT protect is
+	// Mutate scratch COPIES, never the live fromAcc/toAcc pointers; only
+	// after every DB write and the commit itself have succeeded do the copies
+	// replace them in cs.accounts (publish below) — so most failure paths
+	// need no revert at all, since the live accounts were never touched.
+	// The one thing a scratch copy does NOT protect is
 	// updateAccountLeafLocked's mutation of cs.accountSetXOR (a global
 	// field, folded in the moment a save succeeds, independent of which
 	// struct pointer was passed to it) — revertAccountSetXOR below undoes
@@ -270,12 +269,15 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 		return 0, 0, true, fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 
-	// Commit succeeded — publish the mutated state to the live accounts.
-	// Still holding both shard locks (unlock() is deferred above), so this
-	// is atomic from every other goroutine's perspective: nobody can
-	// observe fromAcc/toAcc mid-update.
-	*fromAcc = fromScratch
-	*toAcc = toScratch
+	// Commit succeeded — publish: die Kopien ersetzen fromAcc und toAcc in
+	// cs.accounts (SetLocked), die alten Konten bleiben, wie sie sind. Noch
+	// unter beiden Shard-Sperren (unlock() steht oben im defer): Wer eine der
+	// beiden Sperren nimmt, sieht beide neuen Konten. Ein Leser unter
+	// cs.mu.RLock ohne Shard-Sperre (readAccount) liest das alte oder das
+	// neue Konto, jedes vollstaendig; geschrieben wird keines, das er halten
+	// kann (siehe das Feld accounts in state.go).
+	cs.accounts.SetLocked(from, &fromScratch)
+	cs.accounts.SetLocked(to, &toScratch)
 
 	cs.markEVMMirrorDirtyForAddrsLocked(from, to)
 	w.schliessen()

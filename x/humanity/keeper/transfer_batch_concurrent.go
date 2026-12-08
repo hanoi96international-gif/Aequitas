@@ -208,8 +208,9 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
 	defer w.neustartBeiAbbruch()
 
-	// Mutate scratch COPIES, never the live accounts, until every DB write
-	// and the commit itself have succeeded — mirrors transferConcurrent's
+	// Mutate scratch COPIES, never the live accounts; only after every DB
+	// write and the commit itself have succeeded do the copies replace them
+	// in cs.accounts (publish below) — mirrors transferConcurrent's
 	// own fromScratch/toScratch pattern, generalized to every touched
 	// address in the batch. leafBefore records each account's pre-call
 	// leafHash so a later DB failure can precisely undo whichever
@@ -341,13 +342,15 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		return true
 	}
 
-	// Commit succeeded — publish every touched account's scratch copy to
-	// the live object. Still holding every shard lock (unlock() deferred
-	// above), so this is atomic from every other goroutine's perspective:
-	// nobody can observe a live account mid-update.
+	// Commit succeeded — publish: die Kopie jedes beruehrten Kontos ersetzt
+	// das alte in cs.accounts (SetLocked), die alten bleiben, wie sie sind.
+	// Noch unter allen Shard-Sperren (unlock() steht oben im defer): Wer eine
+	// davon nimmt, sieht die neuen Konten. Ein Leser unter cs.mu.RLock ohne
+	// Shard-Sperre (readAccount) liest das alte oder das neue Konto, jedes
+	// vollstaendig; geschrieben wird keines, das er halten kann (siehe das
+	// Feld accounts in state.go).
 	for addr, acc := range scratch {
-		live, _ := cs.accounts.GetLocked(addr)
-		*live = *acc
+		cs.accounts.SetLocked(addr, acc)
 	}
 
 	touchedAddrs := make([]string, 0, len(touched)+4)

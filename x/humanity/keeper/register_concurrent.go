@@ -120,9 +120,10 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		acc = &AccountState{Address: address}
 	}
 
-	// Mutate a scratch COPY, never the live acc pointer, until the whole DB
-	// transaction has committed -- same "scratch copy, publish only on
-	// success" pattern transferConcurrent uses, for the same reason: unlike
+	// Mutate a scratch COPY, never the live acc pointer; only after the whole
+	// DB transaction has committed does the copy replace acc in cs.accounts
+	// (publish below) -- same "scratch copy, publish only on success"
+	// pattern transferConcurrent uses, for the same reason: unlike
 	// transferConcurrentWAL (whose durability point, a WAL append, comes
 	// BEFORE any mutation), this path's durability point is the Postgres
 	// commit below, which can still fail after real work is done. Before
@@ -224,13 +225,13 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		return true, fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", err)
 	}
 
-	// Commit succeeded -- publish. Still holding the shard lock (unlock() is
-	// deferred above), so this is atomic from every other goroutine's
-	// perspective.
-	*acc = scratch
-	if !existed {
-		cs.accounts.SetLocked(address, acc)
-	}
+	// Commit succeeded -- publish: die Kopie ersetzt das Konto in
+	// cs.accounts (SetLocked), ein altes bleibt, wie es ist. Noch unter der
+	// Shard-Sperre (unlock() steht oben im defer). Ein Leser unter
+	// cs.mu.RLock ohne Shard-Sperre (readAccount) liest das alte oder das
+	// neue Konto, jedes vollstaendig; geschrieben wird keines, das er halten
+	// kann (siehe das Feld accounts in state.go).
+	cs.accounts.SetLocked(address, &scratch)
 
 	// humanCountMu/nullifiersMu: see their own field comments in state.go --
 	// this is the concurrent path those mutexes exist for.
@@ -241,6 +242,6 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	cs.markEVMMirrorDirtyLocked(v7ContractAddrLower, address)
 	w.schliessen()
 
-	fmt.Printf("[STATE] ✓ Human registered (concurrent path): %s | Balance: %.2f AEQ\n", address, acc.Balance.Float())
+	fmt.Printf("[STATE] ✓ Human registered (concurrent path): %s | Balance: %.2f AEQ\n", address, scratch.Balance.Float())
 	return true, nil
 }
