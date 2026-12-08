@@ -4,9 +4,9 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 13:10 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+Stand: 08.12.2026, 14:00 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
 (`38829d9f`, Nachtrag A3); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive). Offen: #762 (Kern,
-`wurzel-wettlauf`, mit dieser Übergabe): Hinweise der Prüfung behoben, Nachprüfung läuft (unten).
+`wurzel-wettlauf`, mit dieser Übergabe): Nachprüfung fand einen flackernden Test, behoben (unten).
 
 ## Aufträge des Betreibers
 
@@ -64,9 +64,11 @@ Kommentar in `state.go`); lokal schon in `lokal/37-auf-5c-762h`.
 fand keinen Befund, nur die Hinweise H1 bis H3. Behoben: H2 in `35057c15` (`festlegen` wartet unter
 `cs.mu` höchstens `snapshotFestlegenFrist`, 5 s), H3 in `de3fbab4` (`IsNullifierUsed` gelöscht, Tests
 auf `nullifierBenutzt`), H1 in der Beschreibung. Am Kopf `de3fbab4` lokal: CI-Schritte und `-race` mit
-Datenbank grün; Gegenproben alle rot (Leser 14, Schreiber 11, Export 17, Abfragen 9). Offen: die
-Nachprüfung dort (`send_message`), ihren Text mit Herkunft posten, CI am Kopf grün und fertig, dann
-Squash mit voller SHA und Baumvergleich.
+Datenbank grün; Gegenproben alle rot (Leser 14, Schreiber 11, Export 17, Abfragen 9). Nachprüfung
+am Kopf `e4482436` (gepostet): H1 bis H3 behoben, neu Punkt 1 (niedrig): Der Test
+`TestNullifierAbfragen_UnterNullifiersMu_OhneDB` hing vom Scheduler ab (CI-Job `test` rot), behoben
+in `013653ff` (mit `-cpu 1` 200 von 200 grün). Offen: Nachprüfung von Punkt 1 dort, ihren Text mit
+Herkunft posten, CI am Kopf grün und fertig, dann Squash mit voller SHA und Baumvergleich.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
