@@ -5,10 +5,9 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 05:50 UTC. Gemergt am 07.12.: #747 (`3f3e49e8`), #750 (Kern, A2 der
-Quantengeld-Sitzung), #751 (`dc673d76`, Kern, Schritt 9), #752 (`08a9ebf7`, Quantengeld A5),
-#755 (`405964d6`, Quantengeld A4), #753 (`ddf5b328`, Kern, 5a). Offen: kein PR dieser Sitzung;
-als Nächstes `wurzel-wettlauf` (unten), mit dieser Übergabe.
+Stand: 08.12.2026, 06:50 UTC. Gemergt am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive 06./07.12.);
+am 08.12.: #759 (`f57dcb84`, Quantengeld A3). Offen: kein PR der Kern-Sitzung; als Nächstes
+`wurzel-wettlauf` (unten), mit dieser Übergabe.
 
 ## Aufträge des Betreibers
 
@@ -60,7 +59,8 @@ Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06
 den Schreibern ohne `nullifiersMu`), dazu 44 und 45 (Export der Nullifier, `/api/check-nullifier`);
 5b, 5c, Zeile 37 (gesperrter Weg), die Kontofelder (Zeile 43), 46 und 47, die übrigen Befunde vom
 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
-In der Historie des Sitzungszweigs, je nach dem Vorgänger per Cherry-Pick auf `main`:
+In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung von #753), je
+nach dem Vorgänger per Cherry-Pick auf `main`:
 `wurzel-wettlauf` (`e4f6a6a9`, `d1129352`, `86595887`, `8346a928`; Tests zu den Schreibern im
 Arbeitsbaum, Export aus der Tabelle in Arbeit), 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`, `59f5515d`, `7f43702c`), 5c ebenso
 (`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c). Gegenproben am 07.12., alle rot:
@@ -98,12 +98,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Bis 07.12. nachmittags `session_01Y8yGds4mEXFsMfvMt1ZZSP` (am Nutzungslimit), seitdem „Übergabe
-  Quantengeld“ (`session_011TNNxDJckmRRYt6Fi2kVpX`, Zweig `claude/uebergabe-quantengeld-0z97q9`).
-  Gemergt: #748 bis #750, #752 (A5). Plan: `UEBERGANG.md` 10. **A4 ist #755** (`kasse.py`; Prüfung:
-  `session_011TNNxCY3s2mPsvnaQgXWVe`, Befunde behoben, Nachprüfung dort), **danach A3** (R7-Nachweise
-  dauerhaft ablegen, Frist 19.02.2027; Ja am 07.12., vor dem ersten Ablegen nachfragen, F7; Patch nur
-  beim Betreiber, sonst neu: nachrechnen mit `aequitasd quanten-s-nachweis` gegen `http://127.0.0.1`).
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4); Plan: `UEBERGANG.md` 10. Seit 07.12. abends
+  `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
+  `session_014qgGeHtobkdNv83UJS6QU8`; frühere und die Übernahme von #758: Archiv 07.12.
+- **Offen: #759** (übernimmt #758, dieselben Commits): Bau A3; die Hinweise der vier Nachprüfungen
+  (Kommentare in #758 und #759) behoben, Nachprüfung angefragt. Nach dem Merge `quanten-s-archiv.yml`
+  auf `main` mit Lauf 44909811057 (K, Wurzel, Proben: Archiv bis 02.12., Lauf 44904131085), erst
+  ohne `ablegen` (Eingabe weglassen), dann mit (F7, am 07.12. bestätigt). **Frist 19.02.2027**.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -146,5 +147,5 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
   eine Prüfsitzung für mehrere PRs (Kern, #751 und #753: `session_01TjisVyzgQphKKA6LoxALpU`;
   Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Am 07.12. unerreichbar:
-  `session_01Y8yGds4mEXFsMfvMt1ZZSP`, `session_01Y8yGduBWr1xyDyBM35txLk`; Prüftexte darum sofort posten.
+  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Prüftexte sofort posten:
+  Sitzungen werden unerreichbar, und „not found“ heißt nicht sicher beendet (Archiv vom 07.12.).
