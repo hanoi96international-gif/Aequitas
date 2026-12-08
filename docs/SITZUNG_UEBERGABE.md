@@ -4,9 +4,9 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 14:50 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
-(`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`); am 07.12.: #747,
-#750 bis #753, #755 (SHAs: Archive). Offen: #764 (Kern, 5b: Schnellpfade, mit dieser Übergabe).
+Stand: 08.12.2026, 15:15 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+(`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`), #764 (`f5a6f852`,
+Kern 5b); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive). Offen: 5c als nächster Kern-PR.
 **Doppelt:** #763 (zweite Kern-Sitzung, dieselben Zeilen wie #762) ist durch #762 überholt; die
 Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 
@@ -49,18 +49,13 @@ Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9, 5a und `wurzel-wettlauf` (#735 bis #762). Je ein Kern-PR, in dieser
-Reihenfolge: 5b, 5c, Zeile 37 (gesperrter
-Weg), die Kontofelder (Zeile 43), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test
-mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
-In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung), je nach dem
-Vorgänger per Cherry-Pick auf `main`: 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`,
-`59f5515d`, `7f43702c`), 5c ebenso (`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c).
-Gegenproben am 07.12., alle rot: 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum Zweig
-stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün. Auf #762 aufgesetzt in
-der Historie des Sitzungszweigs (`680aa091`). Beim Cherry-Pick `IsNullifierUsed` durch
-`nullifierBelegt` ersetzen (`commit_schnellpfade_test.go`, `nullifier_zuruecknahme_test.go`,
-Kommentar in `state.go`); lokal schon in `lokal/37-auf-5c-762h`.
+`ProduceBlock`, 9, 5a, `wurzel-wettlauf` und 5b (#735 bis #764). Je ein Kern-PR, in dieser
+Reihenfolge: 5c, Zeile 37 (gesperrter Weg), die Kontofelder (Zeile 43), 46, 47 und 48, die übrigen
+Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
+In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Sicherung `627fd7bb`, auf #762
+aufgesetzt): 5c `d4700b8a` (geht ohne Konflikt auf `main` nach #764), Zeile 37 `0164035f` und
+`fbb0ebe6` (Tests fragen `nullifierBelegt`). Gegenproben 07.12.: 5c 13 von 13 rot, zum Zweig
+`errNichtFestgeschrieben` stehen sie aus; Zeile 37 5 von 5 rot. Vor jedem PR neu laufen lassen.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
