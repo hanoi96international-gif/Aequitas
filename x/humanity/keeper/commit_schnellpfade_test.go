@@ -482,7 +482,7 @@ func TestSchnellpfade_GoexitVorDemCommitStartetNeu_RealDB(t *testing.T) {
 // und Akkumulatoren stehen wie vorher, die Sperren sind frei, und keine
 // Transaktion bleibt offen. Bei der Registrierung blieb vorher ein neu
 // eingetragener Nullifier im Speicher: Er zaehlte in nullifierSetXOR (und
-// damit im StateRoot), ohne in der Datenbank zu stehen, und IsNullifierUsed
+// damit im StateRoot), ohne in der Datenbank zu stehen, und nullifierBenutzt
 // wies die Person bis zum Neustart ab.
 func TestSchnellpfade_FehlerVorDemCommitKeinNeustart_RealDB(t *testing.T) {
 	type fehlerFall struct {
@@ -554,7 +554,7 @@ func schnellWieVorher(t *testing.T, cs *ChainState, f schnellFall, vorher schnel
 	if nachher.nullXOR != vorher.nullXOR {
 		t.Fatal("nullifierSetXOR nicht zurueckgenommen -- der StateRoot zaehlte einen Nullifier, den die Datenbank nicht traegt")
 	}
-	if cs.IsNullifierUsed(schnellNullifier) {
+	if nullifierBelegt(t, cs, schnellNullifier) {
 		t.Fatal("der Nullifier gilt als benutzt, steht aber nicht in der Datenbank -- die Person wuerde bis zum Neustart abgewiesen")
 	}
 	if nachher.menschen != vorher.menschen {
