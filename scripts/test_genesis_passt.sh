@@ -10,19 +10,9 @@ WACHE="$PWD/.github/neustart/genesis-passt.sh"
 [ -f "$WACHE" ] || { echo "FEHLER: $WACHE fehlt"; exit 1; }
 D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/a/api" "$D/b/api" "$D/repo"
-# Testserver starten und warten, bis er antwortet; ein belegter Port nimmt
-# einen anderen (wie scripts/test_pruefer_pq_nicht_verpasst.sh).
-for _versuch in 1 2 3 4 5; do
-  PORT=$((20000 + RANDOM % 20000))
-  (cd "$D" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1) & PID=$!
-  for _i in $(seq 1 150); do
-    curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break 2
-    kill -0 "$PID" 2>/dev/null || break
-    sleep 0.1
-  done
-  kill "$PID" 2>/dev/null || true
-done
-curl -s -o /dev/null "http://127.0.0.1:$PORT/" || { echo "FEHLER: Testserver startet nicht"; exit 1; }
+# Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
+. scripts/testserver.sh
+testserver_starten "$D"
 A="http://127.0.0.1:$PORT/a"; B="http://127.0.0.1:$PORT/b"
 T=1794758400   # 2026-11-15T16:00:00Z
 genesis() { # version-oder-leer zeit

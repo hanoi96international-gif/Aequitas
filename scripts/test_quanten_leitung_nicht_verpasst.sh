@@ -13,21 +13,9 @@ MAX=9223372036854775807
 # ruhig, damit das Verzeichnis auch bei einem frueheren Abbruch wegkommt.
 D=$(mktemp -d); trap 'if [ -n "${PID:-}" ]; then kill "$PID" 2>/dev/null || true; fi; rm -rf "$D"' EXIT
 mkdir -p "$D/api" "$D/repo/x/humanity/keeper"
-PORT=$((20000 + RANDOM % 20000))
-# Testserver starten und warten, bis er antwortet. Ein starres "sleep 1"
-# kippte auf ausgelasteten Runnern (Pruefung meldete "halt" statt "ok");
-# ein belegter Port nimmt einen anderen.
-for _versuch in 1 2 3 4 5; do
-  PORT=$((20000 + RANDOM % 20000))
-  (cd "$D" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1) & PID=$!
-  for _i in $(seq 1 150); do
-    curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break 2
-    kill -0 "$PID" 2>/dev/null || break
-    sleep 0.1
-  done
-  kill "$PID" 2>/dev/null || true
-done
-curl -s -o /dev/null "http://127.0.0.1:$PORT/" || { echo "FEHLER: Testserver startet nicht"; exit 1; }
+# Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
+. scripts/testserver.sh
+testserver_starten "$D"
 lauf() { # code-stichtag status-inhalt jetzt erwartung
   printf 'package keeper\n\nvar quantenLeitungAbUnix int64 = %s\n' "$1" > "$D/repo/x/humanity/keeper/quanten_leitung_register.go"
   printf '%s' "$2" > "$D/api/status"
