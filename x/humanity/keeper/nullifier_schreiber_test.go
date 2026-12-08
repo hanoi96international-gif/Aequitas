@@ -22,10 +22,11 @@ import (
 // ohne cs.mu, nur unter nullifiersMu, bei jeder Registrierung ueber die API.
 // Darum haelt jedes Schreiben der Map und des Felds diese Sperre, auch unter
 // der Schreibsperre cs.mu (siehe das Feld nullifiersMu): tryClaimNullifierLocked,
-// releaseNullifierLocked, SaveNullifier, der Umzug, Snapshot-Import und
-// Resync, das Laden beim Start. Ohne sie meldet `go test -race` in den Tests
-// unten einen Datenwettlauf, oder Go beendet den Prozess (concurrent map read
-// and map write).
+// releaseNullifierLocked, SaveNullifier, das Zurueckrollen
+// (restoreFromRollbackLockedCtx, neueNullifier), der Umzug, Snapshot-Import
+// und Resync, das Laden beim Start. Ohne sie meldet `go test -race` in den
+// Tests unten und in nullifier_zuruecknahme_test.go einen Datenwettlauf, oder
+// Go beendet den Prozess (concurrent map read and map write).
 
 // TestNullifierMap_SchreibenNurUnterNullifiersMu (am Quelltext): Jedes
 // Schreiben der Map cs.nullifiers (Zuweisung an einen Eintrag, delete, clear)
