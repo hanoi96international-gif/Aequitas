@@ -4,9 +4,11 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 14:00 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
-(`38829d9f`, Nachtrag A3); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive). Offen: #762 (Kern,
-`wurzel-wettlauf`, mit dieser Übergabe): Nachprüfung fand einen flackernden Test, behoben (unten).
+Stand: 08.12.2026, 14:10 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+(`38829d9f`, Nachtrag A3), #761 (`a25dfe3d`, F11); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
+Offen: #762 (Kern, `wurzel-wettlauf`, mit dieser Übergabe): fertig geprüft, `main` mit #761 eingemischt.
+**Doppelt:** #763 (`claude/kern-nach-uebergabe-q8dz`) einer zweiten Kern-Sitzung (`session_014qgGeLLeAJXQvbftnGKNPz`,
+gestartet 06:31 UTC, für diese Sitzung nicht sichtbar) behandelt dieselben Zeilen; dort offen N1 (mittel), still seit 07:21 UTC.
 
 ## Aufträge des Betreibers
 
@@ -60,15 +62,12 @@ der Historie des Sitzungszweigs (`680aa091`). Nach dem Merge dort `IsNullifierUs
 `nullifierBelegt` ersetzen (`commit_schnellpfade_test.go`, `nullifier_zuruecknahme_test.go`,
 Kommentar in `state.go`); lokal schon in `lokal/37-auf-5c-762h`.
 
-**#762 bis zum Merge:** Die Prüfung (`session_01TjisVyzgQphKKA6LoxALpU`, am Kopf `22ae1e9e`, gepostet)
-fand keinen Befund, nur die Hinweise H1 bis H3. Behoben: H2 in `35057c15` (`festlegen` wartet unter
-`cs.mu` höchstens `snapshotFestlegenFrist`, 5 s), H3 in `de3fbab4` (`IsNullifierUsed` gelöscht, Tests
-auf `nullifierBenutzt`), H1 in der Beschreibung. Am Kopf `de3fbab4` lokal: CI-Schritte und `-race` mit
-Datenbank grün; Gegenproben alle rot (Leser 14, Schreiber 11, Export 17, Abfragen 9). Nachprüfung
-am Kopf `e4482436` (gepostet): H1 bis H3 behoben, neu Punkt 1 (niedrig): Der Test
-`TestNullifierAbfragen_UnterNullifiersMu_OhneDB` hing vom Scheduler ab (CI-Job `test` rot), behoben
-in `013653ff` (mit `-cpu 1` 200 von 200 grün). Offen: Nachprüfung von Punkt 1 dort, ihren Text mit
-Herkunft posten, CI am Kopf grün und fertig, dann Squash mit voller SHA und Baumvergleich.
+**#762 bis zum Merge:** Prüfung (`session_01TjisVyzgQphKKA6LoxALpU`, Kopf `22ae1e9e`): kein Befund,
+Hinweise H1 bis H3, behoben in `35057c15` (H2: `festlegen` wartet unter `cs.mu` höchstens 5 s),
+`de3fbab4` (H3) und der Beschreibung (H1). Nachprüfung (Kopf `e4482436`): neu Punkt 1, ein Test
+hing vom Scheduler ab, behoben in `013653ff`. Zweite Nachprüfung am Kopf `ef3000fd` (gepostet,
+7519263809): nichts offen, „Mergen: ja“; CI dort 8 von 8 grün. Danach `main` (#761, nur Doku)
+eingemischt. Offen: CI am neuen Kopf grün und fertig, dann Squash mit voller SHA und Baumvergleich.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -99,13 +98,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 (A3); Plan: `UEBERGANG.md` 10. Seit 07.12.
-  abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
+- Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 und #760 (A3); Plan: `UEBERGANG.md` 10. Seit
+  07.12. abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
   `session_014qgGeHtobkdNv83UJS6QU8`; frühere Sitzungen: Archiv 07.12.
-- **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag auf `f57dcb84`), Läufe
-  47996538976 (ohne `ablegen`) und 47996852816, mit `pruefen` nachgerechnet (Archiv 08.12.). Offen:
-  #760 (Text des Releases). Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis
-  F11, E10, E11.
+- **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag `f57dcb84`), mit `pruefen`
+  nachgerechnet (Archiv 08.12.). Den Text berichtigt der Betreiber von Hand (F11, Sitzungen: 403).
+  Erinnerung per `send_later` in `session_014qgGeHKkFLhM32FrvC1158`, 08.12. 17:00 UTC; fällt sie
+  aus, gilt F11. Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
