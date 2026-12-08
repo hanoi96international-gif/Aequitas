@@ -1,0 +1,107 @@
+# R7-Nachweise dauerhaft ablegen (forschung/quantengeld/UEBERGANG.md 10, Schritt A3;
+# Betreiberliste F7: Ja am 07.12.2026, ausdruecklich auch zum oeffentlichen Ablegen).
+#
+# quanten-s-nachweis.yml holt den Nachweis nach dem Ende eines S-Tokens von C1 und legt
+# ihn als Artefakt ab, das nach 90 Tagen verfaellt. Dieser Workflow rechnet ihn aus genau
+# diesem Artefakt noch einmal nach (Job 1, nur lesend) und legt ihn dann dauerhaft als
+# Anhang eines Releases ab (Job 2, nur mit `ablegen` und nur auf main). Jeder Token
+# bekommt ein eigenes Release mit dem Tag quanten-s-nachweis-K; nichts wird
+# ueberschrieben oder geloescht. Alle Pruefungen und Grenzen stehen in
+# scripts/quanten_s_archiv.py, der Workflow ruft es nur auf. Eingaben gehen nur ueber
+# env: in die Shell. scripts/test_quanten_s_archiv.py laesst beide Jobs aus dieser Datei
+# gegen eine nachgestellte API laufen.
+#
+# Dem Archiv muss niemand glauben: Wurzel und Proben legte die Ausgabe auf der Kette
+# fest, und jeder rechnet den Nachweis mit `scripts/quanten_s_archiv.py pruefen` und
+# aequitasd aus dem Tag nach. Das zeigt, dass genau diese Praeparation bei der Ausgabe
+# festgelegt war, nicht, dass ein Quantenrechner gemessen hat.
+name: Quantengeld S -- Nachweis dauerhaft ablegen
+
+on:
+  workflow_dispatch:
+    inputs:
+      lauf:
+        description: "Lauf von quanten-s-nachweis.yml (Nummer; gruen, auf main)"
+        required: true
+      k:
+        description: "Kennung K des Tokens (64 Hex-Zeichen, klein)"
+        required: true
+      wurzel:
+        description: "Wurzel der Ausgabe (64 Hex-Zeichen, klein)"
+        required: true
+      proben:
+        description: "Proben der Ausgabe: H0,H1 (je 64 Hex-Zeichen, klein)"
+        required: true
+      ablegen:
+        description: "Als Release ablegen (sonst nur nachrechnen)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+# Ein Lauf zur Zeit, keiner bricht einen laufenden ab. GitHub haelt dabei hoechstens
+# einen wartenden Lauf; ein neuer ersetzt ihn (dann noch einmal starten).
+concurrency:
+  group: quanten-s-archiv
+  cancel-in-progress: false
+
+env:
+  LAUF: ${{ inputs.lauf }}
+  K: ${{ inputs.k }}
+  WURZEL: ${{ inputs.wurzel }}
+  PROBEN: ${{ inputs.proben }}
+
+jobs:
+  nachrechnen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha_nachweis: ${{ steps.rechnen.outputs.sha_nachweis }}
+      sha_bericht: ${{ steps.rechnen.outputs.sha_bericht }}
+      head_sha: ${{ steps.rechnen.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Eingaben pruefen
+        run: python3 -I scripts/quanten_s_archiv.py eingaben
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Werkzeug bauen (aus diesem Stand)
+        run: go build -o "$RUNNER_TEMP/aequitasd" ./cmd/aequitasd
+      - name: Lauf pruefen, Nachweis laden und nachrechnen
+        id: rechnen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/quanten_s_archiv.py nachrechnen --aequitasd "$RUNNER_TEMP/aequitasd" --aus "$RUNNER_TEMP/archiv"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archiv-${{ env.K }}
+          path: ${{ runner.temp }}/archiv/
+          retention-days: 7
+          if-no-files-found: error
+
+  ablegen:
+    needs: nachrechnen
+    if: ${{ inputs.ablegen && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Als Release ablegen (je Token eines, nie ueberschreiben)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA_NACHWEIS: ${{ needs.nachrechnen.outputs.sha_nachweis }}
+          SHA_BERICHT: ${{ needs.nachrechnen.outputs.sha_bericht }}
+          HEAD_SHA: ${{ needs.nachrechnen.outputs.head_sha }}
+        run: python3 -I scripts/quanten_s_archiv.py ablegen

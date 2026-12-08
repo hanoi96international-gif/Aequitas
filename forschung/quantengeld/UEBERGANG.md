@@ -200,9 +200,11 @@ Kurz:
 2. **Partner und Gerät für Weg C** (F2): kostenlos über eine Uni (Vorlage 5) oder Kent und
    Bristol (Vorlage 4); Messung C5. Der Plan dazu steht in Abschnitt 10.
 3. **Präparatorinnen für Weg B** (F2): mindestens 12.
-4. **Dauerhaftes Archiv der R7-Nachweise** (neu, F7): ja oder nein. Mit ja baue ich es
-   außerhalb des Kerns, als eigenen PR. Wo es liegt (Anhang eines Releases im Repo oder ein
-   Archiv mit DOI), klären wir dabei.
+4. **Dauerhaftes Archiv der R7-Nachweise** (F7): Ja am 07.12.2026. Es liegt als Anhang
+   eines Releases im Repo, gebaut außerhalb des Kerns (Bauplan A3 in Abschnitt 10). Gebaut
+   07.12.: `quanten-s-archiv.yml` mit `scripts/quanten_s_archiv.py`, auf Wahl des Betreibers
+   im selben PR wie der Bauplan (#758), weil dessen CI bei GitHub hing. Abgelegt wird nach
+   dem Merge.
 5. Später: die Ausnahme vom Feature-Stopp für den Stichtag von Weg C (P7), E10 und E11.
 
 ## 10. Umsetzung ohne Kapital (Plan vom 06.12.2026)
@@ -243,7 +245,7 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 |---|---|---|---|---|
 | A1 | PR „Übergang“ prüfen lassen und mergen | ich | 0 € | dein Ja zum PR |
 | A2 | Fehler N1 bis N3, H1 bis H6 aus der Prüfung von #748 (Kern, Fehlerkorrektur) | ich | 0 € | A1 |
-| A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns) | ich | 0 € | F7 |
+| A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns); Bauplan unten. Gebaut 07.12.: `quanten-s-archiv.yml`, `scripts/quanten_s_archiv.py` | ich | 0 € | F7: Ja am 07.12. |
 | A4 | Software-Kasse: Weg C von Anfang bis Ende mit simuliertem Empfänger, dazu Teil 2 (Prüfung über Merkle-Pfade) und Ausgeber-Werkzeug als Spezifikation in `forschung/`. Gebaut 07.12.: `kasse.py` | ich | 0 € | – |
 | A5 | Messprotokoll und Werkzeug „Leitung prüfen“: aus den Rohdaten eines Labors θ, freier Anteil, γ und k, und ob die Kette die Leitung annimmt. Gebaut 06.12.: `MESSPROTOKOLL.md`, `leitung_pruefen.py` | ich | 0 € | – |
 | B1 | Präparatorinnen gewinnen, mindestens 12 | du | 0 € | – |
@@ -254,6 +256,89 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 | C3 | Erster Versuch im Labor: ein Sender (1 von 1, offen gekennzeichnet), Messung nach A5 | Partner, ich | 0 € | C2, A4, A5 |
 | C4 | Teil 2 im Knoten (die Validatoren liefern die Merkle-Pfade), Leitung ins Register, Stichtag Weg C, erster Token im Hauptnetz mit Nachweis | du, ich | 0 € | C3; deine Ausnahme vom Feature-Stopp |
 | C5 | Gutachten durch die betreuende Gruppe | Partner | 0 € | C3 |
+
+**Bauplan A3** (Ja des Betreibers am 07.12.2026: „Ja Erlaubnis erteil für a3“). **Frist
+19.02.2027:** Dann verfallen die Artefakte der Läufe 44908263239 und 44909811057 von
+`quanten-s-nachweis.yml` mit dem bisher einzigen Nachweis aus dem Hauptnetz (Token
+`a5acd868…ab0f`; Wurzel und Proben der Ausgabe voll ausgeschrieben in
+`docs/archiv/SITZUNG_UEBERGABE_bis_2026-12-02.md`, beim Lauf 44904131085).
+- Workflow `quanten-s-archiv.yml`, nur `workflow_dispatch`, eine `concurrency:`-Gruppe für alle
+  Läufe (`cancel-in-progress: false`). Eingaben: Lauf, K, Wurzel, Proben und `ablegen` (Vorgabe
+  false). Wurzel und Proben sind Pflicht, denn A3 verlangt `wurzel_gegen == "kette"`. Streng
+  geprüft: Lauf 1 bis 20 Ziffern ohne führende Null (`^[1-9][0-9]{0,19}$`); K und Wurzel genau
+  64 Hex-Zeichen, klein; Proben genau zwei mal 64 Hex-Zeichen, klein, mit Komma getrennt
+  (`^[0-9a-f]{64},[0-9a-f]{64}$`, wie in `quanten-s-nachweis.yml`). Nur über `env:` in die
+  Shell, nie `${{ inputs.* }}` direkt in `run:`. Actions per SHA gepinnt,
+  `persist-credentials: false` beim Checkout.
+- Job 1 (`actions: read`, `contents: read`): Lauf per REST prüfen (Workflow
+  `quanten-s-nachweis.yml` auf `main`, grün). Artefakt `nachweis-K` genau dieses Laufs laden
+  (nicht verfallen, höchstens 16 MiB). Aus dem ZIP nur die Namen `nachweis-K-c1.json` und
+  `bericht-K.json` annehmen, ohne Pfade, nur als Bytes lesen, nichts auf die Platte entpacken.
+  Gebraucht wird nur der Nachweis, höchstens 8 MiB wie die Grenze im Kern; den alten Bericht
+  liest der Lauf nicht. Der Nachweis muss von C1 und für dieses K sein. Dann `aequitasd` aus
+  diesem Stand bauen und nachrechnen: Ein kleiner Dienst des Skripts gibt den Nachweis auf
+  127.0.0.1 aus, nur unter `/api/quanten-w/validator/nachweis` mit genau `k=K` und höchstens
+  15 Minuten lang. Dann `aequitasd quanten-s-nachweis --k K --validatoren
+  <C1>=http://127.0.0.1:<Port> --wurzel … --proben …`. Verlangt `.k == K`, Wurzel und Proben
+  gleich den Eingaben, `wurzel_gegen == "kette"` (im Kern getestet:
+  `TestQuantenSNachweis_AbwartenUndBefehl`), genau einen Validator und eine stimmige Zählung.
+  Ergebnis sind zwei Dateien: der rohe Nachweis unverändert und der neue Bericht aus Job 1.
+  Sie gehen als Artefakt `archiv-K` an Job 2, ihre SHA-256 als Ausgabe des Jobs.
+- Job 2 (`needs:` Job 1, nur mit `ablegen` und nur auf `main`; `contents: write`,
+  `actions: read`): lädt `archiv-K` und prüft beide SHA-256 aus Job 1. Den Token bekommt nur
+  die API, nie das Ziel einer Weiterleitung. Abgelegt werden genau diese zwei Dateien. Jeder
+  Token bekommt ein eigenes Release mit Tag `quanten-s-nachweis-K`. Das Tag entsteht beim
+  Veröffentlichen auf dem Commit des Archiv-Laufs (`github.sha`), aus dem auch `aequitasd`
+  gebaut ist: Job 2 setzt beim Anlegen `target_commitish` ausdrücklich auf `github.sha` und
+  prüft es in jeder Antwort der API zu seinem Entwurf und nach dem Veröffentlichen. Der Text
+  des Releases nennt dazu den Commit des Nachweis-Laufs (`head_sha`).
+  Job 2 legt das Release selbst an: zuerst als Entwurf, dann beide Dateien hochladen (nie
+  überschreiben), erst danach veröffentlichen, mit `make_latest` false beim Anlegen und beim
+  Veröffentlichen. Danach prüft er, dass `releases/latest` kein Nachweis-Release ist. Ein
+  gemeinsames Release für alle Token nähme keine Dateien mehr an, wenn unveränderliche
+  Releases eingeschaltet sind. Ob sie es sind, kann eine Sitzung nicht sehen (REST antwortet
+  403).
+  - Gibt es das Release schon (auch von einem früheren Lauf auf einem älteren Commit), wird
+    nie überschrieben oder gelöscht: Sind beide Dateien gleich (SHA-256), überspringt der Lauf
+    das Ablegen, sonst bricht er ab. Er holt aber die Prüfungen nach dem Veröffentlichen nach
+    (unten): Das Tag zeigt auf `target_commitish` des Releases (ein 40-stelliger SHA, sonst
+    Abbruch für einen Menschen), `releases/latest` ist kein Nachweis-Release, und der
+    öffentliche Abruf ist gleich. So verdeckt eine Wiederholung keinen früheren Abbruch.
+  - Ein schon vorhandenes Tag nutzt GitHub beim Veröffentlichen, und `target_commitish` gilt
+    dann nicht. Die Reihenfolge der Abfragen ist darum fest: zuerst das Release per Tag
+    (`releases/tags/quanten-s-nachweis-K`: 200 führt zum Dateivergleich und zu den Prüfungen
+    nach dem Veröffentlichen, beides oben; die Abfrage nach einem Tag ohne Release und die
+    Suche nach einem Entwurf entfallen dann; 404 geht weiter), dann
+    `git/ref/tags/quanten-s-nachweis-K` (nur 404 geht weiter; gibt es das Tag ohne veröffentlichtes Release, bricht er mit Meldung
+    ab), dann die Suche nach einem Entwurf. Direkt vor dem Veröffentlichen fragt Job 2
+    `git/ref/tags/…` noch einmal ab; wieder geht nur 404 weiter. Nach dem Veröffentlichen muss
+    das Tag auf `github.sha` zeigen (`object.type` gleich `commit`, `object.sha` gleich
+    `github.sha`); ein Tag, das in der kurzen Zeit dazwischen entsteht, fällt so auf.
+  - Ein Entwurf hat noch kein Tag; nur die Liste der Releases zeigt ihn (höchstens 10 Seiten
+    zu 100, sonst Abbruch). Liegt von einem abgebrochenen Lauf genau ein Entwurf mit diesem
+    Tag da, macht der Lauf dort weiter: vorhandene Dateien über die API laden und vergleichen,
+    gleiche überspringen, fehlende hochladen, dann veröffentlichen. Weicht eine ab, ist sie
+    nicht fertig hochgeladen oder zeigt der Entwurf auf einen anderen Commit
+    (`target_commitish` ungleich `github.sha`, etwa weil `main` inzwischen weiter ist), bricht
+    er mit klarer Meldung ab; dann löscht ein Mensch den Entwurf. Mehr als ein Entwurf mit
+    diesem Tag: Abbruch.
+  - Bei jeder Abfrage sind nur die hier genannten Antworten geregelt; jede andere (etwa 403
+    oder 5xx) bricht mit Meldung ab. Für `releases/latest` heißt das: 200 wird geprüft, 404
+    heißt, es gibt kein latest. Die Abfrage des Tags nach dem Veröffentlichen stellt Job 2 bei
+    404 höchstens fünfmal, im Abstand von 3 s, falls die API das neue Tag noch nicht kennt;
+    bleibt es bei 404, bricht er mit Meldung ab.
+  - Zum Schluss lädt er beide Dateien über die öffentliche Adresse neu und vergleicht sie.
+  - Ein Release je Token reicht für die Nachweise von Stufe 0 und den Anfang von Stufe 1. Für
+    viele Token braucht das Archiv eine gebündelte Form; das gehört zu Schritt B3 (Tabelle
+    oben).
+- Prüflogik als Skript `scripts/quanten_s_archiv.py` mit `--selbsttest` (Missbrauchstests; bei
+  den Proben auch eine einzelne Probe, drei Proben, Großbuchstaben, Leerzeichen und
+  Zeilenumbruch; beim Fortsetzen auch ein Entwurf auf einem anderen Commit; nach dem
+  Veröffentlichen ein Tag auf einem anderen Commit), Schritt in `ci.yml`. Dazu ein Test ohne
+  Netz, der den Ablauf von Job 2 aus dem Workflow gegen eine nachgestellte API laufen lässt:
+  Gutfall, Fortsetzen, jede Abbruchstelle, auch Antworten wie 403 und 5xx und fünfmal 404 bei
+  der Abfrage des Tags nach dem Veröffentlichen. Nach dem Merge zuerst ein Lauf ohne Ablegen,
+  dann ablegen.
 
 A und C1, C2 laufen sofort und nebeneinander. Danach hängt Stufe 1 nur an Menschen (B1),
 Stufe 2 an einem Partner (C2) und an deinem Wort (C4), das auch Teil 2 im Knoten deckt.
