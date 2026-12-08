@@ -100,7 +100,7 @@ type SnapshotBioRegistration struct {
 // blocks — that's what SNAPSHOT_TOKEN actually protects, NOT data a new
 // node needs to function. A bootstrapping node doesn't need either field:
 // nullifier UNIQUENESS depends on the key being present in the map — see
-// IsNullifierUsed (which does an EXISTS check, not wallet != ""). The
+// nullifierBenutzt (which does an EXISTS check, not wallet != ""). The
 // public snapshot uses a sentinel wallet address so importing nodes write
 // a non-zero value into the EVM usedNullifiers slot (the V7 contract
 // treats zero address as "not used"). bio_registrations is
@@ -111,6 +111,15 @@ type SnapshotBioRegistration struct {
 // needed (see handleSnapshot). includeSensitive=true (token required)
 // keeps the original full export for authoritative resync/recovery.
 func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64, includeSensitive bool) *StateSnapshot {
+	return cs.ExportSnapshotMitHoehe(signingKey, func() int64 { return height }, includeSensitive)
+}
+
+// ExportSnapshotMitHoehe ist ExportSnapshot; die Hoehe liefert hoehe (die
+// aktuelle Hoehe des BlockDAG). Sie wird direkt vor cs.mu gerufen, nach dem
+// Warten auf Platz und Verbindung fuer die Nullifier (nullifierStandOeffnen).
+// So liegt zwischen der Hoehe und dem Zustand unter der Sperre nicht mehr
+// Zeit als ohne dieses Warten.
+func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe func() int64, includeSensitive bool) *StateSnapshot {
 	// cs.mu.Lock(), NICHT RLock -- der Snapshot muss ein Zustand zu EINEM
 	// Zeitpunkt sein.
 	//
@@ -143,18 +152,39 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 	//
 	// Ein Snapshot wird nur auf Anfrage erzeugt, nicht im Betrieb. Der
 	// gesperrte Abschnitt ist ein Durchlauf ueber die Konten im Speicher --
-	// bei den gemessenen 2.037 Konten Mikrosekunden. Dafuer ist er dann das,
-	// was sein Name behauptet.
+	// bei den gemessenen 2.037 Konten Mikrosekunden --, mit Datenbank dazu
+	// ein Rundgang zu ihr (festlegen, ein SELECT 1). Antwortet sie darauf
+	// nicht, gibt festlegen nach snapshotFestlegenFrist auf: kein Snapshot,
+	// die Sperre wird frei. Dafuer ist er dann das, was sein Name behauptet.
 	//
 	// defer: Der Abschnitt liest nur und kopiert. Nach einer Panik bleibt
 	// kein halber Zustand, die Sperre wird nur frei.
+	//
+	// Nullifier: Mit Datenbank kommen sie aus der Tabelle nullifiers, im
+	// Stand zum Zeitpunkt unter der Sperre (nullifierStand: Transaktion vor
+	// der Sperre begonnen, unter ihr festgelegt, zuletzt gelesen). Ist die
+	// Tabelle nicht lesbar, gibt es keinen Snapshot, wie bei Treuhand und
+	// Validator-Register. Ohne Datenbank ist die Map cs.nullifiers die
+	// Quelle; unter der Schreibsperre schreibt sie niemand.
 	var (
 		quantenNoten    []quantenNoteEintrag
 		quantenWKodiert string
 		accounts        []*AccountState
 		pool            PoolState
 		nullifiers      map[string]string
+		stand           *nullifierStand
+		standFehler     error
 	)
+	if cs.db != nil {
+		s, err := cs.nullifierStandOeffnen()
+		if err != nil {
+			fmt.Printf("[SNAPSHOT] ✗ Nullifier-Tabelle nicht lesbar -- kein Snapshot: %v\n", err)
+			return nil
+		}
+		defer s.schliessen()
+		stand = s
+	}
+	height := hoehe()
 	func() {
 		cs.mu.Lock()
 		defer cs.mu.Unlock()
@@ -173,22 +203,20 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 		if cs.pool != nil {
 			pool = *cs.pool
 		}
+		if stand != nil {
+			standFehler = stand.festlegen()
+			return
+		}
 		nullifiers = make(map[string]string, len(cs.nullifiers))
 		for k, v := range cs.nullifiers {
-			if includeSensitive {
-				nullifiers[k] = v
-			} else {
-				// FIX (P0-02): use a sentinel non-zero address instead of "".
-				// Importing this snapshot stores the sentinel in the DB; the EVM
-				// migration then writes a non-zero slot value so V7 treats the
-				// nullifier as "used". An empty string became zero address in EVM
-				// storage, which V7 reads as "not used" → double-registration attack.
-				// Also ensures IsNullifierUsed's DB path (EXISTS check) remains
-				// consistent — the uniqueness gate is row presence, not wallet value.
-				nullifiers[k] = "0x0000000000000000000000000000000000000001"
-			}
+			nullifiers[k] = snapshotNullifierWallet(v, includeSensitive)
 		}
 	}()
+	snapshotNachDerSperre()
+	if standFehler != nil {
+		fmt.Printf("[SNAPSHOT] ✗ Nullifier-Tabelle nicht lesbar -- kein Snapshot: %v\n", standFehler)
+		return nil
+	}
 
 	snap := &StateSnapshot{
 		Version:            SnapshotVersion,
@@ -272,6 +300,20 @@ func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64,
 		fmt.Printf("[SNAPSHOT] ⚠ Blockkoepfe nicht exportiert: %v\n", err)
 	} else {
 		snap.Koepfe = koepfe
+	}
+
+	// Die Nullifier aus der Tabelle zuletzt: Ihr Stand ist unter der Sperre
+	// festgelegt, wann sie gelesen werden, aendert ihn nicht. Die Lesevorgaenge
+	// oben (Treuhand, Register, chain_config) sehen den jeweils letzten Stand
+	// ihrer Tabellen und kommen so frueh nach der Sperre wie vorher.
+	if stand != nil {
+		gelesen, err := stand.lesen(includeSensitive)
+		stand.schliessen()
+		if err != nil {
+			fmt.Printf("[SNAPSHOT] ✗ Nullifier-Tabelle nicht lesbar -- kein Snapshot: %v\n", err)
+			return nil
+		}
+		snap.Nullifiers = gelesen
 	}
 
 	if signingKey != nil {
@@ -621,22 +663,29 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 		cs.pool = snap.Pool
 		poolChanged = true
 	}
+	// nullifiersMu auch unter cs.mu: nullifierBenutzt liest die Map ohne cs.mu
+	// (siehe das Feld nullifiersMu). neueNullifier: nur diese nimmt
+	// revertInMemory wieder heraus, nie einen Eintrag, der schon vorher da war.
+	var neueNullifier []string
+	cs.nullifiersMu.Lock()
 	for nullifier, wallet := range snap.Nullifiers {
 		if _, exists := cs.nullifiers[nullifier]; !exists {
 			cs.nullifiers[nullifier] = wallet
+			neueNullifier = append(neueNullifier, nullifier)
 		}
 	}
+	cs.nullifiersMu.Unlock()
 
 	revertInMemory := func() {
 		cs.registerSicherungZurueckLocked(vorherRegister)
 		for _, acc := range accountsToPersist {
 			cs.accounts.Delete(acc.Address)
 		}
-		for nullifier := range snap.Nullifiers {
-			if wallet, exists := cs.nullifiers[nullifier]; exists && strings.EqualFold(wallet, snap.Nullifiers[nullifier]) {
-				delete(cs.nullifiers, nullifier)
-			}
+		cs.nullifiersMu.Lock()
+		for _, nullifier := range neueNullifier {
+			delete(cs.nullifiers, nullifier)
 		}
+		cs.nullifiersMu.Unlock()
 		if poolChanged {
 			cs.pool = prevPool
 		}
@@ -1028,7 +1077,9 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	restoreInMemory := func() {
 		cs.accounts = backupAccounts
 		cs.pool = backupPool
+		cs.nullifiersMu.Lock() // nullifierBenutzt liest das Feld ohne cs.mu
 		cs.nullifiers = backupNullifiers
+		cs.nullifiersMu.Unlock()
 		cs.registerSicherungZurueckLocked(backupRegister)
 	}
 
@@ -1709,10 +1760,16 @@ func (cs *ChainState) replaceInMemoryFromSnapshotLocked(snap *StateSnapshot) {
 	if snap.Pool != nil {
 		cs.pool = snap.Pool
 	}
-	cs.nullifiers = make(map[string]string, len(snap.Nullifiers))
+	// Die neue Map erst ganz fuellen, dann unter nullifiersMu einsetzen:
+	// nullifierBenutzt liest das Feld und die Map ohne cs.mu (siehe das Feld
+	// nullifiersMu).
+	nullifiers := make(map[string]string, len(snap.Nullifiers))
 	for nullifier, wallet := range snap.Nullifiers {
-		cs.nullifiers[nullifier] = strings.ToLower(wallet)
+		nullifiers[nullifier] = strings.ToLower(wallet)
 	}
+	cs.nullifiersMu.Lock()
+	cs.nullifiers = nullifiers
+	cs.nullifiersMu.Unlock()
 }
 
 // resyncBackwardsTolerance is how far behind local height a resync snapshot may

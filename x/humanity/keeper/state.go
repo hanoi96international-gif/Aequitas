@@ -393,12 +393,23 @@ type ChainState struct {
 	// (register_concurrent.go): that path holds cs.mu.RLock(), not Lock(), so
 	// multiple registrations can run genuinely in parallel — and Go's native
 	// maps are not safe for concurrent access even to different keys, let
-	// alone the same one. Every EXISTING cs.mu.Lock()-based caller
-	// (tryClaimNullifierLocked, releaseNullifierLocked, snapshot import,
-	// startup load) already has full exclusivity from cs.mu itself, so
-	// acquiring this extra mutex is uncontended and free for them — it's the
-	// ACTUAL synchronization only for IsNullifierUsed (already RLock-based
-	// before this field existed) and SaveNullifier's callers under RLock.
+	// alone the same one.
+	//
+	// Jedes Schreiben der Map und des Felds cs.nullifiers haelt diese Sperre,
+	// auch unter der Schreibsperre cs.mu: tryClaimNullifierLocked,
+	// releaseNullifierLocked, SaveNullifier, der Umzug, Snapshot-Import und
+	// Resync, das Laden beim Start. Denn nullifierBenutzt (/api/check-nullifier,
+	// die Registrierung) liest die Map ohne cs.mu, nur
+	// unter dieser Sperre, auch waehrend einer Registrierung ueber die
+	// oeffentliche API; ein Schreiben ohne sie daneben beendet den Prozess
+	// (concurrent map read and map write). Ebenso haelt sie jeder Leser ohne
+	// die Schreibsperre: nullifierBenutzt, wurzelSummenLocked (nullifierSetXOR;
+	// StateRoot, StateRootComponentBreakdown), GetWalletByNullifier,
+	// GetNullifierByWallet, CountChainNullifiers. Leser unter der
+	// Schreibsperre (ExportSnapshot, rebuildStateAccumulators, die Sicherung
+	// im Resync) brauchen sie nicht: Jeder Schreiber haelt cs.mu, nur das
+	// Laden beim Start nicht, und dann laeuft noch nichts parallel. Wer diese
+	// Sperre haelt, fordert cs.mu nicht an.
 	nullifiersMu sync.Mutex
 	// accountSetXOR / nullifierSetXOR are incremental commitments to the FULL
 	// account set and nullifier set, maintained by XORing each element's leaf
@@ -409,9 +420,13 @@ type ChainState struct {
 	// silently breaking consensus at scale. These accumulators cover every
 	// account/nullifier in the DB regardless of what is currently resident in
 	// memory (see rebuildStateAccumulators, which seeds them from a full DB
-	// scan at startup and after every bulk reset). Guarded by cs.mu like the
-	// maps they summarize; snapshotted/restored across block rollback via
-	// blockRollbackSnapshot.
+	// scan at startup and after every bulk reset). Snapshotted/restored
+	// across block rollback via blockRollbackSnapshot.
+	//
+	// Sperren: Geschrieben werden beide unter cs.mu als Schreibsperre oder,
+	// in den Schnellpfaden fuer Ueberweisungen und Registrierungen, unter
+	// cs.mu.RLock mit accountSetXORMu bzw. nullifiersMu. Gelesen werden sie
+	// deshalb unter cs.mu und derselben Sperre: wurzelSummenLocked.
 	accountSetXOR   [32]byte
 	nullifierSetXOR [32]byte
 	// escrowSetXOR: dieselbe Summe ueber die Treuhand-Zeilen (escrow_accounts),
@@ -433,7 +448,9 @@ type ChainState struct {
 	// updateAccountLeafLocked is uncontended and free for them -- it's
 	// the ACTUAL synchronization only for the concurrent-transfer case,
 	// where multiple RLock()-holding goroutines can otherwise race on
-	// this field at the same instant.
+	// this field at the same instant. Ebenso fuer jeden, der accountSetXOR
+	// unter cs.mu.RLock liest (wurzelSummenLocked: StateRoot,
+	// StateRootComponentBreakdown).
 	accountSetXORMu sync.Mutex
 	// humanCount is TotalSupply's cheap source of truth (TotalSupply ==
 	// humanCount * 1000, an already-documented invariant) — see
@@ -2747,9 +2764,13 @@ func (cs *ChainState) loadFromDB() {
 	}
 	fmt.Println()
 
-	// Load nullifiers into memory so IsNullifierUsed is O(1) without a DB hit.
+	// Load nullifiers into memory so nullifierBenutzt finds a used one without
+	// a DB hit.
 	if nrows, nerr := cs.db.Query("SELECT nullifier, wallet_address FROM nullifiers"); nerr == nil {
-		// defer replaced by explicit Close at end of block
+		// defer replaced by explicit Close at end of block. nullifiersMu wie
+		// bei jedem Schreiben der Map (siehe das Feld), auch wenn beim Start
+		// noch nichts parallel laeuft.
+		cs.nullifiersMu.Lock()
 		for nrows.Next() {
 			var nul, wal string
 			// P2-FIX: check scan error to skip malformed rows.
@@ -2762,8 +2783,10 @@ func (cs *ChainState) loadFromDB() {
 			}
 			cs.nullifiers[nul] = wal
 		}
+		geladen := len(cs.nullifiers)
+		cs.nullifiersMu.Unlock()
 		nrows.Close()
-		fmt.Printf("✓ Loaded %d nullifiers from PostgreSQL\n", len(cs.nullifiers))
+		fmt.Printf("✓ Loaded %d nullifiers from PostgreSQL\n", geladen)
 	}
 
 	cs.loadOrInitPool()
@@ -7940,7 +7963,37 @@ func (cs *ChainState) StateRoot() string {
 //
 // letzterCP: der letzte Checkpoint der Kette (checkpoint_tx.go), "" ohne --
 // dann bleibt die Wurzel byte-gleich.
+//
+// Die beiden Summen liest wurzelSummenLocked, jede unter ihrer Sperre.
 func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
+	konten, nullifier := cs.wurzelSummenLocked()
+	return cs.stateRootAusSummenLocked(konten, nullifier, lastUBIAt, letzterCP)
+}
+
+// wurzelSummenLocked liest accountSetXOR unter accountSetXORMu und
+// nullifierSetXOR unter nullifiersMu. Die Schnellpfade schreiben beide unter
+// cs.mu.RLock, also gleichzeitig mit jedem anderen Halter von cs.mu.RLock;
+// ohne diese Sperren waere das ein Datenwettlauf, und eine Wurzel koennte aus
+// einem halb geschriebenen Wert entstehen. Der Aufrufer haelt cs.mu (lesend
+// oder schreibend) und keine der beiden Sperren. Unter der Schreibsperre
+// schreibt niemand sonst; nullifiersMu haelt dann hoechstens nullifierBenutzt
+// (/api/check-nullifier, die Registrierung) fuer ein
+// Nachschlagen in der Map, ohne cs.mu anzufordern.
+func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte) {
+	cs.accountSetXORMu.Lock()
+	konten = cs.accountSetXOR
+	cs.accountSetXORMu.Unlock()
+	cs.nullifiersMu.Lock()
+	nullifier = cs.nullifierSetXOR
+	cs.nullifiersMu.Unlock()
+	return konten, nullifier
+}
+
+// stateRootAusSummenLocked ist der Rumpf von stateRootLocked, mit den
+// beiden Summen, die der Aufrufer schon mit wurzelSummenLocked gelesen hat.
+// So meldet StateRootComponentBreakdown dieselben Werte, aus denen die Wurzel
+// entsteht. Der Aufrufer haelt cs.mu.
+func (cs *ChainState) stateRootAusSummenLocked(konten, nullifier [32]byte, lastUBIAt, letzterCP string) string {
 	// O(1) in the account/nullifier count: both sets are summarized by their
 	// incremental XOR accumulators (see ChainState.accountSetXOR). The OLD
 	// implementation iterated cs.accounts and cs.nullifiers here — correct
@@ -7949,8 +8002,8 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 	// subsets and hashed different roots for identical chain state, so the
 	// root silently stopped being a consensus invariant exactly when the
 	// network grew large enough to need one. accountSetXOR/nullifierSetXOR
-	// commit to the FULL sets regardless of residency, and cost nothing to
-	// read here.
+	// commit to the FULL sets regardless of residency, and are cheap to read
+	// (konten and nullifier, read by wurzelSummenLocked).
 	//
 	// This is a DIFFERENT hash construction from the pre-accumulator nodes,
 	// so during a mixed-version rollout upgraded and non-upgraded nodes will
@@ -7960,7 +8013,7 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 	// code, at which point they agree again.
 	var sb strings.Builder
 	sb.WriteString("acctXOR:")
-	sb.WriteString(hex.EncodeToString(cs.accountSetXOR[:]))
+	sb.WriteString(hex.EncodeToString(konten[:]))
 	// Include pool state: reserves and total LP shares (P2-10: integer atoms)
 	if cs.pool != nil {
 		fmt.Fprintf(&sb, "|pool:%d:%d:%d",
@@ -7970,7 +8023,7 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 	}
 	// Nullifier set commitment (keys only, never wallet addresses — privacy).
 	sb.WriteString("|nullXOR:")
-	sb.WriteString(hex.EncodeToString(cs.nullifierSetXOR[:]))
+	sb.WriteString(hex.EncodeToString(nullifier[:]))
 	// Treuhand (treuhand_stateroot.go): nur wenn es eine gibt -- ohne bleibt
 	// die Wurzel byte-gleich, also auch die StateRoot jedes bisherigen Blocks.
 	if cs.escrowSetXOR != ([32]byte{}) {
@@ -8069,12 +8122,15 @@ func (cs *ChainState) StateRootComponentBreakdown() StateRootComponents {
 	letzterCP := cs.getConfigValueDB(letzterCheckpointSchluessel)
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
+	// Die Summen einmal lesen: Bestandteile und Wurzel kommen aus denselben
+	// Werten, auch wenn ein Schnellpfad gleichzeitig schreibt.
+	konten, nullifier := cs.wurzelSummenLocked()
 	out := StateRootComponents{
-		AccountSetXOR:     hex.EncodeToString(cs.accountSetXOR[:]),
-		NullifierSetXOR:   hex.EncodeToString(cs.nullifierSetXOR[:]),
+		AccountSetXOR:     hex.EncodeToString(konten[:]),
+		NullifierSetXOR:   hex.EncodeToString(nullifier[:]),
 		LastUBIAt:         lastUBIAt,
 		LetzterCheckpoint: letzterCP,
-		StateRoot:         cs.stateRootLocked(lastUBIAt, letzterCP),
+		StateRoot:         cs.stateRootAusSummenLocked(konten, nullifier, lastUBIAt, letzterCP),
 	}
 	if cs.pool != nil {
 		out.PoolReserveAEQ = cs.pool.ReserveAEQ.Micro()
@@ -8850,8 +8906,10 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 		snap.pool = &poolCopy
 	}
 	snap.chainConfig = chainConfig
-	snap.accountSetXOR = cs.accountSetXOR
-	snap.nullifierSetXOR = cs.nullifierSetXOR
+	// Die Summen liest wurzelSummenLocked, jede unter ihrer Sperre: Unter der
+	// Schreibsperre der Aufrufer schreibt sie niemand sonst, snapshotForRollback
+	// haelt aber nur cs.mu.RLock.
+	snap.accountSetXOR, snap.nullifierSetXOR = cs.wurzelSummenLocked()
 	snap.escrowSetXOR = cs.escrowSetXOR
 	snap.validatorSetXOR = cs.validatorSetXOR
 	// humanCountMu wie ueberall bei diesem Feld. Der nebenlaeufige Pfad

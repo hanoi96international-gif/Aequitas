@@ -359,7 +359,7 @@ func TestNachspielen_CommitOhneWirkungGibtNullifierFrei_RealDB(t *testing.T) {
 	tx := Transaction{Type: "register_human", Wallet: wallet}
 	nullifier := bioBeweisFuerTx(t, &tx)
 	tx.Nullifier = nullifier
-	if cs.IsNullifierUsed(nullifier) {
+	if nullifierBelegt(t, cs, nullifier) {
 		t.Fatal("Testaufbau: der Nullifier ist schon vor dem Block belegt")
 	}
 	cs.mu.RLock()
@@ -396,7 +396,7 @@ func TestNachspielen_CommitOhneWirkungGibtNullifierFrei_RealDB(t *testing.T) {
 	if n := dag.replayMauer.abweisungen.Load(); n != 1 {
 		t.Fatalf("Replay-Mauer zaehlt %d Abweisungen, erwartet eine wie nach einem hardFailure", n)
 	}
-	if cs.IsNullifierUsed(nullifier) {
+	if nullifierBelegt(t, cs, nullifier) {
 		t.Fatal("Nullifier nach dem abgewiesenen Block belegt: eine Registrierung damit gaelte als schon vergeben")
 	}
 	cs.nullifiersMu.Lock()
