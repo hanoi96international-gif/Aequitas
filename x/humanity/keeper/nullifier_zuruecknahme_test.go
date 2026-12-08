@@ -301,8 +301,11 @@ func TestNullifier_ZurueckrollenLaesstFestgeschriebenenStehen_RealDB(t *testing.
 // ihres Verbindungspools, die die Zugriffe sonst fuer -race ordnen koennte.
 // Der zweite fragt nach dem Nullifier der Registrierung. Beide haben eine
 // Abfrage hinter sich, bevor das erste Zurueckrollen beginnt (leserLaufen).
-// Acht Registrierungen im gesperrten Weg scheitern am Ausgang; danach gilt der
-// Nullifier als frei, und die neunte gelingt.
+// Nach dem Anhalten der Leser prueft der Test noch einmal, dass jeder Leser
+// abgefragt hat; so faellt ein Leser ohne Abfrage auch dann auf, wenn die
+// Wache in leserLaufen fehlt. Acht Registrierungen im gesperrten Weg
+// scheitern am Ausgang; danach gilt der Nullifier als frei, und die neunte
+// gelingt.
 func TestNullifier_ZurueckrollenNebenNullifierBenutzt_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	if ok, err := cs.TryClaimNullifier(nullifierNr(0), distTestAddr(0x420000)); err != nil || !ok {
@@ -333,6 +336,9 @@ func TestNullifier_ZurueckrollenNebenNullifierBenutzt_RealDB(t *testing.T) {
 		}
 	}
 	leserAnhalten()
+	if ausDemSpeicher.Load() == 0 || abfragen.Load() == 0 {
+		t.Fatal("Testaufbau: ein Leser kam nicht zum Zug")
+	}
 	nullifierZurueckgenommen(t, cs, n, nullXOR)
 	if err := cs.RegisterHumanAtomic(addr, tx); err != nil {
 		t.Fatalf("Registrierung nach den gescheiterten: %v", err)
