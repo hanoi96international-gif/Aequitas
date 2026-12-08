@@ -4,9 +4,9 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 14:25 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+Stand: 08.12.2026, 14:50 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
 (`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`); am 07.12.: #747,
-#750 bis #753, #755 (SHAs: Archive). Offen: 5b als nächster Kern-PR, mit dieser Übergabe.
+#750 bis #753, #755 (SHAs: Archive). Offen: #764 (Kern, 5b: Schnellpfade, mit dieser Übergabe).
 **Doppelt:** #763 (zweite Kern-Sitzung, dieselben Zeilen wie #762) ist durch #762 überholt; die
 Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 
