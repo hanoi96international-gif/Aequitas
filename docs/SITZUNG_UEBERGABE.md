@@ -7,7 +7,7 @@ Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 Stand: 08.12.2026, 16:15 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
 (`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`), #764 (`f5a6f852`,
 Kern 5b), #765 (`342523c5`, Kern 5c); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
-Offen: Zeile 37 (gesperrter Weg) als nächster Kern-PR, mit dieser Übergabe.
+Offen: #766 (Kern, Zeile 37, gesperrter Weg, mit dieser Übergabe).
 **Doppelt:** #763 (zweite Kern-Sitzung, dieselben Zeilen wie #762) ist durch #762 überholt; die
 Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 
@@ -51,11 +51,8 @@ Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
 `ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765). Je ein Kern-PR, in dieser
-Reihenfolge: Zeile 37 (gesperrter Weg), die Kontofelder (Zeile 43), 46, 47 und 48, die übrigen
-Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
-In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Sicherung `627fd7bb`, auf #762
-aufgesetzt): Zeile 37 `0164035f` und `fbb0ebe6` (Tests fragen `nullifierBelegt`). Gegenproben
-07.12.: Zeile 37 5 von 5 rot. Vor dem PR neu laufen lassen.
+Reihenfolge: Zeile 37 (gesperrter Weg, #766), die Kontofelder (Zeile 43), 46, 47 und 48, die
+übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
