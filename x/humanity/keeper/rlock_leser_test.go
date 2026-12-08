@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -161,19 +162,32 @@ func TestWurzel_SummenUnterIhrerSperre_OhneDB(t *testing.T) {
 // cs.mu.RLock schreibt cs.nullifiers wie der Schnellpfad der Registrierung;
 // gleichzeitig fragen GetWalletByNullifier und GetNullifierByWallet ab. Ohne
 // Datenbank, laeuft also auch im Race-Job der CI.
+//
+// Der Schreiber beginnt erst, wenn jeder Leser eine Abfrage gemacht hat, und
+// schreibt mindestens runden Eintraege, dann weiter, bis jeder Leser seit dem
+// Beginn des Schreibens mindestens mindestAbfragen Abfragen gemacht hat. Nach
+// je 100 Eintraegen gibt er den Prozessor ab (runtime.Gosched, ausserhalb der
+// Sperren): So kommen die Leser auch mit einem einzigen Prozessor (-cpu 1)
+// zwischen den Eintraegen zum Zug. Kommen sie bis hoechstRunden Eintraege
+// nicht dazu, scheitert der Test am Testaufbau.
 func TestNullifierAbfragen_UnterNullifiersMu_OhneDB(t *testing.T) {
 	cs := newAccumTestState()
-	const runden = 2000
+	const (
+		runden          = 2000
+		mindestAbfragen = 50
+		hoechstRunden   = 100_000
+	)
 	// Dezimal: die kanonische Form (nullifier_canonical.go), unter der
 	// SaveNullifier speichert und GetWalletByNullifier nachschlaegt.
 	nullifierNr := func(i int) string { return fmt.Sprintf("%d", 0x36100000+i) }
 	walletNr := func(i int) string { return distTestAddr(0x361000 + i) }
 
 	stop := make(chan struct{})
-	var leser sync.WaitGroup
-	var abfragen atomic.Int64
-	for k := 0; k < 2; k++ {
+	var leser, bereit sync.WaitGroup
+	var abfragen [2]atomic.Int64
+	for k := range abfragen {
 		leser.Add(1)
+		bereit.Add(1)
 		go func(k int) {
 			defer leser.Done()
 			for i := 0; ; i++ {
@@ -187,24 +201,45 @@ func TestNullifierAbfragen_UnterNullifiersMu_OhneDB(t *testing.T) {
 				} else {
 					_ = cs.GetNullifierByWallet(walletNr(i % runden))
 				}
-				abfragen.Add(1)
+				if abfragen[k].Add(1) == 1 {
+					bereit.Done()
+				}
 			}
 		}(k)
 	}
-	var fehler error
-	for i := 0; i < runden && fehler == nil; i++ {
-		cs.mu.RLock()
-		fehler = cs.SaveNullifier(context.Background(), nullifierNr(i), walletNr(i))
-		cs.mu.RUnlock()
+	bereit.Wait()
+	var vorher [2]int64
+	for k := range abfragen {
+		vorher[k] = abfragen[k].Load()
 	}
+	alleLeserZugleich := func() bool {
+		for k := range abfragen {
+			if abfragen[k].Load()-vorher[k] < mindestAbfragen {
+				return false
+			}
+		}
+		return true
+	}
+	var fehler error
+	geschrieben := 0
+	for ; fehler == nil && geschrieben < hoechstRunden && (geschrieben < runden || !alleLeserZugleich()); geschrieben++ {
+		cs.mu.RLock()
+		fehler = cs.SaveNullifier(context.Background(), nullifierNr(geschrieben), walletNr(geschrieben))
+		cs.mu.RUnlock()
+		if geschrieben%100 == 99 {
+			runtime.Gosched()
+		}
+	}
+	zugleich := alleLeserZugleich()
 	close(stop)
 	leser.Wait()
 
 	if fehler != nil {
 		t.Fatalf("SaveNullifier: %v", fehler)
 	}
-	if abfragen.Load() == 0 {
-		t.Fatal("Testaufbau: keine Abfrage kam zum Zug")
+	if !zugleich {
+		t.Fatalf("Testaufbau: die Leser kamen waehrend %d Eintraegen nicht je %d Mal zum Zug (%d und %d Abfragen)",
+			geschrieben, mindestAbfragen, abfragen[0].Load()-vorher[0], abfragen[1].Load()-vorher[1])
 	}
 	for _, i := range []int{0, runden / 2, runden - 1} {
 		if got := cs.GetWalletByNullifier(nullifierNr(i)); got != walletNr(i) {
