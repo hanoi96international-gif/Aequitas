@@ -109,12 +109,13 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	// TryLockAddrs ueber GetLocked gelesen: Dann ist es das aktuelle Konto,
 	// und bis unlock() ersetzt es niemand.
 	//
-	// wealthCapAmountLocked internally Ranges over every shard -- it and
-	// anything else that does the same MUST run before LockAddrs below,
-	// never after: Range locks every shard in turn, including whichever
-	// ones LockAddrs is about to hold, and Go's sync.Mutex is not
-	// reentrant. It only touches cs.humanCount/global aggregate state,
-	// never from/to's own structs, so it carries none of the race above.
+	// wealthCapAmountLocked kann ueber jeden Shard laufen: Ohne cs.useDB
+	// zaehlt humanCountLocked die Menschen mit Range, mit cs.useDB liest es
+	// nur den Zaehler cs.humanCount. Es und alles andere, das Range ruft,
+	// MUSS deshalb vor TryLockAddrs unten laufen, nie danach: Range sperrt
+	// jeden Shard der Reihe nach, auch die, die TryLockAddrs dann haelt, und
+	// sync.Mutex ist nicht reentrant. Es liest nur globale Werte, nie die
+	// Konten von from und to.
 	if _, ok := cs.accounts.Get(from); !ok {
 		return 0, 0, false, nil // cold sender -- slow path warms it via ensureAccountLoadedCtx
 	}
