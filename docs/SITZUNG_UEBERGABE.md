@@ -5,8 +5,10 @@
 Erledigtes steht in `docs/archiv/`. Was nur der Betreiber tun kann, steht nur
 in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 06:06 UTC. Gemergt am 08.12.: #759; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
-Offen: #760 (Nachtrag zu A3: Text des Releases, Übergabe). Kern-Sitzung #753: nicht erreichbar.
+Stand: 08.12.2026, 06:50 UTC. Gemergt am 08.12.: #759, #760; am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
+Offen: **#763** (Kern `wurzel-wettlauf`, OFFEN 36, 42, 44, 45), Kern-Sitzung `session_014qgGeLLeAJXQvbftnGKNPz`
+(Zweig `claude/kern-nach-uebergabe-q8dz`), Prüfsitzung `session_014qgGeHs7QJmdn7xTTSNEwW`. Die Kern-Sitzung von
+#753 ist nicht erreichbar; ihre Prüfsitzung `session_01TjisVyzgQphKKA6LoxALpU` ebenso nicht.
 
 ## Aufträge des Betreibers
 
@@ -53,15 +55,13 @@ Offen: #760 (Nachtrag zu A3: Text des Releases, Übergabe). Kern-Sitzung #753: n
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9 und 5a (#735 bis #753). Je ein Kern-PR, in dieser Reihenfolge:
-`wurzel-wettlauf`: Zeilen 36 und 42 von `OFFEN.md` (Absturz möglich, darum vorgezogen; 42 mit
-den Schreibern ohne `nullifiersMu`), dazu 44 und 45 (Export der Nullifier, `/api/check-nullifier`);
+`ProduceBlock`, 9 und 5a (#735 bis #753). In Prüfung: `wurzel-wettlauf` (#763: Zeilen 36, 42, 44,
+45, mit Tests der Schreiber; 9 Gegenproben rot). Danach je ein Kern-PR, in dieser Reihenfolge:
 5b, 5c, Zeile 37 (gesperrter Weg), die Kontofelder (Zeile 43), 46 und 47, die übrigen Befunde vom
 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Kern-Sitzung von #753), je
 nach dem Vorgänger per Cherry-Pick auf `main`:
-`wurzel-wettlauf` (`e4f6a6a9`, `d1129352`, `86595887`, `8346a928`; Tests zu den Schreibern fehlen
-noch), 5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`, `59f5515d`, `7f43702c`), 5c ebenso
+5b mit dem Zweig `errNichtFestgeschrieben` (`c52af1cd`, `59f5515d`, `7f43702c`), 5c ebenso
 (`c8a11ec4`), Zeile 37 (`2c9617a4`, noch auf dem alten 5c). Gegenproben am 07.12., alle rot:
 Zeilen 36 und 42 (Leser) 14 von 14, 5b 23 von 23 und zum Zweig 8 von 8, 5c 13 von 13 (zum
 Zweig stehen sie aus), Zeile 37 5 von 5. 5b und 5c laufen mit Datenbank unter `-race` grün.
