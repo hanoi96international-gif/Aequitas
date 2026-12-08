@@ -1642,7 +1642,7 @@ func (cs *ChainState) tryClaimNullifierLocked(ctx context.Context, nullifier, wa
 	nullifier = canon
 	walletAddress = strings.ToLower(walletAddress)
 	if cs.db == nil {
-		// nullifiersMu auch unter cs.mu: IsNullifierUsed liest die Map ohne
+		// nullifiersMu auch unter cs.mu: nullifierBenutzt liest die Map ohne
 		// cs.mu (siehe das Feld nullifiersMu).
 		cs.nullifiersMu.Lock()
 		defer cs.nullifiersMu.Unlock()
@@ -1742,7 +1742,8 @@ func (cs *ChainState) SaveNullifier(ctx context.Context, nullifier, walletAddres
 	// tryClaimNullifierLocked would be XORed in a second time and cancel itself.
 	// nullifiersMu guards this mutation (see that field's own comment) --
 	// for every existing cs.mu.Lock()-based caller (RegisterHumanAtomic) it
-	// can only contend with IsNullifierUsed, which holds no cs.mu; it is the
+	// can only contend with nullifierBenutzt (IsNullifierUsed,
+	// /api/check-nullifier, registration), which holds no cs.mu; it is the
 	// actual synchronization for registerHumanConcurrent
 	// (register_concurrent.go), which only holds cs.mu.RLock().
 	if n, _ := res.RowsAffected(); n > 0 {
@@ -1808,7 +1809,7 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 	if canon, err := canonicalNullifier(nullifier); err == nil {
 		nullifier = canon
 	}
-	// nullifiersMu auch unter cs.mu: IsNullifierUsed liest die Map ohne cs.mu
+	// nullifiersMu auch unter cs.mu: nullifierBenutzt liest die Map ohne cs.mu
 	// (siehe das Feld nullifiersMu).
 	cs.nullifiersMu.Lock()
 	_, wasCached := cs.nullifiers[nullifier]

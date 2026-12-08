@@ -7975,8 +7975,9 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 // ohne diese Sperren waere das ein Datenwettlauf, und eine Wurzel koennte aus
 // einem halb geschriebenen Wert entstehen. Der Aufrufer haelt cs.mu (lesend
 // oder schreibend) und keine der beiden Sperren. Unter der Schreibsperre
-// schreibt niemand sonst; nullifiersMu haelt dann hoechstens IsNullifierUsed
-// fuer ein Nachschlagen in der Map, ohne cs.mu anzufordern.
+// schreibt niemand sonst; nullifiersMu haelt dann hoechstens nullifierBenutzt
+// (IsNullifierUsed, /api/check-nullifier, die Registrierung) fuer ein
+// Nachschlagen in der Map, ohne cs.mu anzufordern.
 func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte) {
 	cs.accountSetXORMu.Lock()
 	konten = cs.accountSetXOR

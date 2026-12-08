@@ -152,7 +152,8 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 	//
 	// Ein Snapshot wird nur auf Anfrage erzeugt, nicht im Betrieb. Der
 	// gesperrte Abschnitt ist ein Durchlauf ueber die Konten im Speicher --
-	// bei den gemessenen 2.037 Konten Mikrosekunden. Dafuer ist er dann das,
+	// bei den gemessenen 2.037 Konten Mikrosekunden --, mit Datenbank dazu
+	// ein Rundgang zu ihr (festlegen, ein SELECT 1). Dafuer ist er dann das,
 	// was sein Name behauptet.
 	//
 	// defer: Der Abschnitt liest nur und kopiert. Nach einer Panik bleibt
@@ -661,7 +662,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 		cs.pool = snap.Pool
 		poolChanged = true
 	}
-	// nullifiersMu auch unter cs.mu: IsNullifierUsed liest die Map ohne cs.mu
+	// nullifiersMu auch unter cs.mu: nullifierBenutzt liest die Map ohne cs.mu
 	// (siehe das Feld nullifiersMu). neueNullifier: nur diese nimmt
 	// revertInMemory wieder heraus, nie einen Eintrag, der schon vorher da war.
 	var neueNullifier []string
@@ -1075,7 +1076,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	restoreInMemory := func() {
 		cs.accounts = backupAccounts
 		cs.pool = backupPool
-		cs.nullifiersMu.Lock() // IsNullifierUsed liest das Feld ohne cs.mu
+		cs.nullifiersMu.Lock() // nullifierBenutzt liest das Feld ohne cs.mu
 		cs.nullifiers = backupNullifiers
 		cs.nullifiersMu.Unlock()
 		cs.registerSicherungZurueckLocked(backupRegister)
@@ -1759,7 +1760,7 @@ func (cs *ChainState) replaceInMemoryFromSnapshotLocked(snap *StateSnapshot) {
 		cs.pool = snap.Pool
 	}
 	// Die neue Map erst ganz fuellen, dann unter nullifiersMu einsetzen:
-	// IsNullifierUsed liest das Feld und die Map ohne cs.mu (siehe das Feld
+	// nullifierBenutzt liest das Feld und die Map ohne cs.mu (siehe das Feld
 	// nullifiersMu).
 	nullifiers := make(map[string]string, len(snap.Nullifiers))
 	for nullifier, wallet := range snap.Nullifiers {

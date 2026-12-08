@@ -477,9 +477,6 @@ func (a *APIServer) handleRegister(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// registerOnV7 builds, signs (with the relayer key), and submits a registerWithSig
-// transaction on the V7 contract. claimedHuman in the contract call is the user's
-// own wallet — verified via the signature, not via msg.sender (which is the relayer).
 // nullifierFuerRegistrierungFrei: nil, wenn der Nullifier frei ist; sonst der
 // Grund. Laesst er sich nicht lesen oder nicht pruefen, gibt es keine
 // Registrierung, mit diesem Grund.
@@ -503,6 +500,9 @@ func (a *APIServer) nullifierFuerRegistrierungFrei(nullifier string) error {
 	return fmt.Errorf("identity already registered: nullifier used by %s (nullifiers table)", existingWallet)
 }
 
+// registerOnV7 builds, signs (with the relayer key), and submits a registerWithSig
+// transaction on the V7 contract. claimedHuman in the contract call is the user's
+// own wallet — verified via the signature, not via msg.sender (which is the relayer).
 func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req RegisterRequest) (string, error) {
 	relayerPK := os.Getenv("RELAYER_PRIVATE_KEY")
 	if relayerPK == "" {

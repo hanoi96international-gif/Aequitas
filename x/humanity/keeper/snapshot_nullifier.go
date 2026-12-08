@@ -35,7 +35,7 @@ const snapshotNullifierPlatzhalter = "0x0000000000000000000000000000000000000001
 // Import schreibt ihn in die Tabelle, und die EVM-Migration macht daraus
 // einen Wert ungleich null, an dem V7 den Nullifier als benutzt erkennt. Eine
 // leere Wallet wurde dort zur Null-Adresse, die V7 als frei liest (doppelte
-// Registrierung). Fuer IsNullifierUsed zaehlt nur, dass die Zeile da ist.
+// Registrierung). Fuer nullifierBenutzt zaehlt nur, dass die Zeile da ist.
 func snapshotNullifierWallet(wallet string, includeSensitive bool) string {
 	if includeSensitive {
 		return wallet
