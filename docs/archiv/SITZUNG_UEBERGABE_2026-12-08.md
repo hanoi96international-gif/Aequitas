@@ -74,5 +74,5 @@ dem des geprüften Kopfs.
   „not found“. Auf ihre Frage, ob die Sitzung von #766 noch läuft, wählte der Betreiber „Beendet:
   übernimm #766“. Die drei Commits kamen unverändert per Cherry-Pick auf
   `claude/fehlerbehebung-fortsetzen-r18bu6` (`6b692f20` → `80309cea`, `041a932b` → `950017da`,
-  `17096964` → `6836ce9e`; gleiche `patch-id`, Baum gleich dem Kopf von #766). #766 wird mit Verweis
-  geschlossen; sein Zweig bleibt stehen.
+  `17096964` → `6836ce9e`; gleiche `patch-id`, Baum gleich dem Kopf von #766). #766 wurde um
+  19:27 UTC mit Verweis geschlossen; sein Zweig bleibt stehen.
