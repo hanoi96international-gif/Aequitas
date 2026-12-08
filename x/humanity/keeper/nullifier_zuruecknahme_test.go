@@ -12,7 +12,7 @@ import (
 // (runAtomicWithOutbox). Scheitert danach der Ausgang, rollt
 // runAtomicWithOutbox zurueck: Konto, Zeilen und nullifierSetXOR kamen
 // zurueck, der Eintrag in cs.nullifiers aber nicht. Bis zum Neustart meldete
-// IsNullifierUsed den Nullifier als benutzt, und die Person wurde abgewiesen.
+// nullifierBenutzt den Nullifier als benutzt, und die Person wurde abgewiesen.
 // Jetzt nimmt das Zurueckrollen ihn heraus (blockRollbackSnapshot.neueNullifier).
 
 const (
@@ -79,7 +79,7 @@ func TestNullifier_ZurueckrollenImGesperrtenWeg_RealDB(t *testing.T) {
 	if gesperrtImSpeicher(cs, gesperrtNullifier) {
 		t.Fatal("der Nullifier steht nach dem Zurueckrollen noch in cs.nullifiers")
 	}
-	if cs.IsNullifierUsed(gesperrtNullifier) {
+	if nullifierBelegt(t, cs, gesperrtNullifier) {
 		t.Fatal("der Nullifier gilt als benutzt, steht aber nicht in der Datenbank -- die Person wuerde bis zum Neustart abgewiesen")
 	}
 	cs.mu.RLock()
@@ -103,7 +103,7 @@ func TestNullifier_ZurueckrollenImGesperrtenWeg_RealDB(t *testing.T) {
 	if w, ok := gesperrtInDB(t, cs, gesperrtNullifier); !ok || w != addr {
 		t.Fatalf("zweiter Versuch: Zeile des Nullifiers %v, Wallet %q -- erwartet %q", ok, w, addr)
 	}
-	if !cs.IsNullifierUsed(gesperrtNullifier) {
+	if !nullifierBelegt(t, cs, gesperrtNullifier) {
 		t.Fatal("zweiter Versuch: der Nullifier gilt nicht als benutzt")
 	}
 	erwartet := nullXOR

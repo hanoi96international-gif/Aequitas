@@ -8711,7 +8711,7 @@ type blockRollbackSnapshot struct {
 	// neu eingetragen hat (saveNullifierNeu, ueber mitZuruecknahme). Ihre
 	// Zeilen gehen mit der Transaktion zurueck, nullifierSetXOR mit dem Feld
 	// darueber; aus cs.nullifiers nimmt sie nur das Zurueckrollen. Sonst
-	// meldete IsNullifierUsed sie bis zum Neustart als benutzt, und die
+	// meldete nullifierBenutzt sie bis zum Neustart als benutzt, und die
 	// Person koennte sich nicht registrieren.
 	neueNullifier []string
 	// escrowSetXOR: die Treuhand-Summe (treuhand_stateroot.go); die Zeilen
