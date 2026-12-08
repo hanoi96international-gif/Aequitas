@@ -4,12 +4,13 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 16:15 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+Stand: 08.12.2026, 19:30 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
 (`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`), #764 (`f5a6f852`,
 Kern 5b), #765 (`342523c5`, Kern 5c); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
-Offen: #766 (Kern, Zeile 37, gesperrter Weg, mit dieser Übergabe).
-**Doppelt:** #763 (zweite Kern-Sitzung, dieselben Zeilen wie #762) ist durch #762 überholt; die
-Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
+Offen: der PR mit dieser Übergabe (Kern, Zeile 37, gesperrter Weg). Er übernimmt #766 unverändert
+per Cherry-Pick; die Sitzung von #766 ist beendet (Betreiber, 08.12.). Kern-Sitzung seit 19:11 UTC:
+`session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig `claude/fehlerbehebung-fortsetzen-r18bu6`). #763 ist
+geschlossen (Archiv 08.12., „Kern“).
 
 ## Aufträge des Betreibers
 
@@ -51,7 +52,7 @@ Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
 `ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765). Je ein Kern-PR, in dieser
-Reihenfolge: Zeile 37 (gesperrter Weg, #766), die Kontofelder (Zeile 43), 46, 47 und 48, die
+Reihenfolge: Zeile 37 (gesperrter Weg, übernimmt #766), die Kontofelder (Zeile 43), 46, 47 und 48, die
 übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
@@ -127,7 +128,6 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`), Fixes obendrauf, den alten mit
   Verweis schließen (#740 → #741). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
-  eine Prüfsitzung für mehrere PRs (Kern, #751, #753 und #762: `session_01TjisVyzgQphKKA6LoxALpU`;
-  Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Prüftexte sofort posten:
+  eine Prüfsitzung für mehrere PRs (Kern und Quantengeld: im PR genannt; am Nutzungslimit per
+  `send_message` fortsetzen, nicht erreichbar: eine neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Prüftexte sofort posten:
   Sitzungen werden unerreichbar, und „not found“ heißt nicht sicher beendet (Archiv vom 07.12.).

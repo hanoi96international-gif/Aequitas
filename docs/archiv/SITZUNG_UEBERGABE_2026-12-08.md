@@ -66,5 +66,13 @@ dem des geprüften Kopfs.
   erreichbar schien. Beide Sitzungen öffneten um 06:46 UTC je einen PR zu denselben Zeilen 36, 42, 44
   und 45 von `OFFEN.md`: #762 (`session_01TjisVz594BShpXhZ1wT9xe`) und #763
   (`claude/kern-nach-uebergabe-q8dz`). Bei #763 blieb N1 (mittel) offen; der PR war ab 07:21 UTC
-  still. #762 ist fertig geprüft und gemergt. #763 fasst die Kern-Sitzung nicht an; schließen
-  können ihn der Betreiber oder seine Sitzung.
+  still. #762 ist fertig geprüft und gemergt. #763 ist seit 14:42 UTC geschlossen, mit Verweis auf
+  #762 (Kommentar dort); seine Commits bleiben auf seinem Zweig.
+- **#766 übernommen:** Die Kern-Sitzung `session_01TjisVz594BShpXhZ1wT9xe` öffnete #766 um 18:06 UTC
+  (CI grün, Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU` angefragt, kein Prüfkommentar). Aus der
+  neuen Kern-Sitzung `session_011TNNxAyT2iAxMCKMc2yzTZ` (19:11 UTC) meldet `get_session` beide als
+  „not found“. Auf ihre Frage, ob die Sitzung von #766 noch läuft, wählte der Betreiber „Beendet:
+  übernimm #766“. Die drei Commits kamen unverändert per Cherry-Pick auf
+  `claude/fehlerbehebung-fortsetzen-r18bu6` (`6b692f20` → `80309cea`, `041a932b` → `950017da`,
+  `17096964` → `6836ce9e`; gleiche `patch-id`, Baum gleich dem Kopf von #766). #766 wird mit Verweis
+  geschlossen; sein Zweig bleibt stehen.
