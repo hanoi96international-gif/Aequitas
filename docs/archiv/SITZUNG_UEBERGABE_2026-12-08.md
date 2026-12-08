@@ -1,0 +1,38 @@
+# Archiv der Übergabe: 08.12.2026
+
+Erledigtes aus `docs/SITZUNG_UEBERGABE.md`. Der aktuelle Stand steht dort.
+
+## Gemergt
+
+Am 08.12., mit „Squash and merge“ und der vollen SHA, der Baum danach gleich
+dem des geprüften Kopfs.
+
+| Repo | PR | Inhalt |
+|---|---|---|
+| Aequitas | #759 | Quantengeld A3, außerhalb des Kerns. Übernimmt #758 und damit #757 und #756. Enthält `quanten-s-archiv.yml`, `scripts/quanten_s_archiv.py` (Selbsttest mit 228 Prüfungen), `scripts/test_quanten_s_archiv.py` (331 Prüfungen) und den Bauplan in `UEBERGANG.md` 10. Geprüft in #758 von `session_011TNNxD6v45dtswFAXpsCJK` (7493443539, 7493783014, 7495379727; ein Befund, niedrig). Danach von `session_014qgGeHtobkdNv83UJS6QU8`: 7496829779 in #758, dann 7497395504, 7497917197, 7498270658 und 7507337141 in #759. Die letzte Nachprüfung ergab keinen Befund und keinen Hinweis. Alles im PR behoben. Gegenproben 66 von 66 rot. CI 16 von 16 grün. Squash `f57dcb84` um 05:43 UTC, Baum gleich dem geprüften Kopf `85628c18`. |
+
+## Quantengeld A3: Nachweis abgelegt
+
+- **Lauf ohne Ablegen** 47996538976 auf `f57dcb84`: Job 1 grün („Nachgerechnet: 0 Fehler bei 540
+  Treffern.“), Job 2 übersprungen.
+- **Lauf mit Ablegen** 47996852816 auf `f57dcb84`: beide Jobs grün. Das Release
+  [`quanten-s-nachweis-a5acd868…`](https://github.com/hanoi96international-gif/Aequitas/releases/tag/quanten-s-nachweis-a5acd86829f9b42e88e1f53c537e20f364bdc498f9e62919fc7fdfd5b161ab0f)
+  ist um 05:46:49 UTC veröffentlicht, das Tag zeigt auf `f57dcb84`. `latest` bleibt `app-v1.3.3`.
+  Es enthält zwei Dateien:
+  - den Nachweis von C1, unverändert: 41394 Byte, SHA-256 `dd9c3c17…75f0`;
+  - den neuen Bericht: 530 Byte, SHA-256 `2dd318a8…79b3`.
+- **Von der Sitzung nachgeprüft:**
+  - Beide Dateien sind über die API geladen, und ihre SHA-256 stimmen.
+  - Mit `aequitasd` aus `f57dcb84` hat `scripts/quanten_s_archiv.py pruefen` den Nachweis bestätigt.
+  - Der neu gerechnete Bericht ist gleich dem abgelegten.
+- **Text des Releases:** Bei der Annahmestelle fehlen die Wörter „Fehler“ und „Treffern“. Dort
+  steht „an der gewählten Stelle 0 0 bei 283“, gemeint ist „0 Fehler bei 283 Treffern“. Die Zahlen
+  stimmen. Das Skript ist in #760 berichtigt. Das Release selbst bleibt, bis der Betreiber etwas
+  anderes sagt (Betreiberliste F7).
+- **Betreiberliste F7:** erledigt. Die Frist 19.02.2027 (Verfall der Artefakte) ist gegenstandslos.
+
+## Sitzungen
+
+- Die schreibende Sitzung `session_014qgGeHKkFLhM32FrvC1158` lief von etwa 22:45 UTC (07.12.) bis
+  05:42 UTC (08.12.) nicht weiter. Die Antwort der Prüfsitzung (22:44 UTC) und das Ende der CI kamen
+  erst um 05:42 UTC an. Eine Nachricht weckt eine ruhende Sitzung also nicht sicher sofort.

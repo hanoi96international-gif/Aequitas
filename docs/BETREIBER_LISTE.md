@@ -1,6 +1,6 @@
 # Betreiberliste – was nur du tun kannst
 
-Stand 06.12.2026. Das ist die **einzige** Liste der Punkte, die nur der Betreiber
+Stand 08.12.2026. Das ist die **einzige** Liste der Punkte, die nur der Betreiber
 erledigen kann (AGENTS.md). Sie ersetzt die Betreiber-Abschnitte in `OFFEN.md`,
 `ERINNERUNG.md`, `WAS_DU_NOCH_TUN_MUSST.md`, `BETA_BEREITSCHAFT.md` und
 `LAUNCH_CHECKLISTE.md`. Diese Dateien bleiben als Geschichte.
@@ -102,8 +102,8 @@ Feature-Stopp.
 
 Am 06.12.2026 hast du das Quantengeld wieder aufgenommen: „Bitte Bau beim
 Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme zu
-finden damit das Quantengeld auch bald gelauncht werden kann“. F1, F2 und F7 bis
-F10 sind darum offen. Der Plan dazu steht in `forschung/quantengeld/UEBERGANG.md`,
+finden damit das Quantengeld auch bald gelauncht werden kann“. F1, F2 und F8 bis
+F10 sind darum offen, F7 ist erledigt. Der Plan dazu steht in `forschung/quantengeld/UEBERGANG.md`,
 Abschnitt 10, nach deiner Vorgabe „Hab kein Kapital für hohe Investitionen“: Keiner
 dieser Punkte kostet Geld. Der Feature-Stopp im Kern gilt weiter.
 
@@ -115,7 +115,7 @@ dieser Punkte kostet Geld. Der Feature-Stopp im Kern gilt weiter.
 | F4 | Mitbestimmung: Stichtag angehalten, Wahl Fahrplan #4 oder #6 | 02.12.2026 | geparkt. Ein neuer Stichtag fällt unter den Feature-Stopp. |
 | F5 | PQ Stufe 1: `pq_ab_unix` setzen, nachdem eine echte Registrierung gültige PQ-Unterschriften gezeigt hat | 28.11.2026 | geparkt. Eine Aktivierung im Kern fällt unter den Feature-Stopp. |
 | F6 | Förderung | 27.11.2026 | ruht (deine Entscheidung vom 27.11.) |
-| F7 | Entscheiden: R7-Nachweise dauerhaft archivieren (heute nur 90 Tage als Artefakt). Mit ja baut die Sitzung das außerhalb des Kerns als eigenen PR; dem Archiv muss niemand glauben, jeder Nachweis wird gegen die Kette nachgerechnet (`UEBERGANG.md`, P3) | 06.12.2026 | **Ja am 07.12.2026**, ausdrücklich auch zum öffentlichen Ablegen: „Ja Erlaubnis erteil für a3“ (vorher „A2 ja“, gleich danach „A3“; nachgefragt, weil ein öffentliches Archiv kaum zurückzunehmen ist, Prüfung von #755, Befund 3). A3 ist gebaut, im selben PR wie der Bauplan (#758, mit dem Wortlaut, übernommen als #759; Bauplan in `forschung/quantengeld/UEBERGANG.md` 10). Am 07.12. hing dessen CI bei GitHub; auf „Mergen und mit a3 weiter“ wählte der Betreiber „A3 in #758 mitnehmen“. Nach dem Merge legt die Sitzung den Nachweis ab: zuerst ein Lauf ohne Ablegen, dann mit. Am 07.12. abends noch einmal bestätigt, auf die Frage nach Merge und öffentlichem Release: „Ja, mergen und ablegen“. **Frist 19.02.2027:** Dann verfallen die beiden Artefakte mit dem bisher einzigen Nachweis aus dem Hauptnetz (IBM, Token `a5acd868…ab0f`, Läufe 44908263239 und 44909811057); C1 hält ihn nur bis zum nächsten Neustart |
+| F7 | Entscheiden: R7-Nachweise dauerhaft archivieren (heute nur 90 Tage als Artefakt). Mit ja baut die Sitzung das außerhalb des Kerns als eigenen PR; dem Archiv muss niemand glauben, jeder Nachweis wird gegen die Kette nachgerechnet (`UEBERGANG.md`, P3) | 06.12.2026 | **erledigt** 08.12.2026: abgelegt als Release [`quanten-s-nachweis-a5acd868…`](https://github.com/hanoi96international-gif/Aequitas/releases/tag/quanten-s-nachweis-a5acd86829f9b42e88e1f53c537e20f364bdc498f9e62919fc7fdfd5b161ab0f) (Tag auf `f57dcb84`, #759) im Lauf 47996852816, nach dem Lauf 47996538976 ohne Ablegen. Jeder rechnet ihn mit `scripts/quanten_s_archiv.py pruefen` nach. Dein Ja vom 07.12.2026, ausdrücklich auch zum öffentlichen Ablegen: „Ja Erlaubnis erteil für a3“, am Abend bestätigt: „Ja, mergen und ablegen“. Die Frist 19.02.2027 (Verfall der Artefakte) ist damit gegenstandslos. Im Text des Releases fehlen bei der Annahmestelle die Wörter „Fehler“ und „Treffern“ (die Zahlen stimmen); das Skript ist berichtigt (#760). Das Release selbst ändert eine Sitzung nur auf dein Wort |
 | F8 | Anschreiben an den BMFTR-Verbund verschicken (`forschung/quantengeld/ANSCHREIBEN.md`, Vorlage 2): Speicher für Variante W | 18.11.2026 | offen, nach F1; gehört zu Stufe 3 (`UEBERGANG.md` Abschnitt 6) |
 | F9 | Gutachten zum Quantengeld: eine Gutachterin oder einen Gutachter für `docs/QUANTENGELD_PRUEFAUFTRAG.md` finden | 18.11.2026 | offen. Vor Stufe 2; der Preprint (F1) ist der Weg dahin |
 | F10 | Kostenloses Testkonto bei IQM Resonance (Starter) für den zweiten Anbieter in Weg B (Schritt B2 in `UEBERGANG.md` 10). Den Schlüssel nur als Secret der Umgebung eintragen, nie in den Chat | 06.12.2026 | offen, wenn B2 dran ist |

@@ -203,8 +203,8 @@ Kurz:
 4. **Dauerhaftes Archiv der R7-Nachweise** (F7): Ja am 07.12.2026. Es liegt als Anhang
    eines Releases im Repo, gebaut außerhalb des Kerns (Bauplan A3 in Abschnitt 10). Gebaut
    07.12.: `quanten-s-archiv.yml` mit `scripts/quanten_s_archiv.py`, auf Wahl des Betreibers
-   im selben PR wie der Bauplan (#758), weil dessen CI bei GitHub hing. Abgelegt wird nach
-   dem Merge.
+   im selben PR wie der Bauplan (#758, gemergt als #759), weil dessen CI bei GitHub hing.
+   **Erledigt am 08.12.2026:** Release `quanten-s-nachweis-a5acd868…`.
 5. Später: die Ausnahme vom Feature-Stopp für den Stichtag von Weg C (P7), E10 und E11.
 
 ## 10. Umsetzung ohne Kapital (Plan vom 06.12.2026)
@@ -245,7 +245,7 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 |---|---|---|---|---|
 | A1 | PR „Übergang“ prüfen lassen und mergen | ich | 0 € | dein Ja zum PR |
 | A2 | Fehler N1 bis N3, H1 bis H6 aus der Prüfung von #748 (Kern, Fehlerkorrektur) | ich | 0 € | A1 |
-| A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns); Bauplan unten. Gebaut 07.12.: `quanten-s-archiv.yml`, `scripts/quanten_s_archiv.py` | ich | 0 € | F7: Ja am 07.12. |
+| A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns); Bauplan unten. Gebaut 07.12. (`quanten-s-archiv.yml`, `scripts/quanten_s_archiv.py`), gemergt (#759) und abgelegt 08.12.: Release `quanten-s-nachweis-a5acd868…` | ich | 0 € | F7: Ja am 07.12. |
 | A4 | Software-Kasse: Weg C von Anfang bis Ende mit simuliertem Empfänger, dazu Teil 2 (Prüfung über Merkle-Pfade) und Ausgeber-Werkzeug als Spezifikation in `forschung/`. Gebaut 07.12.: `kasse.py` | ich | 0 € | – |
 | A5 | Messprotokoll und Werkzeug „Leitung prüfen“: aus den Rohdaten eines Labors θ, freier Anteil, γ und k, und ob die Kette die Leitung annimmt. Gebaut 06.12.: `MESSPROTOKOLL.md`, `leitung_pruefen.py` | ich | 0 € | – |
 | B1 | Präparatorinnen gewinnen, mindestens 12 | du | 0 € | – |
@@ -257,8 +257,9 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 | C4 | Teil 2 im Knoten (die Validatoren liefern die Merkle-Pfade), Leitung ins Register, Stichtag Weg C, erster Token im Hauptnetz mit Nachweis | du, ich | 0 € | C3; deine Ausnahme vom Feature-Stopp |
 | C5 | Gutachten durch die betreuende Gruppe | Partner | 0 € | C3 |
 
-**Bauplan A3** (Ja des Betreibers am 07.12.2026: „Ja Erlaubnis erteil für a3“). **Frist
-19.02.2027:** Dann verfallen die Artefakte der Läufe 44908263239 und 44909811057 von
+**Bauplan A3** (Ja des Betreibers am 07.12.2026: „Ja Erlaubnis erteil für a3“). **Abgelegt am
+08.12.2026** als Release `quanten-s-nachweis-a5acd868…` (Lauf 47996852816). Damit ist die Frist
+19.02.2027 gegenstandslos: Dann verfallen die Artefakte der Läufe 44908263239 und 44909811057 von
 `quanten-s-nachweis.yml` mit dem bisher einzigen Nachweis aus dem Hauptnetz (Token
 `a5acd868…ab0f`; Wurzel und Proben der Ausgabe voll ausgeschrieben in
 `docs/archiv/SITZUNG_UEBERGABE_bis_2026-12-02.md`, beim Lauf 44904131085).

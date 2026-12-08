@@ -735,7 +735,8 @@ def release_text(k, lauf, head_sha, commit, lauf_id, wurzel, proben, bericht, sh
     stelle = bericht.get("stelle")
     zaehlung = f"Über alle {bericht['n']} Stellen {bericht['fehler']} Fehler bei {bericht['treffer']} Treffern"
     if stelle is not None:
-        zaehlung += f", an der gewählten Stelle {stelle} {bericht['fehler_stelle']} bei {bericht['treffer_stelle']}"
+        zaehlung += (f", an der gewählten Annahmestelle {stelle}: {bericht['fehler_stelle']} Fehler bei"
+                     f" {bericht['treffer_stelle']} Treffern")
     name_n, name_b = dateinamen(k)
     return "\n".join([
         f"Nachweis nach dem Ende (R7) für den S-Token `{k}`, offengelegt von Validator C1 (`{C1_VALIDATOR}`).",
@@ -1097,6 +1098,18 @@ def selbsttest():
          "Zaehlung an der Stelle ohne Stelle")
     soll(wirft(lambda: bericht_pruefen({f: v for f, v in b.items() if f != "fehler"}, K, W, [P0, P1], 1104)),
          "Bericht ohne Feld")
+
+    # Der Text des Releases nennt die Zaehlung in ganzen Saetzen, mit und ohne gewaehlte
+    # Annahmestelle. Verschiedene Zahlen zeigen, dass kein Feld vertauscht ist.
+    def zaehlzeile(bericht):
+        t = release_text(K, "1", "a" * 40, "c" * 40, "2", W, [P0, P1], bericht, ("d" * 64, "e" * 64),
+                         "https://github.com", "o/r")
+        return [z for z in t.splitlines() if z.startswith("- Über alle")]
+    z = zaehlzeile(dict(b, fehler=7, stelle=1, fehler_stelle=2))
+    soll(z == ["- Über alle 1104 Stellen 7 Fehler bei 540 Treffern, an der gewählten Annahmestelle 1: 2 Fehler"
+               " bei 283 Treffern."], f"Release-Text mit Annahmestelle: {z}")
+    z = zaehlzeile(dict(ohne_stelle, fehler=7, treffer_stelle=0, fehler_stelle=0))
+    soll(z == ["- Über alle 1104 Stellen 7 Fehler bei 540 Treffern."], f"Release-Text ohne Annahmestelle: {z}")
 
     # Der Dienst auf 127.0.0.1: nur der Pfad mit genau k=K, begrenzt in der Zeit.
     def holen(port, pfad, methode="GET"):
