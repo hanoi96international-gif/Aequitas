@@ -4,12 +4,11 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 09.12.2026, 08:15 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
-(`018b5abe`, Testskripte, Quantengeld-Sitzung), #769 (`abd9cd17`, Kern, Zeile 43, Teil 1); am
-08.12.: #759 bis #762, #764, #765 (SHAs: Archive).
-Offen: #771 (Kern, Zeile 43, Teil 2: Stapel und Registrierung setzen Kopien der Konten ein; in
-`OFFEN.md` Zeile 43 erledigt und ein neuer Befund: die Registrierung überschreibt eine vorhandene
-Zeile). Prüfung angefragt bei `session_011TNNxDcDR67JxsZoSiznaL`, die schon #767 und #769 prüfte.
+Stand: 09.12.2026, 19:30 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
+(`018b5abe`, Testskripte), #769 (`abd9cd17`) und #771 (`ac481741`, Kern, Zeile 43, Teil 1 und 2);
+am 08.12.: #759 bis #762, #764, #765 (SHAs: Archive). Offen: kein PR der Kern-Sitzung; K1 und K2
+(unten) sind lokal fertig und im Sitzungszweig gesichert (Merge `-s ours` `b47af6a6`, Historie).
+Prüfsitzung der Kern-PRs: `session_011TNNxDcDR67JxsZoSiznaL` (prüfte #767, #769, #771).
 Kern-Sitzung: `session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig `claude/fehlerbehebung-fortsetzen-r18bu6`).
 Neben dem Kern offen: #770 (Testskripte und Prüfstand, aus der Quantengeld-Sitzung).
 
@@ -52,14 +51,25 @@ Neben dem Kern offen: #770 (Testskripte und Prüfstand, aus der Quantengeld-Sitz
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765), dazu Zeile 37 (#767) und
-Zeile 43, Teil 1 (#769). Je ein Kern-PR, in dieser Reihenfolge: Zeile 43, Teil 2 (#771), die
-kalten Konten (`OFFEN.md`, ein PR: `handleWirtschaftKonto` lädt ohne Sperre, die Ansichten von
-Quanten-W laden unter `RLock`, die Registrierung überschreibt eine vorhandene Zeile; neu 08. und
-09.12.), die vier Tests mit Lesern
-(`OFFEN.md`, neu 08.12.; im selben PR die Testkommentare, die `OFFEN.md` noch mit Zeilennummer
-nennen), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke
-aus #747, 5d, 3, 4, 6, 7, 8.
+`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765), Zeile 37 (#767), Zeile 43
+(#769, #771). Je ein Kern-PR, in dieser Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in
+`cs.accounts`; heute lädt der Knoten alle Konten, kalt wird eines erst ab 5 Mio.):
+
+- **K1** (`OFFEN.md` 50 und 51), Commit `8f45eb22`: Die Ansichten (`/api/wirtschaft/konto`,
+  Quanten-W) lesen ein kaltes Konto nur (`kontostandAnsichtLocked`, Frist 5 s, Lesefehler 503).
+  Kern +489/−38 (über dem Richtwert: beide Ansichten teilen den Leser), Gegenproben 13 von 13 rot.
+  PR: Cherry-Pick auf `main`; `OFFEN.md`: 50 und 51 erledigt, neue Zeilen zu K3,
+  `snapshotForRollback` und der Ansicht eines kalten abgefragten Kontos; Übergabe.
+- **K2** (52 und die neue Zeile zur Ansicht), `07c93f5d` und `fd16a186`: Die Registrierung nimmt
+  bei einer kalten Adresse mit Zeile den gesperrten Weg; `/api/wirtschaft/konto` liest ein kaltes
+  abgefragtes Konto ohne Sperre mit Frist, Lesefehler 503. Kern +359/−55, in `ci.yml` das
+  Race-Muster um `TestWirtschaftKonto_Kalt` ergänzt. Gegenproben 9 von 9 rot.
+- **K3** (neu): `quantenWAnnehmen` liest vor der Sperre über `umzugNullifierInhaberLocked` und
+  `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartet ohne Frist auf eine
+  Verbindung (neu beim Bau von K2). Fix: vor der Sperre über den Pool lesen, mit Frist.
+- Danach die vier Tests mit Lesern (`OFFEN.md` 49; im selben PR die Testkommentare, die `OFFEN.md`
+  mit Zeilennummer nennen, und `snapshotForRollback` in eine Testdatei), 46, 47 und 48, die
+  übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
