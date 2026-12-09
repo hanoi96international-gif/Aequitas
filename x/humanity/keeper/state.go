@@ -2554,7 +2554,8 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 
 // kontoAnsichtFrist begrenzt kontostandAnsichtLocked: das Warten auf eine
 // Verbindung aus dem Pool und die Abfrage zusammen. So lange haelt eine
-// Ansicht cs.mu hoechstens fuer das Lesen einer Zeile.
+// Ansicht cs.mu hoechstens fuer das Lesen einer Zeile. handleWirtschaftKonto
+// begrenzt damit auch das Lesen des abgefragten kalten Kontos (ohne Sperre).
 const kontoAnsichtFrist = 5 * time.Second
 
 // kontostandAnsichtLocked liest den Kontostand von addr fuer eine Ansicht.

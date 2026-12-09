@@ -146,16 +146,41 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 	jetzt := time.Now().Unix()
 	var stand, abgabeStand, lpWert float64
 	istMensch := false
-	func() {
+	rechne := func(acc *AccountState) { // unter cs.mu.RLock
+		stand = acc.Balance.Float()
+		istMensch = acc.IsHuman
+		abgabeStand = cs.umlaufStandLocked(acc, jetzt)
+		lpWert = cs.lpValueLockedAEQ(acc)
+	}
+	warm := func() bool {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
-		if acc, da := cs.accounts.Get(addr); da {
-			stand = acc.Balance.Float()
-			istMensch = acc.IsHuman
-			abgabeStand = cs.umlaufStandLocked(acc, jetzt)
-			lpWert = cs.lpValueLockedAEQ(acc)
+		acc, da := cs.accounts.Get(addr)
+		if da {
+			rechne(acc)
 		}
+		return da
 	}()
+	if !warm {
+		// Kalt: nur lesen, ohne cs.mu und ohne Einsetzen, hoechstens
+		// kontoAnsichtFrist lang; dann wie ein warmes Konto unter
+		// cs.mu.RLock rechnen. Ohne Zeile bleibt alles 0. Ist die Zeile
+		// nicht zu lesen, gibt es 503 statt Stand 0 und Art "frei".
+		ctx, abbruch := context.WithTimeout(r.Context(), kontoAnsichtFrist)
+		kalt, err := cs.kontoNurLesenCtx(ctx, addr)
+		abbruch()
+		if err != nil {
+			jsonError(w, "account data temporarily unavailable, please retry", http.StatusServiceUnavailable)
+			return
+		}
+		if kalt != nil {
+			func() {
+				cs.mu.RLock()
+				defer cs.mu.RUnlock()
+				rechne(kalt)
+			}()
+		}
+	}
 	art := cs.kontoartVon(addr, istMensch)
 	antwort := map[string]interface{}{
 		"adresse": addr, "art": art.String(), "guthaben": stand,
