@@ -2558,15 +2558,18 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 
 // kontoAnsichtFrist begrenzt kontostandVorLesen: das Warten auf eine
 // Verbindung aus dem Pool und die Abfrage zusammen. Gelesen wird ohne cs.mu;
-// die Frist bindet also nur die Goroutine der Anfrage, keine Sperre.
+// die Frist bindet also nur die Goroutine der Anfrage und so lange hoechstens
+// eine Verbindung, keine Sperre.
 const kontoAnsichtFrist = 5 * time.Second
 
 // kontostandVorab: der Stand eines Kontos, von kontostandVorLesen vor der
 // Sperre einer Ansicht gelesen (fuer kontostandAnsichtLocked).
 type kontostandVorab struct {
-	addr    string
-	stand   Decimal
-	gelesen bool // die Datenbank wurde gefragt; ohne Zeile ist stand 0
+	addr  string
+	stand Decimal
+	// gelesen: addr stand beim Vorlesen nicht im Speicher, und stand ist der
+	// Stand seiner Zeile (0 ohne Zeile oder ohne Datenbank).
+	gelesen bool
 }
 
 // errKontoNichtVorGelesen: Das Konto steht unter der Sperre nicht in
@@ -2578,9 +2581,9 @@ var errKontoNichtVorGelesen = errors.New("account was not read before the view t
 // (kontoImSpeicher, kurze cs.mu.RLock), liest es nichts. Sonst liest es ohne
 // Sperre (wie StateRoot last_ubi_at), ein Block wartet also nie darauf, nur
 // die Spalte balance der Zeile ueber den Pool (nie ueber cs.activeTx),
-// hoechstens kontoAnsichtFrist lang; ohne Zeile ist der Stand 0. Es setzt kein
-// Konto ein (das tut ensureAccountLoadedCtx, nur unter cs.mu.Lock()). Ein
-// Lesefehler kommt zurueck und aendert nichts.
+// hoechstens kontoAnsichtFrist lang; ohne Zeile oder ohne Datenbank ist der
+// Stand 0. Es setzt kein Konto ein (das tut ensureAccountLoadedCtx, nur unter
+// cs.mu.Lock()). Ein Lesefehler kommt zurueck und aendert nichts.
 func (cs *ChainState) kontostandVorLesen(ctx context.Context, addr string) (kontostandVorab, error) {
 	v := kontostandVorab{addr: addr}
 	if cs.kontoImSpeicher(addr) {

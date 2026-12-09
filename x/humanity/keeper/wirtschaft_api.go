@@ -204,15 +204,17 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 	}
 	wi.mu.Unlock()
 	if art != artSystem {
-		// Das Konto der Gruenderin eines Unternehmens: Steht es nicht im
-		// Speicher, liest kontostandVorLesen seinen Stand vor der Sperre, ohne
-		// cs.mu und mit Frist; eingesetzt wird es nicht. Unter cs.mu.RLock
-		// stehen der Satz des Gleichgewichts (cs.satzPlan) und die Konten
-		// (gruenderStandAnsichtLocked). Ist ein Stand nicht zu lesen, gibt es
-		// keinen Betrag statt eines falschen.
+		// Die Abgabe eines Unternehmens haengt nur vor dem Gleichgewicht und
+		// bei einem Stand ueber 0 am Stand seiner Gruenderin
+		// (umlaufBetragRohMit). Nur dann ruft die Ansicht kontostandVorLesen:
+		// Steht das Konto der Gruenderin nicht im Speicher, liest es ihren
+		// Stand vor der Sperre, ohne cs.mu und mit Frist; eingesetzt wird es
+		// nicht. Unter cs.mu.RLock stehen der Satz des Gleichgewichts
+		// (cs.satzPlan) und die Konten (gruenderStandAnsichtLocked). Ist ein
+		// Stand nicht zu lesen, gibt es keinen Betrag statt eines falschen.
 		var gruenderin kontostandVorab
 		var lesefehler error
-		if art == artUnternehmen {
+		if art == artUnternehmen && abgabeStand > 0 && !gleichgewichtAktiv(jetzt) {
 			if g := cs.gruenderVon(addr); g != "" {
 				gruenderin, lesefehler = cs.kontostandVorLesen(r.Context(), g)
 			}

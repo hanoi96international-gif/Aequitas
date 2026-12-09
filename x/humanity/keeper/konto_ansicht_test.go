@@ -55,8 +55,8 @@ func standImSpeicher(t *testing.T, cs *ChainState, addr string, stand float64) {
 	acc.Balance = NewDecimal(stand)
 }
 
-// wirtschaftKontoFragen ruft die Ansicht fuer addr: Status (-1, wenn die
-// Antwort kein JSON ist) und die angezeigte Abgabe.
+// wirtschaftKontoFragen ruft die Ansicht fuer addr: Status (-1, wenn eine
+// Antwort mit 200 kein JSON ist) und die angezeigte Abgabe.
 func wirtschaftKontoFragen(cs *ChainState, ctx context.Context, addr string) (int, float64) {
 	rec := httptest.NewRecorder()
 	(&APIServer{state: cs}).handleWirtschaftKonto(rec, httptest.NewRequest(http.MethodGet, "/api/wirtschaft/konto?adresse="+addr, nil).WithContext(ctx))
@@ -185,6 +185,33 @@ func TestWirtschaftKonto_KalteGruenderinNurGelesen_RealDB(t *testing.T) {
 	if ohne := abgabeMit(cs, firma, func(string) float64 { return 0 }); angezeigt != gesperrt || gesperrt == ohne {
 		t.Fatalf("Ansicht %v, gesperrter Weg %v, ohne Gruenderin %v", angezeigt, gesperrt, ohne)
 	}
+}
+
+// Vor dem Gleichgewicht und bei einem Stand ueber 0 fragt die Abgabe eines
+// Unternehmens nach seiner Gruenderin (umlaufBetragRohMit), sonst nicht. Dann
+// liest die Ansicht auch ihre Zeile nicht vor: Selbst bei einem Lesefehler
+// antwortet sie mit 200 und dem Betrag des gesperrten Wegs, nicht mit 503.
+func TestWirtschaftKonto_GruenderinNurWennGebraucht_RealDB(t *testing.T) {
+	cs, firma, gruenderin := kalteGruenderin(t, 0x5115)
+	nieGefragt := func(string) float64 {
+		t.Error("die Abgabe fragt nach der Gruenderin")
+		return 0
+	}
+	fragen := func(fall string) {
+		t.Helper()
+		code, angezeigt := wirtschaftKontoFragen(cs, abgebrochen(), firma)
+		if gesperrt := abgabeMit(cs, firma, nieGefragt); code != http.StatusOK || angezeigt != gesperrt {
+			t.Fatalf("%s: Antwort %d, Ansicht %v, gesperrter Weg %v", fall, code, angezeigt, gesperrt)
+		}
+		if imSpeicher(cs, gruenderin) || cs.kontoUnlesbar(gruenderin) {
+			t.Fatalf("%s: die Ansicht hat den Zustand geaendert", fall)
+		}
+	}
+	standImSpeicher(t, cs, firma, 0)
+	fragen("Stand 0")
+	standImSpeicher(t, cs, firma, 20_000)
+	gleichgewichtAn(t)
+	fragen("Gleichgewicht")
 }
 
 // Missbrauch mit vollem Pool: Die Ansicht wartet auf eine Verbindung fuer die
