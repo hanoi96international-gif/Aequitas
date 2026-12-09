@@ -9,7 +9,7 @@ WAECHTER="$PWD/.github/neustart/quanten-urteil-nicht-verpasst.sh"
 MAX=9223372036854775807
 REPO=$(sed -n 's/^\tquantenWUrteilAbUnix int64 = \([0-9]\{1,\}\)$/\1/p' x/humanity/keeper/quanten_w_urteil.go)
 [ -n "$REPO" ] || { echo "FEHLER: quantenWUrteilAbUnix nicht lesbar"; exit 1; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api" "$D/repo/x/humanity/keeper"
 # Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
 . scripts/testserver.sh

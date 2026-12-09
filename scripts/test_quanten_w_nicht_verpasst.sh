@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=$(sed -n 's/^\tquantenWAbUnix int64 = \([0-9]\{1,\}\)$/\1/p' x/humanity/keeper/quanten_w_kette.go)
 [ -n "$REPO" ] || { echo "FEHLER: quantenWAbUnix nicht lesbar"; exit 1; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
 # Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
 . scripts/testserver.sh

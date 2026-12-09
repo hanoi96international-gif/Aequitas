@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=$(sed -n 's/^const verifierRegisterAbUnix int64 = \([0-9]\{1,\}\)$/\1/p' x/humanity/keeper/verifier_register.go)
 [ -n "$REPO" ] || { echo "Stichtag schlafend -- nichts zu testen"; exit 0; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
 echo '{}' > "$D/api/status"
 # Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.

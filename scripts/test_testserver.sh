@@ -12,15 +12,21 @@
 #    erreichen.
 # 3. Startet er nicht, haengt er ohne Port oder steht keine Zahl in der
 #    Datei, bricht er mit eigener Meldung ab, innerhalb seiner Grenze von
-#    15 s, und beendet den Prozess des Servers.
+#    15 s, und beendet den Prozess des Servers. Eine Attrappe fuer curl
+#    antwortet dabei unter jedem Port wie ein fremder Server: Ein Start, der
+#    einer Antwort statt der Portdatei glaubt, gilt dann als gelungen, und der
+#    Fall wird rot.
 # 4. Kein Skript unter scripts/ waehlt wieder selbst einen Port.
+# 5. Scheitert schon mktemp im Testserver, bricht jedes Skript, das ihn
+#    startet, mit der Meldung ab, und seine Falle raeumt sein Verzeichnis auf,
+#    obwohl PID noch nicht gesetzt ist (set -u).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
 FREMD=''
 trap 'kill ${PID:-} $FREMD 2>/dev/null || true; rm -rf "$T"' EXIT
 . scripts/testserver.sh
-mkdir -p "$T/eigen/api" "$T/fremd" "$T/bin"
+mkdir -p "$T/eigen/api" "$T/fremd" "$T/bin" "$T/curl-bin" "$T/mktemp-bin"
 printf 'eigen' > "$T/eigen/marke"
 printf '{"ok":true}' > "$T/eigen/api/status"
 printf 'fremd' > "$T/fremd/marke"
@@ -70,8 +76,18 @@ echo "ok: Dateien, 404 fuer fehlende, nur unter 127.0.0.1"
 
 # 3. Startfehler. Die Attrappe fuer python3 meldet nie einen Port (leer) oder
 #    keine Zahl (kaputt) und schlaeft danach; sie schreibt ihre PID, damit sich
-#    pruefen laesst, dass der Abbruch sie beendet. timeout 60 macht aus einer
-#    Schleife ohne Grenze einen roten Fall statt eines haengenden Jobs.
+#    pruefen laesst, dass der Abbruch sie beendet. Die Attrappe fuer curl steht
+#    in allen drei Faellen vorn im PATH und meldet immer Erfolg, mit Code 200,
+#    wenn danach gefragt ist. timeout 60 macht aus einer Schleife ohne Grenze
+#    einen roten Fall statt eines haengenden Jobs.
+cat > "$T/curl-bin/curl" <<'SH'
+#!/bin/sh
+for a; do
+  case $a in *'%{http_code}'*) printf 200 ;; esac
+done
+exit 0
+SH
+chmod +x "$T/curl-bin/curl"
 cat > "$T/bin/python3" <<'SH'
 #!/bin/sh
 echo $$ > "$ATTRAPPE_PID"
@@ -86,7 +102,7 @@ abbruch() { # name verzeichnis fall(echt|leer|kaputt)
   local rc=0 out vorsatz='' ap
   [ "$3" = echt ] || vorsatz="$T/bin:"
   rm -f "$T/attrappe.pid"
-  out=$(FALL=$3 ATTRAPPE_PID="$T/attrappe.pid" PATH="$vorsatz$PATH" timeout 60 \
+  out=$(FALL=$3 ATTRAPPE_PID="$T/attrappe.pid" PATH="$T/curl-bin:$vorsatz$PATH" timeout 60 \
     bash -c '. scripts/testserver.sh; testserver_starten "$1"; echo "PORT=$PORT"' _ "$2" 2>/dev/null) || rc=$?
   if [ "$rc" != 1 ] || [ "$out" != "FEHLER: Testserver startet nicht" ]; then
     echo "FEHLER: $1 -> rc=$rc, Ausgabe: $out"; exit 1
@@ -108,10 +124,46 @@ abbruch "Verzeichnis fehlt" "$T/fehlt" echt
 abbruch "Server meldet keinen Port" "$T/eigen" leer
 abbruch "keine Zahl als Port" "$T/eigen" kaputt
 
-# 4. Kein Skript waehlt selbst einen Port (Zufallsport oder python3 -m http.server).
-#    Geprueft wird Code vor einem #, Kommentare duerfen beides nennen; dieses
-#    Skript rechnet den alten Port in Fall 1 absichtlich aus.
-if grep -n -E '^[^#]*(RANDOM *%|-m +http\.server)' scripts/*.sh | grep -v '^scripts/test_testserver\.sh:'; then
+# 4. Kein Skript waehlt selbst einen Port (Zufallsport per RANDOM oder shuf,
+#    python3 -m http.server). Geprueft wird Code vor einem #, Kommentare
+#    duerfen alles nennen; dieses Skript rechnet den alten Port in Fall 1
+#    absichtlich aus.
+if grep -n -E '^[^#]*(RANDOM *%|\bshuf\b|-m *http\.server)' scripts/*.sh | grep -v '^scripts/test_testserver\.sh:'; then
   echo "FEHLER: Skript oben waehlt selbst einen Port; scripts/testserver.sh benutzen"; exit 1
 fi
 echo "ok: kein Skript waehlt selbst einen Port"
+
+# 5. mktemp scheitert im Testserver. Die Attrappe legt beim ersten Aufruf das
+#    Verzeichnis des Skripts mit dem echten mktemp an, merkt es sich und
+#    scheitert bei jedem weiteren Aufruf. Danach muss das Skript mit der
+#    Meldung enden, ohne Ausgabe auf stderr, und das Verzeichnis muss weg sein.
+cat > "$T/mktemp-bin/mktemp" <<'SH'
+#!/bin/sh
+[ -e "$MKTEMP_ERSTES" ] && exit 1
+d=$("$ECHT_MKTEMP" "$@") || exit 1
+echo "$d" > "$MKTEMP_ERSTES"
+echo "$d"
+SH
+chmod +x "$T/mktemp-bin/mktemp"
+echt_mktemp=$(command -v mktemp)
+n=0
+for s in $(grep -l '^testserver_starten "' scripts/*.sh | grep -v '^scripts/test_testserver\.sh$'); do
+  rm -f "$T/erstes" "$T/stderr"
+  rc=0
+  out=$(MKTEMP_ERSTES="$T/erstes" ECHT_MKTEMP="$echt_mktemp" PATH="$T/mktemp-bin:$PATH" \
+    timeout 60 bash "$s" 2>"$T/stderr") || rc=$?
+  d=$(cat "$T/erstes" 2>/dev/null || true)
+  rest=''
+  if [ -z "$d" ]; then
+    rest='kein Verzeichnis per mktemp angelegt'
+  elif [ -e "$d" ]; then
+    rest='Verzeichnis bleibt liegen'
+    rm -rf "$d"
+  fi
+  if [ "$rc" != 1 ] || [ "$out" != "FEHLER: Testserver startet nicht" ] || [ -s "$T/stderr" ] || [ -n "$rest" ]; then
+    echo "FEHLER: $s bei gescheitertem mktemp -> rc=$rc, Ausgabe: $out, stderr: $(head -c 200 "$T/stderr"), ${rest:-aufgeraeumt}"; exit 1
+  fi
+  n=$((n + 1))
+done
+[ "$n" -ge 24 ] || { echo "FEHLER: nur $n Skripte starten den Testserver, erwartet mindestens 24"; exit 1; }
+echo "ok: $n Skripte enden bei gescheitertem mktemp mit der Meldung und raeumen auf"

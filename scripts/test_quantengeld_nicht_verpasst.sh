@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=$(sed -n 's/^\tquantenGeldAbUnix int64 = \([0-9]\{1,\}\)$/\1/p' x/humanity/keeper/quanten_geld.go)
 [ -n "$REPO" ] || { echo "FEHLER: quantenGeldAbUnix nicht lesbar"; exit 1; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
 # Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
 . scripts/testserver.sh

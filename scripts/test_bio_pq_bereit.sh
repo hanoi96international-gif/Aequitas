@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SKRIPT="$PWD/.github/neustart/bio-pq-bereit.sh"
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/web/api" "$D/repo"
 # Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
 . scripts/testserver.sh

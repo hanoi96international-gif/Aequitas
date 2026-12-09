@@ -2,9 +2,13 @@
 # Wird eingelesen, nicht ausgefuehrt:
 #
 #   cd "$(dirname "$0")/.."
-#   D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+#   D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 #   . scripts/testserver.sh
 #   testserver_starten "$D"
+#
+# Bricht das Skript ab, bevor der Server laeuft (etwa wenn hier mktemp
+# scheitert), ist PID nicht gesetzt. Mit ${PID:-} raeumt die Falle dann unter
+# set -u trotzdem auf; `kill` ohne Argument scheitert still.
 #
 # testserver_starten VERZEICHNIS liefert VERZEICHNIS per HTTP aus wie
 # `python3 -m http.server`: Dateien darunter mit 200, fehlende mit 404. Der
