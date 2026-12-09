@@ -186,9 +186,9 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		}
 	}
 	// MUST run before TryLockAddrs below, never after — see
-	// transferConcurrent's own comment: it internally Ranges over every
-	// shard, which would self-deadlock against shards this call is about
-	// to hold via TryLockAddrs (Go's sync.Mutex is not reentrant).
+	// transferConcurrent's own comment: Ohne cs.useDB laeuft es mit Range
+	// ueber jeden Shard und bliebe an den Shards haengen, die dieser Aufruf
+	// dann ueber TryLockAddrs haelt (sync.Mutex ist nicht reentrant).
 	capAmt, hasCapAmt := cs.wealthCapAmountLocked()
 
 	// TryLockAddrs, not LockAddrs: never block on a contended shard — bail
@@ -208,8 +208,9 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
 	defer w.neustartBeiAbbruch()
 
-	// Mutate scratch COPIES, never the live accounts, until every DB write
-	// and the commit itself have succeeded — mirrors transferConcurrent's
+	// Mutate scratch COPIES, never the live accounts; only after every DB
+	// write and the commit itself have succeeded do the copies replace them
+	// in cs.accounts (publish below) — mirrors transferConcurrent's
 	// own fromScratch/toScratch pattern, generalized to every touched
 	// address in the batch. leafBefore records each account's pre-call
 	// leafHash so a later DB failure can precisely undo whichever
@@ -235,11 +236,11 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	for i, req := range batch {
 		fromAcc := scratch[req.from]
 		toAcc := scratch[req.to]
-		// First (and only) point where either account's fields are
-		// actually read: every touched shard is locked here, so these
-		// reads are synchronized against every possible concurrent
-		// writer, not just this call's own earlier existence pre-check —
-		// same reasoning as transferConcurrent's own equivalent comment.
+		// Gelesen werden hier die Kopien aus scratch. Die Konten selbst las
+		// die Schleife oben erst nach TryLockAddrs, mit jedem beruehrten
+		// Shard gesperrt, also gegen jeden anderen Schreiber dieser Konten
+		// geordnet; die Existenzpruefung davor las nur, ob es sie gibt.
+		// Dieselbe Ueberlegung wie in transferConcurrent.
 		if effectiveBalance(fromAcc) != fromAcc.Balance || effectiveBalance(toAcc) != toAcc.Balance {
 			return false // demurrage would settle somewhere in the batch -- bail, nothing touched yet
 		}
@@ -341,13 +342,15 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		return true
 	}
 
-	// Commit succeeded — publish every touched account's scratch copy to
-	// the live object. Still holding every shard lock (unlock() deferred
-	// above), so this is atomic from every other goroutine's perspective:
-	// nobody can observe a live account mid-update.
+	// Commit succeeded — publish: die Kopie jedes beruehrten Kontos ersetzt
+	// das alte in cs.accounts (SetLocked), die alten bleiben, wie sie sind.
+	// Noch unter allen Shard-Sperren (unlock() steht oben im defer): Wer eine
+	// davon nimmt, sieht die neuen Konten. Ein Leser unter cs.mu.RLock ohne
+	// Shard-Sperre (readAccount) liest das alte oder das neue Konto, jedes
+	// vollstaendig; geschrieben wird keines, das er halten kann (siehe das
+	// Feld accounts in state.go).
 	for addr, acc := range scratch {
-		live, _ := cs.accounts.GetLocked(addr)
-		*live = *acc
+		cs.accounts.SetLocked(addr, acc)
 	}
 
 	touchedAddrs := make([]string, 0, len(touched)+4)

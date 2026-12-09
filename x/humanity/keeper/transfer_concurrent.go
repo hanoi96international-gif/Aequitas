@@ -100,13 +100,10 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 	// Pre-check phase: existence only, via plain Get() (self-locking per
 	// call, released immediately -- no shard lock held once it returns).
 	// Deliberately does NOT read anything through the returned
-	// *AccountState pointer, only the comma-ok bool. Dieser Pfad und
-	// transferConcurrentWALGesperrt aendern kein Konto, das in cs.accounts
-	// steht; sie setzen beim Veroeffentlichen Kopien ein (SetLocked, unten).
-	// processTransferBatchConcurrent und registerHumanConcurrent schreiben
-	// Konten noch an Ort und Stelle, unter der Shard-Sperre (siehe das Feld
-	// accounts in state.go). Ein Feld hier zu lesen, ohne die Shard-Sperre,
-	// waere gegen sie ein Datenwettlauf und koennte gegen jeden Schnellpfad
+	// *AccountState pointer, only the comma-ok bool. Kein Schnellpfad
+	// aendert ein Konto, das in cs.accounts steht; jeder setzt beim
+	// Veroeffentlichen eine Kopie ein (SetLocked, siehe das Feld accounts in
+	// state.go). Ein Feld hier ohne die Shard-Sperre zu lesen, koennte also
 	// ein Konto lesen, das gleich danach ersetzt wird. Jedes Feld wird
 	// deshalb erst nach TryLockAddrs ueber GetLocked gelesen: Dann ist es
 	// das aktuelle Konto, und bis unlock() aendert oder ersetzt es niemand.
