@@ -50,16 +50,23 @@ var quantenWStandZwischen struct {
 }
 
 // quantenWStandRechnen zaehlt das Register (unter RLock, wie quantenWNoteAnsicht).
+// nil heisst: Der Stand des Topfs ist gerade nicht zu lesen
+// (quantenWMikroAnsichtLocked); dann gibt es keine Antwort statt einer
+// falschen.
 func (cs *ChainState) quantenWStandRechnen(ctx context.Context, jetzt time.Time) *quantenWStandAntwort {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 	reg := cs.quantenWJetzt()
+	topf, err := cs.quantenWMikroAnsichtLocked(ctx, quantenWTopfAddr)
+	if err != nil {
+		return nil
+	}
 	a := &quantenWStandAntwort{
 		Aktiv:     quantenWAktiv(jetzt.Unix()),
 		NotenW:    len(reg.Noten),
 		TokenS:    len(reg.Token),
 		Beendet:   len(reg.Tote),
-		TopfMikro: cs.quantenWMikroLocked(ctx, quantenWTopfAddr),
+		TopfMikro: topf,
 		Zuletzt:   []quantenWStandEnde{},
 		Stand:     jetzt.Unix(),
 	}
@@ -95,6 +102,8 @@ func (cs *ChainState) quantenWStandRechnen(ctx context.Context, jetzt time.Time)
 }
 
 // quantenWStand: die zwischengespeicherte Antwort, hoechstens quantenWStandFrische alt.
+// Ist der Topf nicht zu lesen, gibt es nil, und die naechste Anfrage rechnet
+// neu (nil wird nie aus dem Zwischenspeicher geliefert).
 func (cs *ChainState) quantenWStand(ctx context.Context, jetzt time.Time) *quantenWStandAntwort {
 	z := &quantenWStandZwischen
 	z.Lock()
@@ -114,5 +123,10 @@ func (a *APIServer) handleQuantenWStand(w http.ResponseWriter, r *http.Request) 
 		jsonError(w, "GET only", http.StatusMethodNotAllowed)
 		return
 	}
-	json.NewEncoder(w).Encode(a.state.quantenWStand(r.Context(), time.Now()))
+	antwort := a.state.quantenWStand(r.Context(), time.Now())
+	if antwort == nil {
+		jsonError(w, "status temporarily unavailable, please retry", http.StatusServiceUnavailable)
+		return
+	}
+	json.NewEncoder(w).Encode(antwort)
 }
