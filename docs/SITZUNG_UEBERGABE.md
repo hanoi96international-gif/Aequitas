@@ -4,14 +4,12 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 09.12.2026, 21:00 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
+Stand: 09.12.2026, 21:20 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
 (`018b5abe`, Testskripte), #769 (`abd9cd17`) und #771 (`ac481741`, Kern, Zeile 43, Teil 1 und 2);
-am 08.12.: #759 bis #762, #764, #765 (SHAs: Archive). Offen: #772 (Kern, K1a unten).
-Kern-Sitzung seit 09.12., 20:23 UTC: `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig
-`claude/wizardly-faraday-qlju7h`). Sie übernahm von `session_011TNNxAyT2iAxMCKMc2yzTZ`; deren
-Zweig `claude/fehlerbehebung-fortsetzen-r18bu6` hält K1 und K2 (Merge `-s ours` `b47af6a6`).
-Prüfsitzung der Kern-PRs bis #771: `session_011TNNxDcDR67JxsZoSiznaL` (für `get_session` hier
-„not found“); ab #772 eine neue, im PR genannt.
+am 08.12.: #759 bis #762, #764, #765 (SHAs: Archive). Offen: #772 (Kern, K1a unten). Kern-Sitzung
+seit 09.12., 20:23 UTC: `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig `claude/wizardly-faraday-qlju7h`),
+davor `session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig `claude/fehlerbehebung-fortsetzen-r18bu6` hält
+K1 und K2, Merge `-s ours` `b47af6a6`). Prüfsitzung ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`.
 Neben dem Kern offen (Quantengeld-Sitzung): #770 (Testskripte und Prüfstand; Nachprüfung am Kopf
 `a586cb75`: zwei niedrige Befunde offen) und App #174 (iOS-Schlüsselbund); gemergt: App #172, #173.
 
@@ -58,14 +56,14 @@ Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06
 (#769, #771). Je ein Kern-PR, in dieser Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in
 `cs.accounts`; heute lädt der Knoten alle Konten, kalt wird eines erst ab 5 Mio.):
 
-- **K1** (Commit `8f45eb22`, Kern +489/−38) ist am 09.12. nach den Zeilen von `OFFEN.md` geteilt,
-  damit jeder Kern-PR bei etwa 400 Zeilen bleibt. **K1a** (#772, Zeile 50): `kontostandAnsichtLocked`
-  (Frist 5 s, Lesefehler 503) und `/api/wirtschaft/konto`; im PR dazu die neuen Zeilen 53 bis 56.
-  **K1b** (Zeile 51): die Ansichten von Quanten-W aus `8f45eb22`, mit ihrem Test.
-- **K2** (52 und 55), `07c93f5d` und `fd16a186`: Die Registrierung nimmt
-  bei einer kalten Adresse mit Zeile den gesperrten Weg; `/api/wirtschaft/konto` liest ein kaltes
-  abgefragtes Konto ohne Sperre mit Frist, Lesefehler 503. Kern +359/−55, in `ci.yml` das
-  Race-Muster um `TestWirtschaftKonto_Kalt` ergänzt. Gegenproben 9 von 9 rot.
+- **K1** (`8f45eb22`, Kern +489/−38) ist am 09.12. nach den Zeilen von `OFFEN.md` geteilt (je
+  Kern-PR etwa 400 Zeilen). **K1a** (#772, Zeile 50): `/api/wirtschaft/konto` liest die Zeile einer
+  kalten Gründerin vor der Sperre (`kontostandVorLesen`, ohne `cs.mu`, Frist 5 s, Lesefehler 503),
+  dazu die neuen Zeilen 53 bis 56. **K1b** (Zeile 51): die Ansichten von Quanten-W aus `8f45eb22`,
+  mit Test, umgestellt auf das Vorlesen aus K1a (Prüfung von #772, N1).
+- **K2** (52 und 55), `07c93f5d` und `fd16a186`: Die Registrierung nimmt bei einer kalten Adresse
+  mit Zeile den gesperrten Weg; `/api/wirtschaft/konto` liest ein kaltes abgefragtes Konto ohne
+  Sperre mit Frist, Lesefehler 503. Kern +359/−55; `ci.yml`: Race-Muster `TestWirtschaftKonto_Kalt`.
 - **K3** (53 und 56): `quantenWAnnehmen` liest vor der Sperre über `umzugNullifierInhaberLocked` und
   `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartet ohne Frist auf eine
   Verbindung (neu beim Bau von K2). Fix: vor der Sperre über den Pool lesen, mit Frist.
