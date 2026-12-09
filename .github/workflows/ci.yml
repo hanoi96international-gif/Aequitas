@@ -465,6 +465,20 @@ jobs:
   # place it can run at all.
   race:
     runs-on: ubuntu-latest
+    # Postgres nur fuer den zweiten Schritt (Schnellpfade mit Datenbank); der
+    # erste Schritt setzt keine DATABASE_URL und laeuft ohne.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -476,6 +490,42 @@ jobs:
       # in einem gesunden Test (ubi_chunked_test.go) -- rot ohne Befund. Ein
       # Test, der wirklich haengt, faellt auch mit 30 Minuten auf.
       - run: go test -race -timeout 30m ./x/humanity/...
+      # Schnellpfade unter -race mit Datenbank. Ohne Datenbank ueberspringen
+      # sich ihre Tests (AEQUITAS_TPS_BENCH, DATABASE_URL), und der Job
+      # db-tests laeuft ohne -race. Bis hierher lief also kein Leser unter
+      # -race neben einem Schnellpfad (OFFEN.md, Eintrag „Leser unter
+      # cs.mu.RLock lesen die Felder eines Kontos ohne die Sperre seines
+      # Shards“). Hier laufen die Tests der Schnellpfade und des WAL mit
+      # Postgres unter -race, dazu die Leser aus
+      # konto_veroeffentlichung_test.go. Rot, wenn go test rot ist (auch bei
+      # einem gemeldeten Wettlauf), wenn das Ergebnis aus dem Test-Cache kam,
+      # wenn kein Test lief oder wenn sich einer uebersprang.
+      - name: Schnellpfade unter -race mit Datenbank
+        env:
+          ADMIN_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+          DATABASE_URL: "postgres://postgres:postgres@localhost:5432/aeq_race?sslmode=disable"
+          AEQUITAS_DB_B: "postgres://postgres:postgres@localhost:5432/aeq_race_b?sslmode=disable"
+          AEQUITAS_TPS_BENCH: "1"
+        run: |
+          set -euo pipefail
+          for d in aeq_race aeq_race_b; do
+            psql "$ADMIN_URL" -c "CREATE DATABASE ${d};" >/dev/null
+          done
+          go test -race -count=1 -timeout 20m -v ./x/humanity/keeper/ \
+            -run 'TestKontoVeroeffentlichung_|TestTransferConcurrent|TestProcessTransferBatchConcurrent|TestRegisterHumanConcurrent|TestTransferWAL|TestWAL' \
+            2>&1 | tee race_db.txt
+          if grep -qE '^ok .*\(cached\)' race_db.txt; then
+            echo "::error title=race::Ergebnis aus dem Test-Cache, die Tests liefen nicht"
+            exit 1
+          fi
+          if ! grep -qE '^--- PASS' race_db.txt; then
+            echo "::error title=race::Kein Test lief -- das Muster oder die Datenbank stimmt nicht"
+            exit 1
+          fi
+          if grep -qE -- '--- SKIP' race_db.txt; then
+            grep -E -- '--- SKIP' race_db.txt | sed 's/^ *//' | while read -r z; do echo "::error title=race::${z}"; done
+            exit 1
+          fi
 
   # Stufe 4 (docs/SKALIERUNG_DEZENTRAL.md): Forschungsprototyp eines
   # Gueltigkeitsbeweises. Eigenes Go-Modul (gnark hebt gnark-crypto auf eine
