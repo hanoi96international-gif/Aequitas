@@ -9,8 +9,9 @@ import (
 	"time"
 )
 
-// transferConcurrent und transferConcurrentWALGesperrt (ueber
-// transferConcurrentWAL) halten cs.mu nur zum Lesen und die Shard-Sperren
+// Die Schnellpfade transferConcurrent, transferConcurrentWALGesperrt (ueber
+// transferConcurrentWAL), processTransferBatchConcurrent und
+// registerHumanConcurrent halten cs.mu nur zum Lesen und die Shard-Sperren
 // ihrer Adressen. Sie aendern kein Konto, das in cs.accounts steht: Sie setzen
 // eine geaenderte Kopie mit SetLocked ein (siehe das Feld accounts in
 // state.go). Ein Leser unter cs.mu.RLock ohne Shard-Sperre
@@ -61,6 +62,20 @@ func altesKontoUnveraendert(t *testing.T, cs *ChainState, addr string, vorher ko
 	return jetzt.inhalt
 }
 
+// seedNichtMensch legt ein Konto ohne IsHuman an, wie
+// TestRegisterHumanConcurrent_EligibleWarmRegistrationSucceeds (warm, schon
+// mit Guthaben, noch nicht registriert).
+func seedNichtMensch(t *testing.T, cs *ChainState, addr string, balance float64) {
+	t.Helper()
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	acc := &AccountState{Address: addr, Balance: NewDecimal(balance)}
+	if err := cs.saveAccountToDB(acc); err != nil {
+		t.Fatalf("seed %s: %v", addr, err)
+	}
+	cs.accounts.Set(addr, acc)
+}
+
 func TestKontoVeroeffentlichung_UeberweisungLaesstAltesKontoStehen_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	from, to := distTestAddr(0x4301), distTestAddr(0x4302)
@@ -76,6 +91,54 @@ func TestKontoVeroeffentlichung_UeberweisungLaesstAltesKontoStehen_RealDB(t *tes
 	neuTo := altesKontoUnveraendert(t, cs, to, vorTo)
 	if neuFrom.Balance.Float() != nachGebuehr(100, 30) || neuTo.Balance.Float() != 30 {
 		t.Errorf("neue Kontostaende %v und %v, erwartet %v und 30", neuFrom.Balance.Float(), neuTo.Balance.Float(), nachGebuehr(100, 30))
+	}
+	summenWieNeuBerechnet(t, cs)
+}
+
+func TestKontoVeroeffentlichung_StapelLaesstAltesKontoStehen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	const n = 3
+	vorher := make(map[string]kontoStand, 2*n)
+	batch := make([]*transferBatchRequest, n)
+	for i := 0; i < n; i++ {
+		from, to := distTestAddr(0x4310+2*i), distTestAddr(0x4311+2*i)
+		seedConcurrentTestAccount(t, cs, from, 100, time.Now().Unix())
+		seedConcurrentTestAccount(t, cs, to, 0, time.Now().Unix())
+		vorher[from], vorher[to] = kontoStandVon(t, cs, from), kontoStandVon(t, cs, to)
+		batch[i] = newBatchRequest(from, to, 30, fmt.Sprintf("0xveroeffstapel%d", i))
+	}
+
+	if !cs.processTransferBatchConcurrent(batch) {
+		t.Fatal("Vorbedingung: der Schnellpfad lief nicht (handled=false)")
+	}
+	for i, req := range batch {
+		if res := <-req.result; res.err != nil {
+			t.Fatalf("Stapelglied %d: %v", i, res.err)
+		}
+	}
+	for _, req := range batch {
+		neuFrom := altesKontoUnveraendert(t, cs, req.from, vorher[req.from])
+		neuTo := altesKontoUnveraendert(t, cs, req.to, vorher[req.to])
+		if neuFrom.Balance.Float() != nachGebuehr(100, 30) || neuTo.Balance.Float() != 30 {
+			t.Errorf("%s -> %s: neue Kontostaende %v und %v, erwartet %v und 30", req.from, req.to, neuFrom.Balance.Float(), neuTo.Balance.Float(), nachGebuehr(100, 30))
+		}
+	}
+	summenWieNeuBerechnet(t, cs)
+}
+
+func TestKontoVeroeffentlichung_RegistrierungLaesstAltesKontoStehen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	addr := distTestAddr(0x4320)
+	seedNichtMensch(t, cs, addr, 50)
+	vor := kontoStandVon(t, cs, addr)
+
+	applied, err := cs.registerHumanConcurrent(addr, Transaction{Type: "register_human", Wallet: addr, TxHash: "0xveroeffreg4320"})
+	if !applied || err != nil {
+		t.Fatalf("Vorbedingung: der Schnellpfad lief nicht (applied=%v, err=%v)", applied, err)
+	}
+	neu := altesKontoUnveraendert(t, cs, addr, vor)
+	if !neu.IsHuman || neu.Balance.Float() != 1050 {
+		t.Errorf("neues Konto: IsHuman=%v, Kontostand %v; erwartet true und 1050", neu.IsHuman, neu.Balance.Float())
 	}
 	summenWieNeuBerechnet(t, cs)
 }
@@ -225,6 +288,66 @@ func TestKontoVeroeffentlichung_LeserNebenUeberweisungen_RealDB(t *testing.T) {
 	})
 	if angenommen == 0 {
 		t.Fatal("Testaufbau: keine Ueberweisung lief ueber transferConcurrent")
+	}
+	summenWieNeuBerechnet(t, cs)
+}
+
+func TestKontoVeroeffentlichung_LeserNebenStapeln_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	const n = 8
+	von, an := make([]string, n), make([]string, n)
+	var alle []string
+	for i := 0; i < n; i++ {
+		von[i], an[i] = distTestAddr(0x4350+2*i), distTestAddr(0x4351+2*i)
+		seedConcurrentTestAccount(t, cs, von[i], 1000, time.Now().Unix())
+		seedConcurrentTestAccount(t, cs, an[i], 0, time.Now().Unix())
+		alle = append(alle, von[i], an[i])
+	}
+	var gestapelt int
+	leserNeben(t, cs, alle, func() {
+		for r := 0; r < 6; r++ {
+			batch := make([]*transferBatchRequest, n)
+			for i := range batch {
+				batch[i] = newBatchRequest(von[i], an[i], 10, fmt.Sprintf("0xveroeffstapel%d_%02d", r, i))
+			}
+			if !cs.processTransferBatchConcurrent(batch) {
+				continue
+			}
+			for i, req := range batch {
+				if res := <-req.result; res.err != nil {
+					t.Fatalf("Stapel %d, Glied %d: %v", r, i, res.err)
+				}
+			}
+			gestapelt++
+		}
+	})
+	if gestapelt == 0 {
+		t.Fatal("Testaufbau: kein Stapel lief ueber processTransferBatchConcurrent")
+	}
+	summenWieNeuBerechnet(t, cs)
+}
+
+func TestKontoVeroeffentlichung_LeserNebenRegistrierungen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	menschen := make([]string, 16)
+	for i := range menschen {
+		menschen[i] = distTestAddr(0x4370 + i)
+		seedNichtMensch(t, cs, menschen[i], 5)
+	}
+	var registriert int
+	leserNeben(t, cs, menschen, func() {
+		for i, w := range menschen {
+			ok, err := cs.registerHumanConcurrent(w, Transaction{Type: "register_human", Wallet: w, TxHash: fmt.Sprintf("0xveroeffreg%02d", i)})
+			if err != nil {
+				t.Fatalf("Registrierung %d: %v", i, err)
+			}
+			if ok {
+				registriert++
+			}
+		}
+	})
+	if registriert == 0 {
+		t.Fatal("Testaufbau: keine Registrierung lief ueber registerHumanConcurrent")
 	}
 	summenWieNeuBerechnet(t, cs)
 }

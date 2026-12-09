@@ -322,22 +322,21 @@ type ChainState struct {
 	// accounts is a *shardedAccounts (see sharded_accounts.go /
 	// SCALING_ARCHITECTURE.md Phase 2) rather than a plain map.
 	//
-	// Wer ein Konto aendert (OFFEN.md, Eintrag „Leser unter cs.mu.RLock
-	// lesen die Felder eines Kontos ohne die Sperre seines Shards“):
+	// Wer ein Konto aendert:
 	//   - Unter cs.mu.Lock() an Ort und Stelle, ohne Shard-Sperre.
-	//   - transferConcurrent und transferConcurrentWALGesperrt halten cs.mu
-	//     nur zum Lesen und die Shard-Sperren ihrer Adressen. Sie aendern
-	//     kein Konto, das hier steht: Sie aendern eine Kopie und setzen sie
-	//     mit SetLocked ein, unter der Shard-Sperre.
-	//   - processTransferBatchConcurrent und registerHumanConcurrent halten
-	//     ebenso nur cs.mu.RLock und die Shard-Sperren, schreiben das Konto
-	//     aber noch an Ort und Stelle (dafuer ist der Eintrag noch offen).
+	//   - transferConcurrent, transferConcurrentWALGesperrt,
+	//     processTransferBatchConcurrent und registerHumanConcurrent halten
+	//     cs.mu nur zum Lesen und die Shard-Sperren ihrer Adressen. Sie
+	//     aendern kein Konto, das hier steht: Sie aendern eine Kopie und
+	//     setzen sie mit SetLocked ein, unter der Shard-Sperre.
 	// Wer cs.mu zum Lesen haelt und die Felder eines Kontos ohne Shard-Sperre
-	// liest (readAccount), sieht nach den ersten beiden Wegen das alte oder
-	// das neue Konto, jedes vollstaendig; neben den beiden anderen kann er
-	// noch alten und neuen Stand gemischt lesen. Ein neuer Weg unter
-	// cs.mu.RLock, der Konten aendert, muss es wie die ersten beiden machen
-	// (Test: konto_veroeffentlichung_test.go).
+	// liest (readAccount), sieht deshalb das alte oder das neue Konto, jedes
+	// vollstaendig. Ein neuer Weg unter cs.mu.RLock, der Konten aendert, muss
+	// es ebenso machen (Test: konto_veroeffentlichung_test.go).
+	//
+	// Ein Konto laden (ensureAccountLoadedCtx) setzt eines ein, das noch
+	// nicht hier steht. Ohne cs.mu.Lock() tun das noch zwei Wege (OFFEN.md,
+	// Eintraege zu handleWirtschaftKonto und zu den Ansichten von Quanten-W).
 	accounts *shardedAccounts
 	pool     *PoolState
 	db       *sql.DB
