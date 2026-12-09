@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 WACHE="$PWD/.github/neustart/quantengeld-mindest-pruefer.sh"
 REPO=$(sed -n 's/^\tquantenFreischaltungMindestPruefer = \([0-9]\{1,3\}\)$/\1/p' x/humanity/keeper/quanten_geld.go)
 [ -n "$REPO" ] || { echo "FEHLER: quantenFreischaltungMindestPruefer nicht lesbar"; exit 1; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
 # Der Server bindet Port 0: Das System gibt einen freien Port, und der Server
 # schreibt ihn erst nach dem Binden nach $D/port. Ein fest oder zufaellig

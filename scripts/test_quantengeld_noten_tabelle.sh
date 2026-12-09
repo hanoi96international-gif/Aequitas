@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 WACHE="$PWD/.github/neustart/quantengeld-noten-tabelle.sh"
 grep -q '"noten_tabelle": true' x/humanity/keeper/quanten_geld.go || { echo "FEHLER: der Knoten meldet noten_tabelle nicht"; exit 1; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
 # Der Server bindet Port 0: Das System gibt einen freien Port, und der Server
 # schreibt ihn erst nach dem Binden nach $D/port. Ein fest oder zufaellig

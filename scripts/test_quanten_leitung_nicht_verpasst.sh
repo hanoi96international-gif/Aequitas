@@ -11,7 +11,7 @@ ECHT=$(sed -n 's/^var quantenLeitungAbUnix int64 = \([0-9]*\)$/\1/p' x/humanity/
 MAX=9223372036854775807
 # PID ist erst gesetzt, wenn der Server laeuft; ${PID:-} haelt set -u im Trap
 # ruhig, damit das Verzeichnis auch bei einem frueheren Abbruch wegkommt.
-D=$(mktemp -d); trap 'if [ -n "${PID:-}" ]; then kill "$PID" 2>/dev/null || true; fi; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api" "$D/repo/x/humanity/keeper"
 # Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
 . scripts/testserver.sh

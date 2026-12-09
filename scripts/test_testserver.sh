@@ -19,7 +19,8 @@
 # 4. Kein Skript unter scripts/ waehlt wieder selbst einen Port.
 # 5. Scheitert schon mktemp im Testserver, bricht jedes Skript, das ihn
 #    startet, mit der Meldung ab, und seine Falle raeumt sein Verzeichnis auf,
-#    obwohl PID noch nicht gesetzt ist (set -u).
+#    obwohl PID noch nicht gesetzt ist (set -u). Jede Falle unter scripts/,
+#    die PID beendet, schreibt dafuer ${PID:-}.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T=$(mktemp -d)
@@ -166,4 +167,8 @@ for s in $(grep -l '^testserver_starten "' scripts/*.sh | grep -v '^scripts/test
   n=$((n + 1))
 done
 [ "$n" -ge 24 ] || { echo "FEHLER: nur $n Skripte starten den Testserver, erwartet mindestens 24"; exit 1; }
-echo "ok: $n Skripte enden bei gescheitertem mktemp mit der Meldung und raeumen auf"
+# Auch Skripte mit eigenem Server: Bis PID gesetzt ist, kann etwas scheitern.
+if grep -n -E '^[^#]*trap .*[$]PID\b' scripts/*.sh; then
+  echo "FEHLER: Falle oben beendet \$PID ohne Vorgabe; \${PID:-} schreiben"; exit 1
+fi
+echo "ok: $n Skripte enden bei gescheitertem mktemp mit der Meldung und raeumen auf; jede Falle schreibt \${PID:-}"
