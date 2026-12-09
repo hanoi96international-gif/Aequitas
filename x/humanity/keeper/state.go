@@ -335,13 +335,13 @@ type ChainState struct {
 	// es ebenso machen (Test: konto_veroeffentlichung_test.go).
 	//
 	// Ein Konto laden (ensureAccountLoadedCtx) setzt eines ein, das noch
-	// nicht hier steht, und braucht cs.mu.Lock(). Die Ansicht
-	// /api/wirtschaft/konto liest ein solches Konto vor ihrer Sperre mit
-	// kontostandVorLesen aus der Datenbank, ohne cs.mu, und setzt es nicht
-	// ein (Test: konto_ansicht_test.go). Ohne cs.mu.Lock() setzen es noch die
-	// Ansichten von Quanten-W ein (OFFEN.md, Eintrag zu den Ansichten von
-	// Quanten-W) und snapshotForRollback, das nur Tests rufen (OFFEN.md,
-	// Eintrag zu snapshotForRollback).
+	// nicht hier steht, und braucht cs.mu.Lock(). Ansichten
+	// (/api/wirtschaft/konto und die Ansichten von Quanten-W) lesen ein
+	// solches Konto vor ihrer Sperre mit kontostandVorLesen aus der
+	// Datenbank, ohne cs.mu, und setzen es nicht ein (Test:
+	// konto_ansicht_test.go). Ohne cs.mu.Lock() setzt es noch
+	// snapshotForRollback ein, das nur Tests rufen (OFFEN.md, Eintrag zu
+	// snapshotForRollback).
 	accounts *shardedAccounts
 	pool     *PoolState
 	db       *sql.DB

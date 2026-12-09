@@ -39,7 +39,12 @@ func (w *qsWelt) totMachen(z int64) {
 }
 
 func (w *qsWelt) ansicht() map[string]interface{} {
-	return w.cs.quantenWNoteAnsicht(context.Background(), w.p.K)
+	w.t.Helper()
+	a, err := w.cs.quantenWNoteAnsicht(context.Background(), w.p.K)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return a
 }
 
 // Schlafend: wie bisher -- eingeloest und tot sehen gleich aus, das Register
@@ -212,7 +217,7 @@ func TestQuantenWUrteil_WNoteEingeloest(t *testing.T) {
 			t.Fatalf("Register: %+v", en)
 		}
 	}
-	if v := w.cs.quantenWNoteAnsicht(context.Background(), w.p.K); v["urteil"] != quantenWUrteilEingeloest {
-		t.Fatalf("Ansicht: %v", v)
+	if v, err := w.cs.quantenWNoteAnsicht(context.Background(), w.p.K); err != nil || v["urteil"] != quantenWUrteilEingeloest {
+		t.Fatalf("Ansicht: %v (%v)", v, err)
 	}
 }

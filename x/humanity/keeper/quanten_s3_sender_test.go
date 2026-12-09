@@ -232,7 +232,7 @@ func TestQuantenS3Sender_AusgabeZahl(t *testing.T) {
 	z := w.z + quantenS3ZiehAbstand + 100
 	w.abgewiesen("vier Validatoren fuer fuenf Sender", w.ausgebenS3Tx(z, w.praeger, func(q *QuantenWAngaben) { q.Validatoren = q.Validatoren[:4] }), z, "quanten_s3_ausgabe")
 	w.annehmen(w.ausgebenS3Tx(z, w.praeger, nil), z)
-	a := w.cs.quantenWSTokenAnsichtLocked(t.Context(), w.cs.quantenWJetzt(), w.p.K)
+	a := w.cs.quantenWSTokenAnsichtLocked(w.cs.quantenWJetzt(), w.p.K, 0)
 	if a["sender"] != s3ASend {
 		t.Fatalf("Ansicht des Tokens: sender %v", a["sender"])
 	}

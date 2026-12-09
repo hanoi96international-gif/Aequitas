@@ -13,15 +13,30 @@ import (
 // /api/quanten-w/stand: Zahlen gegen das echte Register, Grenze der Liste,
 // Zwischenspeicher, fremdes Urteil zaehlt nie als Erfolg, nur GET.
 
+// standRechnen: quantenWStandRechnen wie in quantenWStand, mit dem Stand des
+// Topfs aus kontostandVorLesen.
+func standRechnen(t *testing.T, cs *ChainState, jetzt time.Time) *quantenWStandAntwort {
+	t.Helper()
+	v, err := cs.kontostandVorLesen(context.Background(), quantenWTopfAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cs.quantenWStandRechnen(jetzt, v)
+	if a == nil {
+		t.Fatal("der Stand des Topfs fehlt")
+	}
+	return a
+}
+
 func TestQuantenWStand_EingeloestUndTotGezaehlt(t *testing.T) {
 	qwuAktiv(t)
 	ein := neueQsWelt(t, 128, 80)
 	ein.bereit(qwT0)
-	if a := ein.cs.quantenWStandRechnen(context.Background(), time.Unix(qwT0, 0)); a.TokenS != 1 || a.Beendet != 0 || len(a.Zuletzt) != 0 {
+	if a := standRechnen(t, ein.cs, time.Unix(qwT0, 0)); a.TokenS != 1 || a.Beendet != 0 || len(a.Zuletzt) != 0 {
 		t.Fatalf("lebender Token: %+v", a)
 	}
 	ein.einloesen(qwT0 + 50)
-	a := ein.cs.quantenWStandRechnen(context.Background(), time.Unix(qwT0+100, 0))
+	a := standRechnen(t, ein.cs, time.Unix(qwT0+100, 0))
 	if a.TokenS != 0 || a.Beendet != 1 || a.Eingeloest != 1 || a.Tot != 0 || a.UrteilOffen != 0 {
 		t.Fatalf("eingeloest: %+v", a)
 	}
@@ -32,7 +47,7 @@ func TestQuantenWStand_EingeloestUndTotGezaehlt(t *testing.T) {
 	tot := neueQsWelt(t, 128, 80)
 	tot.bereit(qwT0)
 	tot.totMachen(qwT0 + 50)
-	if a := tot.cs.quantenWStandRechnen(context.Background(), time.Unix(qwT0+1000, 0)); a.Tot != 1 || a.Eingeloest != 0 {
+	if a := standRechnen(t, tot.cs, time.Unix(qwT0+1000, 0)); a.Tot != 1 || a.Eingeloest != 0 {
 		t.Fatalf("tot: %+v", a)
 	}
 }
@@ -57,7 +72,7 @@ func TestQuantenWStand_GrenzeUndFremdesUrteil(t *testing.T) {
 	reg.Tote[ohne] = qwT0
 	w.cs.mu.Unlock()
 
-	a := w.cs.quantenWStandRechnen(context.Background(), time.Unix(qwT0, 0))
+	a := standRechnen(t, w.cs, time.Unix(qwT0, 0))
 	if a.Eingeloest != 3*quantenWStandZuletzt || a.UrteilOffen != 2 || a.Beendet != 3*quantenWStandZuletzt+2 {
 		t.Fatalf("Zaehlung: %+v", a)
 	}
