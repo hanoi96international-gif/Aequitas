@@ -4,13 +4,14 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 09.12.2026, 19:30 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
+Stand: 09.12.2026, 20:30 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
 (`018b5abe`, Testskripte), #769 (`abd9cd17`) und #771 (`ac481741`, Kern, Zeile 43, Teil 1 und 2);
 am 08.12.: #759 bis #762, #764, #765 (SHAs: Archive). Offen: kein PR der Kern-Sitzung; K1 und K2
 (unten) sind lokal fertig und im Sitzungszweig gesichert (Merge `-s ours` `b47af6a6`, Historie).
 Prüfsitzung der Kern-PRs: `session_011TNNxDcDR67JxsZoSiznaL` (prüfte #767, #769, #771).
 Kern-Sitzung: `session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig `claude/fehlerbehebung-fortsetzen-r18bu6`).
-Neben dem Kern offen: #770 (Testskripte und Prüfstand, aus der Quantengeld-Sitzung).
+Neben dem Kern offen (Quantengeld-Sitzung): #770 (Testskripte und Prüfstand; Nachprüfung am Kopf
+`a586cb75`: zwei niedrige Befunde offen) und App #174 (iOS-Schlüsselbund); gemergt: App #172, #173.
 
 ## Aufträge des Betreibers
 
@@ -55,11 +56,10 @@ Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06
 (#769, #771). Je ein Kern-PR, in dieser Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in
 `cs.accounts`; heute lädt der Knoten alle Konten, kalt wird eines erst ab 5 Mio.):
 
-- **K1** (`OFFEN.md` 50 und 51), Commit `8f45eb22`: Die Ansichten (`/api/wirtschaft/konto`,
+- **K1** (`OFFEN.md` 50, 51), Commit `8f45eb22`: Die Ansichten (`/api/wirtschaft/konto`,
   Quanten-W) lesen ein kaltes Konto nur (`kontostandAnsichtLocked`, Frist 5 s, Lesefehler 503).
-  Kern +489/−38 (über dem Richtwert: beide Ansichten teilen den Leser), Gegenproben 13 von 13 rot.
-  PR: Cherry-Pick auf `main`; `OFFEN.md`: 50 und 51 erledigt, neue Zeilen zu K3,
-  `snapshotForRollback` und der Ansicht eines kalten abgefragten Kontos; Übergabe.
+  Kern +489/−38 (über dem Richtwert: ein gemeinsamer Leser), Gegenproben 13 von 13 rot. Im PR dazu
+  `OFFEN.md`: 50, 51 erledigt, neue Zeilen zu K3, `snapshotForRollback` und zur Ansicht (K2).
 - **K2** (52 und die neue Zeile zur Ansicht), `07c93f5d` und `fd16a186`: Die Registrierung nimmt
   bei einer kalten Adresse mit Zeile den gesperrten Weg; `/api/wirtschaft/konto` liest ein kaltes
   abgefragtes Konto ohne Sperre mit Frist, Lesefehler 503. Kern +359/−55, in `ci.yml` das
@@ -84,12 +84,12 @@ Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern (`OFFEN.md`, je
 ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne `THIS_DEVICE_ONLY` (Prüfung
-von #163, Befund 2); biometric: pip und Pakete mit Hash (`tests.yml`, `alter-modell-messen.yml`,
-`torch`; braucht `download.pytorch.org`). Alle M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der
-Nachweis für `PeerRegistry` und die Sperrprüfung nach einem Ladefehler. Ohne Sicherheitsfehler und
-nicht vor dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann laufen die
-Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
-(`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
+von #163, Befund 2; Biometrie mit App #173 erledigt, Rest in App #174); biometric: pip und Pakete
+mit Hash (`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`). Alle
+M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der Nachweis für `PeerRegistry` und die Sperrprüfung
+nach einem Ladefehler. Ohne Sicherheitsfehler und nicht vor dem Quantengeld nötig: Expo SDK heben
+(App, vor dem 01.03.2027, dann laufen die Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor
+der Genesis entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu, externe
 Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
