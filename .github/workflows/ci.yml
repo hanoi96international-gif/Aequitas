@@ -82,6 +82,11 @@ jobs:
       - run: python3 -I scripts/quanten_s_archiv.py --selbsttest
       - run: python3 -I scripts/test_quanten_s_archiv.py
         timeout-minutes: 10
+      # TPS-Pruefstand von aussen (pruefstand-tps-extern.yml): der Schritt
+      # "Tunnel und Last" mit Attrappen fuer ssh und den Generator, ohne Netz.
+      # Kopf von scripts/test_pruefstand_tunnel.py.
+      - run: python3 -I scripts/test_pruefstand_tunnel.py
+        timeout-minutes: 5
       # Forschung Quantengeld (forschung/quantengeld/README.md): die
       # Simulationen rechnen exakt und pruefen sich selbst -- kein Produktcode.
       - run: python3 -I forschung/quantengeld/wiesner.py --selbsttest
