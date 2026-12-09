@@ -5,23 +5,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=$(sed -n 's/^\tumzugAbUnix int64 = \([0-9]\{1,\}\)$/\1/p' x/humanity/keeper/umzug.go)
 [ -n "$REPO" ] || { echo "FEHLER: umzugAbUnix nicht lesbar"; exit 1; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
-PORT=$((20000 + RANDOM % 20000))
-# Testserver starten und warten, bis er antwortet. Ein starres "sleep 1"
-# kippte auf ausgelasteten Runnern (Pruefung meldete "halt" statt "ok");
-# ein belegter Port nimmt einen anderen.
-for _versuch in 1 2 3 4 5; do
-  PORT=$((20000 + RANDOM % 20000))
-  (cd "$D" && exec python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1) & PID=$!
-  for _i in $(seq 1 150); do
-    curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break 2
-    kill -0 "$PID" 2>/dev/null || break
-    sleep 0.1
-  done
-  kill "$PID" 2>/dev/null || true
-done
-curl -s -o /dev/null "http://127.0.0.1:$PORT/" || { echo "FEHLER: Testserver startet nicht"; exit 1; }
+# Testserver auf einem freien Port (scripts/testserver.sh), setzt PORT und PID.
+. scripts/testserver.sh
+testserver_starten "$D"
 lauf() { # status-inhalt jetzt erwartung
   printf '%s' "$1" > "$D/api/status"
   if bash .github/neustart/umzug-stichtag-nicht-verpasst.sh "http://127.0.0.1:$PORT" "$2" >/dev/null 2>&1; then e=ok; else e=halt; fi

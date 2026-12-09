@@ -175,6 +175,9 @@ jobs:
       # im Protokoll, kein Klartext zurueck. Kopf von scripts/test_schluessel_sichern.sh.
       - run: bash scripts/test_schluessel_sichern.sh
       - run: bash scripts/test_backup_ledger_liste.sh
+      # Testserver der Skripte darunter: freier Port vom System, nur 127.0.0.1,
+      # Abbruch mit eigener Meldung (Kopf von scripts/testserver.sh).
+      - run: bash scripts/test_testserver.sh
       - run: bash scripts/test_stichtag_nicht_verpasst.sh
       - run: bash scripts/test_k1_stichtag_nicht_verpasst.sh
       - run: bash scripts/test_verifier_stichtag_nicht_verpasst.sh

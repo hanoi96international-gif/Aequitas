@@ -8,7 +8,7 @@ REPO=$(sed -n 's/^\tofflineAbUnix int64 = \([0-9]\{1,\}\)$/\1/p' x/humanity/keep
 [ -n "$REPO" ] || { echo "FEHLER: offlineAbUnix nicht lesbar"; exit 1; }
 TOPF=$(python3 -c 'import hashlib;print("0x"+hashlib.sha256(b"aequitas-offline-topf-v1").hexdigest()[24:])')
 grep -q "TOPF=$TOPF " "$WACHE" || { echo "FEHLER: Topf-Adresse im Waechter stimmt nicht"; exit 1; }
-D=$(mktemp -d); trap 'kill $PID 2>/dev/null || true; rm -rf "$D"' EXIT
+D=$(mktemp -d); trap 'kill ${PID:-} 2>/dev/null || true; rm -rf "$D"' EXIT
 mkdir -p "$D/api"
 # Antwortet auf /api/status und /api/balance?wallet=... mit festen Dateien.
 # Der Server bindet Port 0: Das System gibt einen freien Port, und der Server
