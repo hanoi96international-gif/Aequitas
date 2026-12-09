@@ -335,8 +335,9 @@ type ChainState struct {
 	// es ebenso machen (Test: konto_veroeffentlichung_test.go).
 	//
 	// Ein Konto laden (ensureAccountLoadedCtx) setzt eines ein, das noch
-	// nicht hier steht. Ohne cs.mu.Lock() tun das noch zwei Wege (OFFEN.md,
-	// Eintraege zu handleWirtschaftKonto und zu den Ansichten von Quanten-W).
+	// nicht hier steht, und braucht cs.mu.Lock(). Ansichten unter
+	// cs.mu.RLock lesen ein solches Konto mit kontostandAnsichtLocked aus der
+	// Datenbank und setzen es nicht ein (Test: konto_ansicht_test.go).
 	accounts *shardedAccounts
 	pool     *PoolState
 	db       *sql.DB
@@ -2549,6 +2550,43 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 	// the cache here — we must NOT XOR it in again.
 	acc.leafHash = accountLeaf(acc)
 	cs.accounts.Set(addr, acc)
+}
+
+// kontoAnsichtFrist begrenzt kontostandAnsichtLocked: das Warten auf eine
+// Verbindung aus dem Pool und die Abfrage zusammen. So lange haelt eine
+// Ansicht cs.mu hoechstens fuer das Lesen einer Zeile.
+const kontoAnsichtFrist = 5 * time.Second
+
+// kontostandAnsichtLocked liest den Kontostand von addr fuer eine Ansicht.
+// Steht das Konto in cs.accounts, gilt dessen Stand. Sonst liest es nur die
+// Spalte balance seiner Zeile und setzt kein Konto in cs.accounts ein (das
+// tut ensureAccountLoadedCtx, und nur unter cs.mu.Lock()); ohne Zeile ist der
+// Stand 0. Ein Lesefehler kommt zurueck und aendert nichts; die Ansicht zeigt
+// dann keinen Stand.
+//
+// Der Aufrufer haelt cs.mu, zum Lesen genuegt. Gelesen wird ueber den Pool,
+// also der festgeschriebene Stand der Zeile, nie ueber cs.activeTx. Unter
+// cs.mu.Lock() in einer laufenden Transaktion waere das der Stand vor ihr;
+// deshalb nur fuer Ansichten. Anders als kontoNurLesen (ohne Sperre gerufen)
+// wartet es begrenzt und trennt "keine Zeile" (Stand 0) von einem Lesefehler.
+func (cs *ChainState) kontostandAnsichtLocked(ctx context.Context, addr string) (Decimal, error) {
+	if acc, ok := cs.accounts.Get(addr); ok {
+		return acc.Balance, nil
+	}
+	if cs.db == nil {
+		return 0, nil
+	}
+	ctx, abbruch := context.WithTimeout(ctx, kontoAnsichtFrist)
+	defer abbruch()
+	var bal float64
+	err := cs.db.QueryRowContext(ctx, `SELECT balance FROM chain_accounts WHERE lower(address) = $1`, addr).Scan(&bal)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return NewDecimal(bal), nil
 }
 
 // ensureAccountsLoaded is ensureAccountLoaded's batch counterpart: loads

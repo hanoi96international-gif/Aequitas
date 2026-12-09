@@ -171,7 +171,10 @@ func TestQuantenS3Ausgabe_Gutfall(t *testing.T) {
 	if tok.pfadMax() != 15 || quantenWMerkleTiefe(s3AN) != 15 {
 		t.Fatalf("Pfadgrenze %d", tok.pfadMax())
 	}
-	a := w.cs.quantenWSTokenAnsichtLocked(t.Context(), w.cs.quantenWJetzt(), K)
+	a, err := w.cs.quantenWSTokenAnsichtLocked(t.Context(), w.cs.quantenWJetzt(), K)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if a["n_puls"] != s3AN || a["k_min"] != s3AK || a["pulse"] == nil {
 		t.Fatalf("Ansicht: %v", a)
 	}

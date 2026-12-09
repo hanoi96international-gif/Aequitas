@@ -682,12 +682,18 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	return u, nil
 }
 
-// quantenWSTokenAnsicht: der oeffentliche Stand eines Tokens (GET
-// /api/quanten-w/note zeigt Noten und Token). Caller haelt cs.mu (lesend).
-func (cs *ChainState) quantenWSTokenAnsichtLocked(ctx context.Context, reg *quantenWRegister, k string) map[string]interface{} {
+// quantenWSTokenAnsichtLocked: der oeffentliche Stand eines Tokens (GET
+// /api/quanten-w/note zeigt Noten und Token; nil = kein Token). Ein Fehler
+// heisst: Der Stand des Topfs ist gerade nicht zu lesen
+// (quantenWMikroAnsichtLocked). Caller haelt cs.mu (lesend).
+func (cs *ChainState) quantenWSTokenAnsichtLocked(ctx context.Context, reg *quantenWRegister, k string) (map[string]interface{}, error) {
 	e := reg.Token[k]
 	if e == nil {
-		return nil
+		return nil, nil
+	}
+	topf, err := cs.quantenWMikroAnsichtLocked(ctx, quantenWTopfAddr)
+	if err != nil {
+		return nil, err
 	}
 	t := e.token
 	// v: Zahl der Validatoren, bei denen das Geheimnis liegt (t davon noetig).
@@ -702,7 +708,7 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(ctx context.Context, reg *quan
 		// (Deckung + 10 %). Gibt ein Pfandgeber das Pfand, unterschreibt er
 		// genau diesen Betrag (quantenSIPfandNachricht).
 		"pfand_bindung": quantenSIPfandFuer(t.Deckung),
-		"wert_mikro":    quantenWert(e.Anteile, cs.quantenWMikroLocked(ctx, quantenWTopfAddr), reg.summeAnteile())}
+		"wert_mikro":    quantenWert(e.Anteile, topf, reg.summeAnteile())}
 	// Stichprobe v2 (quanten_s_probe_v2.go): nur gesetzt, wenn der Token so
 	// ausgegeben wurde -- dann kannte vor Bindung und Wahl keine Annahmestelle
 	// eine Stelle der Stichproben (Befund 5i greift nicht). Fehlt das Feld,
@@ -745,5 +751,5 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(ctx context.Context, reg *quan
 	// dem Paket des Ausgebers.
 	quantenSLosAnsicht(reg, k, ansicht)
 	quantenSIPfandAnsicht(reg, k, ansicht)
-	return ansicht
+	return ansicht, nil
 }

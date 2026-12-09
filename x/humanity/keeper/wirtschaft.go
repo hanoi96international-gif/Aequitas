@@ -886,10 +886,8 @@ func (cs *ChainState) nachEinzahlung(ctx context.Context, addr string, aeqErhalt
 
 // ------------------------------------------------------------ Umlauf (taeglich)
 
-// gruenderStand: Guthaben der Person, die das Unternehmen eroeffnet hat
-// (fuer die Gruendungsphase, liegegeldLocked). Im Tagesdurchlauf in derselben
-// Reihenfolge gelesen wie beim Nachspielen -- deterministisch.
-func (cs *ChainState) gruenderStand(unternehmen string) float64 {
+// gruenderVon: die Person, die das Unternehmen eroeffnet hat ("" = keine).
+func (cs *ChainState) gruenderVon(unternehmen string) string {
 	w := cs.wirt()
 	gruender := ""
 	w.mitSperre(func() {
@@ -897,6 +895,16 @@ func (cs *ChainState) gruenderStand(unternehmen string) float64 {
 			gruender = e.Verantwortliche[0]
 		}
 	})
+	return gruender
+}
+
+// gruenderStand: Guthaben der Person, die das Unternehmen eroeffnet hat
+// (fuer die Gruendungsphase, liegegeldLocked). Im Tagesdurchlauf in derselben
+// Reihenfolge gelesen wie beim Nachspielen -- deterministisch. Laedt ein
+// kaltes Konto (ensureAccountLoadedCtx): Der Aufrufer haelt cs.mu.Lock().
+// Ansichten nehmen gruenderStandAnsichtLocked.
+func (cs *ChainState) gruenderStand(unternehmen string) float64 {
+	gruender := cs.gruenderVon(unternehmen)
 	if gruender == "" {
 		return 0
 	}
@@ -907,15 +915,40 @@ func (cs *ChainState) gruenderStand(unternehmen string) float64 {
 	return 0
 }
 
+// gruenderStandAnsichtLocked ist gruenderStand fuer Ansichten: Es liest den
+// Stand der Person, die das Unternehmen eroeffnet hat, ohne ihr Konto in
+// cs.accounts einzusetzen (kontostandAnsichtLocked). Der Aufrufer haelt
+// cs.mu, zum Lesen genuegt.
+func (cs *ChainState) gruenderStandAnsichtLocked(ctx context.Context, unternehmen string) (float64, error) {
+	gruender := cs.gruenderVon(unternehmen)
+	if gruender == "" {
+		return 0, nil
+	}
+	stand, err := cs.kontostandAnsichtLocked(ctx, gruender)
+	if err != nil {
+		return 0, err
+	}
+	return stand.Float(), nil
+}
+
 // umlaufMindestBetrag: kleinere Betraege je Konto und Durchlauf werden nicht
 // eingezogen, zugunsten des Kontoinhabers. Ohne diese Schwelle erzeugten
 // Tausende Kleinstkonten (meist unter 1 AEQ) jeden Tag je eine Buchung ueber
 // Millionstel-AEQ -- Bloecke und Explorer voll, fuer das Grundeinkommen nichts.
 const umlaufMindestBetrag = 0.001
 
-// umlaufBetrag: was ein Konto fuer den Zeitraum sekunden schuldet.
+// umlaufBetrag: was ein Konto fuer den Zeitraum sekunden schuldet. Der
+// Aufrufer haelt cs.mu.Lock() (gruenderStand laedt ein kaltes Konto).
 func (cs *ChainState) umlaufBetrag(addr string, art kontoart, stand float64, jetzt, sekunden int64) float64 {
-	b := cs.umlaufBetragRoh(addr, art, stand, jetzt, sekunden)
+	return cs.umlaufBetragMit(addr, art, stand, jetzt, sekunden, cs.gruenderStand)
+}
+
+// umlaufBetragMit ist umlaufBetrag; gruender liefert das Guthaben der Person,
+// die ein Unternehmen eroeffnet hat. umlaufBetrag gibt gruenderStand mit,
+// die Ansicht handleWirtschaftKonto eine Fassung, die kein Konto einsetzt.
+// Der Aufrufer haelt cs.mu (cs.satzPlan, Konten).
+func (cs *ChainState) umlaufBetragMit(addr string, art kontoart, stand float64, jetzt, sekunden int64, gruender func(string) float64) float64 {
+	b := cs.umlaufBetragRohMit(addr, art, stand, jetzt, sekunden, gruender)
 	if b < umlaufMindestBetrag {
 		return 0
 	}
@@ -923,6 +956,10 @@ func (cs *ChainState) umlaufBetrag(addr string, art kontoart, stand float64, jet
 }
 
 func (cs *ChainState) umlaufBetragRoh(addr string, art kontoart, stand float64, jetzt, sekunden int64) float64 {
+	return cs.umlaufBetragRohMit(addr, art, stand, jetzt, sekunden, cs.gruenderStand)
+}
+
+func (cs *ChainState) umlaufBetragRohMit(addr string, art kontoart, stand float64, jetzt, sekunden int64, gruender func(string) float64) float64 {
 	if stand <= 0 || sekunden <= 0 {
 		return 0
 	}
@@ -936,7 +973,7 @@ func (cs *ChainState) umlaufBetragRoh(addr string, art kontoart, stand float64, 
 	case artFrei:
 		return round6(stand * freiUmlaufMonat * anteil)
 	case artUnternehmen:
-		g := cs.gruenderStand(addr)
+		g := gruender(addr)
 		w := cs.wirt()
 		w.mu.Lock()
 		defer w.mu.Unlock()
