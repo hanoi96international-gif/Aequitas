@@ -90,23 +90,22 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-Stand: 09.12.2026, 16:45 UTC. Sitzung `session_014qgGeHKkFLhM32FrvC1158` (Zweig
-`claude/quantengeld-05oxix` in allen vier Repos), behebt Fehler neben dem Kern. Prüfsitzungen:
-`session_014qgGeGJ1Z6JEb47AsFZqqm` (#770), `session_014qgGeHQ3yDshszftFtJJuM` (App #173, #174).
-Plan: `UEBERGANG.md` 10. Gemergtes steht in den Archiven, App #173 in `OFFEN.md`.
+Stand: 09.12.2026, 21:10 UTC. Sitzung `session_01HGZJWV8L22uBCBj84eA1e2` („Übergabe Quantengeld“,
+Zweig `claude/tender-sagan-k2ae82` in allen vier Repos) seit 20:26 UTC; sie übernimmt von
+`session_014qgGeHKkFLhM32FrvC1158` (still seit 16:29 UTC). Prüfsitzungen nennt die Herkunft der
+Prüfkommentare. Plan: `UEBERGANG.md` 10.
 
-- **Offen #770** (Umzugstest wartet begrenzt; Prüfstand-Tunnel auf freiem Port mit Grenzen und
-  Prüfungen; dazu diese Übergabe): Punkte der Prüfung behoben (`c877c0de`), Nachprüfung läuft.
-- **Offen App #174** (iOS-Schlüsselbund, Schritt 2 von 2): Prüfung behoben in `9f502a6` (Wächter
-  auf dem TypeScript-Parser), Nachprüfung als Nächstes. Der Kopf `8feadcc` (Merge `-s ours`, kein
-  Diff) sichert die Entwürfe für Schritt 3 (`dd3d62e`) und Schritt 4 (`fa350f8`).
+- **Offen #773** (übernimmt #770 unverändert per Cherry-Pick; #770 geschlossen): Nachprüfung von
+  #770 behoben in `4657188` (`timeout` im Schritt, Suche zerlegt wie ssh), Prüfung läuft.
+- **Offen App #175** (übernimmt #174 per Cherry-Pick; #174 geschlossen): Nachprüfung von #174
+  (ein niedriger Befund, fünf Hinweise, alle Umwege am Wächter) behoben in `777c792`, Prüfung
+  läuft. Entwürfe für Schritt 3 (`dd3d62e`) und 4 (`fa350f8`) auf `claude/quantengeld-05oxix`.
 - **Danach, je ein App-PR:** Schritt 3 (Speicherfehler sichtbar), Schritt 4 (Import und
   Wiederherstellen: Speicher- und Netzfehler nicht als falsche Phrase), dann der Befund vom 09.12.
   (`OFFEN.md`: Lesefehler der Wallet-Adresse, Überschreiben des Schlüssels).
-- **F11:** Den Text des Releases zu A3 berichtigt der Betreiber von Hand (Sitzungen: 403). Die
-  Erinnerung ist auf seinen Wunsch auf den 09.12., 18:00 Uhr deutscher Zeit verschoben
-  (`send_later` in dieser Sitzung). Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2,
-  F8 bis F11, E10, E11.
+- **F11 offen** (Text des Releases zu A3, von Hand; Sitzungen: 403): um 21:10 UTC unverändert,
+  im Gespräch erinnert. Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis F11,
+  E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
