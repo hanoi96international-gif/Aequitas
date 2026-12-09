@@ -9,11 +9,15 @@ name: TPS-Pruefstand C1, Last von aussen (GitHub-Rechner per SSH-Tunnel)
 # von einem freien Port auf 127.0.0.1 des GitHub-Rechners zum Pruefknoten
 # auf der Box. Der Pruefknoten wird dafuer NICHT oeffentlich gemacht; der
 # laufende Knoten und seine Ports bleiben unberuehrt (siehe
-# .github/pruefstand/tps-pruefstand.sh). Jeder ssh-Aufruf zur Box wartet
-# beim Verbindungsaufbau hoechstens 10 s (ConnectTimeout) und endet dann mit
-# Fehler. scripts/test_pruefstand_tunnel.py laesst den Schritt "Tunnel und
-# Last" mit Attrappen fuer ssh und den Generator laufen und prueft, dass
-# jeder ssh-Aufruf dieser Datei die Grenze setzt.
+# .github/pruefstand/tps-pruefstand.sh). Jeder ssh-Aufruf zur Box setzt
+# ConnectTimeout=10: Die TCP-Verbindung und der Austausch der Kennungen
+# dauern dann hoechstens 10 s, sonst endet ssh mit Fehler. Den
+# Schluesseltausch und die Anmeldung begrenzt die Option nicht. Im Schritt
+# "Tunnel und Last" begrenzt sie timeout, bei den uebrigen Aufrufen (Aufbau,
+# Messung, Abbau) die Zeitgrenze des Jobs. scripts/test_pruefstand_tunnel.py
+# laesst den Schritt "Tunnel und Last" mit Attrappen fuer ssh, timeout und
+# den Generator laufen und prueft, dass jeder ssh-Aufruf dieser Datei
+# ConnectTimeout setzt.
 on:
   # Nur von Hand (Regel: Server-Workflows nur per workflow_dispatch).
   workflow_dispatch:
@@ -143,7 +147,7 @@ jobs:
           cd tools/contabo-loadtest
           # Konten des Wegwerf-Knotens; nur im Arbeitsverzeichnis dieses
           # Laufs, nie ins Protokoll oder als Artefakt.
-          ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 'cat /root/pruefstand/konten.csv' > accounts.csv
+          timeout 60 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 'cat /root/pruefstand/konten.csv' > accounts.csv
           echo "Konten: $(($(wc -l < accounts.csv) - 1)), Teil $TEIL/$N"
           # Tunnel: freier Port auf 127.0.0.1 hier -> Pruefknoten auf der Box.
           #
@@ -154,25 +158,29 @@ jobs:
           # auf die Container-Adresse im Pruefstand-Netz statt ueber
           # docker-proxy. Der Absender am Knoten bleibt das Gateway des
           # Pruefstand-Netzes (freigestellt wie bisher, sonst nichts).
-          ZIEL="$(ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' pruefstand-node")"
+          ZIEL="$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' pruefstand-node")"
           [[ "$ZIEL" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "::error::Adresse des Pruefknotens unbekannt: '$ZIEL'"; exit 1; }
           # Mit -f kehrt ssh erst zurueck, wenn es angemeldet ist und den
           # lokalen Port selbst gebunden hat. Sonst endet es mit Fehler
           # (ExitOnForwardFailure), auch wenn ein anderer Prozess den Port
-          # zwischen Wahl und Binden belegt. Der Tunnel laeuft als Master mit
-          # einem Steuer-Socket in einem eigenen Verzeichnis (-M -S) und haelt
-          # den Port, solange er laeuft. Am Ende des Schritts, auch nach einem
-          # Fehler, beendet ihn "-O exit". Bereit ist der Tunnel, wenn
-          # /api/status mit einer Blockhoehe ab 0 antwortet; jede Abfrage
-          # wartet hoechstens 3 s, nach 20 Versuchen bricht der Schritt ab.
+          # zwischen Wahl und Binden belegt. timeout begrenzt Anmeldung und
+          # Binden auf 30 s; der Tunnel im Hintergrund laeuft danach weiter.
+          # Er laeuft als Master mit einem Steuer-Socket in einem eigenen
+          # Verzeichnis (-M -S) und haelt den Port, solange er laeuft. Am Ende
+          # des Schritts, auch nach einem Fehler, beendet ihn "-O exit"
+          # (hoechstens 10 s), danach wird das Verzeichnis geloescht. Bereit
+          # ist der Tunnel, wenn /api/status mit einer Blockhoehe ab 0
+          # antwortet; jede Abfrage wartet hoechstens 3 s, nach 20 Versuchen
+          # bricht der Schritt ab.
           PORT="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
           [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || { echo "::error::Kein freier Port fuer den Tunnel"; exit 1; }
-          STEUER="$(mktemp -d)/tunnel"
-          trap 'ssh -S "$STEUER" -O exit root@$C1 >/dev/null 2>&1 || true' EXIT
-          ssh -f -M -S "$STEUER" -o BatchMode=yes -o ConnectTimeout=10 -o ExitOnForwardFailure=yes \
+          STEUERDIR="$(mktemp -d)"
+          STEUER="$STEUERDIR/tunnel"
+          trap 'timeout 10 ssh -S "$STEUER" -O exit root@$C1 >/dev/null 2>&1 || true; rm -rf "$STEUERDIR"' EXIT
+          timeout 30 ssh -f -M -S "$STEUER" -o BatchMode=yes -o ConnectTimeout=10 -o ExitOnForwardFailure=yes \
             -o ServerAliveInterval=10 -o Compression=no -c aes128-gcm@openssh.com \
             -N -L "127.0.0.1:$PORT:$ZIEL:8080" root@$C1 \
-            || { echo "::error::Tunnel nicht aufgebaut (Port $PORT belegt oder SSH-Fehler)"; exit 1; }
+            || { echo "::error::Tunnel nicht aufgebaut (Port $PORT belegt, SSH-Fehler oder Zeitgrenze)"; exit 1; }
           bereit() {
             curl -fsS -m 3 "http://127.0.0.1:$PORT/api/status" 2>/dev/null \
               | python3 -I -c 'import json, sys; h = json.load(sys.stdin).get("height"); sys.exit(0 if type(h) is int and h >= 0 else 1)' 2>/dev/null
@@ -197,10 +205,11 @@ jobs:
             | grep -vE '^warmup pair [0-9]+ ok|^\[monitor\]' | tail -25
           rm -f accounts.csv
           # Endet der Tunnel waehrend der Last, wird sein Port frei, und ein
-          # anderer Prozess kann ihn binden und Anfragen bekommen. Laeuft der
-          # Tunnel nach der Last nicht mehr, gilt das Ergebnis darum nicht.
-          ssh -S "$STEUER" -O check root@$C1 2>/dev/null \
-            || { echo "::error::Tunnel waehrend der Last beendet, das Ergebnis gilt nicht"; exit 1; }
+          # anderer Prozess kann ihn binden und Anfragen bekommen. Bestaetigt
+          # der Tunnel nach der Last nicht innerhalb von 10 s ueber seinen
+          # Steuer-Socket, dass er laeuft, gilt das Ergebnis darum nicht.
+          timeout 10 ssh -S "$STEUER" -O check root@$C1 2>/dev/null \
+            || { echo "::error::Tunnel nach der Last nicht bestaetigt (beendet oder ohne Antwort), das Ergebnis gilt nicht"; exit 1; }
           if [ "$TEIL" = 1 ]; then
             wait "$MESS" || true
             echo; echo "################ Messung auf der Box ################"
