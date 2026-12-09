@@ -915,16 +915,18 @@ func (cs *ChainState) gruenderStand(unternehmen string) float64 {
 	return 0
 }
 
-// gruenderStandAnsichtLocked ist gruenderStand fuer Ansichten: Es liest den
-// Stand der Person, die das Unternehmen eroeffnet hat, ohne ihr Konto in
-// cs.accounts einzusetzen (kontostandAnsichtLocked). Der Aufrufer haelt
-// cs.mu, zum Lesen genuegt.
-func (cs *ChainState) gruenderStandAnsichtLocked(ctx context.Context, unternehmen string) (float64, error) {
+// gruenderStandAnsichtLocked ist gruenderStand fuer Ansichten: der Stand der
+// Person, die das Unternehmen eroeffnet hat, aus cs.accounts oder aus v
+// (kontostandAnsichtLocked). Es setzt kein Konto ein und fragt die
+// Datenbank nicht; v liest der Aufrufer vor seiner Sperre mit
+// kontostandVorLesen fuer gruenderVon(unternehmen). Der Aufrufer haelt cs.mu,
+// zum Lesen genuegt.
+func (cs *ChainState) gruenderStandAnsichtLocked(unternehmen string, v kontostandVorab) (float64, error) {
 	gruender := cs.gruenderVon(unternehmen)
 	if gruender == "" {
 		return 0, nil
 	}
-	stand, err := cs.kontostandAnsichtLocked(ctx, gruender)
+	stand, err := cs.kontostandAnsichtLocked(gruender, v)
 	if err != nil {
 		return 0, err
 	}
@@ -955,10 +957,14 @@ func (cs *ChainState) umlaufBetragMit(addr string, art kontoart, stand float64, 
 	return b
 }
 
+// umlaufBetragRoh: umlaufBetrag ohne die Schwelle umlaufMindestBetrag. Der
+// Aufrufer haelt cs.mu.Lock() (gruenderStand laedt ein kaltes Konto).
 func (cs *ChainState) umlaufBetragRoh(addr string, art kontoart, stand float64, jetzt, sekunden int64) float64 {
 	return cs.umlaufBetragRohMit(addr, art, stand, jetzt, sekunden, cs.gruenderStand)
 }
 
+// umlaufBetragRohMit ist umlaufBetragRoh; gruender wie bei umlaufBetragMit.
+// Der Aufrufer haelt cs.mu (cs.satzPlan, Konten).
 func (cs *ChainState) umlaufBetragRohMit(addr string, art kontoart, stand float64, jetzt, sekunden int64, gruender func(string) float64) float64 {
 	if stand <= 0 || sekunden <= 0 {
 		return 0

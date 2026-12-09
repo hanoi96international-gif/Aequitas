@@ -204,23 +204,33 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 	}
 	wi.mu.Unlock()
 	if art != artSystem {
-		// Unter cs.mu.RLock: Der Satz des Gleichgewichts (cs.satzPlan) und die
-		// Konten stehen unter cs.mu. Das Konto der Gruenderin wird nur gelesen,
-		// nicht eingesetzt (gruenderStandAnsichtLocked); ist es nicht zu
-		// lesen, gibt es keinen Betrag statt eines falschen.
-		var abgabe float64
+		// Das Konto der Gruenderin eines Unternehmens: Steht es nicht im
+		// Speicher, liest kontostandVorLesen seinen Stand vor der Sperre, ohne
+		// cs.mu und mit Frist; eingesetzt wird es nicht. Unter cs.mu.RLock
+		// stehen der Satz des Gleichgewichts (cs.satzPlan) und die Konten
+		// (gruenderStandAnsichtLocked). Ist ein Stand nicht zu lesen, gibt es
+		// keinen Betrag statt eines falschen.
+		var gruenderin kontostandVorab
 		var lesefehler error
-		func() {
-			cs.mu.RLock()
-			defer cs.mu.RUnlock()
-			abgabe = cs.umlaufBetragMit(addr, art, abgabeStand, jetzt, sekundenJeMonat, func(u string) float64 {
-				g, err := cs.gruenderStandAnsichtLocked(r.Context(), u)
-				if err != nil {
-					lesefehler = err
-				}
-				return g
-			})
-		}()
+		if art == artUnternehmen {
+			if g := cs.gruenderVon(addr); g != "" {
+				gruenderin, lesefehler = cs.kontostandVorLesen(r.Context(), g)
+			}
+		}
+		var abgabe float64
+		if lesefehler == nil {
+			func() {
+				cs.mu.RLock()
+				defer cs.mu.RUnlock()
+				abgabe = cs.umlaufBetragMit(addr, art, abgabeStand, jetzt, sekundenJeMonat, func(u string) float64 {
+					g, err := cs.gruenderStandAnsichtLocked(u, gruenderin)
+					if err != nil {
+						lesefehler = err
+					}
+					return g
+				})
+			}()
+		}
 		if lesefehler != nil {
 			jsonError(w, "account data temporarily unavailable, please retry", http.StatusServiceUnavailable)
 			return
