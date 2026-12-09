@@ -204,7 +204,28 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 	}
 	wi.mu.Unlock()
 	if art != artSystem {
-		antwort["abgabe_pro_monat_bei_diesem_stand"] = cs.umlaufBetrag(addr, art, abgabeStand, jetzt, sekundenJeMonat)
+		// Unter cs.mu.RLock: Der Satz des Gleichgewichts (cs.satzPlan) und die
+		// Konten stehen unter cs.mu. Das Konto der Gruenderin wird nur gelesen,
+		// nicht eingesetzt (gruenderStandAnsichtLocked); ist es nicht zu
+		// lesen, gibt es keinen Betrag statt eines falschen.
+		var abgabe float64
+		var lesefehler error
+		func() {
+			cs.mu.RLock()
+			defer cs.mu.RUnlock()
+			abgabe = cs.umlaufBetragMit(addr, art, abgabeStand, jetzt, sekundenJeMonat, func(u string) float64 {
+				g, err := cs.gruenderStandAnsichtLocked(r.Context(), u)
+				if err != nil {
+					lesefehler = err
+				}
+				return g
+			})
+		}()
+		if lesefehler != nil {
+			jsonError(w, "account data temporarily unavailable, please retry", http.StatusServiceUnavailable)
+			return
+		}
+		antwort["abgabe_pro_monat_bei_diesem_stand"] = abgabe
 	}
 	json.NewEncoder(w).Encode(antwort)
 }
