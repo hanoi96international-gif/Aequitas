@@ -2575,7 +2575,7 @@ var errKontoNichtVorGelesen = errors.New("account was not read before the view t
 
 // kontostandVorLesen liest fuer eine Ansicht den Stand von addr, bevor sie
 // cs.mu nimmt; der Aufrufer haelt cs.mu nicht. Steht das Konto in cs.accounts
-// (unter kurzer cs.mu.RLock nachgesehen), liest es nichts. Sonst liest es ohne
+// (kontoImSpeicher, kurze cs.mu.RLock), liest es nichts. Sonst liest es ohne
 // Sperre (wie StateRoot last_ubi_at), ein Block wartet also nie darauf, nur
 // die Spalte balance der Zeile ueber den Pool (nie ueber cs.activeTx),
 // hoechstens kontoAnsichtFrist lang; ohne Zeile ist der Stand 0. Es setzt kein
@@ -2583,10 +2583,7 @@ var errKontoNichtVorGelesen = errors.New("account was not read before the view t
 // Lesefehler kommt zurueck und aendert nichts.
 func (cs *ChainState) kontostandVorLesen(ctx context.Context, addr string) (kontostandVorab, error) {
 	v := kontostandVorab{addr: addr}
-	cs.mu.RLock()
-	_, imSpeicher := cs.accounts.Get(addr)
-	cs.mu.RUnlock()
-	if imSpeicher {
+	if cs.kontoImSpeicher(addr) {
 		return v, nil
 	}
 	v.gelesen = true
