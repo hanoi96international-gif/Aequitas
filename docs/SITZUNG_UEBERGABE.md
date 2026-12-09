@@ -74,12 +74,13 @@ aus #747, 5d, 3, 4, 6, 7, 8.
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern (`OFFEN.md`, je
 ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne `THIS_DEVICE_ONLY` (Prüfung
-von #163, Befund 2); biometric: pip und Pakete mit Hash (`tests.yml`, `alter-modell-messen.yml`,
-`torch`; braucht `download.pytorch.org`). Alle M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der
-Nachweis für `PeerRegistry` und die Sperrprüfung nach einem Ladefehler. Ohne Sicherheitsfehler und
-nicht vor dem Quantengeld nötig: Expo SDK heben (App, vor dem 01.03.2027, dann laufen die
-Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis entfernen
-(`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
+von #163, Befund 2) und Überschreiben des Schlüssels nach einem Lesefehler (neu 09.12.; Stand:
+Abschnitt Quantengeld); biometric: pip und Pakete mit Hash (`tests.yml`,
+`alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`). Alle M-Punkte in `OFFEN.md`
+gelten vor E1, neu dazu der Nachweis für `PeerRegistry` und die Sperrprüfung nach einem
+Ladefehler. Ohne Sicherheitsfehler und nicht vor dem Quantengeld nötig: Expo SDK heben (App, vor
+dem 01.03.2027, dann laufen die Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis
+entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu, externe
 Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
@@ -89,13 +90,23 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 und #760 (A3); Plan: `UEBERGANG.md` 10. Seit
-  07.12. abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
-  `session_014qgGeHtobkdNv83UJS6QU8`; frühere Sitzungen: Archiv 07.12.
-- **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag `f57dcb84`), mit `pruefen`
-  nachgerechnet (Archiv 08.12.). Den Text berichtigt der Betreiber von Hand (F11, Sitzungen: 403).
-  Erinnerung per `send_later` in `session_014qgGeHKkFLhM32FrvC1158`, 08.12. 17:00 UTC; fällt sie
-  aus, gilt F11. Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis F11, E10, E11.
+Stand: 09.12.2026, 16:45 UTC. Sitzung `session_014qgGeHKkFLhM32FrvC1158` (Zweig
+`claude/quantengeld-05oxix` in allen vier Repos), behebt Fehler neben dem Kern. Prüfsitzungen:
+`session_014qgGeGJ1Z6JEb47AsFZqqm` (#770), `session_014qgGeHQ3yDshszftFtJJuM` (App #173, #174).
+Plan: `UEBERGANG.md` 10. Gemergtes steht in den Archiven, App #173 in `OFFEN.md`.
+
+- **Offen #770** (Umzugstest wartet begrenzt; Prüfstand-Tunnel auf freiem Port mit Grenzen und
+  Prüfungen; dazu diese Übergabe): Punkte der Prüfung behoben (`c877c0de`), Nachprüfung läuft.
+- **Offen App #174** (iOS-Schlüsselbund, Schritt 2 von 2): Prüfung behoben in `9f502a6` (Wächter
+  auf dem TypeScript-Parser), Nachprüfung als Nächstes. Der Kopf `8feadcc` (Merge `-s ours`, kein
+  Diff) sichert die Entwürfe für Schritt 3 (`dd3d62e`) und Schritt 4 (`fa350f8`).
+- **Danach, je ein App-PR:** Schritt 3 (Speicherfehler sichtbar), Schritt 4 (Import und
+  Wiederherstellen: Speicher- und Netzfehler nicht als falsche Phrase), dann der Befund vom 09.12.
+  (`OFFEN.md`: Lesefehler der Wallet-Adresse, Überschreiben des Schlüssels).
+- **F11:** Den Text des Releases zu A3 berichtigt der Betreiber von Hand (Sitzungen: 403). Die
+  Erinnerung ist auf seinen Wunsch auf den 09.12., 18:00 Uhr deutscher Zeit verschoben
+  (`send_later` in dieser Sitzung). Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2,
+  F8 bis F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
