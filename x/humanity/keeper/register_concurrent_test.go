@@ -277,3 +277,79 @@ func TestRegisterHumanConcurrent_ViaRegisterHumanAtomic(t *testing.T) {
 		t.Fatalf("want errSchonRegistriert re-registering the same address via RegisterHumanAtomic, got %v", err)
 	}
 }
+
+// Eine kalte Adresse mit Zeile (nicht im Speicher, aber in chain_accounts,
+// noch nicht registriert): Der Schnellpfad legt nur neue Konten an und nimmt
+// deshalb nicht teil. Er liesse sonst Stand, Nonce und Uhren der Zeile
+// fallen und das Blatt der Zeile in accountSetXOR stehen. Der gesperrte Weg
+// laedt die Zeile und registriert auf ihr.
+func TestRegisterHumanConcurrent_ColdAddressWithRowTakesSlowPath(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	addr := distTestAddr(1300)
+	zeile := &AccountState{Address: addr, Balance: NewDecimal(50), NaechsteNonce: 7, LastActivityAt: 1_790_000_000}
+	cs.mu.Lock()
+	err := cs.saveAccountToDB(zeile) // nur die Zeile; nicht in cs.accounts
+	cs.mu.Unlock()
+	if err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	summen := func() ([32]byte, int64) {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		return cs.accountSetXOR, cs.humanCount
+	}
+	type spalten struct {
+		balance float64
+		human   bool
+		nonce   int64
+	}
+	inDerTabelle := func() spalten {
+		t.Helper()
+		var s spalten
+		if err := cs.db.QueryRow(`SELECT balance, is_human, naechste_nonce FROM chain_accounts WHERE lower(address) = $1`, addr).Scan(&s.balance, &s.human, &s.nonce); err != nil {
+			t.Fatalf("Zeile von %s: %v", addr, err)
+		}
+		return s
+	}
+	xorVor, menschenVor := summen()
+
+	applied, err := cs.registerHumanConcurrent(addr, Transaction{Type: "register_human", Wallet: addr, TxHash: "0xregkaltzeile1300"})
+	if applied || err != nil {
+		t.Fatalf("der Schnellpfad nahm teil (applied=%v, err=%v); erwartet applied=false ohne Fehler", applied, err)
+	}
+	if s := inDerTabelle(); s != (spalten{50, false, 7}) {
+		t.Fatalf("die Zeile wurde geaendert: %+v, erwartet {50 false 7}", s)
+	}
+	cs.mu.RLock()
+	_, imSpeicher := cs.accounts.Get(addr)
+	cs.mu.RUnlock()
+	if x, m := summen(); imSpeicher || x != xorVor || m != menschenVor {
+		t.Fatalf("der Schnellpfad hat den Zustand geaendert (im Speicher: %v, Summe gleich: %v, Menschen %d statt %d)", imSpeicher, x == xorVor, m, menschenVor)
+	}
+
+	// Der Weg der Produktion: RegisterHumanAtomic nimmt dann den gesperrten Weg.
+	if err := cs.RegisterHumanAtomic(addr, Transaction{Type: "register_human", Wallet: addr, Nullifier: "0x0000000000000000000000000000000000000000000000000000000000000514", TxHash: "0xregkaltzeile1300"}); err != nil {
+		t.Fatalf("RegisterHumanAtomic: %v", err)
+	}
+	cs.mu.RLock()
+	acc, ok := cs.accounts.Get(addr)
+	var neu AccountState
+	if ok {
+		neu = *acc
+	}
+	cs.mu.RUnlock()
+	if !ok || !neu.IsHuman || neu.Balance.Float() != 1050 || neu.NaechsteNonce != 7 {
+		t.Fatalf("Konto nach der Registrierung: ok=%v IsHuman=%v Stand %v Nonce %d; erwartet true, 1050, 7", ok, neu.IsHuman, neu.Balance.Float(), neu.NaechsteNonce)
+	}
+	if s := inDerTabelle(); s != (spalten{1050, true, 7}) {
+		t.Errorf("Zeile nach der Registrierung: %+v, erwartet {1050 true 7}", s)
+	}
+	// Die Summe hat das Blatt der Zeile gegen das des registrierten Kontos
+	// getauscht, sonst nichts.
+	soll := xorVor
+	xorInto(&soll, accountLeaf(zeile))
+	xorInto(&soll, accountLeaf(&neu))
+	if x, m := summen(); x != soll || m != menschenVor+1 {
+		t.Errorf("Summen nach der Registrierung: accountSetXOR wie erwartet: %v, Menschen %d (erwartet %d)", x == soll, m, menschenVor+1)
+	}
+}

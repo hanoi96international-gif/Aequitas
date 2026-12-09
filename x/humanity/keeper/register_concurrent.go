@@ -31,22 +31,26 @@ import (
 // already established, so acquiring them here is cheap and uncontended
 // relative to every existing cs.mu.Lock()-based caller.
 //
-// Unlike Transfer, registration can also target a genuinely COLD address
-// (the common case: a brand-new user's very first chain interaction) --
-// excluding cold addresses the way transferConcurrent does would make this
-// path nearly useless in practice, so this function does its own lightweight
-// Postgres existence check for a cold address instead of unconditionally
-// bailing. That check is a plain read (no cs.accounts shard lock touched),
-// safe to run at any point under cs.mu.RLock() without the Range-before-
-// TryLockAddrs ordering constraint that transferConcurrent's comment on its
-// wealthCapAmountLocked call describes.
+// Unlike Transfer, registration can also target an address with no account
+// in memory (the common case: a brand-new user's very first chain
+// interaction) -- excluding those the way transferConcurrent does would make
+// this path nearly useless in practice, so this function does its own
+// lightweight Postgres existence check for such an address instead of
+// unconditionally bailing. It takes part only if the address has no row:
+// this path creates a new account and never loads one, so for a cold address
+// that already has a row (more accounts than the node loads at startup,
+// maxInMemAccounts) it bails, and the slow path loads the row. That check is
+// a plain read (no cs.accounts shard lock touched), safe to run at any point
+// under cs.mu.RLock() without the Range-before-TryLockAddrs ordering
+// constraint that transferConcurrent's comment on its wealthCapAmountLocked
+// call describes.
 //
 // Returns (applied, err):
 //   - applied=false: this path was not eligible (would touch a pool address
-//     via the wealth cap, a real DB error while checking cold-address
-//     state) -- the caller MUST fall back to the slow,
-//     cs.mu.Lock()-based RegisterHumanAtomic path. err is always nil in
-//     this case; nothing was attempted.
+//     via the wealth cap, a cold address that already has a row, a real DB
+//     error while checking cold-address state) -- the caller MUST fall back
+//     to the slow, cs.mu.Lock()-based RegisterHumanAtomic path. err is
+//     always nil in this case; nothing was attempted.
 //   - applied=true, err!=nil: the fast path genuinely ran and genuinely
 //     failed (already registered, nullifier reused by a different wallet,
 //     a real DB error before the commit) -- a real error for the caller to
@@ -89,6 +93,13 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		}
 		if err == nil && isHuman {
 			return true, errSchonRegistriert
+		}
+		if err == nil {
+			// Kalt mit Zeile: Dieser Weg legt unten nur ein neues Konto an.
+			// Ueber die Zeile gespeichert, gingen ihr Stand, ihre Nonces und
+			// Uhren verloren, und ihr Blatt bliebe in accountSetXOR. Der
+			// gesperrte Weg laedt die Zeile (ensureAccountLoadedCtx).
+			return false, nil
 		}
 	}
 
