@@ -4,11 +4,24 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 15:45 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
+Stand: 08.12.2026, 20:32 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
 (`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`), #764 (`f5a6f852`,
-Kern 5b); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive). Offen: #765 (Kern, 5c, mit dieser Übergabe).
-**Doppelt:** #763 (zweite Kern-Sitzung, dieselben Zeilen wie #762) ist durch #762 überholt; die
-Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
+Kern 5b), #765 (`342523c5`, Kern 5c); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
+Offen: #767 (Kern, Zeile 37, gesperrter Weg). Er übernimmt #766 unverändert per Cherry-Pick; die
+Sitzung von #766 ist beendet (Betreiber, 08.12.). Prüfung von `session_011TNNxDcDR67JxsZoSiznaL`
+(Kommentar auf #767): kein Fehler im Code, „Mergen: nein“ bis zu den Punkten 1 bis 7 (drei
+niedrig, vier Hinweise). Nachprüfung (Kommentar, 20:30 UTC): 1 bis 7 behoben, kein neuer
+Fehler, „Mergen: nein“ bis zu zwei neuen Hinweisen; behoben im letzten Commit, die zweite
+Nachprüfung macht dieselbe Prüfsitzung. Kern-Sitzung seit 19:11 UTC:
+`session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig `claude/fehlerbehebung-fortsetzen-r18bu6`). #763 ist
+geschlossen (Archiv 08.12., „Kern“).
+Entwurf zu Zeile 43 (nicht geprüft): `7f0b7269`, mit CI-Schritt unter `-race` mit Datenbank, im
+Sitzungszweig gesichert (Merges `-s ours`, `7105eb34` und `d4632bb4`). Mit etwa 550 Zeilen im Kern
+zu groß für einen PR; er wird geteilt: zuerst Überweisung und WAL, dann Stapel und Registrierung.
+Beim Durchsehen gefunden, noch nicht in `OFFEN.md` (kommt mit dem ersten PR zu Zeile 43):
+`handleWirtschaftKonto` ruft `umlaufBetrag` ohne `cs.mu` (über `gruenderStand` lädt es ein kaltes
+Konto ohne Sperre, dazu liest es `cs.satzPlan`); die Ansichten von Quanten-W laden Konten unter
+`RLock` (`quantenWMikroLocked` ruft `ensureAccountLoadedCtx`).
 
 ## Aufträge des Betreibers
 
@@ -49,13 +62,11 @@ Kern-Sitzung fasst ihn nicht an (Archiv 08.12., „Kern“).
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9, 5a, `wurzel-wettlauf` und 5b (#735 bis #764). Je ein Kern-PR, in dieser
-Reihenfolge: 5c, Zeile 37 (gesperrter Weg), die Kontofelder (Zeile 43), 46, 47 und 48, die übrigen
-Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
-In der Historie des Zweigs `claude/weiter-nach-uebergabe-nh4qhe` (Sicherung `627fd7bb`, auf #762
-aufgesetzt): 5c `d4700b8a` (geht ohne Konflikt auf `main` nach #764), Zeile 37 `0164035f` und
-`fbb0ebe6` (Tests fragen `nullifierBelegt`). Gegenproben 07.12.: 5c 13 von 13 rot, zum Zweig
-`errNichtFestgeschrieben` stehen sie aus; Zeile 37 5 von 5 rot. Vor jedem PR neu laufen lassen.
+`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765). Je ein Kern-PR, in dieser
+Reihenfolge: Zeile 37 (#767), die Kontofelder (Zeile 43, zwei PRs), die beiden Befunde vom
+08.12. abends (oben, ohne Sperre und unter `RLock` geladen), die vier Tests mit Lesern (`OFFEN.md`,
+neu 08.12.), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur
+Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -63,8 +74,7 @@ aufgesetzt): 5c `d4700b8a` (geht ohne Konflikt auf `main` nach #764), Zeile 37 `
    74 Sperren in `keeper`, 15 an 8 in `mpc` und `wal`) kommen in `sperreOhneDefer`, danach
    dateiweise Umbau. Ihre Grenzen (eigenes Interface, anderer Name; #737) in ihren Kommentar.
 5. **Commit gescheitert gemeldet, aber geschehen** (Prüfung von #712, Befund 1): Neustart unter
-   der Sperre. a: Wege unter `cs.mu`; b: Schnellpfade, mit Panik ab `Begin` und Nullifier beim
-   Abbruch; c: Import und Resync, WAL-Untergrenze in ihrer Transaktion; d: V7-Upgrade.
+   der Sperre. a bis c erledigt (#753, #764, #765); offen d: V7-Upgrade.
 6. **Registrierungs-Wiederholung:** INFO-7 (Rest); LOW-4 nur als Anleitung für den SQL-Weg.
 7. **`pushSchlangen`:** Obergrenze, verwerfen statt Goroutine, Aufräumen.
 8. **Website `aktiv_ab`:** nur gültige Daten.
@@ -131,7 +141,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`), Fixes obendrauf, den alten mit
   Verweis schließen (#740 → #741). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
-  eine Prüfsitzung für mehrere PRs (Kern, #751, #753 und #762: `session_01TjisVyzgQphKKA6LoxALpU`;
-  Quantengeld: im PR; am Nutzungslimit per `send_message` fortsetzen, nicht erreichbar: eine
-  neue), im Hintergrund warten. Nur ohne `send_message`: Prüf-Agent (D5). Prüftexte sofort posten:
-  Sitzungen werden unerreichbar, und „not found“ heißt nicht sicher beendet (Archiv vom 07.12.).
+  eine Prüfsitzung für mehrere PRs (Kern und Quantengeld: im PR genannt; am Nutzungslimit per
+  `send_message` fortsetzen, nicht erreichbar: eine neue), im Hintergrund warten. Nur ohne
+  `send_message`: Prüf-Agent (D5). Prüftexte sofort posten: Sitzungen werden unerreichbar, und
+  „not found“ heißt nicht sicher beendet (Archiv vom 07.12.).

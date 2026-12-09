@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,10 +23,11 @@ import (
 // ohne cs.mu, nur unter nullifiersMu, bei jeder Registrierung ueber die API.
 // Darum haelt jedes Schreiben der Map und des Felds diese Sperre, auch unter
 // der Schreibsperre cs.mu (siehe das Feld nullifiersMu): tryClaimNullifierLocked,
-// releaseNullifierLocked, SaveNullifier, der Umzug, Snapshot-Import und
-// Resync, das Laden beim Start. Ohne sie meldet `go test -race` in den Tests
-// unten einen Datenwettlauf, oder Go beendet den Prozess (concurrent map read
-// and map write).
+// releaseNullifierLocked, SaveNullifier, das Zurueckrollen
+// (restoreFromRollbackLockedCtx, neueNullifier), der Umzug, Snapshot-Import
+// und Resync, das Laden beim Start. Ohne sie meldet `go test -race` in den
+// Tests unten und in nullifier_zuruecknahme_test.go einen Datenwettlauf, oder
+// Go beendet den Prozess (concurrent map read and map write).
 
 // TestNullifierMap_SchreibenNurUnterNullifiersMu (am Quelltext): Jedes
 // Schreiben der Map cs.nullifiers (Zuweisung an einen Eintrag, delete, clear)
@@ -169,12 +171,16 @@ func nullifierNr(i int) string { return fmt.Sprintf("%d", 0x42000000+i) }
 
 // nullifierLeser fragt nullifierBenutzt bis stop in einer Schleife, wie eine
 // Registrierung ueber die API (registerOnV7), ohne cs.mu; im i-ten Durchgang
-// nach dem Nullifier welcher(i). Ein Fehler der Abfrage laesst den Test
-// scheitern und beendet den Leser.
-func nullifierLeser(t *testing.T, cs *ChainState, stop <-chan struct{}, wg *sync.WaitGroup, zaehler *atomic.Int64, welcher func(i int) int) {
+// nach dem Nullifier welcher(i). Nach jeder Abfrage zaehlt es zaehler hoch.
+// Ein Fehler der Abfrage laesst den Test scheitern und beendet den Leser. Der
+// Kanal, den es zurueckgibt, schliesst, sobald der Leser endet (nach stop
+// oder nach einem Fehler); leserLaufen wartet damit auf den Start.
+func nullifierLeser(t *testing.T, cs *ChainState, stop <-chan struct{}, wg *sync.WaitGroup, zaehler *atomic.Int64, welcher func(i int) int) <-chan struct{} {
+	beendet := make(chan struct{})
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer close(beendet)
 		for i := 0; ; i++ {
 			select {
 			case <-stop:
@@ -188,6 +194,36 @@ func nullifierLeser(t *testing.T, cs *ChainState, stop <-chan struct{}, wg *sync
 			zaehler.Add(1)
 		}
 	}()
+	return beendet
+}
+
+// leserLaufen wartet, bis jeder Zaehler groesser als 0 ist, jeder Leser also
+// mindestens eine Abfrage hinter sich hat. Ein Test ruft es, bevor die
+// Schreiber beginnen; sonst haengt es vom Scheduler ab, ob Lesen und
+// Schreiben ueberhaupt ueberlappen. Endet ein Leser vorher (sein Kanal aus
+// nullifierLeser ist zu), bricht der Test ab. Eine Zeitgrenze gibt es nicht;
+// laeuft ein Leser nie, haelt go test -timeout den Test an.
+func leserLaufen(t *testing.T, beendet []<-chan struct{}, zaehler ...*atomic.Int64) {
+	t.Helper()
+	for {
+		alle := true
+		for _, z := range zaehler {
+			if z.Load() == 0 {
+				alle = false
+			}
+		}
+		if alle {
+			return
+		}
+		for _, b := range beendet {
+			select {
+			case <-b:
+				t.Fatal("Testaufbau: ein Leser endete, bevor jeder Leser eine Abfrage hinter sich hatte")
+			default:
+			}
+		}
+		runtime.Gosched()
+	}
 }
 
 // nullifierBelegt fragt nullifierBenutzt; ein Fehler laesst den Test sofort

@@ -397,8 +397,9 @@ type ChainState struct {
 	//
 	// Jedes Schreiben der Map und des Felds cs.nullifiers haelt diese Sperre,
 	// auch unter der Schreibsperre cs.mu: tryClaimNullifierLocked,
-	// releaseNullifierLocked, SaveNullifier, der Umzug, Snapshot-Import und
-	// Resync, das Laden beim Start. Denn nullifierBenutzt (/api/check-nullifier,
+	// releaseNullifierLocked, SaveNullifier, das Zurueckrollen
+	// (restoreFromRollbackLockedCtx, neueNullifier), der Umzug, Snapshot-Import
+	// und Resync, das Laden beim Start. Denn nullifierBenutzt (/api/check-nullifier,
 	// die Registrierung) liest die Map ohne cs.mu, nur
 	// unter dieser Sperre, auch waehrend einer Registrierung ueber die
 	// oeffentliche API; ein Schreiben ohne sie daneben beendet den Prozess
@@ -800,6 +801,26 @@ func withTx(ctx context.Context, tx *sql.Tx) context.Context {
 func txFromContext(ctx context.Context) *sql.Tx {
 	tx, _ := ctx.Value(txKey{}).(*sql.Tx)
 	return tx
+}
+
+// zuruecknahmeKey: der Schluessel, unter dem ctx den Schnappschuss eines
+// Vorgangs in runAtomicWithOutbox traegt (mitZuruecknahme).
+type zuruecknahmeKey struct{}
+
+// mitZuruecknahme: ctx traegt den Schnappschuss, mit dem runAtomicWithOutbox
+// zurueckrollt. saveNullifierNeu vermerkt darin jeden Nullifier, den es neu
+// eingetragen hat (blockRollbackSnapshot.neueNullifier), und jedes
+// Zurueckrollen mit dem Schnappschuss (Fehler vor dem Commit, Commit ohne
+// Wirkung, Panik oder runtime.Goexit in fn) nimmt ihn aus cs.nullifiers.
+func mitZuruecknahme(ctx context.Context, snap *blockRollbackSnapshot) context.Context {
+	return context.WithValue(ctx, zuruecknahmeKey{}, snap)
+}
+
+// zuruecknahmeAus: der Schnappschuss aus ctx, oder nil, wenn ctx keinen
+// traegt (die Schnellpfade, das Nachspielen, context.Background()).
+func zuruecknahmeAus(ctx context.Context) *blockRollbackSnapshot {
+	snap, _ := ctx.Value(zuruecknahmeKey{}).(*blockRollbackSnapshot)
+	return snap
 }
 
 // dbExecCtx is dbExec's context-aware replacement — see
@@ -4980,7 +5001,10 @@ func (cs *ChainState) RegisterHuman(address string) error {
 // permanent-StateRoot-mismatch consequence that had. It's now called HERE,
 // inside fn(), while cs.activeTx is set, so it participates in the exact
 // same commit-or-rollback unit as the account mutation and the outbox
-// insert.
+// insert. Rollt runAtomicWithOutbox danach zurueck (ein Fehler nach fn wie
+// bei der Auftrags-Nonce oder beim Ausgang, ein Commit ohne Wirkung, Panik
+// oder runtime.Goexit in fn), nimmt es den Nullifier auch aus cs.nullifiers
+// (blockRollbackSnapshot.neueNullifier).
 //
 // SHARD-LOCKED FAST PATH (SCALING_ARCHITECTURE.md Phase 8, register_concurrent.go
 // — NOT staging-validated, see registerHumanConcurrent's own doc comment):
@@ -5267,9 +5291,14 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 	// See processTransferBatch's own (now-historical) comment for why
 	// building ctx from cs.activeTx here, with cs.mu held throughout, is
 	// safe — fn now receives it directly instead of every caller
-	// reconstructing the same value from cs.activeTx itself.
+	// reconstructing the same value from cs.activeTx itself. ctx traegt dazu
+	// den Schnappschuss (mitZuruecknahme): Einen Nullifier, den fn neu in
+	// cs.nullifiers eintraegt, nimmt jedes Zurueckrollen mit snap wieder
+	// heraus -- nach einem Fehler vor dem Commit, nach einem Commit, der
+	// sicher nichts festschrieb (errNichtFestgeschrieben), und nach einer
+	// Panik oder runtime.Goexit in fn (atomicAbschluss.beiPanik).
 	phFn := time.Now()
-	pendingTx, fnErr := fn(withTx(context.Background(), tx))
+	pendingTx, fnErr := fn(mitZuruecknahme(withTx(context.Background(), tx), snap))
 	if fnErr == nil {
 		// Auftrags-Nonce (auftrag_nachweis.go) in derselben Transaktion wie
 		// der Auftrag -- sonst naehme dieser Knoten einen Block an, den jeder
@@ -8685,6 +8714,13 @@ type blockRollbackSnapshot struct {
 	// would survive its own rejection and permanently skew every later root.
 	accountSetXOR   [32]byte
 	nullifierSetXOR [32]byte
+	// neueNullifier: die Nullifier, die ein Vorgang in runAtomicWithOutbox
+	// neu eingetragen hat (saveNullifierNeu, ueber mitZuruecknahme). Ihre
+	// Zeilen gehen mit der Transaktion zurueck, nullifierSetXOR mit dem Feld
+	// darueber; aus cs.nullifiers nimmt sie nur das Zurueckrollen. Sonst
+	// meldete nullifierBenutzt sie bis zum Neustart als benutzt, und die
+	// Person koennte sich nicht registrieren.
+	neueNullifier []string
 	// escrowSetXOR: die Treuhand-Summe (treuhand_stateroot.go); die Zeilen
 	// selbst gehen mit der Transaktion zurueck.
 	escrowSetXOR [32]byte
@@ -9152,10 +9188,19 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 	// accounts deleted by this rollback had their leaf folded in during the
 	// failed block — so overwriting with the snapshot is the authoritative
 	// revert. Done LAST so it wins over any incremental XOR the restore path
-	// itself performed. nullifierSetXOR is reverted here too, since the nullifier
-	// map/DB rollback happens via the surrounding transaction, not this function.
+	// itself performed. nullifierSetXOR is reverted here too: the nullifier
+	// rows go back with the surrounding transaction, and the entries a
+	// runAtomicWithOutbox operation added to cs.nullifiers are removed right
+	// below (neueNullifier).
 	cs.accountSetXOR = snap.accountSetXOR
 	cs.nullifierSetXOR = snap.nullifierSetXOR
+	if len(snap.neueNullifier) > 0 {
+		cs.nullifiersMu.Lock()
+		for _, n := range snap.neueNullifier {
+			delete(cs.nullifiers, n)
+		}
+		cs.nullifiersMu.Unlock()
+	}
 	cs.escrowSetXOR = snap.escrowSetXOR
 	cs.validatorSetXOR = snap.validatorSetXOR
 	// Die Zahl der Menschen ebenso (siehe blockRollbackSnapshot.humanCount).

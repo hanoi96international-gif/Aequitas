@@ -13,6 +13,7 @@ dem des geprüften Kopfs.
 | Aequitas | #760 | Nachtrag zu A3, außerhalb des Kerns. `release_text` schreibt den Satz zur Annahmestelle vollständig („an der gewählten Annahmestelle 0: 0 Fehler bei 283 Treffern“); der Selbsttest prüft ihn mit Annahmestelle 0 und 1 und ohne (231 Prüfungen). Dazu Übergabe, dieses Archiv, Betreiberliste (F7 erledigt, F11 neu) und `UEBERGANG.md`. Geprüft von `session_014qgGeHtobkdNv83UJS6QU8`: 7507724263 (kein Befund, fünf Hinweise, alle im PR behoben), Nachprüfung 7507899168 ohne Befund und ohne Hinweis. Gegenproben 5 von 5 rot. CI 16 von 16 grün. Squash `38829d9f` um 06:26 UTC, Baum gleich dem geprüften Kopf `a88812a1`. |
 | Aequitas | #762 | Kern, `wurzel-wettlauf` (`OFFEN.md`, Zeilen 36, 42, 44 und 45): Jeder Schreiber von `cs.nullifiers` hält `nullifiersMu`, die StateRoot-Summen nehmen ihre Sperren nacheinander. `ExportSnapshot` liest die Nullifier aus der Tabelle (`snapshot_nullifier.go`: Stand unter `cs.mu` festgelegt, höchstens ein Export, Wartezeiten 30 s und unter der Sperre 5 s). Abfrage und Registrierung prüfen über `nullifierBenutzt`; `IsNullifierUsed` gelöscht. Geprüft von `session_01TjisVyzgQphKKA6LoxALpU`: Prüfung 7509175258 am Kopf `22ae1e9e` (kein Befund, Hinweise H1 bis H3), Nachprüfung 7518295259 am Kopf `e4482436` (Punkt 1, niedrig: Test hing vom Scheduler ab), zweite Nachprüfung 7519263809 am Kopf `ef3000fd` (nichts offen). Alles im PR behoben. Gegenproben 54 von 54 rot. Danach `main` (#761, nur Doku) eingemischt. CI am Kopf `6adc6305` fertig und grün. Squash `fe544cf1` um 14:23 UTC, Baum gleich dem Kopf `6adc6305`. |
 | Aequitas | #764 | Kern, Schritt 5b (Prüfung von #712, Befund 1, Teil b): `transferConcurrent`, `registerHumanConcurrent` und `processTransferBatchConcurrent` committen über `commitOderNeustart` (Neustart unter den Sperren; nur `errNichtFestgeschrieben` nimmt zurück). `schnellpfadFenster` startet bei Panik oder Goexit vom `Begin` bis zum Abgleich neu. Der Abbruch der Registrierung nimmt einen neuen Nullifier zurück (Zeile 37, Hälfte Schnellpfad). Geprüft von `session_01TjisVyzgQphKKA6LoxALpU`: 7520934312 am Kopf `c55cdd3d` (Baum gleich `627fd7bb`), kein Befund, kein Hinweis. Gegenproben D1 bis D23 und S1 bis S8 31 von 31 rot, die der Prüfsitzung V1 bis V5 rot. CI 16 von 16 grün. Squash `f5a6f852` um 15:13 UTC, Baum gleich dem Kopf `627fd7bb`. |
+| Aequitas | #765 | Kern, Schritt 5c (Prüfung von #712, Befund 1, Teil c): `ImportSnapshotFromURL` und `wendeResyncSnapshotAn` committen über `commitOderNeustart` (Neustart unter `cs.mu`; nur `errNichtFestgeschrieben` nimmt zurück). Untergrenze des WAL, Verwerfen der Vermerke und `wal_seq` stehen in der Transaktion des Ersatzes (`walKopfFuerBoden`, `walBodenSetzen`, `walVermerkeVerwerfenIn`), fail-closed; `OFFEN.md`, Zeile zur Untergrenze des WAL, erledigt. Geprüft von `session_01TjisVyzgQphKKA6LoxALpU`: 7522733798 am Kopf `077b9add`, kein Befund, kein Hinweis. Gegenproben C1 bis C13 und Z1 bis Z6 19 von 19 rot, die der Prüfsitzung U1 bis U5 rot. CI 16 von 16 grün. Squash `342523c5` um 16:10 UTC, Baum gleich dem Kopf `077b9add`. |
 
 ## Quantengeld A3: Nachweis abgelegt
 
@@ -65,5 +66,13 @@ dem des geprüften Kopfs.
   erreichbar schien. Beide Sitzungen öffneten um 06:46 UTC je einen PR zu denselben Zeilen 36, 42, 44
   und 45 von `OFFEN.md`: #762 (`session_01TjisVz594BShpXhZ1wT9xe`) und #763
   (`claude/kern-nach-uebergabe-q8dz`). Bei #763 blieb N1 (mittel) offen; der PR war ab 07:21 UTC
-  still. #762 ist fertig geprüft und gemergt. #763 fasst die Kern-Sitzung nicht an; schließen
-  können ihn der Betreiber oder seine Sitzung.
+  still. #762 ist fertig geprüft und gemergt. #763 ist seit 14:42 UTC geschlossen, mit Verweis auf
+  #762 (Kommentar dort); seine Commits bleiben auf seinem Zweig.
+- **#766 übernommen:** Die Kern-Sitzung `session_01TjisVz594BShpXhZ1wT9xe` öffnete #766 um 18:06 UTC
+  (CI grün, Prüfung bei `session_01TjisVyzgQphKKA6LoxALpU` angefragt, kein Prüfkommentar). Aus der
+  neuen Kern-Sitzung `session_011TNNxAyT2iAxMCKMc2yzTZ` (19:11 UTC) meldet `get_session` beide als
+  „not found“. Auf ihre Frage, ob die Sitzung von #766 noch läuft, wählte der Betreiber „Beendet:
+  übernimm #766“. Die drei Commits kamen unverändert per Cherry-Pick auf
+  `claude/fehlerbehebung-fortsetzen-r18bu6` (`6b692f20` → `80309cea`, `041a932b` → `950017da`,
+  `17096964` → `6836ce9e`; gleiche `patch-id`, Baum gleich dem Kopf von #766). #766 wurde um
+  19:27 UTC mit Verweis geschlossen; sein Zweig bleibt stehen.
