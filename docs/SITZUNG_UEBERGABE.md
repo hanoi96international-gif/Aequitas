@@ -4,24 +4,15 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 08.12.2026, 20:32 UTC. Gemergt am 08.12.: #759 (`f57dcb84`, Quantengeld A3), #760
-(`38829d9f`), #761 (`a25dfe3d`, F11), #762 (`fe544cf1`, Kern `wurzel-wettlauf`), #764 (`f5a6f852`,
-Kern 5b), #765 (`342523c5`, Kern 5c); am 07.12.: #747, #750 bis #753, #755 (SHAs: Archive).
-Offen: #767 (Kern, Zeile 37, gesperrter Weg). Er übernimmt #766 unverändert per Cherry-Pick; die
-Sitzung von #766 ist beendet (Betreiber, 08.12.). Prüfung von `session_011TNNxDcDR67JxsZoSiznaL`
-(Kommentar auf #767): kein Fehler im Code, „Mergen: nein“ bis zu den Punkten 1 bis 7 (drei
-niedrig, vier Hinweise). Nachprüfung (Kommentar, 20:30 UTC): 1 bis 7 behoben, kein neuer
-Fehler, „Mergen: nein“ bis zu zwei neuen Hinweisen; behoben im letzten Commit, die zweite
-Nachprüfung macht dieselbe Prüfsitzung. Kern-Sitzung seit 19:11 UTC:
-`session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig `claude/fehlerbehebung-fortsetzen-r18bu6`). #763 ist
-geschlossen (Archiv 08.12., „Kern“).
-Entwurf zu Zeile 43 (nicht geprüft): `7f0b7269`, mit CI-Schritt unter `-race` mit Datenbank, im
-Sitzungszweig gesichert (Merges `-s ours`, `7105eb34` und `d4632bb4`). Mit etwa 550 Zeilen im Kern
-zu groß für einen PR; er wird geteilt: zuerst Überweisung und WAL, dann Stapel und Registrierung.
-Beim Durchsehen gefunden, noch nicht in `OFFEN.md` (kommt mit dem ersten PR zu Zeile 43):
-`handleWirtschaftKonto` ruft `umlaufBetrag` ohne `cs.mu` (über `gruenderStand` lädt es ein kaltes
-Konto ohne Sperre, dazu liest es `cs.satzPlan`); die Ansichten von Quanten-W laden Konten unter
-`RLock` (`quantenWMikroLocked` ruft `ensureAccountLoadedCtx`).
+Stand: 09.12.2026, 06:34 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37, gesperrter
+Weg; übernahm #766); am 08.12.: #759 bis #762, #764, #765 (SHAs: Archive).
+Offen: #769 (Kern, Zeile 43, Teil 1: Überweisung und WAL-Schnellpfad setzen Kopien der Konten
+ein; dazu der CI-Schritt unter `-race` mit Datenbank und in `OFFEN.md` die zwei Befunde vom
+08.12. abends). Prüfung angefragt bei `session_011TNNxDcDR67JxsZoSiznaL`, die schon #767 prüfte.
+Kern-Sitzung: `session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig `claude/fehlerbehebung-fortsetzen-r18bu6`).
+Teil 2 (Stapel und Registrierung): Entwurf `7f0b7269` (nicht geprüft), im Sitzungszweig über
+Merges `-s ours` gesichert; er kommt nach #769 als eigener Kern-PR. Neben dem Kern offen: #768
+(Testskripte auf freiem Port, aus der Quantengeld-Sitzung).
 
 ## Aufträge des Betreibers
 
@@ -62,11 +53,13 @@ Konto ohne Sperre, dazu liest es `cs.satzPlan`); die Ansichten von Quanten-W lad
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765). Je ein Kern-PR, in dieser
-Reihenfolge: Zeile 37 (#767), die Kontofelder (Zeile 43, zwei PRs), die beiden Befunde vom
-08.12. abends (oben, ohne Sperre und unter `RLock` geladen), die vier Tests mit Lesern (`OFFEN.md`,
-neu 08.12.), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur
-Lücke aus #747, 5d, 3, 4, 6, 7, 8.
+`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765), dazu Zeile 37 (#767). Je
+ein Kern-PR, in dieser Reihenfolge: die Kontofelder (Zeile 43; Teil 1 #769, dann Stapel und
+Registrierung), die beiden Befunde vom 08.12. abends (`OFFEN.md`: `handleWirtschaftKonto` lädt
+ohne Sperre, die Ansichten von Quanten-W laden unter `RLock`; ein PR), die vier Tests mit Lesern
+(`OFFEN.md`, neu 08.12.; im selben PR die Testkommentare, die `OFFEN.md` noch mit Zeilennummer
+nennen), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke
+aus #747, 5d, 3, 4, 6, 7, 8.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.

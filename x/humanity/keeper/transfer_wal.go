@@ -646,23 +646,34 @@ func (cs *ChainState) transferConcurrentWALGesperrt(from, to string, amount floa
 	}
 
 	// From here on the transfer IS durable regardless of anything below --
-	// mutate the LIVE pointers directly (not a scratch copy: there is
-	// nothing left that can fail and need reverting).
-	fromAcc.Balance = fromAcc.Balance.Sub(NewDecimal(amount)).Sub(NewDecimal(gebuehr))
-	fromAcc.WALSeq = seq
-	touchActivityAt(fromAcc, at)
+	// nothing left can fail and need reverting. Geaendert werden Kopien
+	// beider Konten; sie ersetzen fromAcc und toAcc in cs.accounts
+	// (SetLocked), noch unter beiden Shard-Sperren. Die alten Konten bleiben,
+	// wie sie sind: Ein Leser unter cs.mu.RLock ohne Shard-Sperre
+	// (readAccount) liest das alte oder das neue Konto, jedes vollstaendig
+	// (siehe das Feld accounts in state.go). from != to ist oben geprueft;
+	// zwei Kopien desselben Kontos wuerden sich sonst gegenseitig
+	// ueberschreiben.
+	fromNeu := *fromAcc
+	fromNeu.Balance = fromNeu.Balance.Sub(NewDecimal(amount)).Sub(NewDecimal(gebuehr))
+	fromNeu.WALSeq = seq
+	touchActivityAt(&fromNeu, at)
 	if mitRoh {
-		setzeNaechsteNonce(fromAcc, rohNonce)
+		setzeNaechsteNonce(&fromNeu, rohNonce)
 	}
-	cs.updateAccountLeafLocked(fromAcc)
+	cs.updateAccountLeafLocked(&fromNeu)
 
-	toAcc.Balance = toAcc.Balance.Add(NewDecimal(amount))
-	toAcc.WALSeq = seq
+	toNeu := *toAcc
+	toNeu.Balance = toNeu.Balance.Add(NewDecimal(amount))
+	toNeu.WALSeq = seq
 	// Empfangen startet die Uhr, es setzt sie nie zurueck -- siehe
 	// annahme_gegen_nachspielen_test.go. `at` bleibt der aufgezeichnete
 	// Augenblick, damit die Wiederherstellung unten dasselbe ergibt.
-	startClockIfUnsetAt(toAcc, at)
-	cs.updateAccountLeafLocked(toAcc)
+	startClockIfUnsetAt(&toNeu, at)
+	cs.updateAccountLeafLocked(&toNeu)
+
+	cs.accounts.SetLocked(from, &fromNeu)
+	cs.accounts.SetLocked(to, &toNeu)
 
 	// Buchfuehrung wie nachUeberweisung, noch unter den Sperren beider
 	// Konten: die naechste Ueberweisung desselben Absenders sieht Ausgegeben

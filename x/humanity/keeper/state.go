@@ -320,11 +320,24 @@ type ChainState struct {
 
 	mu sync.RWMutex
 	// accounts is a *shardedAccounts (see sharded_accounts.go /
-	// SCALING_ARCHITECTURE.md Phase 2) rather than a plain map. Every
-	// access still happens under cs.mu, exactly like the map it replaced
-	// -- this migration is behavior-preserving on its own; it only lays
-	// the groundwork for a LATER phase where specific operations can use
-	// shardedAccounts' own per-shard locks instead of cs.mu.
+	// SCALING_ARCHITECTURE.md Phase 2) rather than a plain map.
+	//
+	// Wer ein Konto aendert (OFFEN.md, Eintrag „Leser unter cs.mu.RLock
+	// lesen die Felder eines Kontos ohne die Sperre seines Shards“):
+	//   - Unter cs.mu.Lock() an Ort und Stelle, ohne Shard-Sperre.
+	//   - transferConcurrent und transferConcurrentWALGesperrt halten cs.mu
+	//     nur zum Lesen und die Shard-Sperren ihrer Adressen. Sie aendern
+	//     kein Konto, das hier steht: Sie aendern eine Kopie und setzen sie
+	//     mit SetLocked ein, unter der Shard-Sperre.
+	//   - processTransferBatchConcurrent und registerHumanConcurrent halten
+	//     ebenso nur cs.mu.RLock und die Shard-Sperren, schreiben das Konto
+	//     aber noch an Ort und Stelle (dafuer ist der Eintrag noch offen).
+	// Wer cs.mu zum Lesen haelt und die Felder eines Kontos ohne Shard-Sperre
+	// liest (readAccount), sieht nach den ersten beiden Wegen das alte oder
+	// das neue Konto, jedes vollstaendig; neben den beiden anderen kann er
+	// noch alten und neuen Stand gemischt lesen. Ein neuer Weg unter
+	// cs.mu.RLock, der Konten aendert, muss es wie die ersten beiden machen
+	// (Test: konto_veroeffentlichung_test.go).
 	accounts *shardedAccounts
 	pool     *PoolState
 	db       *sql.DB
