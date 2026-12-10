@@ -4,14 +4,14 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 09.12.2026, 08:15 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
-(`018b5abe`, Testskripte, Quantengeld-Sitzung), #769 (`abd9cd17`, Kern, Zeile 43, Teil 1); am
-08.12.: #759 bis #762, #764, #765 (SHAs: Archive).
-Offen: #771 (Kern, Zeile 43, Teil 2: Stapel und Registrierung setzen Kopien der Konten ein; in
-`OFFEN.md` Zeile 43 erledigt und ein neuer Befund: die Registrierung überschreibt eine vorhandene
-Zeile). Prüfung angefragt bei `session_011TNNxDcDR67JxsZoSiznaL`, die schon #767 und #769 prüfte.
-Kern-Sitzung: `session_011TNNxAyT2iAxMCKMc2yzTZ` (Zweig `claude/fehlerbehebung-fortsetzen-r18bu6`).
-Neben dem Kern offen: #773 (Testskripte und Prüfstand) und App #176 (Abschnitt Quantengeld).
+Stand: 09.12.2026, 21:20 UTC. Gemergt am 09.12.: #767 (`18fb9fc5`, Kern, Zeile 37), #768
+(`018b5abe`, Testskripte), #769 (`abd9cd17`) und #771 (`ac481741`, Kern, Zeile 43, Teil 1 und 2);
+am 08.12.: #759 bis #762, #764, #765 (SHAs: Archive). Offen: #772 (Kern, K1a unten). Kern-Sitzung
+seit 09.12., 20:23 UTC: `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig `claude/wizardly-faraday-qlju7h`),
+davor `session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig `claude/fehlerbehebung-fortsetzen-r18bu6` hält
+K1 und K2, Merge `-s ours` `b47af6a6`). Prüfsitzung ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`.
+Neben dem Kern offen (Quantengeld-Sitzung): #773 (Testskripte und Prüfstand, übernimmt #770) und
+App #176 (Speicherfehler melden); gemergt: App #172, #173, #175 (übernimmt #174).
 
 ## Aufträge des Betreibers
 
@@ -52,14 +52,24 @@ Neben dem Kern offen: #773 (Testskripte und Prüfstand) und App #176 (Abschnitt 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
 Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765), dazu Zeile 37 (#767) und
-Zeile 43, Teil 1 (#769). Je ein Kern-PR, in dieser Reihenfolge: Zeile 43, Teil 2 (#771), die
-kalten Konten (`OFFEN.md`, ein PR: `handleWirtschaftKonto` lädt ohne Sperre, die Ansichten von
-Quanten-W laden unter `RLock`, die Registrierung überschreibt eine vorhandene Zeile; neu 08. und
-09.12.), die vier Tests mit Lesern
-(`OFFEN.md`, neu 08.12.; im selben PR die Testkommentare, die `OFFEN.md` noch mit Zeilennummer
-nennen), 46, 47 und 48, die übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke
-aus #747, 5d, 3, 4, 6, 7, 8.
+`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765), Zeile 37 (#767), Zeile 43
+(#769, #771). Je ein Kern-PR, in dieser Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in
+`cs.accounts`; heute lädt der Knoten alle Konten, kalt wird eines erst ab 5 Mio.):
+
+- **K1** (`8f45eb22`, Kern +489/−38) ist am 09.12. nach den Zeilen von `OFFEN.md` geteilt (je
+  Kern-PR etwa 400 Zeilen). **K1a** (#772, Zeile 50): `/api/wirtschaft/konto` liest die Zeile einer
+  kalten Gründerin vor der Sperre (`kontostandVorLesen`, ohne `cs.mu`, Frist 5 s, Lesefehler 503),
+  dazu die neuen Zeilen 53 bis 56. **K1b** (Zeile 51): die Ansichten von Quanten-W aus `8f45eb22`,
+  mit Test, umgestellt auf das Vorlesen aus K1a (Prüfung von #772, N1).
+- **K2** (52 und 55), `07c93f5d` und `fd16a186`: Die Registrierung nimmt bei einer kalten Adresse
+  mit Zeile den gesperrten Weg; `/api/wirtschaft/konto` liest ein kaltes abgefragtes Konto ohne
+  Sperre mit Frist, Lesefehler 503. Kern +359/−55; `ci.yml`: Race-Muster `TestWirtschaftKonto_Kalt`.
+- **K3** (53 und 56): `quantenWAnnehmen` liest vor der Sperre über `umzugNullifierInhaberLocked` und
+  `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartet ohne Frist auf eine
+  Verbindung (neu beim Bau von K2). Fix: vor der Sperre über den Pool lesen, mit Frist.
+- Danach die vier Tests mit Lesern (`OFFEN.md` 49; im selben PR die Testkommentare, die `OFFEN.md`
+  mit Zeilennummer nennen, und `snapshotForRollback` in eine Testdatei, 54), 46, 47 und 48, die
+  übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
 
 3. **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei
    `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer.
@@ -73,14 +83,13 @@ aus #747, 5d, 3, 4, 6, 7, 8.
 8. **Website `aktiv_ab`:** nur gültige Daten.
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern (`OFFEN.md`, je
-ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne `THIS_DEVICE_ONLY` (Prüfung
-von #163, Befund 2) und Überschreiben des Schlüssels nach einem Lesefehler (neu 09.12.; Stand:
-Abschnitt Quantengeld); biometric: pip und Pakete mit Hash (`tests.yml`,
-`alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`). Alle M-Punkte in `OFFEN.md`
-gelten vor E1, neu dazu der Nachweis für `PeerRegistry` und die Sperrprüfung nach einem
-Ladefehler. Ohne Sicherheitsfehler und nicht vor dem Quantengeld nötig: Expo SDK heben (App, vor
-dem 01.03.2027, dann laufen die Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der Genesis
-entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
+ein PR): App: WalletConnect-Daten in SecureStore, iOS-Schlüsselbund (Prüfung von #163, Befund 2)
+und Überschreiben des Schlüssels (Abschnitt Quantengeld); biometric: pip und Pakete mit Hash
+(`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`). Alle M-Punkte
+in `OFFEN.md` gelten vor E1, neu dazu der Nachweis für `PeerRegistry` und die Sperrprüfung nach
+einem Ladefehler. Ohne Sicherheitsfehler und nicht vor dem Quantengeld nötig: Expo SDK heben (App,
+vor dem 01.03.2027, dann laufen die Ausnahmen in `audit-ausnahmen.json` ab), Stichtage vor der
+Genesis entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR), `dbExec()`.
 
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu, externe
 Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
@@ -90,22 +99,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-Stand: 10.12.2026, 06:26 UTC. Sitzung „Übergabe Quantengeld“ (`session_01HGZJWV8L22uBCBj84eA1e2`,
-seit 09.12.), Zweig `claude/tender-sagan-k2ae82` in allen vier Repos. Plan: `UEBERGANG.md` 10.
-
-- **Offen #773** (übernimmt #770): Prüfung behoben in `893ecbd`, `71c2efb`; Nachprüfung (Kommentar
-  7576524529: Suche übersah Schalter nach dem Ziel, Fortsetzung, Klammer, Muster) in `9ae1a51`.
-  Offen: PR-Text (Hinweis 1: Wartezeit vor `timeout 600`; Abschnitt Nachprüfung mit Gegenproben),
-  dann zweite Nachprüfung bei `session_01HGZJWTPazGtSfodAbN9G7R` (Diff `084c911` bis Kopf).
-- **App #175 gemergt** (`8e0ecce`). **Offen App #176** (Schritt 3, Speicherfehler melden; CI
-  grün): Prüfung (Kommentar 7577324546) ohne Befund, drei Hinweise, im selben PR beheben (D5):
-  1 Parser-Prüfung (`finally`, `anfrageFuer` unter anderem Namen oder als Namensraum), 2 beim
-  Wechsel der Wallet `setAnfrage(null)`, 3 Abruf alle 5 s nicht überlagern; dann Nachprüfung.
-- **Danach, je ein App-PR:** Schritt 4 (`fa350f8` auf `claude/quantengeld-05oxix`, Import und
-  Wiederherstellen: Speicher- und Netzfehler nicht als falsche Phrase), dann der Befund vom
-  09.12. (`OFFEN.md`: Lesefehler der Wallet-Adresse, Überschreiben des Schlüssels).
-- **F11 offen** (Text des Releases zu A3, von Hand; Sitzungen: 403): am 10.12., 06:21 UTC
-  unverändert, erinnert. Nur mit dem Betreiber (Betreiberliste): F1, F2, F8 bis F11, E10, E11.
+- Stand 10.12., 10:50 UTC: Sitzung `session_01HGZJWV8L22uBCBj84eA1e2`, Zweig
+  `claude/tender-sagan-k2ae82` (alle vier Repos). **#773:** Nachprüfung behoben (`9ae1a51`,
+  `1488a9f`), zweite bei `session_01HGZJWTPazGtSfodAbN9G7R`. **App #176** (Schritt 3): die drei
+  Hinweise der Prüfung im selben PR beheben, dann Nachprüfung. Danach je ein App-PR: Schritt 4
+  (`fa350f8` auf `claude/quantengeld-05oxix`), Befund vom 09.12. (Überschreiben des Schlüssels).
+- Nur mit dem Betreiber (Betreiberliste): F1, F2, F8 bis F11, E10, E11; F11 (Release-Text zu A3)
+  am 10.12., 06:21 UTC unverändert, erinnern. Plan: `UEBERGANG.md` 10.
 
 ## Angehalten (nicht weiterbauen)
 

@@ -335,8 +335,13 @@ type ChainState struct {
 	// es ebenso machen (Test: konto_veroeffentlichung_test.go).
 	//
 	// Ein Konto laden (ensureAccountLoadedCtx) setzt eines ein, das noch
-	// nicht hier steht. Ohne cs.mu.Lock() tun das noch zwei Wege (OFFEN.md,
-	// Eintraege zu handleWirtschaftKonto und zu den Ansichten von Quanten-W).
+	// nicht hier steht, und braucht cs.mu.Lock(). Die Ansicht
+	// /api/wirtschaft/konto liest ein solches Konto vor ihrer Sperre mit
+	// kontostandVorLesen aus der Datenbank, ohne cs.mu, und setzt es nicht
+	// ein (Test: konto_ansicht_test.go). Ohne cs.mu.Lock() setzen es noch die
+	// Ansichten von Quanten-W ein (OFFEN.md, Eintrag zu den Ansichten von
+	// Quanten-W) und snapshotForRollback, das nur Tests rufen (OFFEN.md,
+	// Eintrag zu snapshotForRollback).
 	accounts *shardedAccounts
 	pool     *PoolState
 	db       *sql.DB
@@ -2549,6 +2554,72 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 	// the cache here — we must NOT XOR it in again.
 	acc.leafHash = accountLeaf(acc)
 	cs.accounts.Set(addr, acc)
+}
+
+// kontoAnsichtFrist begrenzt kontostandVorLesen: das Warten auf eine
+// Verbindung aus dem Pool und die Abfrage zusammen. Gelesen wird ohne cs.mu;
+// die Frist bindet also nur die Goroutine der Anfrage und so lange hoechstens
+// eine Verbindung, keine Sperre.
+const kontoAnsichtFrist = 5 * time.Second
+
+// kontostandVorab: der Stand eines Kontos, von kontostandVorLesen vor der
+// Sperre einer Ansicht gelesen (fuer kontostandAnsichtLocked).
+type kontostandVorab struct {
+	addr  string
+	stand Decimal
+	// gelesen: addr stand beim Vorlesen nicht im Speicher, und stand ist der
+	// Stand seiner Zeile (0 ohne Zeile oder ohne Datenbank).
+	gelesen bool
+}
+
+// errKontoNichtVorGelesen: Das Konto steht unter der Sperre nicht in
+// cs.accounts, und fuer diese Adresse wurde vorher keine Zeile gelesen.
+var errKontoNichtVorGelesen = errors.New("account was not read before the view took its lock")
+
+// kontostandVorLesen liest fuer eine Ansicht den Stand von addr, bevor sie
+// cs.mu nimmt; der Aufrufer haelt cs.mu nicht. Steht das Konto in cs.accounts
+// (kontoImSpeicher, kurze cs.mu.RLock), liest es nichts. Sonst liest es ohne
+// Sperre (wie StateRoot last_ubi_at), ein Block wartet also nie darauf, nur
+// die Spalte balance der Zeile ueber den Pool (nie ueber cs.activeTx),
+// hoechstens kontoAnsichtFrist lang; ohne Zeile oder ohne Datenbank ist der
+// Stand 0. Es setzt kein Konto ein (das tut ensureAccountLoadedCtx, nur unter
+// cs.mu.Lock()). Ein Lesefehler kommt zurueck und aendert nichts.
+func (cs *ChainState) kontostandVorLesen(ctx context.Context, addr string) (kontostandVorab, error) {
+	v := kontostandVorab{addr: addr}
+	if cs.kontoImSpeicher(addr) {
+		return v, nil
+	}
+	v.gelesen = true
+	if cs.db == nil {
+		return v, nil
+	}
+	ctx, abbruch := context.WithTimeout(ctx, kontoAnsichtFrist)
+	defer abbruch()
+	var bal float64
+	err := cs.db.QueryRowContext(ctx, `SELECT balance FROM chain_accounts WHERE lower(address) = $1`, addr).Scan(&bal)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, nil
+	}
+	if err != nil {
+		return kontostandVorab{}, err
+	}
+	v.stand = NewDecimal(bal)
+	return v, nil
+}
+
+// kontostandAnsichtLocked: der Stand von addr fuer eine Ansicht. Der Aufrufer
+// haelt cs.mu, zum Lesen genuegt. Steht das Konto in cs.accounts, gilt dessen
+// Stand, sonst der vorher gelesene (v, aus kontostandVorLesen). Fehlt beides,
+// kommt errKontoNichtVorGelesen zurueck statt eines Stands. Es setzt kein
+// Konto ein und fragt die Datenbank nicht.
+func (cs *ChainState) kontostandAnsichtLocked(addr string, v kontostandVorab) (Decimal, error) {
+	if acc, ok := cs.accounts.Get(addr); ok {
+		return acc.Balance, nil
+	}
+	if v.gelesen && v.addr == addr {
+		return v.stand, nil
+	}
+	return 0, errKontoNichtVorGelesen
 }
 
 // ensureAccountsLoaded is ensureAccountLoaded's batch counterpart: loads
