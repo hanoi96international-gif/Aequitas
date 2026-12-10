@@ -90,19 +90,19 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-Stand: 10.12.2026, 05:10 UTC. Sitzung `session_01HGZJWV8L22uBCBj84eA1e2` („Übergabe Quantengeld“,
+Stand: 10.12.2026, 05:28 UTC. Sitzung `session_01HGZJWV8L22uBCBj84eA1e2` („Übergabe Quantengeld“,
 Zweig `claude/tender-sagan-k2ae82` in allen vier Repos) seit 09.12., 20:26 UTC; sie übernimmt von
 `session_014qgGeHKkFLhM32FrvC1158` (still seit 09.12., 16:29 UTC). Die Herkunft der Prüfkommentare
 nennt die Prüfsitzung. Plan: `UEBERGANG.md` 10.
 
 - **Offen #773** (übernimmt #770 per Cherry-Pick): Prüfung (zwei niedrige Befunde, vier Hinweise)
-  behoben in `893ecbd`; Nachprüfung bei `session_01HGZJWTPazGtSfodAbN9G7R`.
-- **Offen App #175** (übernimmt #174 per Cherry-Pick): Prüfung (zwei niedrige Befunde, zwei
-  Hinweise am Wächter) behoben in `062c0fe`; Nachprüfung bei `session_01HGZJWUdzwEY4p72CyPwsxU`.
-  Entwürfe für Schritt 3 (`dd3d62e`) und 4 (`fa350f8`) auf `claude/quantengeld-05oxix`.
-- **Danach, je ein App-PR:** Schritt 3 (Speicherfehler sichtbar), Schritt 4 (Import und
-  Wiederherstellen: Speicher- und Netzfehler nicht als falsche Phrase), dann der Befund vom 09.12.
-  (`OFFEN.md`: Lesefehler der Wallet-Adresse, Überschreiben des Schlüssels).
+  behoben in `893ecbd` und `71c2efb`; Nachprüfung bei `session_01HGZJWTPazGtSfodAbN9G7R`.
+- **Offen App #175** (übernimmt #174): Prüfung behoben in `062c0fe`, Nachprüfung in `ace34b1`
+  (Hinweise, eigener Fund `arguments`); zweite Nachprüfung bei `session_01HGZJWUdzwEY4p72CyPwsxU`.
+- **Danach, je ein App-PR** (Entwürfe auf `claude/quantengeld-05oxix`): Schritt 3 (`dd3d62e`,
+  Speicherfehler sichtbar), Schritt 4 (`fa350f8`, Import und Wiederherstellen: Speicher- und
+  Netzfehler nicht als falsche Phrase), dann der Befund vom 09.12. (`OFFEN.md`: Lesefehler der
+  Wallet-Adresse, Überschreiben des Schlüssels).
 - **F11 offen** (Text des Releases zu A3, von Hand; Sitzungen: 403): am 10.12., 05:03 UTC
   unverändert, im Gespräch erinnert. Weiter nur mit dem Betreiber (Betreiberliste E und F):
   F1, F2, F8 bis F11, E10, E11.
