@@ -3,14 +3,17 @@
 
 Laesst den run-Block des Schritts so laufen, wie er in der Workflow-Datei
 steht, mit den Werten aus env: (Ausdruecke ${{ ... }} nur aus einer festen
-Liste; ein unbekannter Ausdruck ist ein Fehler des Tests). Teil 2 von 2,
-damit die Messung auf der Box (nur Teil 1) nicht startet. Attrappen auf PATH:
+Liste; ein unbekannter Ausdruck ist ein Fehler des Tests). Als Teil 2 von 2
+und in den Faellen 17 und 18 als Teil 1, der dazu die Messung auf der Box
+startet. Attrappen auf PATH:
 
-- ssh beantwortet die Abfragen der Konten und der Container-Adresse und
-  spielt den Tunnel: Fuer -L bindet sie den Port selbst. Geht das nicht,
-  endet sie wie ssh mit ExitOnForwardFailure=yes mit 255; ohne die Option
-  laeuft sie wie ssh ohne Tunnel weiter. Mit -M -S legt sie danach den
-  Steuer-Socket an, mit -f kehrt sie erst dann zurueck. "-O check" und
+- ssh beantwortet die Abfragen der Konten und der Container-Adresse, nimmt
+  fuer die Messung das Skript auf stdin an und spielt den Tunnel: Fuer -L
+  bindet sie den Port selbst. Geht das nicht, endet sie wie ssh mit
+  ExitOnForwardFailure=yes mit 255; ohne die Option laeuft sie wie ssh ohne
+  Tunnel weiter. Mit -M -S legt sie danach den Steuer-Socket an, mit -f
+  kehrt sie erst dann zurueck, und der Tunnel laeuft wie bei ssh (daemon())
+  in einer eigenen Sitzung weiter. "-O check" und
   "-O exit" gehen wie bei ssh ueber den Steuer-Socket; nach "-O exit" sind
   Port und Socket frei. Hinter dem Port antwortet ein nachgestellter
   Pruefknoten. Jeder Aufruf schreibt auf, unter welcher Grenze von timeout
@@ -53,12 +56,18 @@ Faelle:
    Schluesseltausch: timeout beendet ihn, der Schritt bricht ab, und der
    Generator laeuft nicht.
 16. Der Steuer-Socket des Tunnels antwortet nicht: "-O check" und "-O exit"
-   enden nach ihrer Grenze, der Schritt endet mit Fehler, statt zu haengen.
-In jedem Fall laeuft jeder ssh-Aufruf des Schritts unter timeout mit einer
-Grenze von 1 bis 60 s, und nach dem Schritt ist das Verzeichnis des
+   enden nach ihrer Grenze, der Schritt endet mit Fehler, statt zu haengen,
+   und pkill beendet den Tunnel: Port und Steuer-Socket sind danach frei.
+17. Teil 1: Die Messung auf der Box bekommt das Skript auf stdin, ihre
+   Ausgabe steht nach der Last im Protokoll, ohne Warnung.
+18. Teil 1: Die Messung haengt im Schluesseltausch: timeout beendet sie, der
+   Schritt meldet eine Warnung mit Code 124 und endet sonst wie der Gutfall.
+In jedem Fall laeuft jeder ssh-Aufruf des Schritts unter timeout mit genau
+der Grenze aus GRENZEN, und nach dem Schritt ist das Verzeichnis des
 Steuer-Sockets geloescht. Dazu: Jeder ssh-Aufruf zur Box in der
-Workflow-Datei setzt ConnectTimeout von 1 bis 30 s; ein Selbsttest zeigt,
-was diese Suche findet und was nicht (ssh_ohne_grenze).
+Workflow-Datei setzt ConnectTimeout von 1 bis 30 s, und die Suche findet
+genau SSH_AUFRUFE solche Aufrufe; ein Selbsttest zeigt, was sie findet und
+was nicht (ssh_ohne_grenze).
 
 Braucht PyYAML und curl. Aufruf im Repo:
   python3 -I scripts/test_pruefstand_tunnel.py
@@ -92,6 +101,12 @@ FEHLER_BEREIT = "::error::Pruefknoten antwortet ueber den Tunnel nach 20 Versuch
 FEHLER_BEENDET = "::error::Tunnel nach der Last nicht bestaetigt (beendet oder ohne Antwort), das Ergebnis gilt nicht"
 # Statt der Grenze aus der Workflow-Datei wartet timeout im Test so lange.
 TEST_SEKUNDEN = 4
+# Die Grenze von timeout je Art des ssh-Aufrufs im Schritt (Sekunden).
+GRENZEN = {"konten": "60", "adresse": "30", "tunnel": "30", "check": "10", "exit": "10", "messen": "600"}
+# So viele ssh-Aufrufe zur Box findet die Suche in der Workflow-Datei: Aufbau
+# (Quellen, Pruefknoten), Last (Konten, Adresse, Tunnel, Messung), Abbau.
+# Ein Aufruf, der verschwindet oder dazukommt, faellt so auf.
+SSH_AUFRUFE = 7
 
 # Ein Server, der wie ein Pruefknoten antwortet (gueltiger Status). Er
 # schreibt jede Anfrage auf und meldet sich bereit, sobald er lauscht.
@@ -161,6 +176,10 @@ if "-L" not in argv:
     if "docker inspect" in argv[-1]:
         print("@ZIEL@")
         sys.exit(0)
+    if "PHASE=messen" in argv[-1]:
+        notiz("messung", "skript" if 'PHASE="${PHASE:-alles}"' in sys.stdin.read() else "ohne skript")
+        print("Messung (Attrappe)")
+        sys.exit(0)
     sys.exit(2)
 spec = wert("-L")
 teile = spec.split(":")
@@ -190,8 +209,10 @@ if s is not None and "-M" in argv and steuer:
     st = socket.socket(socket.AF_UNIX)
     st.bind(steuer)
     st.listen(4)
-if "-f" in argv and os.fork() > 0:
-    os._exit(0)
+if "-f" in argv:
+    if os.fork() > 0:
+        os._exit(0)
+    os.setsid()
 notiz("pids", str(os.getpid()))
 if s is None:
     time.sleep(300)
@@ -299,47 +320,91 @@ os.environ["TUNNEL_TIMEOUT"] = argv[0]
 os.execv("@TIMEOUT@", ["timeout", "@SEKUNDEN@", *argv[1:]])
 '''
 
-# ssh, scp, sftp oder rsync als ganzes Wort, auch mit einem Pfad davor
-# (/usr/bin/ssh, ~/bin/ssh); vor dem Wort steht der Zeilenanfang, Leerraum,
-# ein Anfuehrungszeichen oder ` ( | & ; =. Nicht ssh-keyscan, ssh-keygen,
-# ~/.ssh oder openssh.
-SSH_WORT = re.compile(r"""(?<![^\s"'`(|&;=])([^\s"'`()|&;<>=]*/)?(ssh|scp|sftp|rsync)(?![^\s"'`()|&;<>])""")
+# Name eines Befehls, den die Suche prueft, auch mit einem Pfad davor
+# (/usr/bin/ssh, ~/bin/ssh). Nicht ssh-keyscan, ssh-keygen, ~/.ssh oder openssh.
+SSH_NAME = re.compile(r"(?:.*/)?(ssh|scp|sftp|rsync)")
+# Ausserhalb von Anfuehrungszeichen trennen diese Zeichen Befehle oder Woerter.
+OPERATOREN = "|&;<>()`"
+# $IFS und ${IFS} ausserhalb von Anfuehrungszeichen: Die Shell trennt dort
+# Woerter (mit dem Standardwert von IFS).
+IFS = re.compile(r"\$IFS(?![A-Za-z0-9_])|\$\{IFS\}")
+# Rueckstrich-Folgen in $'...' (bash): Eine unbekannte Folge behaelt den
+# Rueckstrich.
+ANSI_C = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r", "t": "\t",
+          "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
+# Ein Name, dem die Shell einen Wert zuweist (NAME=wert).
+ZUWEISUNG = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 # Schalter von ssh mit Wert und ohne Wert (OpenSSH 9.6p1, ssh(1)).
 SSH_MIT_WERT = set("BbcDEeFIiJLlmOoPpQRSWw")
 SSH_OHNE_WERT = set("46AaCfGgKkMNnqsTtVvXxYy")
+
+
+def ansi_c(text):
+    """Der Wert des Inhalts einer Zeichenkette $'...', wie bash ihn bildet."""
+    def ersetze(m):
+        f = m.group(1)
+        if f[0] in "xuU":
+            return chr(int(f[1:], 16)) if len(f) > 1 else m.group(0)
+        if f[0] in "01234567":
+            return chr(int(f, 8))
+        if f[0] == "c":
+            return chr(ord(f[1]) & 0x1F) if len(f) > 1 else m.group(0)
+        return ANSI_C.get(f, m.group(0))
+    return re.sub(r"\\(x[0-9A-Fa-f]{0,2}|u[0-9A-Fa-f]{0,4}|U[0-9A-Fa-f]{0,8}|[0-7]{1,3}|c.?|.)", ersetze, text,
+                  flags=re.S)
+
+
+def zitat(text, i):
+    r"""Liest die Zeichenkette in Anfuehrungszeichen, die bei text[i] beginnt.
+
+    Gibt (Inhalt, Wert, Ende) zurueck: Inhalt ist der Text zwischen den
+    Zeichen, Wert das, was die Shell daraus macht, Ende die Stelle nach dem
+    schliessenden Zeichen. Bei '...' gilt jeder Rueckstrich als Zeichen, bei
+    "..." nimmt er nur vor $ ` " \ seine Wirkung, bei $'...' wirkt er wie in
+    bash. Schliesst das Zeichen nicht, endet Ende bei len(text), und
+    geschlossen ist False.
+    """
+    if text.startswith("$'", i):
+        j = i + 2
+        while j < len(text) and text[j] != "'":
+            j += 2 if text[j] == "\\" else 1
+        inhalt = text[i + 2:min(j, len(text))]
+        return inhalt, ansi_c(inhalt), min(j + 1, len(text)), j < len(text)
+    if text[i] == "'":
+        j = text.find("'", i + 1)
+        j = len(text) if j < 0 else j
+        return text[i + 1:j], text[i + 1:j], min(j + 1, len(text)), j < len(text)
+    wert, j = "", i + 1
+    while j < len(text) and text[j] != '"':
+        if text[j] == "\\" and j + 1 < len(text) and text[j + 1] in '$`"\\':
+            j += 1
+        wert, j = wert + text[j], j + 1
+    return wert, wert, min(j + 1, len(text)), j < len(text)
 
 
 def woerter(text):
     """Die Woerter des Befehls am Anfang von text, wie die Shell sie trennt.
 
     Liest bis zu einem Operator (| & ; < > ( ) `) ausserhalb von
-    Anfuehrungszeichen. Einfache und doppelte Anfuehrungszeichen und der
-    Rueckstrich wirken wie in der Shell; $... bleibt Text. None, wenn ein
+    Anfuehrungszeichen. Leerraum und $IFS oder ${IFS} trennen Woerter.
+    Einfache und doppelte Anfuehrungszeichen, $'...' und der Rueckstrich
+    wirken wie in der Shell; sonst bleibt $... Text. None, wenn ein
     Anfuehrungszeichen in der Zeile nicht schliesst.
     """
     ergebnis, wort, im_wort, i = [], "", False, 0
-    while i < len(text) and text[i] not in "|&;<>()`":
-        z = text[i]
-        if z.isspace():
+    while i < len(text) and text[i] not in OPERATOREN:
+        z, ifs = text[i], IFS.match(text, i)
+        if z.isspace() or ifs:
             if im_wort:
                 ergebnis.append(wort)
-            wort, im_wort, i = "", False, i + 1
+            wort, im_wort, i = "", False, ifs.end() if ifs else i + 1
             continue
         im_wort = True
-        if z == "'":
-            schluss = text.find("'", i + 1)
-            if schluss < 0:
+        if z in "'\"" or text.startswith("$'", i):
+            _, wert, i, geschlossen = zitat(text, i)
+            if not geschlossen:
                 return None
-            wort, i = wort + text[i + 1:schluss], schluss + 1
-        elif z == '"':
-            i += 1
-            while i < len(text) and text[i] != '"':
-                if text[i] == "\\" and i + 1 < len(text) and text[i + 1] in '$`"\\':
-                    i += 1
-                wort, i = wort + text[i], i + 1
-            if i >= len(text):
-                return None
-            i += 1
+            wort += wert
         elif z == "\\" and i + 1 < len(text):
             wort, i = wort + text[i + 1], i + 2
         else:
@@ -347,6 +412,56 @@ def woerter(text):
     if im_wort:
         ergebnis.append(wort)
     return ergebnis
+
+
+def fundstellen(text):
+    r"""Die Woerter in text, die ssh, scp, sftp oder rsync aufrufen koennen.
+
+    Liest text wie die Shell: Leerraum, die Operatoren | & ; < > ( ) ` und
+    $IFS oder ${IFS} trennen Woerter, ausser in Anfuehrungszeichen.
+    Anfuehrungszeichen, $'...' und der Rueckstrich wirken wie in woerter():
+    \ssh, ss''h, s"s"h, 'ssh' und $'\x73sh' sind ssh. Gezaehlt wird ein Wort,
+    dessen Wert SSH_NAME ist, und eins der Form NAME=wert oder --x=wert,
+    dessen Teil nach dem ersten = es ist (RSYNC_RSH=ssh). Den Inhalt jeder
+    Zeichenkette in Anfuehrungszeichen liest die Suche zusaetzlich als
+    eigenen Befehl, ausser das ganze Wort wurde schon gezaehlt; so findet sie
+    ssh in trap '...', in "$(...)" und in rsync -e "...". Verschachtelte
+    Anfuehrungszeichen in "$(...)" liest sie nicht verschachtelt: Der Inhalt
+    endet am naechsten ", danach liest sie wieder als Befehl. Schliesst ein
+    Anfuehrungszeichen nicht, ist der Rest von text sein Inhalt.
+
+    Gibt (name, ort, ende) zurueck: ort ist der Text, in dem das Wort steht
+    (text oder der Inhalt einer Zeichenkette), ende die Stelle in ort nach dem
+    Wort; dort beginnen seine Argumente.
+    """
+    funde, wort, im_wort, innen, i = [], "", False, [], 0
+
+    def wort_ende(stelle):
+        kandidaten = [wort, wort.split("=", 1)[1]] if "=" in wort and (
+            ZUWEISUNG.match(wort) or wort.startswith("-")) else [wort]
+        m = next((m for m in map(SSH_NAME.fullmatch, kandidaten) if m), None) if im_wort else None
+        if m:
+            funde.append((m.group(1), text, stelle))
+        else:
+            funde.extend(innen)
+
+    while i < len(text):
+        z, ifs = text[i], IFS.match(text, i)
+        if z.isspace() or z in OPERATOREN or ifs:
+            wort_ende(i)
+            wort, im_wort, innen, i = "", False, [], ifs.end() if ifs else i + 1
+            continue
+        im_wort = True
+        if z in "'\"" or text.startswith("$'", i):
+            inhalt, wert, i, _ = zitat(text, i)
+            innen.extend(fundstellen(inhalt if z == "'" else wert))
+            wort += wert
+        elif z == "\\" and i + 1 < len(text):
+            wort, i = wort + text[i + 1], i + 2
+        else:
+            wort, i = wort + z, i + 1
+    wort_ende(len(text))
+    return funde
 
 
 def ssh_schalter(w):
@@ -381,15 +496,15 @@ def ssh_schalter(w):
     return schalter, None
 
 
-def connect_timeout(schalter):
-    """Der Wert von ConnectTimeout aus dem ersten -o, das ihn setzt, oder None.
+def ssh_option(schalter, name):
+    """Der Wert der Option name aus dem ersten -o, das sie setzt, oder None.
 
     ssh nimmt fuer jede Option den ersten Wert. Gross- und Kleinschreibung
     des Namens zaehlen nicht; Name und Wert trennt = oder Leerraum.
     """
     for b, wert in schalter:
         m = re.fullmatch(r"\s*([A-Za-z]+)\s*(?:=|\s)\s*(.*?)\s*", wert) if b == "o" else None
-        if m and m.group(1).lower() == "connecttimeout":
+        if m and m.group(1).lower() == name.lower():
             return m.group(2)
     return None
 
@@ -398,25 +513,25 @@ def ssh_ohne_grenze(wf):
     """Aufrufe von ssh zur Box in den run-Bloecken ohne ConnectTimeout von 1 bis 30 s.
 
     Gibt die Funde und die Zahl der geprueften Aufrufe zurueck. Gesucht wird
-    jedes Wort aus SSH_WORT in jeder Zeile, die nicht mit # beginnt, auch in
-    Anfuehrungszeichen. Fortgesetzte Zeilen (\\ am Ende) gelten als eine
-    Zeile. Bei ssh zerlegt woerter() den Aufruf ab dem Wort bis zum naechsten
-    Operator der Shell und ssh_schalter() die Schalter bis zum Ziel; was
-    danach kommt, gehoert zum Befehl auf der Box und zaehlt nicht. Ein Aufruf
-    in Anfuehrungszeichen (trap '...') laesst sich nur zerlegen, wenn er vor
-    dem schliessenden Zeichen an einem Operator endet.
-    Ein -O vor dem Ziel ist ein Steuerbefehl an den lokalen Socket und wird
-    uebersprungen. Sonst muss der erste ConnectTimeout aus -o vor dem Ziel
-    eine ganze Zahl von 1 bis 30 sein.
+    mit fundstellen() in jeder Zeile, die nicht mit # beginnt. Fortgesetzte
+    Zeilen (\\ am Ende) gelten als eine Zeile. Bei ssh zerlegt woerter() den
+    Aufruf ab dem Wort bis zum naechsten Operator der Shell und
+    ssh_schalter() die Schalter bis zum Ziel; was danach kommt, gehoert zum
+    Befehl auf der Box und zaehlt nicht. Ein -O vor dem Ziel ist ein
+    Steuerbefehl an den lokalen Socket und wird uebersprungen. Sonst muss der
+    erste ConnectTimeout aus -o vor dem Ziel eine ganze Zahl von 1 bis 30 sein.
 
     Ein Fund ist auch (fail-closed): scp, sftp und rsync, deren Schalter die
     Suche nicht zerlegt; ein unbekannter Schalter, ein fehlender Wert oder
-    ein fehlendes Ziel; ein Anfuehrungszeichen, das in der Zeile nicht
-    schliesst. Deshalb schlagen auch an: das Wort ssh als Argument (which
-    ssh), in einem Kommentar am Zeilenende, in einem Heredoc oder in einer
-    Zeichenkette ueber mehrere Zeilen. Nicht gefunden werden Aufrufe ueber
-    eine Variable ($SSH) und Befehle, die erst zur Laufzeit entstehen (eval
-    mit zusammengesetztem Text).
+    ein fehlendes Ziel; ein Sprung oder Proxy (-J, -o ProxyJump, -o
+    ProxyCommand), weil die Suche nicht prueft, was ConnectTimeout dann
+    begrenzt; ein Anfuehrungszeichen, das in der Zeile nicht schliesst. Deshalb schlagen auch an: das Wort ssh als Argument (which
+    ssh), in einem Kommentar am Zeilenende, in einem Heredoc, in einer
+    Zeichenkette ueber mehrere Zeilen und im Befehl auf der Box. Nicht
+    gefunden werden Aufrufe ueber eine Variable ($SSH, ${S:-ssh}), ueber
+    einen Alias oder eine Funktion unter anderem Namen, die ausserhalb der
+    Datei entstehen, und Befehle, die erst zur Laufzeit entstehen (eval mit
+    zusammengesetztem Text, $(echo ssh)).
     """
     funde, geprueft = [], 0
     for name, job in wf["jobs"].items():
@@ -425,21 +540,24 @@ def ssh_ohne_grenze(wf):
             for zeile in text.splitlines():
                 if zeile.strip().startswith("#"):
                     continue
-                for m in SSH_WORT.finditer(zeile):
-                    ort = f"{name}/{s.get('name')}: {zeile[m.start():].strip()[:90]}"
-                    w = woerter(zeile[m.end():]) if m.group(2) == "ssh" else None
+                for befehl, ort_text, ende in fundstellen(zeile):
+                    ort = f"{name}/{s.get('name')}: {befehl} {ort_text[ende:].strip()[:80]}"
+                    w = woerter(ort_text[ende:]) if befehl == "ssh" else None
                     z = ssh_schalter(w) if w is not None else None
                     if z is not None and any(b == "O" for b, _ in z[0]):
                         continue
                     geprueft += 1
-                    if m.group(2) != "ssh":
-                        funde.append(f"{ort} ({m.group(2)} prueft die Suche nicht)")
+                    if befehl != "ssh":
+                        funde.append(f"{ort} ({befehl} prueft die Suche nicht)")
                     elif z is None:
                         funde.append(f"{ort} (nicht zerlegbar)")
                     elif z[1] is None:
                         funde.append(f"{ort} (ohne Ziel)")
+                    elif any(b == "J" for b, _ in z[0]) or any(
+                            ssh_option(z[0], o) is not None for o in ("ProxyJump", "ProxyCommand")):
+                        funde.append(f"{ort} (Sprung oder Proxy)")
                     else:
-                        ct = connect_timeout(z[0])
+                        ct = ssh_option(z[0], "ConnectTimeout")
                         if not (ct and re.fullmatch(r"[0-9]{1,2}", ct) and 1 <= int(ct) <= 30):
                             funde.append(ort)
     return funde, geprueft
@@ -491,6 +609,33 @@ def frei(port):
         s.close()
 
 
+def frei_bald(port, sekunden=2.0):
+    """True, wenn auf 127.0.0.1:port binnen sekunden niemand mehr lauscht.
+
+    pkill wartet nicht, bis der Prozess weg ist; den Port gibt er erst frei,
+    wenn er beendet ist.
+    """
+    ende = time.monotonic() + sekunden
+    while not frei(port):
+        if time.monotonic() > ende:
+            return False
+        time.sleep(0.05)
+    return True
+
+
+def art(argv):
+    """Die Art eines ssh-Aufrufs im Schritt (Schluessel in GRENZEN) oder None."""
+    if "-O" in argv:
+        return wert(argv, "-O")
+    if "-L" in argv:
+        return "tunnel"
+    befehl = argv[-1] if argv else ""
+    for teil, name in (("konten.csv", "konten"), ("docker inspect", "adresse"), ("PHASE=messen", "messen")):
+        if teil in befehl:
+            return name
+    return None
+
+
 def beenden(pids):
     for pid in pids:
         try:
@@ -513,14 +658,17 @@ def fremd_starten(skript, prot, port):
     raise SystemExit("FEHLER: fremder Server startet nicht")
 
 
-def lauf(wf, step, modus, belegen=None, haengt=0, kex_haengt=0, zeitgrenze=120):
+def lauf(wf, step, modus, belegen=None, haengt=0, kex_haengt=0, zeitgrenze=120, teil="2"):
     tmp = tempfile.mkdtemp(prefix="tunnel-")
     prot, binv = os.path.join(tmp, "prot"), os.path.join(tmp, "bin")
     fremd = lauf_p = None
     try:
         arbeit = os.path.join(tmp, "repo", "tools", "contabo-loadtest")
-        for d in (prot, binv, arbeit):
+        pruefstand = os.path.join(tmp, "repo", ".github", "pruefstand")
+        for d in (prot, binv, arbeit, pruefstand):
             os.makedirs(d)
+        # Das Skript, das Teil 1 der Messung auf stdin mitgibt.
+        shutil.copy(os.path.join(WURZEL_REPO, ".github", "pruefstand", "tps-pruefstand.sh"), pruefstand)
         fremd_pfad = os.path.join(tmp, "fremd.py")
         with open(fremd_pfad, "w", encoding="utf-8") as f:
             f.write(FREMD)
@@ -550,10 +698,11 @@ def lauf(wf, step, modus, belegen=None, haengt=0, kex_haengt=0, zeitgrenze=120):
             if "${{" in str(v):
                 raise SystemExit(f"FEHLER: Ausdruck im env des Workflows: {k}")
             env[k] = str(v)
+        ausdruecke = dict(AUSDRUECKE, **{"${{ matrix.teil }}": teil})
         for k, v in step.get("env", {}).items():
-            if v not in AUSDRUECKE:
+            if v not in ausdruecke:
                 raise SystemExit(f"FEHLER: unbekannter Ausdruck im env des Schritts: {k}: {v}")
-            env[k] = AUSDRUECKE[v]
+            env[k] = ausdruecke[v]
         skript = os.path.join(tmp, "schritt.sh")
         with open(skript, "w", encoding="utf-8") as f:
             f.write(step["run"])
@@ -580,10 +729,11 @@ def lauf(wf, step, modus, belegen=None, haengt=0, kex_haengt=0, zeitgrenze=120):
             "befehle": [wert(a, "-O") for a in aufrufe if "-O" in a],
             "befehle_am_socket": all(wert(a, "-S") in steuer for a in aufrufe if "-O" in a),
             # Nach dem Schritt, bevor der Test aufraeumt:
-            "port_frei": len(tunnel) == 1 and port_aus(tunnel[0]) is not None and frei(port_aus(tunnel[0])),
+            "port_frei": len(tunnel) == 1 and port_aus(tunnel[0]) is not None and frei_bald(port_aus(tunnel[0])),
             "socket_da": any(os.path.exists(p) for p in steuer),
             "steuer_dir_da": any(os.path.exists(os.path.dirname(p)) for p in steuer),
-            "grenzen": [a["grenze"] for a in eintraege],
+            "grenzen": [(art(a["argv"]), a["grenze"]) for a in eintraege],
+            "messung": lesen(os.path.join(prot, "messung")),
             "loadtest": lesen(os.path.join(prot, "loadtest")),
             "konten": os.path.exists(os.path.join(prot, "loadtest_konten")),
             "anfragen": lesen(os.path.join(prot, "anfragen")),
@@ -630,9 +780,10 @@ SUCHE_PROBEN = [
     ("~/bin/ssh -o ConnectTimeout=10 root@$C1 sieben", 0, 1),
     ("scp -o ConnectTimeout=10 a root@$C1:/b", 1, 1),
     ("sftp -o ConnectTimeout=10 root@$C1", 1, 1),
-    # rsync prueft die Suche nicht; das ssh in seinen Anfuehrungszeichen endet
-    # nicht vor dem schliessenden Zeichen an einem Operator: nicht zerlegbar.
+    # rsync prueft die Suche nicht; das ssh in seinen Anfuehrungszeichen hat
+    # dort kein Ziel.
     ('rsync -e "ssh -o ConnectTimeout=10" a root@$C1:/b', 2, 2),
+    ("RSYNC_RSH=ssh rsync a root@$C1:/b", 2, 2),
     # Schreibweisen von -o; ssh nimmt den ersten Wert.
     ("ssh -oConnectTimeout=10 root@$C1 acht", 0, 1),
     ('ssh -o "ConnectTimeout 10" root@$C1 acht', 0, 1),
@@ -647,11 +798,46 @@ SUCHE_PROBEN = [
     ('ssh -o ConnectTimeout=10 root@$C1 "zehn', 1, 1),
     ("ssh -o ConnectTimeout=10", 1, 1),
     ("command -v ssh", 1, 1),
+    # Vor ssh ein Wort der Shell: Fund ohne ConnectTimeout.
+    ("command ssh root@$C1 zwoelf", 1, 1),
+    ("env ssh root@$C1 zwoelf", 1, 1),
+    ("{ ssh root@$C1 zwoelf; }", 1, 1),
+    ("x=1 ssh root@$C1 zwoelf", 1, 1),
+    ("time ssh root@$C1 zwoelf", 1, 1),
+    ("time ssh -o ConnectTimeout=10 root@$C1 zwoelf", 0, 1),
+    # Sprung oder Proxy: Fund, auch mit ConnectTimeout.
+    ("ssh -J sprung -o ConnectTimeout=10 root@$C1 dreizehn", 1, 1),
+    ("ssh -o ProxyJump=sprung -o ConnectTimeout=10 root@$C1 dreizehn", 1, 1),
+    ('ssh -o "proxycommand nc %h %p" -o ConnectTimeout=10 root@$C1 dreizehn', 1, 1),
     # So wie in der Workflow-Datei.
-    ("trap 'timeout 10 ssh -S \"$S\" -O exit root@$C1 >/dev/null 2>&1 || true; rm -rf \"$D\"' EXIT", 0, 0),
+    ("trap 'timeout 10 ssh -S \"$S\" -O exit root@$C1 >/dev/null 2>&1 || pkill -f -- \"$S\" || true; rm -rf \"$D\"' EXIT",
+     0, 0),
     ("Z=\"$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 \"docker inspect -f '{{.X}}' n\")\"", 0, 1),
-    ("( ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 \"P=1 bash -s\" < a.sh ) > m.txt 2>&1 &", 0, 1),
+    ("( timeout 600 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 \"P=1 bash -s\" < a.sh ) > m.txt 2>&1 &", 0, 1),
     ("printf '%s' \"$K\" | perl -0777 -pe 's/openssh-key-v1/x/' > ~/.ssh/id", 0, 0),
+    # Das Befehlswort maskiert, wie die Shell es liest: Fund ohne
+    # ConnectTimeout, keiner mit.
+    ("\\ssh root@$C1 elf", 1, 1),
+    ("\\ssh -o ConnectTimeout=10 root@$C1 elf", 0, 1),
+    ("ss''h root@$C1 elf", 1, 1),
+    ('s"s"h -o ConnectTimeout=10 root@$C1 elf', 0, 1),
+    ("'ssh' root@$C1 elf", 1, 1),
+    ('"/usr/bin/ssh" root@$C1 elf', 1, 1),
+    ("$'\\x73sh' root@$C1 elf", 1, 1),
+    ("$'s\\163h' -o ConnectTimeout=10 root@$C1 elf", 0, 1),
+    ("ssh${IFS}root@$C1 elf", 1, 1),
+    ("ssh$IFS-o${IFS}ConnectTimeout=10${IFS}root@$C1 elf", 0, 1),
+    ("x=$(\\ssh root@$C1 elf)", 1, 1),
+    ('x="$(ss\'\'h root@$C1 elf)"', 1, 1),
+    ("trap '\\ssh root@$C1 elf' EXIT", 1, 1),
+    # Unbekannte Folge in $'...': Der Rueckstrich bleibt, der Wert \s\sh ist
+    # kein Befehlsname. Als eigener Befehl gelesen ist er ssh, ohne Ziel: Fund,
+    # auch mit ConnectTimeout. Fiele der Rueckstrich weg, waere der Wert ssh
+    # mit Grenze und kein Fund.
+    ("$'\\s\\sh' root@$C1 elf", 1, 1),
+    ("$'\\s\\sh' -o ConnectTimeout=10 root@$C1 elf", 1, 1),
+    # Kein Aufruf: der Name als Teil eines Worts.
+    ("echo sshx xssh ssh.conf", 0, 0),
 ]
 
 
@@ -672,16 +858,17 @@ def main():
             fehler.append(f"Selbsttest der ssh-Suche: {zeile!r}: {geprueft} geprueft, Funde {funde}, "
                           f"erwartet {n_geprueft} geprueft und {n_funde} Funde")
     funde, geprueft = ssh_ohne_grenze(wf)
-    if funde or geprueft == 0:
-        fehler.append(f"ssh ohne ConnectTimeout von 1 bis 30 s ({geprueft} geprueft): {funde}")
+    if funde or geprueft != SSH_AUFRUFE:
+        fehler.append(f"ssh ohne ConnectTimeout von 1 bis 30 s ({geprueft} geprueft, erwartet {SSH_AUFRUFE}): {funde}")
 
     def lauf_fall(fall, modus, **kw):
         """Ein Lauf des Schritts. Jeder ssh-Aufruf darin muss unter timeout
-        mit einer Grenze von 1 bis 60 s laufen, und das Verzeichnis des
+        mit genau der Grenze aus GRENZEN laufen, und das Verzeichnis des
         Steuer-Sockets ist danach geloescht."""
         e = lauf(wf, step, modus, **kw)
-        ohne = [g for g in e["grenzen"] if not (g and re.fullmatch(r"[0-9]{1,2}", g) and 1 <= int(g) <= 60)]
-        pruefe(fall, e["grenzen"] and not ohne, f"ssh-Aufrufe ohne timeout von 1 bis 60 s: {e['grenzen']}", e)
+        falsch = [(a, g) for a, g in e["grenzen"] if a not in GRENZEN or g != GRENZEN[a]]
+        pruefe(fall, e["grenzen"] and not falsch,
+               f"ssh-Aufrufe ohne die Grenze von timeout aus GRENZEN: {falsch} (alle: {e['grenzen']})", e)
         pruefe(fall, not e["steuer_dir_da"], "Verzeichnis des Steuer-Sockets nach dem Schritt nicht geloescht", e)
         return e
 
@@ -768,12 +955,29 @@ def main():
     pruefe("16 Steuer-Socket stumm", e["code"] not in (0, "Zeitgrenze"), f"Schritt endet mit {e['code']}", e)
     pruefe("16 Steuer-Socket stumm", FEHLER_BEENDET in e["ausgabe"], "keine Meldung zum Tunnel nach der Last", e)
     pruefe("16 Steuer-Socket stumm", len(e["loadtest"]) > 0, "Generator lief nicht", e)
-    pruefe("16 Steuer-Socket stumm", e["befehle"] == ["check", "exit"], f"Steuerbefehle {e['befehle']}", e)
+    # Nach dem gescheiterten "-O exit" beendet pkill den Tunnel.
+    tunnel_beendet("16 Steuer-Socket stumm", e, ["check", "exit"])
+
+    # 17. Teil 1: Die Messung auf der Box laeuft mit, unter ihrer Grenze.
+    e = lauf_fall("17 Teil 1", "gut", teil="1")
+    generator_am_tunnel("17 Teil 1", e)
+    pruefe("17 Teil 1", e["messung"] == ["skript"], f"Messung ohne das Skript auf stdin: {e['messung']}", e)
+    pruefe("17 Teil 1", "Messung auf der Box ################\nMessung (Attrappe)" in e["ausgabe"],
+           "Ausgabe der Messung fehlt im Protokoll", e)
+    pruefe("17 Teil 1", "::warning::" not in e["ausgabe"], "Warnung im Gutfall", e)
+
+    # 18. Teil 1: Die Messung (vierter Aufruf zur Box) haengt im Schluesseltausch.
+    e = lauf_fall("18 Teil 1, Messung haengt", "gut", teil="1", kex_haengt=4, zeitgrenze=40)
+    generator_am_tunnel("18 Teil 1, Messung haengt", e)
+    pruefe("18 Teil 1, Messung haengt", ("messen", GRENZEN["messen"]) in e["grenzen"] and not e["messung"],
+           f"Messung nicht als haengender Aufruf unter timeout: {e['grenzen']}", e)
+    pruefe("18 Teil 1, Messung haengt", "::warning::Messung auf der Box mit Code 124 beendet" in e["ausgabe"],
+           "keine Warnung zur Messung an der Zeitgrenze", e)
 
     if fehler:
         print("\n".join("FEHLER " + f for f in fehler))
         sys.exit(1)
-    print(f"ok: Tunnel und Last (16 Faelle); {geprueft} ssh-Aufrufe zur Box mit ConnectTimeout, "
+    print(f"ok: Tunnel und Last (18 Faelle); {geprueft} ssh-Aufrufe zur Box mit ConnectTimeout, "
           f"Selbsttest der Suche mit {len(SUCHE_PROBEN)} Zeilen")
 
 
