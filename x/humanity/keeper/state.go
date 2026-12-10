@@ -339,9 +339,10 @@ type ChainState struct {
 	// (/api/wirtschaft/konto und die Ansichten von Quanten-W) lesen ein
 	// solches Konto vor ihrer Sperre mit kontostandVorLesen aus der
 	// Datenbank, ohne cs.mu, und setzen es nicht ein (Test:
-	// konto_ansicht_test.go). Ohne cs.mu.Lock() setzt es noch
-	// snapshotForRollback ein, das nur Tests rufen (OFFEN.md, Eintrag zu
-	// snapshotForRollback).
+	// konto_ansicht_test.go). Ohne cs.mu.Lock() setzen es noch zwei Wege
+	// ein: snapshotForRollback, das nur Tests rufen, und
+	// quantenWPraegerTauglich im Dienst der Validatoren, ganz ohne cs.mu
+	// (OFFEN.md, Eintraege zu beiden).
 	accounts *shardedAccounts
 	pool     *PoolState
 	db       *sql.DB
