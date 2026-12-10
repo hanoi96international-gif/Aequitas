@@ -339,6 +339,10 @@ OPERATOREN = "|&;<>()`"
 # Leerraum, der fuer die Shell Woerter trennt. Andere Zeichen, die Python
 # Leerraum nennt (etwa \xa0 oder \x0b), gehoeren fuer die Shell zum Wort.
 LEER = " \t\n"
+# Ein # am Anfang eines Worts: am Zeilenanfang oder nach Leerzeichen,
+# Tabulator oder einem Operator. Ausserhalb von Anfuehrungszeichen beginnt
+# dort ein Kommentar (befehlszeilen()).
+KOMMENTAR = re.compile("(?:^|[" + re.escape(" \t" + OPERATOREN) + "])#")
 # $IFS und ${IFS} ausserhalb von Anfuehrungszeichen: Die Shell trennt dort
 # Woerter (mit dem Standardwert von IFS).
 IFS = re.compile(r"\$IFS(?![A-Za-z0-9_])|\$\{IFS\}")
@@ -365,22 +369,32 @@ def befehlszeilen(text):
     Paar stehen, bis die Shell den Text als Befehl ausfuehrt (trap, eval,
     bash -c), und wirkt dann ebenso. Die Funktion setzt darum jede solche
     Zeile fort, ausser eine, die mit # beginnt: Ein Kommentar endet am
-    Zeilenende, auch mit einem Rueckstrich davor. Nach einem Kommentar
-    mitten in der Zeile setzt sie fort, anders als die Shell; die Suche
-    liest die naechste Zeile dann mit dem Kommentar zusammen, und den liest
-    sie wie Befehle (fundstellen()). Zeilen trennt nur der Zeilenumbruch.
+    Zeilenende, auch mit einem Rueckstrich davor. Zeilen trennt nur der
+    Zeilenumbruch.
+
+    Steht in einer Zeile, die sie sonst fortsetzen wuerde, ein # am Anfang
+    eines Worts (KOMMENTAR), kann dort ein Kommentar beginnen. Dann setzt
+    die Shell nicht fort, und die naechste Zeile ist ein eigener Befehl. Ob
+    das # in Anfuehrungszeichen steht, prueft die Funktion nicht: Sie setzt
+    eine solche Zeile nicht fort und gibt sie zusaetzlich als zweifelhaft
+    zurueck; ssh_ohne_grenze() wertet jede als Fund.
+
+    Gibt (zeilen, zweifel) zurueck: die Zeilen und die zweifelhaften Zeilen.
     """
-    zeilen, offen = [], ""
+    zeilen, zweifel, offen = [], [], ""
     for zeile in text.split("\n"):
         zeile, offen = offen + zeile, ""
         striche = len(zeile) - len(zeile.rstrip("\\"))
-        if striche % 2 and not zeile.lstrip(" \t").startswith("#"):
-            offen = zeile[:-1]
-        else:
+        if not striche % 2 or zeile.lstrip(" \t").startswith("#"):
             zeilen.append(zeile)
+        elif KOMMENTAR.search(zeile):
+            zeilen.append(zeile)
+            zweifel.append(zeile)
+        else:
+            offen = zeile[:-1]
     if offen:
         zeilen.append(offen)
-    return zeilen
+    return zeilen, zweifel
 
 
 def ansi_c(text):
@@ -697,7 +711,10 @@ def ssh_ohne_grenze(wf):
       -o ProxyCommand, -F) und ConnectionAttempts ausser 1, weil die Suche
       nicht prueft, was ConnectTimeout dann begrenzt (bei
       ConnectionAttempts gilt es je Versuch);
-    - ein Anfuehrungszeichen, das in der Zeile nicht schliesst.
+    - ein Anfuehrungszeichen, das in der Zeile nicht schliesst;
+    - eine Zeile, die auf einen Rueckstrich endet und in der ein Kommentar
+      beginnen kann (befehlszeilen()), auch wenn das # in
+      Anfuehrungszeichen steht.
     Deshalb schlagen auch an: das Wort ssh als Argument (which ssh), in
     einem Kommentar am Zeilenende, in einem Heredoc, in einer Zeichenkette
     ueber mehrere Zeilen und im Befehl auf der Box.
@@ -720,7 +737,10 @@ def ssh_ohne_grenze(wf):
     funde, geprueft = [], 0
     for name, job in wf["jobs"].items():
         for s in job.get("steps", []):
-            for zeile in befehlszeilen(s.get("run", "")):
+            zeilen, zweifel = befehlszeilen(s.get("run", ""))
+            for zeile in zweifel:
+                funde.append(f"{name}/{s.get('name')}: {zeile.strip()[:80]} (Kommentar vor einer Zeilenfortsetzung)")
+            for zeile in zeilen:
                 if zeile.lstrip(" \t").startswith("#"):
                     continue
                 for befehl, ort_text, ende in fundstellen(zeile):
@@ -1096,6 +1116,17 @@ SUCHE_PROBEN = [
     ("ssh -o ConnectTimeout=10 root@$C1 \"{-o,x}\" '-[o]' achtzehn", 0, 1),
     # Grenze: Den Wert einer Variable liest die Suche als ein Wort.
     ("ssh -o ConnectTimeout=10 root@$C1 $OPTS neunzehn", 0, 1),
+    # Ein # am Anfang eines Worts in einer Zeile, die auf einen Rueckstrich
+    # endet: Dort kann ein Kommentar beginnen, und dann setzt die Shell die
+    # Zeile nicht fort. Fund, auch in Anfuehrungszeichen; die naechste Zeile
+    # liest die Suche fuer sich. Ein # mitten im Wort beginnt keinen
+    # Kommentar.
+    ("true # k\\\nssh root@$C1 zwanzig", 2, 1),
+    ("true #\\\nssh root@$C1 zwanzig", 2, 1),
+    ("true # k\\\nssh -o ConnectTimeout=10 root@$C1 zwanzig", 1, 1),
+    ("true;# k\\\nssh -o ConnectTimeout=10 root@$C1 zwanzig", 1, 1),
+    ('echo "a # k" \\\nssh -o ConnectTimeout=10 root@$C1 zwanzig', 1, 1),
+    ("echo $# a#b \\\nssh -o ConnectTimeout=10 root@$C1 zwanzig", 0, 1),
 ]
 
 
