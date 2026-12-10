@@ -204,7 +204,40 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 	}
 	wi.mu.Unlock()
 	if art != artSystem {
-		antwort["abgabe_pro_monat_bei_diesem_stand"] = cs.umlaufBetrag(addr, art, abgabeStand, jetzt, sekundenJeMonat)
+		// Die Abgabe eines Unternehmens haengt nur vor dem Gleichgewicht und
+		// bei einem Stand ueber 0 am Stand seiner Gruenderin
+		// (umlaufBetragRohMit). Nur dann ruft die Ansicht kontostandVorLesen:
+		// Steht das Konto der Gruenderin nicht im Speicher, liest es ihren
+		// Stand vor der Sperre, ohne cs.mu und mit Frist; eingesetzt wird es
+		// nicht. Unter cs.mu.RLock stehen der Satz des Gleichgewichts
+		// (cs.satzPlan) und die Konten (gruenderStandAnsichtLocked). Ist ein
+		// Stand nicht zu lesen, gibt es keinen Betrag statt eines falschen.
+		var gruenderin kontostandVorab
+		var lesefehler error
+		if art == artUnternehmen && abgabeStand > 0 && !gleichgewichtAktiv(jetzt) {
+			if g := cs.gruenderVon(addr); g != "" {
+				gruenderin, lesefehler = cs.kontostandVorLesen(r.Context(), g)
+			}
+		}
+		var abgabe float64
+		if lesefehler == nil {
+			func() {
+				cs.mu.RLock()
+				defer cs.mu.RUnlock()
+				abgabe = cs.umlaufBetragMit(addr, art, abgabeStand, jetzt, sekundenJeMonat, func(u string) float64 {
+					g, err := cs.gruenderStandAnsichtLocked(u, gruenderin)
+					if err != nil {
+						lesefehler = err
+					}
+					return g
+				})
+			}()
+		}
+		if lesefehler != nil {
+			jsonError(w, "account data temporarily unavailable, please retry", http.StatusServiceUnavailable)
+			return
+		}
+		antwort["abgabe_pro_monat_bei_diesem_stand"] = abgabe
 	}
 	json.NewEncoder(w).Encode(antwort)
 }
