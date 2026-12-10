@@ -1086,11 +1086,15 @@ SUCHE_PROBEN = [
     ("'ss?' \"ss*\" root@$C1", 0, 0),
     ("trap '/usr/bin/ss[h] root@$C1' EXIT", 0, 0),
     # Ein Wort, das die Shell erweitern kann, bis zum ersten Wort des
-    # Befehls: nicht zerlegbar. Danach und in Anfuehrungszeichen zaehlt es
-    # nicht.
+    # Befehls, auch als Wert eines Schalters: nicht zerlegbar. Aus
+    # -o {BatchMode=yes,-J,sprung} macht bash einen Sprung, aus -i id[0-9]
+    # zwei Woerter, und das zweite wird das Ziel. Danach und in
+    # Anfuehrungszeichen zaehlt es nicht.
     ("ssh -o ConnectTimeout=10 root@$C1 {-o,ProxyCommand=x} achtzehn", 1, 1),
     ("ssh -o ConnectTimeout=10 root@$C1 -[o] ProxyCommand=x achtzehn", 1, 1),
     ("ssh -o Connect{Timeout,X}=10 root@$C1 achtzehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 -o {BatchMode=yes,-J,sprung} root@$C1 achtzehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 -i id[0-9] root@$C1 achtzehn", 1, 1),
     ("ssh -o ConnectTimeout=10 root@$C1 x {a,b}", 0, 1),
     ("ssh -o ConnectTimeout=10 root@$C1 ${X,} achtzehn", 0, 1),
     ("ssh -o ConnectTimeout=10 root@$C1 \"{-o,x}\" '-[o]' achtzehn", 0, 1),
