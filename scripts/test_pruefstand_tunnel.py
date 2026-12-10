@@ -13,13 +13,14 @@ startet. Attrappen auf PATH:
   ExitOnForwardFailure=yes mit 255; ohne die Option laeuft sie wie ssh ohne
   Tunnel weiter. Mit -M -S legt sie danach den Steuer-Socket an, mit -f
   kehrt sie erst dann zurueck, und der Tunnel laeuft wie bei ssh (daemon())
-  in einer eigenen Sitzung weiter. "-O check" und
-  "-O exit" gehen wie bei ssh ueber den Steuer-Socket; nach "-O exit" sind
-  Port und Socket frei. Hinter dem Port antwortet ein nachgestellter
-  Pruefknoten. Jeder Aufruf schreibt auf, unter welcher Grenze von timeout
-  er laeuft. Mit TUNNEL_SSH_HAENGT=n haengt der n-te Aufruf zur Box vor dem
-  Austausch der Kennungen: Mit ConnectTimeout von 1 bis 30 s endet er wie
-  ssh mit 255 (hier ohne die Wartezeit), ohne die Option haengt er. Mit
+  in einer eigenen Sitzung weiter. "-O check" und "-O exit" gehen wie bei
+  ssh ueber den Steuer-Socket; nach "-O exit" sind Port und Socket frei. Der
+  Tunnel schreibt auf, ob er durch "-O exit" endet oder durch ein Signal
+  (pkill). Hinter dem Port antwortet ein nachgestellter Pruefknoten. Jeder
+  Aufruf schreibt auf, unter welcher Grenze von timeout er laeuft. Mit
+  TUNNEL_SSH_HAENGT=n haengt der n-te Aufruf zur Box vor dem Austausch der
+  Kennungen: Mit ConnectTimeout von 1 bis 30 s endet er wie ssh mit 255
+  (hier ohne die Wartezeit), ohne die Option haengt er. Mit
   TUNNEL_SSH_KEX_HAENGT=n haengt er danach, im Schluesseltausch: Wie bei
   ssh hilft ConnectTimeout dann nicht, nur timeout beendet ihn (mit
   OpenSSH 9.6p1 gemessen).
@@ -31,8 +32,9 @@ startet. Attrappen auf PATH:
 
 Faelle:
 1. Gutfall: Der Generator laeuft mit dem Port des Tunnels, und der Tunnel
-   bindet nur 127.0.0.1. Nach der Last kommt "-O check", am Ende "-O exit",
-   und danach sind Port und Steuer-Socket frei.
+   bindet nur 127.0.0.1. Nach der Last kommt "-O check", am Ende "-O exit";
+   der Tunnel endet dadurch, nicht durch pkill, und danach sind Port und
+   Steuer-Socket frei.
 2. 127.0.0.1:18080, der fruehere feste Port, ist belegt: Der Schritt nimmt
    einen anderen freien Port und laeuft.
 3. Ein anderer Prozess belegt den gewaehlten Port, bevor ssh ihn bindet, und
@@ -57,7 +59,8 @@ Faelle:
    Generator laeuft nicht.
 16. Der Steuer-Socket des Tunnels antwortet nicht: "-O check" und "-O exit"
    enden nach ihrer Grenze, der Schritt endet mit Fehler, statt zu haengen,
-   und pkill beendet den Tunnel: Port und Steuer-Socket sind danach frei.
+   und pkill beendet den Tunnel mit einem Signal: Port und Steuer-Socket
+   sind danach frei.
 17. Teil 1: Die Messung auf der Box bekommt das Skript auf stdin, ihre
    Ausgabe steht nach der Last im Protokoll, ohne Warnung.
 18. Teil 1: Die Messung haengt im Schluesseltausch: timeout beendet sie, der
@@ -132,7 +135,7 @@ s.serve_forever()
 '''
 
 SSH = r'''#!@PY@ -I
-import http.server, json, os, socket, subprocess, sys, threading, time
+import http.server, json, os, signal, socket, subprocess, sys, threading, time
 argv = sys.argv[1:]
 prot, modus = os.environ["TUNNEL_PROTOKOLL"], os.environ["TUNNEL_MODUS"]
 def notiz(name, text):
@@ -218,6 +221,10 @@ if s is None:
     time.sleep(300)
     sys.exit(0)
 notiz("tunnel_pid", str(os.getpid()))
+def signal_ende(*_):
+    notiz("beendet", "signal")
+    os._exit(0)
+signal.signal(signal.SIGTERM, signal_ende)
 stumm = []
 def steuern():
     while True:
@@ -226,6 +233,7 @@ def steuern():
             stumm.append(c)  # angenommen, aber nie beantwortet
             continue
         if c.recv(64) == b"exit":
+            notiz("beendet", "exit")
             s.close()
             os.unlink(steuer)
             c.sendall(b"ok")
@@ -734,6 +742,7 @@ def lauf(wf, step, modus, belegen=None, haengt=0, kex_haengt=0, zeitgrenze=120, 
             "steuer_dir_da": any(os.path.exists(os.path.dirname(p)) for p in steuer),
             "grenzen": [(art(a["argv"]), a["grenze"]) for a in eintraege],
             "messung": lesen(os.path.join(prot, "messung")),
+            "beendet": lesen(os.path.join(prot, "beendet")),
             "loadtest": lesen(os.path.join(prot, "loadtest")),
             "konten": os.path.exists(os.path.join(prot, "loadtest_konten")),
             "anfragen": lesen(os.path.join(prot, "anfragen")),
@@ -878,9 +887,13 @@ def main():
         m = re.fullmatch(r"127\.0\.0\.1:(\d+):" + re.escape(ZIEL) + r":8080", e["tunnel"][0])
         return int(m.group(1)) if m else None
 
-    def tunnel_beendet(fall, e, befehle):
+    def tunnel_beendet(fall, e, befehle, wie="exit"):
+        """Der Tunnel bekam genau diese Steuerbefehle an seinem Socket, endete
+        durch "-O exit" (wie="exit") oder durch das Signal von pkill
+        (wie="signal"), und Port und Socket sind danach frei."""
         pruefe(fall, e["befehle"] == befehle and e["befehle_am_socket"],
                f"Steuerbefehle {e['befehle']} statt {befehle} am Socket des Tunnels", e)
+        pruefe(fall, e["beendet"] == [wie], f"Tunnel endete durch {e['beendet']} statt {wie}", e)
         pruefe(fall, e["port_frei"] and not e["socket_da"], "Tunnel nach dem Schritt nicht beendet", e)
 
     def generator_am_tunnel(fall, e):
@@ -956,7 +969,7 @@ def main():
     pruefe("16 Steuer-Socket stumm", FEHLER_BEENDET in e["ausgabe"], "keine Meldung zum Tunnel nach der Last", e)
     pruefe("16 Steuer-Socket stumm", len(e["loadtest"]) > 0, "Generator lief nicht", e)
     # Nach dem gescheiterten "-O exit" beendet pkill den Tunnel.
-    tunnel_beendet("16 Steuer-Socket stumm", e, ["check", "exit"])
+    tunnel_beendet("16 Steuer-Socket stumm", e, ["check", "exit"], wie="signal")
 
     # 17. Teil 1: Die Messung auf der Box laeuft mit, unter ihrer Grenze.
     e = lauf_fall("17 Teil 1", "gut", teil="1")
