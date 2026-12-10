@@ -115,7 +115,7 @@ Photonen über eine kurze Leitung (Weg C), später in ihren eigenen Speicher (Va
 | P3 | Beweis für andere | R7 nach dem Ende, dazu ein **dauerhaftes Archiv** | R7 läuft; nur im Speicher (≤ 64) und 90 Tage als Artefakt | Workflow, der jeden R7-Nachweis nach dem Nachrechnen dauerhaft ablegt (außerhalb des Kerns). Dem Archiv muss niemand glauben: Jeder Nachweis lässt sich gegen Wurzel und Proben auf der Kette nachrechnen | ich, auf dein Wort |
 | P4 | Ein Präparator und ein Anbieter kennen alles | Weg B: ausgeloste Präparatorinnen mit eigenem IBM-Konto, Pfand, Schwelle t von v | aktiv seit 26.11.; es fehlen Menschen: mindestens 12 (3 von 4) bzw. 21 (4 von 7) | Präparatorinnen gewinnen (`docs/PILOT_PRAEPARATORINNEN_GESUCHT.md`). Solange alle IBM nutzen, sieht IBM alle Abschnitte; ein zweiter Anbieter wäre neue App-Funktion, also erst nach den Fehlern | du |
 | P5 | Nur KI-geprüft | Preprint, Gutachten, externe Prüfung | Entwurf fertig (`EPRINT_ENTWURF.md`) | einreichen bei IACR ePrint (F1), dann Vorlage 4 an die Gruppe um Kent und Rarity | du |
-| P6 | Offene Befunde | B1 bis B3 (Fristen, Plätze je Mensch), N1 bis N3 und H1 bis H6 aus der Prüfung von #748 | Entwurf für B1 und B2 in `OFFEN.md` F; N1 bis H6 im Prüfkommentar von #748 | N1 bis N3, H1 bis H6 als Fehlerkorrektur im Kern (erlaubt); B1 und B2 brauchen deine Ausnahme (E10), B3 deine Wahl (E11) | ich, du |
+| P6 | Offene Befunde | B1 bis B3 (Fristen, Plätze je Mensch), N1 bis N3 und H1 bis H6 aus der Prüfung von #748 | N1 bis H6 behoben (A2, #750); Entwurf für B1 und B2 in `OFFEN.md` F | B1 und B2 brauchen deine Ausnahme (E10), B3 deine Wahl (E11) | du |
 | P7 | Feature-Stopp im Kern | Stichtag von Weg C ist ein neuer Stichtag | gilt bis zur externen Prüfung | Ausnahme mit ausdrücklichen Worten, wenn Gerät und Partner da sind | du |
 
 ## 6. Stufen und was jede sagen darf
@@ -243,8 +243,8 @@ Abschnitte nutzen. Die 10 s misst der erste Lauf.
 
 | Schritt | Was | Wer | Kosten | Voraussetzung |
 |---|---|---|---|---|
-| A1 | PR „Übergang“ prüfen lassen und mergen | ich | 0 € | dein Ja zum PR |
-| A2 | Fehler N1 bis N3, H1 bis H6 aus der Prüfung von #748 (Kern, Fehlerkorrektur) | ich | 0 € | A1 |
+| A1 | PR „Übergang“ prüfen lassen und mergen. Gemergt 07.12. (#749, `7b5fda66`) | ich | 0 € | dein Ja zum PR |
+| A2 | Fehler N1 bis N3, H1 bis H6 aus der Prüfung von #748 (Kern, Fehlerkorrektur). Erledigt 07.12.: N1 bis N3, H1 bis H4 und H6 mit #750 (`f147e040`); H5 (Länge der Übergabe) mit dem Archiv, die Übergabe hält seitdem höchstens etwa 150 Zeilen | ich | 0 € | A1 |
 | A3 | R7-Nachweise dauerhaft ablegen (Release-Anhänge, außerhalb des Kerns); Bauplan unten. Gebaut 07.12. (`quanten-s-archiv.yml`, `scripts/quanten_s_archiv.py`), gemergt (#759) und abgelegt 08.12.: Release `quanten-s-nachweis-a5acd868…` | ich | 0 € | F7: Ja am 07.12. |
 | A4 | Software-Kasse: Weg C von Anfang bis Ende mit simuliertem Empfänger, dazu Teil 2 (Prüfung über Merkle-Pfade) und Ausgeber-Werkzeug als Spezifikation in `forschung/`. Gebaut 07.12.: `kasse.py` | ich | 0 € | – |
 | A5 | Messprotokoll und Werkzeug „Leitung prüfen“: aus den Rohdaten eines Labors θ, freier Anteil, γ und k, und ob die Kette die Leitung annimmt. Gebaut 06.12.: `MESSPROTOKOLL.md`, `leitung_pruefen.py` | ich | 0 € | – |
