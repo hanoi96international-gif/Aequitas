@@ -90,7 +90,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-Stand: 10.12.2026, 06:45 UTC. Sitzung „Übergabe Quantengeld“ (`session_01HGZJWV8L22uBCBj84eA1e2`,
+Stand: 10.12.2026, 06:26 UTC. Sitzung „Übergabe Quantengeld“ (`session_01HGZJWV8L22uBCBj84eA1e2`,
 seit 09.12.), Zweig `claude/tender-sagan-k2ae82` in allen vier Repos. Plan: `UEBERGANG.md` 10.
 
 - **Offen #773** (übernimmt #770): Prüfung behoben in `893ecbd`, `71c2efb`; Nachprüfung (Kommentar
