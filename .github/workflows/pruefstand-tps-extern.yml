@@ -13,10 +13,11 @@ name: TPS-Pruefstand C1, Last von aussen (GitHub-Rechner per SSH-Tunnel)
 # ConnectTimeout=10: Die TCP-Verbindung und der Austausch der Kennungen
 # dauern dann hoechstens 10 s, sonst endet ssh mit Fehler. Den
 # Schluesseltausch und die Anmeldung begrenzt die Option nicht. Im Schritt
-# "Tunnel und Last" begrenzt sie timeout, bei den uebrigen Aufrufen (Aufbau,
-# Messung, Abbau) die Zeitgrenze des Jobs. scripts/test_pruefstand_tunnel.py
-# laesst den Schritt "Tunnel und Last" mit Attrappen fuer ssh, timeout und
-# den Generator laufen und prueft, dass jeder ssh-Aufruf dieser Datei
+# "Tunnel und Last" begrenzt timeout jeden Aufruf zur Box, auch die Messung
+# von Teil 1; in den Jobs Aufbau und Abbau begrenzt sie die Zeitgrenze des
+# Jobs. scripts/test_pruefstand_tunnel.py laesst den Schritt "Tunnel und
+# Last" mit Attrappen fuer ssh, timeout und den Generator laufen, als Teil 1
+# und als Teil 2, und prueft, dass jeder ssh-Aufruf dieser Datei
 # ConnectTimeout setzt.
 on:
   # Nur von Hand (Regel: Server-Workflows nur per workflow_dispatch).
@@ -168,15 +169,16 @@ jobs:
           # Er laeuft als Master mit einem Steuer-Socket in einem eigenen
           # Verzeichnis (-M -S) und haelt den Port, solange er laeuft. Am Ende
           # des Schritts, auch nach einem Fehler, beendet ihn "-O exit"
-          # (hoechstens 10 s), danach wird das Verzeichnis geloescht. Bereit
-          # ist der Tunnel, wenn /api/status mit einer Blockhoehe ab 0
-          # antwortet; jede Abfrage wartet hoechstens 3 s, nach 20 Versuchen
-          # bricht der Schritt ab.
+          # (hoechstens 10 s). Scheitert das, beendet ihn pkill ueber den Pfad
+          # seines Steuer-Sockets, der in seinem Aufruf steht. Danach wird das
+          # Verzeichnis geloescht. Bereit ist der Tunnel, wenn /api/status mit
+          # einer Blockhoehe ab 0 antwortet; jede Abfrage wartet hoechstens
+          # 3 s, nach 20 Versuchen bricht der Schritt ab.
           PORT="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
           [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || { echo "::error::Kein freier Port fuer den Tunnel"; exit 1; }
           STEUERDIR="$(mktemp -d)"
           STEUER="$STEUERDIR/tunnel"
-          trap 'timeout 10 ssh -S "$STEUER" -O exit root@$C1 >/dev/null 2>&1 || true; rm -rf "$STEUERDIR"' EXIT
+          trap 'timeout 10 ssh -S "$STEUER" -O exit root@$C1 >/dev/null 2>&1 || pkill -f -- "$STEUER" || true; rm -rf "$STEUERDIR"' EXIT
           timeout 30 ssh -f -M -S "$STEUER" -o BatchMode=yes -o ConnectTimeout=10 -o ExitOnForwardFailure=yes \
             -o ServerAliveInterval=10 -o Compression=no -c aes128-gcm@openssh.com \
             -N -L "127.0.0.1:$PORT:$ZIEL:8080" root@$C1 \
@@ -194,10 +196,13 @@ jobs:
           [[ "$START" =~ ^[0-9]{10}$ ]] || { echo "::error::Startzeit fehlt"; exit 1; }
           # Teil 1 startet auf der Box die Messungen (CPU, Profil, Zeitreihe)
           # -- erst kurz vor dem gemeinsamen Start, damit das Messfenster
-          # (120 s) die Last trifft.
+          # (120 s) die Last trifft. timeout begrenzt die Messung mit ihrer
+          # Auswertung auf 600 s. Endet sie mit Fehler oder an der Grenze,
+          # meldet der Schritt das als Warnung; das Ergebnis des Generators
+          # haengt nicht von ihr ab.
           if [ "$TEIL" = 1 ]; then
             ( w=$(( START - 5 - $(date +%s) )); [ "$w" -gt 0 ] && sleep "$w"
-              ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "PHASE=messen DAUER='$DAUER' BUENDEL='$BUENDEL' bash -s" < ../../.github/pruefstand/tps-pruefstand.sh ) > messung.txt 2>&1 &
+              timeout 600 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "PHASE=messen DAUER='$DAUER' BUENDEL='$BUENDEL' bash -s" < ../../.github/pruefstand/tps-pruefstand.sh ) > messung.txt 2>&1 &
             MESS=$!
           fi
           ./loadtest -accounts accounts.csv -teil "$TEIL/$N" -rpc "http://127.0.0.1:$PORT/rpc" -status "http://127.0.0.1:$PORT/api/status" \
@@ -211,7 +216,7 @@ jobs:
           timeout 10 ssh -S "$STEUER" -O check root@$C1 2>/dev/null \
             || { echo "::error::Tunnel nach der Last nicht bestaetigt (beendet oder ohne Antwort), das Ergebnis gilt nicht"; exit 1; }
           if [ "$TEIL" = 1 ]; then
-            wait "$MESS" || true
+            wait "$MESS" || echo "::warning::Messung auf der Box mit Code $? beendet (124: Zeitgrenze), ihre Ausgabe ist unvollstaendig"
             echo; echo "################ Messung auf der Box ################"
             cat messung.txt
           fi
