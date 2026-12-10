@@ -331,8 +331,14 @@ os.execv("@TIMEOUT@", ["timeout", "@SEKUNDEN@", *argv[1:]])
 # Name eines Befehls, den die Suche prueft, auch mit einem Pfad davor
 # (/usr/bin/ssh, ~/bin/ssh). Nicht ssh-keyscan, ssh-keygen, ~/.ssh oder openssh.
 SSH_NAME = re.compile(r"(?:.*/)?(ssh|scp|sftp|rsync)")
+# Ein Wort, das erst die Klammer- oder Mustererweiterung der Shell zu einem
+# solchen Befehl machen kann (fundstellen()).
+ERWEITERT = "erweitert"
 # Ausserhalb von Anfuehrungszeichen trennen diese Zeichen Befehle oder Woerter.
 OPERATOREN = "|&;<>()`"
+# Leerraum, der fuer die Shell Woerter trennt. Andere Zeichen, die Python
+# Leerraum nennt (etwa \xa0 oder \x0b), gehoeren fuer die Shell zum Wort.
+LEER = " \t\n"
 # $IFS und ${IFS} ausserhalb von Anfuehrungszeichen: Die Shell trennt dort
 # Woerter (mit dem Standardwert von IFS).
 IFS = re.compile(r"\$IFS(?![A-Za-z0-9_])|\$\{IFS\}")
@@ -345,6 +351,36 @@ ZUWEISUNG = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 # Schalter von ssh mit Wert und ohne Wert (OpenSSH 9.6p1, ssh(1)).
 SSH_MIT_WERT = set("BbcDEeFIiJLlmOoPpQRSWw")
 SSH_OHNE_WERT = set("46AaCfGgKkMNnqsTtVvXxYy")
+# Hoechstens so viele Woerter rechnet klammern() aus; mehr gilt als unbekannt.
+KLAMMER_GRENZE = 64
+
+
+def befehlszeilen(text):
+    r"""Die Zeilen von text, wie die Shell sie zu Befehlen zusammensetzt.
+
+    Endet eine Zeile auf einen Rueckstrich, den kein weiterer schuetzt,
+    entfernt die Shell Rueckstrich und Zeilenumbruch und liest die naechste
+    Zeile ohne Leerzeichen dazwischen weiter: ss\ und h in der naechsten
+    Zeile sind ssh. Das gilt auch in "...". In '...' und $'...' bleibt das
+    Paar stehen, bis die Shell den Text als Befehl ausfuehrt (trap, eval,
+    bash -c), und wirkt dann ebenso. Die Funktion setzt darum jede solche
+    Zeile fort, ausser eine, die mit # beginnt: Ein Kommentar endet am
+    Zeilenende, auch mit einem Rueckstrich davor. Nach einem Kommentar
+    mitten in der Zeile setzt sie fort, anders als die Shell; die Suche
+    liest die naechste Zeile dann mit dem Kommentar zusammen, und den liest
+    sie wie Befehle (fundstellen()). Zeilen trennt nur der Zeilenumbruch.
+    """
+    zeilen, offen = [], ""
+    for zeile in text.split("\n"):
+        zeile, offen = offen + zeile, ""
+        striche = len(zeile) - len(zeile.rstrip("\\"))
+        if striche % 2 and not zeile.lstrip(" \t").startswith("#"):
+            offen = zeile[:-1]
+        else:
+            zeilen.append(zeile)
+    if offen:
+        zeilen.append(offen)
+    return zeilen
 
 
 def ansi_c(text):
@@ -390,118 +426,239 @@ def zitat(text, i):
     return wert, wert, min(j + 1, len(text)), j < len(text)
 
 
+def klammern(teile):
+    """Die Woerter, die die Klammererweiterung der Shell aus einem Wort macht.
+
+    teile ist das Wort als Liste von (Zeichen, maskiert); maskiert heisst,
+    das Zeichen steht in Anfuehrungszeichen oder hinter einem Rueckstrich.
+    Wie bash erweitert die Funktion von links die erste Klammer, die eine
+    ist: ein unmaskiertes { ohne $ davor, das passende unmaskierte } und
+    dazwischen auf ihrer Ebene ein unmaskiertes Komma. Jeder Teil zwischen
+    den Kommas ergibt mit dem Text davor und danach neue Woerter, die sie
+    wieder erweitert. Ohne Komma bleibt die Klammer Text, und gesucht wird
+    in ihr weiter: {a{b,c}} ergibt {ab} und {ac}. Eine Klammer ohne Komma
+    mit .. darin (eine Folge wie {a..z} oder {1..9}) und mehr als
+    KLAMMER_GRENZE Woerter ergeben None: unbekannt.
+    """
+    for i, (z, m) in enumerate(teile):
+        if z != "{" or m or (i and teile[i - 1] == ("$", False)):
+            continue
+        tiefe, kommas = 0, []
+        for j in range(i, len(teile)):
+            c, cm = teile[j]
+            if cm:
+                continue
+            tiefe += (c == "{") - (c == "}")
+            if tiefe == 0:
+                break
+            if c == "," and tiefe == 1:
+                kommas.append(j)
+        else:
+            continue
+        if not kommas:
+            if ".." in "".join(c for c, _ in teile[i + 1:j]):
+                return None
+            continue
+        ergebnis = []
+        for a, b in zip([i] + kommas, kommas + [j]):
+            neu = klammern(teile[:i] + teile[a + 1:b] + teile[j + 1:])
+            if neu is None or len(ergebnis) + len(neu) > KLAMMER_GRENZE:
+                return None
+            ergebnis += neu
+        return ergebnis
+    return [teile]
+
+
+def muster_zeichen(teile):
+    """Die Stellen der unmaskierten * ? [ im Wort."""
+    return [k for k, (z, m) in enumerate(teile) if not m and z in "*?["]
+
+
+def erweiterbar(teile):
+    """Ob Klammer- oder Mustererweiterung der Shell das Wort aendern kann.
+
+    Ja, wenn klammern() etwas anderes als das Wort selbst ergibt oder ein
+    Musterzeichen darin steht (muster_zeichen()).
+    """
+    return klammern(teile) != [teile] or bool(muster_zeichen(teile))
+
+
+def koennte_ssh(teile):
+    """Ob ein Muster im Wort ssh, scp, sftp oder rsync ergeben kann.
+
+    Die Shell setzt fuer ein Muster Dateinamen ein, nie ueber einen /
+    hinweg: Der Name nach dem letzten / kommt aus dem Teil des Wortes nach
+    dem letzten /. Dort steht * fuer beliebig viele Zeichen und ? fuer
+    eines; ab einem [ mit einem ] dahinter gilt der Rest als beliebig. Ein
+    [ ohne ] dahinter ist ein Zeichen.
+    """
+    teil = teile[max((k for k, (z, _) in enumerate(teile) if z == "/"), default=-1) + 1:]
+    stellen, ausdruck = set(muster_zeichen(teil)), ""
+    for k, (z, m) in enumerate(teil):
+        if k in stellen and z == "[" and any(c == "]" and not cm for c, cm in teil[k + 1:]):
+            ausdruck += ".*"
+            break
+        ausdruck += {"*": ".*", "?": "."}.get(z, re.escape(z)) if k in stellen else re.escape(z)
+    return any(re.fullmatch(ausdruck, n) for n in ("ssh", "scp", "sftp", "rsync"))
+
+
+def aufruf(teile, muster):
+    """Was ein Wort aufrufen kann: ssh, scp, sftp, rsync, ERWEITERT oder None.
+
+    Das Wort ruft den Befehl auf, wenn sein Wert SSH_NAME ist, oder bei
+    NAME=wert und --x=wert der Teil nach dem ersten =. Kann erst die
+    Klammererweiterung so ein Wort ergeben, ist es ERWEITERT, ebenso wenn
+    klammern() None gibt. Mit muster liest die Funktion ein Wort mit
+    Musterzeichen nicht als Text: Es zaehlt nur, wenn koennte_ssh() ja sagt,
+    und ist dann ERWEITERT.
+    """
+    woerter_ = klammern(teile)
+    if woerter_ is None:
+        return ERWEITERT
+    for w in woerter_:
+        wert = "".join(z for z, _ in w)
+        for t in [w, w[wert.index("=") + 1:]] if "=" in wert and (
+                ZUWEISUNG.match(wert) or wert.startswith("-")) else [w]:
+            if muster and muster_zeichen(t):
+                if koennte_ssh(t):
+                    return ERWEITERT
+                continue
+            m = SSH_NAME.fullmatch("".join(z for z, _ in t))
+            if m:
+                return m.group(1) if woerter_ == [teile] else ERWEITERT
+    return None
+
+
 def woerter(text):
     """Die Woerter des Befehls am Anfang von text, wie die Shell sie trennt.
 
     Liest bis zu einem Operator (| & ; < > ( ) `) ausserhalb von
-    Anfuehrungszeichen. Leerraum und $IFS oder ${IFS} trennen Woerter.
-    Einfache und doppelte Anfuehrungszeichen, $'...' und der Rueckstrich
-    wirken wie in der Shell; sonst bleibt $... Text. None, wenn ein
+    Anfuehrungszeichen. Leerzeichen, Tabulator und $IFS oder ${IFS} trennen
+    Woerter. Einfache und doppelte Anfuehrungszeichen, $'...' und der
+    Rueckstrich wirken wie in der Shell; sonst bleibt $... Text. Gibt fuer
+    jedes Wort (Wert, erweiterbar) zurueck (erweiterbar()). None, wenn ein
     Anfuehrungszeichen in der Zeile nicht schliesst.
     """
-    ergebnis, wort, im_wort, i = [], "", False, 0
+    ergebnis, teile, im_wort, i = [], [], False, 0
     while i < len(text) and text[i] not in OPERATOREN:
         z, ifs = text[i], IFS.match(text, i)
-        if z.isspace() or ifs:
+        if z in LEER or ifs:
             if im_wort:
-                ergebnis.append(wort)
-            wort, im_wort, i = "", False, ifs.end() if ifs else i + 1
+                ergebnis.append(teile)
+            teile, im_wort, i = [], False, ifs.end() if ifs else i + 1
             continue
         im_wort = True
         if z in "'\"" or text.startswith("$'", i):
             _, wert, i, geschlossen = zitat(text, i)
             if not geschlossen:
                 return None
-            wort += wert
+            teile = teile + [(c, True) for c in wert]
         elif z == "\\" and i + 1 < len(text):
-            wort, i = wort + text[i + 1], i + 2
+            teile, i = teile + [(text[i + 1], True)], i + 2
         else:
-            wort, i = wort + z, i + 1
+            teile, i = teile + [(z, False)], i + 1
     if im_wort:
-        ergebnis.append(wort)
-    return ergebnis
+        ergebnis.append(teile)
+    return [("".join(c for c, _ in t), erweiterbar(t)) for t in ergebnis]
 
 
-def fundstellen(text):
+def fundstellen(text, muster=True):
     r"""Die Woerter in text, die ssh, scp, sftp oder rsync aufrufen koennen.
 
-    Liest text wie die Shell: Leerraum, die Operatoren | & ; < > ( ) ` und
-    $IFS oder ${IFS} trennen Woerter, ausser in Anfuehrungszeichen.
-    Anfuehrungszeichen, $'...' und der Rueckstrich wirken wie in woerter():
-    \ssh, ss''h, s"s"h, 'ssh' und $'\x73sh' sind ssh. Gezaehlt wird ein Wort,
-    dessen Wert SSH_NAME ist, und eins der Form NAME=wert oder --x=wert,
-    dessen Teil nach dem ersten = es ist (RSYNC_RSH=ssh). Den Inhalt jeder
-    Zeichenkette in Anfuehrungszeichen liest die Suche zusaetzlich als
-    eigenen Befehl, ausser das ganze Wort wurde schon gezaehlt; so findet sie
-    ssh in trap '...', in "$(...)" und in rsync -e "...". Verschachtelte
-    Anfuehrungszeichen in "$(...)" liest sie nicht verschachtelt: Der Inhalt
-    endet am naechsten ", danach liest sie wieder als Befehl. Schliesst ein
-    Anfuehrungszeichen nicht, ist der Rest von text sein Inhalt.
+    Trennt Woerter wie die Shell: Leerzeichen, Tabulator, die Operatoren
+    | & ; < > ( ) ` und $IFS oder ${IFS} trennen, ausser in
+    Anfuehrungszeichen. Anfuehrungszeichen, $'...' und der Rueckstrich
+    wirken wie in woerter(): \ssh, ss''h, s"s"h, 'ssh' und $'\x73sh' sind
+    ssh. Was ein Wort aufruft, sagt aufruf(): ssh auch bei RSYNC_RSH=ssh und
+    --rsh=ssh, ERWEITERT bei {ssh,} und s{s,}h und, mit muster, bei
+    /usr/bin/ss[h] und ss?.
 
-    Gibt (name, ort, ende) zurueck: ort ist der Text, in dem das Wort steht
-    (text oder der Inhalt einer Zeichenkette), ende die Stelle in ort nach dem
-    Wort; dort beginnen seine Argumente.
+    Den Inhalt jeder Zeichenkette in Anfuehrungszeichen liest die Suche
+    zusaetzlich als eigenen Befehl, dort ohne muster, ausser das ganze Wort
+    wurde schon gezaehlt; so findet sie ssh in trap '...', in "$(...)" und
+    in rsync -e "...". Verschachtelte Anfuehrungszeichen in "$(...)" liest
+    sie nicht verschachtelt: Der Inhalt endet am naechsten ", danach liest
+    sie wieder als Befehl. Schliesst ein Anfuehrungszeichen nicht, ist der
+    Rest von text sein Inhalt.
+
+    Gibt (name, ort, ende) zurueck: name ist der Wert von aufruf(), ort der
+    Text, in dem das Wort steht (text oder der Inhalt einer Zeichenkette),
+    ende die Stelle in ort nach dem Wort; dort beginnen seine Argumente.
     """
-    funde, wort, im_wort, innen, i = [], "", False, [], 0
+    funde, teile, im_wort, innen, i = [], [], False, [], 0
 
     def wort_ende(stelle):
-        kandidaten = [wort, wort.split("=", 1)[1]] if "=" in wort and (
-            ZUWEISUNG.match(wort) or wort.startswith("-")) else [wort]
-        m = next((m for m in map(SSH_NAME.fullmatch, kandidaten) if m), None) if im_wort else None
-        if m:
-            funde.append((m.group(1), text, stelle))
+        name = aufruf(teile, muster) if im_wort else None
+        if name:
+            funde.append((name, text, stelle))
         else:
             funde.extend(innen)
 
     while i < len(text):
         z, ifs = text[i], IFS.match(text, i)
-        if z.isspace() or z in OPERATOREN or ifs:
+        if z in LEER or z in OPERATOREN or ifs:
             wort_ende(i)
-            wort, im_wort, innen, i = "", False, [], ifs.end() if ifs else i + 1
+            teile, im_wort, innen, i = [], False, [], ifs.end() if ifs else i + 1
             continue
         im_wort = True
         if z in "'\"" or text.startswith("$'", i):
             inhalt, wert, i, _ = zitat(text, i)
-            innen.extend(fundstellen(inhalt if z == "'" else wert))
-            wort += wert
+            innen.extend(fundstellen(inhalt if z == "'" else wert, muster=False))
+            teile = teile + [(c, True) for c in wert]
         elif z == "\\" and i + 1 < len(text):
-            wort, i = wort + text[i + 1], i + 2
+            teile, i = teile + [(text[i + 1], True)], i + 2
         else:
-            wort, i = wort + z, i + 1
+            teile, i = teile + [(z, False)], i + 1
     wort_ende(len(text))
     return funde
 
 
 def ssh_schalter(w):
-    """Zerlegt die Woerter nach ssh wie getopt bis zum Ziel.
+    """Zerlegt die Woerter nach ssh, wie ssh selbst sie liest.
 
-    Gibt (schalter, ziel) zurueck: schalter als Liste von (Buchstabe, Wert
-    oder None), ziel als das erste Wort, das kein Schalter und kein Wert
-    ist, oder None. Was nach dem Ziel kommt, ist der Befehl auf der Box. None
-    bei einem unbekannten Schalter oder einem Wert, der fehlt.
+    w ist die Liste von woerter(). Gibt (schalter, ziel) zurueck: schalter
+    als Liste von (Buchstabe, Wert oder None), ziel als das erste Wort, das
+    kein Schalter und kein Wert ist, oder None. Wie ssh (OpenSSH 9.6p1,
+    getopt ohne Umordnen) liest die Funktion nach dem Ziel weiter Schalter,
+    bis zum ersten Wort, das keiner ist; dort beginnt der Befehl auf der
+    Box, und was danach kommt, zaehlt nicht. Ein -- beendet die Schalter:
+    vor dem Ziel ist das naechste Wort das Ziel, und nach ihm kommen keine
+    Schalter mehr; nach dem Ziel beginnt dahinter der Befehl. None bei
+    einem unbekannten Schalter, einem fehlenden Wert oder einem Wort bis
+    einschliesslich des ersten Wortes des Befehls, das die Shell erweitern
+    kann: Es koennte weitere Schalter ergeben.
     """
-    schalter, i = [], 0
+    schalter, ziel, nur_ziel, i = [], None, False, 0
     while i < len(w):
-        a = w[i]
-        if a == "--":
-            return schalter, (w[i + 1] if i + 1 < len(w) else None)
-        if not a.startswith("-") or a == "-":
-            return schalter, a
-        for j in range(1, len(a)):
-            if a[j] in SSH_MIT_WERT:
-                if j + 1 < len(a):
-                    schalter.append((a[j], a[j + 1:]))
-                elif i + 1 < len(w):
-                    i += 1
-                    schalter.append((a[j], w[i]))
-                else:
-                    return None
+        a, erw = w[i]
+        if erw:
+            return None
+        if a == "--" and not nur_ziel:
+            if ziel is not None:
                 break
-            if a[j] not in SSH_OHNE_WERT:
-                return None
-            schalter.append((a[j], None))
+            nur_ziel = True
+        elif nur_ziel or not a.startswith("-") or a == "-":
+            if ziel is not None:
+                break
+            ziel = a
+        else:
+            for j in range(1, len(a)):
+                if a[j] in SSH_MIT_WERT:
+                    if j + 1 < len(a):
+                        schalter.append((a[j], a[j + 1:]))
+                    elif i + 1 < len(w):
+                        i += 1
+                        if w[i][1]:
+                            return None
+                        schalter.append((a[j], w[i][0]))
+                    else:
+                        return None
+                    break
+                if a[j] not in SSH_OHNE_WERT:
+                    return None
+                schalter.append((a[j], None))
         i += 1
-    return schalter, None
+    return schalter, ziel
 
 
 def ssh_option(schalter, name):
@@ -521,32 +678,50 @@ def ssh_ohne_grenze(wf):
     """Aufrufe von ssh zur Box in den run-Bloecken ohne ConnectTimeout von 1 bis 30 s.
 
     Gibt die Funde und die Zahl der geprueften Aufrufe zurueck. Gesucht wird
-    mit fundstellen() in jeder Zeile, die nicht mit # beginnt. Fortgesetzte
-    Zeilen (\\ am Ende) gelten als eine Zeile. Bei ssh zerlegt woerter() den
-    Aufruf ab dem Wort bis zum naechsten Operator der Shell und
-    ssh_schalter() die Schalter bis zum Ziel; was danach kommt, gehoert zum
-    Befehl auf der Box und zaehlt nicht. Ein -O vor dem Ziel ist ein
-    Steuerbefehl an den lokalen Socket und wird uebersprungen. Sonst muss der
-    erste ConnectTimeout aus -o vor dem Ziel eine ganze Zahl von 1 bis 30 sein.
+    mit fundstellen() in jeder Zeile aus befehlszeilen(), die nicht mit #
+    beginnt. Bei ssh zerlegt woerter() den Aufruf ab dem Wort bis zum
+    naechsten Operator der Shell und ssh_schalter() die Schalter wie ssh:
+    vor dem Ziel und danach bis zum ersten Wort des Befehls auf der Box.
+    Ein -O ist ein Steuerbefehl an den lokalen Socket; der Aufruf wird
+    uebersprungen. Sonst muss der erste ConnectTimeout aus -o eine ganze
+    Zahl von 1 bis 30 sein.
 
-    Ein Fund ist auch (fail-closed): scp, sftp und rsync, deren Schalter die
-    Suche nicht zerlegt; ein unbekannter Schalter, ein fehlender Wert oder
-    ein fehlendes Ziel; ein Sprung oder Proxy (-J, -o ProxyJump, -o
-    ProxyCommand), weil die Suche nicht prueft, was ConnectTimeout dann
-    begrenzt; ein Anfuehrungszeichen, das in der Zeile nicht schliesst. Deshalb schlagen auch an: das Wort ssh als Argument (which
-    ssh), in einem Kommentar am Zeilenende, in einem Heredoc, in einer
-    Zeichenkette ueber mehrere Zeilen und im Befehl auf der Box. Nicht
-    gefunden werden Aufrufe ueber eine Variable ($SSH, ${S:-ssh}), ueber
-    einen Alias oder eine Funktion unter anderem Namen, die ausserhalb der
-    Datei entstehen, und Befehle, die erst zur Laufzeit entstehen (eval mit
-    zusammengesetztem Text, $(echo ssh)).
+    Ein Fund ist auch (fail-closed):
+    - scp, sftp und rsync, deren Schalter die Suche nicht zerlegt;
+    - ein Wort, das erst durch Klammer- oder Mustererweiterung ssh, scp,
+      sftp oder rsync werden kann (ERWEITERT);
+    - ein unbekannter Schalter, ein fehlender Wert, ein fehlendes Ziel und
+      ein Wort, das die Shell erweitern kann, bis zum ersten Wort des
+      Befehls (ssh_schalter());
+    - ein Sprung, ein Proxy oder eine Konfigurationsdatei (-J, -o ProxyJump,
+      -o ProxyCommand, -F) und ConnectionAttempts ausser 1, weil die Suche
+      nicht prueft, was ConnectTimeout dann begrenzt (bei
+      ConnectionAttempts gilt es je Versuch);
+    - ein Anfuehrungszeichen, das in der Zeile nicht schliesst.
+    Deshalb schlagen auch an: das Wort ssh als Argument (which ssh), in
+    einem Kommentar am Zeilenende, in einem Heredoc, in einer Zeichenkette
+    ueber mehrere Zeilen und im Befehl auf der Box.
+
+    Nicht gefunden werden:
+    - Aufrufe ueber eine Variable ($SSH, ${S:-ssh}), ueber einen Alias oder
+      eine Funktion unter anderem Namen, die ausserhalb der Datei entstehen,
+      und Befehle, die erst zur Laufzeit entstehen (eval mit
+      zusammengesetztem Text, $(echo ssh));
+    - Schalter aus dem Wert einer Variable ohne Anfuehrungszeichen: Die
+      Suche liest $OPTS oder root@$C1 als ein Wort, die Shell trennt den
+      Wert an Leerraum;
+    - Muster (* ? [...]) in einer Zeichenkette, die die Shell spaeter als
+      Befehl ausfuehrt (trap '...', "$(...)"): Dort liest die Suche sie als
+      Text, weil in Zeichenketten oft Muster fuer andere Programme stehen
+      (perl, grep);
+    - was eine Konfigurationsdatei setzt, die ssh ohne -F liest
+      (~/.ssh/config, /etc/ssh/ssh_config), etwa einen Proxy.
     """
     funde, geprueft = [], 0
     for name, job in wf["jobs"].items():
         for s in job.get("steps", []):
-            text = re.sub(r"\\\n\s*", " ", s.get("run", ""))
-            for zeile in text.splitlines():
-                if zeile.strip().startswith("#"):
+            for zeile in befehlszeilen(s.get("run", "")):
+                if zeile.lstrip(" \t").startswith("#"):
                     continue
                 for befehl, ort_text, ende in fundstellen(zeile):
                     ort = f"{name}/{s.get('name')}: {befehl} {ort_text[ende:].strip()[:80]}"
@@ -555,15 +730,19 @@ def ssh_ohne_grenze(wf):
                     if z is not None and any(b == "O" for b, _ in z[0]):
                         continue
                     geprueft += 1
-                    if befehl != "ssh":
+                    if befehl == ERWEITERT:
+                        funde.append(f"{ort} (Klammer- oder Mustererweiterung kann ssh ergeben)")
+                    elif befehl != "ssh":
                         funde.append(f"{ort} ({befehl} prueft die Suche nicht)")
                     elif z is None:
                         funde.append(f"{ort} (nicht zerlegbar)")
                     elif z[1] is None:
                         funde.append(f"{ort} (ohne Ziel)")
-                    elif any(b == "J" for b, _ in z[0]) or any(
+                    elif any(b in ("J", "F") for b, _ in z[0]) or any(
                             ssh_option(z[0], o) is not None for o in ("ProxyJump", "ProxyCommand")):
-                        funde.append(f"{ort} (Sprung oder Proxy)")
+                        funde.append(f"{ort} (Sprung, Proxy oder Konfigurationsdatei)")
+                    elif ssh_option(z[0], "ConnectionAttempts") not in (None, "1"):
+                        funde.append(f"{ort} (ConnectionAttempts ausser 1)")
                     else:
                         ct = ssh_option(z[0], "ConnectTimeout")
                         if not (ct and re.fullmatch(r"[0-9]{1,2}", ct) and 1 <= int(ct) <= 30):
@@ -778,11 +957,19 @@ SUCHE_PROBEN = [
     ("  # ssh root@$C1 im Kommentar", 0, 0),
     ("mkdir -p ~/.ssh && ssh-keyscan -t ed25519 $C1 > ~/.ssh/kh && ssh-keygen -lf ~/.ssh/kh", 0, 0),
     ("ssh -o ConnectTimeout=10 root@$C1 a && ssh root@$C1 vier", 1, 2),
-    # -O und ConnectTimeout zaehlen nur vor dem Ziel, nicht im Befehl auf der Box.
+    # -O und ConnectTimeout zaehlen wie bei ssh vor dem Ziel und in den
+    # Schaltern direkt danach, nicht im Befehl auf der Box. Ein -- beendet
+    # die Schalter.
     ('ssh -o BatchMode=yes root@$C1 "wget -O - fuenf"', 1, 1),
     ('ssh -o ConnectTimeout=10 root@$C1 "wget -O - fuenf"', 0, 1),
     ('ssh root@$C1 "x -o ConnectTimeout=10 sechs"', 1, 1),
     ("ssh root@$C1 x -o ConnectTimeout=10", 1, 1),
+    ("ssh root@$C1 -o ConnectTimeout=10 sechs", 0, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -o ConnectTimeout=0 sechs", 0, 1),
+    ("ssh root@$C1 -o ConnectTimeout=0 -o ConnectTimeout=10 sechs", 1, 1),
+    ("ssh root@$C1 -- -o ConnectTimeout=10 sechs", 1, 1),
+    ("ssh -- root@$C1 -o ConnectTimeout=10 sechs", 1, 1),
+    ("ssh -S s root@$C1 -O exit", 0, 0),
     # Pfad vor ssh; scp, sftp und rsync prueft die Suche nicht (Fund).
     ("/usr/bin/ssh root@$C1 sieben", 1, 1),
     ("/usr/bin/ssh -o ConnectTimeout=10 root@$C1 sieben", 0, 1),
@@ -807,6 +994,8 @@ SUCHE_PROBEN = [
     ('ssh -o ConnectTimeout=10 root@$C1 "zehn', 1, 1),
     ("ssh -o ConnectTimeout=10", 1, 1),
     ("command -v ssh", 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -Z zehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -o", 1, 1),
     # Vor ssh ein Wort der Shell: Fund ohne ConnectTimeout.
     ("command ssh root@$C1 zwoelf", 1, 1),
     ("env ssh root@$C1 zwoelf", 1, 1),
@@ -814,10 +1003,21 @@ SUCHE_PROBEN = [
     ("x=1 ssh root@$C1 zwoelf", 1, 1),
     ("time ssh root@$C1 zwoelf", 1, 1),
     ("time ssh -o ConnectTimeout=10 root@$C1 zwoelf", 0, 1),
-    # Sprung oder Proxy: Fund, auch mit ConnectTimeout.
+    # Sprung, Proxy, Konfigurationsdatei oder ConnectionAttempts ausser 1:
+    # Fund, auch mit ConnectTimeout, auch nach dem Ziel.
     ("ssh -J sprung -o ConnectTimeout=10 root@$C1 dreizehn", 1, 1),
     ("ssh -o ProxyJump=sprung -o ConnectTimeout=10 root@$C1 dreizehn", 1, 1),
     ('ssh -o "proxycommand nc %h %p" -o ConnectTimeout=10 root@$C1 dreizehn', 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -o ProxyCommand=x dreizehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -J sprung dreizehn", 1, 1),
+    ("ssh -F cfg -o ConnectTimeout=10 root@$C1 dreizehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -F cfg dreizehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 -o ConnectionAttempts=3 root@$C1 dreizehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 -o ConnectionAttempts=1 root@$C1 dreizehn", 0, 1),
+    # Nach dem ersten Wort des Befehls und nach -- zaehlt kein Schalter.
+    ("ssh -o ConnectTimeout=10 root@$C1 x -o ProxyCommand=y", 0, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -- -o ProxyCommand=y", 0, 1),
+    ("ssh -o ConnectTimeout=10 -- root@$C1 -o ProxyCommand=y", 0, 1),
     # So wie in der Workflow-Datei.
     ("trap 'timeout 10 ssh -S \"$S\" -O exit root@$C1 >/dev/null 2>&1 || pkill -f -- \"$S\" || true; rm -rf \"$D\"' EXIT",
      0, 0),
@@ -847,6 +1047,55 @@ SUCHE_PROBEN = [
     ("$'\\s\\sh' -o ConnectTimeout=10 root@$C1 elf", 1, 1),
     # Kein Aufruf: der Name als Teil eines Worts.
     ("echo sshx xssh ssh.conf", 0, 0),
+    # Nach dem ersten = von --x=wert.
+    ("rsync --rsh=ssh a root@$C1:/b", 2, 2),
+    # Zeilenfortsetzung wie in der Shell: ohne Leerzeichen, nicht nach einem
+    # geschuetzten Rueckstrich, nicht in einer Kommentarzeile.
+    ("ss\\\nh root@$C1 vierzehn", 1, 1),
+    ("ss\\\nh -o ConnectTimeout=10 root@$C1 vierzehn", 0, 1),
+    ("ssh -o Connect\\\nTimeout=0 -o ConnectTimeout=10 root@$C1 vierzehn", 1, 1),
+    ("echo a\\\\\nssh root@$C1 vierzehn", 1, 1),
+    ("# k \\\nssh root@$C1 vierzehn", 1, 1),
+    ("\\\n# k \\\nssh root@$C1 vierzehn", 1, 1),
+    # Nur Leerzeichen und Tabulator trennen Woerter, nicht etwa \xa0.
+    ("\xa0# k; ssh root@$C1 fuenfzehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1\xa0x -o ProxyCommand=y fuenfzehn", 1, 1),
+    # Klammererweiterung: Fund, wenn ein Wort daraus ssh sein kann, auch mit
+    # ConnectTimeout und in Anfuehrungszeichen (deren Inhalt die Suche auch
+    # als Befehl liest). Eine Folge oder mehr als KLAMMER_GRENZE Woerter:
+    # Fund.
+    ("{ssh,} root@$C1 sechzehn", 1, 1),
+    ("s{s,}h -o ConnectTimeout=10 root@$C1 sechzehn", 1, 1),
+    ("{/usr/bin/,}ssh root@$C1 sechzehn", 1, 1),
+    ("{x,{ssh,y}} root@$C1 sechzehn", 1, 1),
+    ("trap '{ssh,} root@$C1' EXIT", 1, 1),
+    ("{r..t}{r..t}h root@$C1 sechzehn", 1, 1),
+    ("{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b} sechzehn", 1, 1),
+    ("echo {a}{s,x}sh {a{b,c}} ${S,}sh \\{ssh,} {ssh\\,}", 0, 0),
+    # Mustererweiterung ausserhalb von Anfuehrungszeichen: Fund, wenn der
+    # Name nach dem letzten / ssh sein kann; grob nach oben geschaetzt ([ab]).
+    # In einer Zeichenkette liest die Suche Muster als Text (Grenze).
+    ("/usr/bin/ss[h] root@$C1 siebzehn", 1, 1),
+    ("/usr/bin/ss? -o ConnectTimeout=10 root@$C1 siebzehn", 1, 1),
+    ("ss* root@$C1 siebzehn", 1, 1),
+    ("/usr/*/ssh -o ConnectTimeout=10 root@$C1 siebzehn", 1, 1),
+    ("\\ss? root@$C1 siebzehn", 1, 1),
+    ("echo [ab] x[0]", 1, 1),
+    ("ls *.txt x[ ss[ && echo $?", 0, 0),
+    ("[ -f x ] && [[ a =~ ^[a-z]{1,3}$ ]]", 0, 0),
+    ("'ss?' \"ss*\" root@$C1", 0, 0),
+    ("trap '/usr/bin/ss[h] root@$C1' EXIT", 0, 0),
+    # Ein Wort, das die Shell erweitern kann, bis zum ersten Wort des
+    # Befehls: nicht zerlegbar. Danach und in Anfuehrungszeichen zaehlt es
+    # nicht.
+    ("ssh -o ConnectTimeout=10 root@$C1 {-o,ProxyCommand=x} achtzehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 -[o] ProxyCommand=x achtzehn", 1, 1),
+    ("ssh -o Connect{Timeout,X}=10 root@$C1 achtzehn", 1, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 x {a,b}", 0, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 ${X,} achtzehn", 0, 1),
+    ("ssh -o ConnectTimeout=10 root@$C1 \"{-o,x}\" '-[o]' achtzehn", 0, 1),
+    # Grenze: Den Wert einer Variable liest die Suche als ein Wort.
+    ("ssh -o ConnectTimeout=10 root@$C1 $OPTS neunzehn", 0, 1),
 ]
 
 
