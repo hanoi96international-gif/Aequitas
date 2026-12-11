@@ -99,7 +99,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Stand 11.12., 16:55 UTC: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc`.
+- Stand 11.12., 17:00 UTC: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc`.
   **Offen:** App #179 (Befund 09.12.), Kopf `846864d`, Prüfung bei `session_01WHEW6QhCJSUnyPXc9voUYP`.
   Danach App-PR Testbefund 11.12. (`95fa578`, im App-Zweig per Merge `-s ours` gesichert), im
   Haupt-Repo der Deploy-Fix (Plan in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175,
