@@ -144,18 +144,31 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 	}
 	cs := a.state
 	jetzt := time.Now().Unix()
+	// Steht das abgefragte Konto nicht im Speicher, liest kontoVorLesen seine
+	// Zeile vor der Sperre, ohne cs.mu und mit Frist; eingesetzt wird es
+	// nicht. Unter cs.mu.RLock gilt das Konto in cs.accounts, sonst diese
+	// Zeile (ansichtsKontoLocked); ohne Zeile bleibt alles 0. Ist die Zeile
+	// nicht zu lesen, gibt es 503 statt Stand 0 und Art "frei".
+	vorab, err := cs.kontoVorLesen(r.Context(), addr)
 	var stand, abgabeStand, lpWert float64
 	istMensch := false
-	func() {
-		cs.mu.RLock()
-		defer cs.mu.RUnlock()
-		if acc, da := cs.accounts.Get(addr); da {
-			stand = acc.Balance.Float()
-			istMensch = acc.IsHuman
-			abgabeStand = cs.umlaufStandLocked(acc, jetzt)
-			lpWert = cs.lpValueLockedAEQ(acc)
-		}
-	}()
+	if err == nil {
+		func() {
+			cs.mu.RLock()
+			defer cs.mu.RUnlock()
+			var acc *AccountState
+			if acc, err = cs.ansichtsKontoLocked(addr, vorab); err == nil && acc != nil {
+				stand = acc.Balance.Float()
+				istMensch = acc.IsHuman
+				abgabeStand = cs.umlaufStandLocked(acc, jetzt)
+				lpWert = cs.lpValueLockedAEQ(acc)
+			}
+		}()
+	}
+	if err != nil {
+		jsonError(w, "account data temporarily unavailable, please retry", http.StatusServiceUnavailable)
+		return
+	}
 	art := cs.kontoartVon(addr, istMensch)
 	antwort := map[string]interface{}{
 		"adresse": addr, "art": art.String(), "guthaben": stand,
