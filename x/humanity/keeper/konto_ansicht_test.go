@@ -131,9 +131,15 @@ func TestKontostandAnsicht_KaltesKontoNurGelesen_RealDB(t *testing.T) {
 		t.Fatal("die Ansicht hat ein Konto in cs.accounts eingesetzt")
 	}
 
-	// Lesefehler: kommt zurueck, setzt nichts ein und merkt nichts vor.
-	if _, err := cs.kontostandVorLesen(abgebrochen(), kalt); err == nil {
-		t.Fatal("Lesefehler nicht gemeldet")
+	// Lesefehler: kommt mit leerem Ergebnis zurueck (nicht gelesen), setzt
+	// nichts ein und merkt nichts vor. Mit dem leeren Ergebnis gibt es unter
+	// der Sperre fuer das kalte Konto errKontoNichtVorGelesen, keinen Stand 0.
+	fehlVorab, err := cs.kontostandVorLesen(abgebrochen(), kalt)
+	if err == nil || fehlVorab != (kontostandVorab{}) {
+		t.Fatalf("Lesefehler: %+v (%v), erwartet den Fehler und ein leeres Ergebnis", fehlVorab, err)
+	}
+	if _, err := unterSperre(kalt, fehlVorab); !errors.Is(err, errKontoNichtVorGelesen) {
+		t.Fatalf("mit dem Ergebnis des Lesefehlers: %v, erwartet errKontoNichtVorGelesen", err)
 	}
 	if imSpeicher(cs, kalt) || cs.kontoUnlesbar(kalt) {
 		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
@@ -639,8 +645,16 @@ func TestKontoAnsicht_KaltesKontoNurGelesen_RealDB(t *testing.T) {
 		t.Fatal("die Ansicht hat ein Konto in cs.accounts eingesetzt")
 	}
 
-	if _, err := cs.kontoVorLesen(abgebrochen(), kalt); err == nil {
-		t.Fatal("Lesefehler nicht gemeldet")
+	// Lesefehler: kommt mit leerem Ergebnis zurueck (nicht gelesen), setzt
+	// nichts ein und merkt nichts vor. Mit dem leeren Ergebnis gibt es unter
+	// der Sperre fuer das kalte Konto errKontoNichtVorGelesen, nicht nil wie
+	// fuer eine Adresse ohne Zeile.
+	fehlVorab, err := cs.kontoVorLesen(abgebrochen(), kalt)
+	if err == nil || fehlVorab != (kontoVorab{}) {
+		t.Fatalf("Lesefehler: %+v (%v), erwartet den Fehler und ein leeres Ergebnis", fehlVorab, err)
+	}
+	if acc, err := unterSperre(kalt, fehlVorab); !errors.Is(err, errKontoNichtVorGelesen) || acc != nil {
+		t.Fatalf("mit dem Ergebnis des Lesefehlers: %+v (%v), erwartet errKontoNichtVorGelesen", acc, err)
 	}
 	if imSpeicher(cs, kalt) || cs.kontoUnlesbar(kalt) {
 		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")

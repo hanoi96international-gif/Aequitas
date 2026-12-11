@@ -2584,7 +2584,9 @@ var errKontoNichtVorGelesen = errors.New("account was not read before the view t
 // die Spalte balance der Zeile ueber den Pool (nie ueber cs.activeTx),
 // hoechstens kontoAnsichtFrist lang; ohne Zeile oder ohne Datenbank ist der
 // Stand 0. Es setzt kein Konto ein (das tut ensureAccountLoadedCtx, nur unter
-// cs.mu.Lock()). Ein Lesefehler kommt zurueck und aendert nichts.
+// cs.mu.Lock()). Ein Lesefehler kommt mit leerem Ergebnis zurueck (nicht
+// gelesen; kontostandAnsichtLocked gibt damit fuer ein kaltes Konto
+// errKontoNichtVorGelesen) und aendert nichts.
 func (cs *ChainState) kontostandVorLesen(ctx context.Context, addr string) (kontostandVorab, error) {
 	v := kontostandVorab{addr: addr}
 	if cs.kontoImSpeicher(addr) {
@@ -2639,7 +2641,9 @@ type kontoVorab struct {
 // Stand braucht: Steht das Konto nicht im Speicher, liest es die ganze Zeile
 // (kontoNurLesenCtx), ohne cs.mu, ueber den Pool und hoechstens
 // kontoAnsichtFrist lang. Der Aufrufer haelt cs.mu nicht. Es setzt kein Konto
-// ein und merkt sich keinen Fehler; ein Lesefehler kommt zurueck.
+// ein und merkt sich keinen Fehler. Ein Lesefehler kommt mit leerem Ergebnis
+// zurueck (nicht gelesen; ansichtsKontoLocked gibt damit fuer ein kaltes Konto
+// errKontoNichtVorGelesen).
 func (cs *ChainState) kontoVorLesen(ctx context.Context, addr string) (kontoVorab, error) {
 	v := kontoVorab{addr: addr}
 	if cs.kontoImSpeicher(addr) {
