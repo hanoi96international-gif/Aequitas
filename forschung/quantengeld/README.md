@@ -220,6 +220,9 @@ Fälschungen 3,7× teurer als die volle (`schwache_pruefung.py`).
   Hauptprobleme mit Lösung, Stufen mit dem, was jede sagen darf, und Weg C mit einer Kasse.
   Rechnung: `uebergang.py` (Zertifikat, Cloud-Auftrag und Photonen gegen den stärksten
   Angreifer, mit einer Simulation nach der Born-Regel als Gegenprobe).
+- **`UMSTELLUNG.md`** (11.12.2026): der Plan für „Aequitas ist nur noch Quantengeld“: Zielbild
+  (eine Wallet mit Konto im Tresor und Token, Senden geht immer), Lücken und Umwege, warum heute
+  nur 16 Token zugleich leben und was es für 1000 und mehr braucht, die Schritte in App und Kern.
 - **`MESSPROTOKOLL.md`** (06.12.2026): was ein Labor für eine Leitung misst (Weg C, Schritt
   A5). Rechnung: `leitung_pruefen.py` (θ, frei, γ und k aus den Rohdaten, je vorsichtig
   geschätzt, und ob die Kette Token über die Leitung annähme).
