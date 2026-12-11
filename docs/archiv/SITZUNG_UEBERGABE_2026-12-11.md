@@ -47,3 +47,11 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   bis #765), Zeile 37 (#767), Zeile 43 (#769, #771), Zeilen 50 und 51 (K1: #772, #774), Zeile 55
   (K2: #778)“; der Auftrag „Ja, gilt auch für die 400 Zeilen, alles in einem PR“ (04.12., in der
   Prüfsitzung von #715; galt nur für #716).
+- **Neue Kern-Sitzung** (17:33 UTC): Der Betreiber beauftragte `session_01LRJ6s8V1PHcDm1oRcGZcXm`
+  („Fehlerbeseitigung fortfahren. Um Quantengeld kümmern sich eine andere Sitzung“). Die Sitzung
+  von #781 und ihre Prüfsitzung sind von dort aus „not found“; #781 hatte noch keinen
+  Prüfkommentar. Die neue Sitzung übernimmt #781 unverändert als #783 (Merge `-s ours` des Zweigs
+  von #781, `59f556c2`, dann die drei Commits per `git cherry-pick -x`, gleiche `patch-id`) und
+  lässt ihn von einer neuen Prüfsitzung prüfen. Aus dem Kopf der Übergabe genommen: „davor
+  `session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig `claude/fehlerbehebung-fortsetzen-r18bu6` hält K1
+  und K2, Merge `-s ours` `b47af6a6`). Prüfsitzung ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`“.

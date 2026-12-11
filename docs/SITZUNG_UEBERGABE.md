@@ -4,13 +4,13 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 11.12.2026, 17:12 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
+Stand: 11.12.2026, 18:00 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
 (`f58eb851`, Kern, Zeile 55); aus der Quantengeld-Sitzung #775 (`2fa29f37`), #776 (`9f539c38`) und
-#777 (`5cdb9b63`); früher: Archive. Offen: #781 (Kern, K3 unten, in Prüfung). Kern-Sitzung seit
-09.12., 20:23 UTC: `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig `claude/wizardly-faraday-qlju7h`), davor
-`session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig `claude/fehlerbehebung-fortsetzen-r18bu6` hält K1 und
-K2, Merge `-s ours` `b47af6a6`). Prüfsitzung ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`. Offenes
-der Quantengeld-Sitzung: nur ihr Abschnitt.
+#777 (`5cdb9b63`); früher: Archive. Offen: #783 (Kern, K3 unten, übernimmt #781). Kern-Sitzung seit
+11.12., 17:33 UTC: `session_01LRJ6s8V1PHcDm1oRcGZcXm` (Zweig `claude/intelligent-pasteur-px1lvi`),
+davor `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig `claude/wizardly-faraday-qlju7h`, hier per Merge
+`-s ours` `59f556c2`; frühere: Archiv vom 11.12.). Prüfsitzung: im PR genannt. Offenes der
+Quantengeld-Sitzung: nur ihr Abschnitt.
 
 ## Aufträge des Betreibers
 
@@ -53,10 +53,10 @@ Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #778 (Archive). Je ein
 Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle
 Konten, kalt erst ab 5 Mio.):
 
-- **K3** (#781, 53 und 56): `quantenWAnnehmen` las vor der Sperre über `umzugNullifierInhaberLocked`
-  und `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartete ohne Frist auf eine
-  Verbindung. Fix: `quantenWVorabKonten` mit `nullifierInhaberVorLesen` (nur Pool, mit Frist).
-  Gegenproben 11 von 11 rot, lokal grün; in Prüfung seit 11.12., 17:10 UTC (Prüfsitzung oben).
+- **K3** (#783, übernimmt #781; 53 und 56): `quantenWAnnehmen` las vor der Sperre über
+  `umzugNullifierInhaberLocked` und `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen`
+  wartete ohne Frist. Fix: `quantenWVorabKonten` mit `nullifierInhaberVorLesen` (nur Pool, mit Frist).
+  Gegenproben 11 von 11 rot, lokal grün; in Prüfung (neue Prüfsitzung, im PR genannt).
 - **K4** (57): `quantenWPraegerTauglich` (Dienst der Validatoren) lädt Präger und Betreiber ohne
   `cs.mu` und ohne Frist. **K5** (52 und 58): Der Schnellpfad der Registrierung legt bei einer
   kalten Adresse mit Zeile ein neues Konto an (`07c93f5d`) und fragt unter `cs.mu.RLock` ohne Frist.
