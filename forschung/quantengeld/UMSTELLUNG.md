@@ -45,6 +45,8 @@ Physik geschützt“ oder „Quanten-Bargeld“, solange die Stufe das nicht tr�
 | Höchstens 16 lebende Token im ganzen Netz | Abschnitt 3 |
 | Rechenzeit: 10 Minuten je IBM-Konto in 28 Tagen | Sammelläufe, mehr Konten und Anbieter (Abschnitt 3) |
 | WalletConnect-Wallets können keinen ML-DSA-Schlüssel halten | Umzug in die Wallet der App, in einem Schritt |
+| Der Tresor braucht einmal die Seed-Phrase; ohne sie (verloren, Import per Schlüssel) gibt es keinen | beim Anlegen und beim Import gleich einrichten; ohne alte Phrase eine eigene Tresor-Phrase, einmal gezeigt (A1d) |
+| Bis das Menschsein umzieht, hält der Tresor höchstens 250 AEQ | Die Wallet zeigt den Umzug; bis dahin gehen Zahlungen an die alte Adresse |
 | Grundeinkommen, Prüfer, Wächter usw. laufen über die klassische Adresse | Tresor für alle (PQ Stufe 1, F5): diese Wege gehen vom Tresor aus |
 
 ## 3. Kapazität: warum 16, und wie es mehr werden
@@ -108,7 +110,9 @@ Registrierungen. Ob das stimmt, zeigt die Messung in 6.
 
 - **A1:** Wallet mit zwei Fächern. Senden aus dem Tresor, Empfangen an den Tresor, das
   klassische Senden fällt weg (Wallet in der App). WalletConnect behält es vorerst, mit dem
-  Hinweis zum Umzug.
+  Hinweis zum Umzug. In Schritten: **A1a** Senden aus dem Tresor sicher (Frist, „unklar“ statt
+  „nicht gesendet“, Prüfung vor dem Senden); **A1b** Fach Konto im Wallet-Tab; **A1c** Fach Token
+  und ein Kontostand; **A1d** Tresor für jede Wallet der App, danach kein klassisches Senden mehr.
 - **A2:** viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen.
 - **A3:** Bezahlen und Empfangen mit Token (braucht K3).
 - **A4:** Umzug von WalletConnect in die Wallet der App.
