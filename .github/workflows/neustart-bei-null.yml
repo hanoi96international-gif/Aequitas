@@ -37,8 +37,9 @@ name: Neustart bei null (V8) -- erkunden oder ausfuehren
 #      Signieradresse, produzenten-c1.sh). C1 signiert schon mit einem eigenen
 #      Schluessel, nicht mit der Wallet des Betreibers (Erkundung 30.09.); der
 #      Schluessel und seine Bindung bleiben.
-#   4. C1 mit deploy-c1.sh aus main bauen und starten (v8, null Menschen,
-#      nimmt an),
+#   4. C1 mit deploy-c1.sh bauen und starten, genau mit dem Commit dieses
+#      Laufs (muss auf main liegen; v8, null Menschen, nimmt an), danach
+#      pruefe-knoten.sh mit diesem Commit,
 #   5. (bis 21.10.: C2-Dienste neu starten -- C2 gibt es nicht mehr)
 on:
   workflow_dispatch:
@@ -189,8 +190,14 @@ jobs:
           HOST: 188.172.229.121
           FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
         run: bash .github/neustart/ssh-einrichten.sh
-      - name: C1 mit dem Stand von main bauen und starten (deploy-c1.sh)
-        run: bash .github/neustart/fern.sh 188.172.229.121 "" deploy/deploy-c1.sh
+      # deploy-c1.sh baut genau den Commit dieses Laufs (SOLL) und nur, wenn
+      # er auf main liegt und der Stand auf C1 nicht neuer ist.
+      - name: C1 mit dem Commit dieses Laufs bauen und starten (deploy-c1.sh)
+        run: bash .github/neustart/fern.sh 188.172.229.121 "SOLL=$GITHUB_SHA" deploy/deploy-c1.sh
       - name: C1 ist das neue Netz (v8, null Menschen, nimmt an)
         run: bash .github/neustart/fern.sh 188.172.229.121 "BOX=C1" .github/neustart/gemeinsam.sh .github/neustart/starten.sh
+      # Ohne Ruecknahme (das alte Netz ist geleert): rot heisst anhalten und
+      # nachsehen.
+      - name: C1 lebt, die Hoehe steigt, der Stand ist der dieses Laufs
+        run: bash deploy/pruefe-knoten.sh http://188.172.229.121:8080 "$GITHUB_SHA"
 
