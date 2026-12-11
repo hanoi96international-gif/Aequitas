@@ -126,9 +126,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Jeder PR hat den Abschnitt **Sicherheit** (5 Fragen aus AGENTS.md). Zu jeder
   neuen Prüfung ein Missbrauchstest. Gegenprobe durch Mutation: die Regel
   zurückdrehen, dann muss der Test rot werden. Die Mutation muss bauen.
-- Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR
-  behoben und nachgeprüft (05.12.). Lokale Commits, die noch nicht in einen PR
-  gehören, sichert ein Merge `-s ours` im Sitzungszweig (Historie, kein Diff).
+- Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR behoben und
+  nachgeprüft (05.12.). Lokale Commits, die noch nicht in einen PR gehören, sichert ein Merge
+  `-s ours` im Sitzungszweig (Historie, kein Diff). Sie kommen per `git cherry-pick` in den
+  nächsten PR, nie per `git merge`; einen Zweig mit so einem Merge nur als Squash mergen.
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
