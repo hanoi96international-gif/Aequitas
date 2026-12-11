@@ -648,6 +648,32 @@ func (cs *ChainState) umzugNullifierInhaberLocked(ctx context.Context, n string)
 	return strings.ToLower(w), nil
 }
 
+// nullifierInhaberVorLesen: wie umzugNullifierInhaberLocked, fuer Aufrufer
+// ohne cs.mu (quantenWVorabKonten). Mit Datenbank liest es nur ueber den Pool
+// (cs.db), nie ueber dbExecCtx: dbExecCtx liest das Feld cs.activeTx, das ein
+// Block unter cs.mu setzt und leert, und gaebe einem fremden Aufrufer
+// zwischen den beiden Schreibstellen von setActiveTx die Transaktion des
+// Blocks heraus. Warten auf eine Verbindung und Abfrage zusammen hoechstens
+// kontoAnsichtFrist lang. Fehler = nicht lesbar ("" und der Fehler).
+func (cs *ChainState) nullifierInhaberVorLesen(n string) (string, error) {
+	if cs.db == nil {
+		cs.nullifiersMu.Lock()
+		defer cs.nullifiersMu.Unlock()
+		return cs.nullifiers[n], nil
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	var w string
+	err := cs.db.QueryRowContext(ctx, `SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, n).Scan(&w)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.ToLower(w), nil
+}
+
 // umzugHatNullifierLocked: hat die Wallet schon einen Nullifier?
 func (cs *ChainState) umzugHatNullifierLocked(ctx context.Context, w string) (bool, error) {
 	if cs.db == nil {

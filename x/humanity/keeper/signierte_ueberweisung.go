@@ -471,20 +471,25 @@ func SignierteUeberweisungenStand() map[string]interface{} {
 	}
 }
 
-// naechsteNonceVon: NaechsteNonce des Kontos im Kettenzustand (0, wenn es
-// das Konto nicht gibt). Fuer eth_getTransactionCount.
-func (cs *ChainState) naechsteNonceVon(addr string) uint64 {
+// naechsteNonceVonGelesen: NaechsteNonce des Kontos im Kettenzustand (0, wenn
+// es das Konto nicht gibt). Steht das Konto nicht im Speicher und ist seine
+// Zeile nicht zu lesen (Lesefehler oder kontoAnsichtFrist abgelaufen), kommt
+// ein Fehler: Dann ist die Nonce unbekannt, nicht 0. Fuer
+// eth_getTransactionCount und gespeicherteNonce.
+func (cs *ChainState) naechsteNonceVonGelesen(addr string) (uint64, error) {
 	if cs == nil {
-		return 0
+		return 0, nil
 	}
-	// readAccount wie GetBalance: der schnelle Annahmeweg aendert
+	// readAccountGemeldet wie GetBalance: der schnelle Annahmeweg aendert
 	// NaechsteNonce unter der Kontensperre, nicht unter cs.mu.
 	var n int64
-	cs.readAccount(strings.ToLower(addr), func(acc *AccountState) {
+	if err := cs.readAccountGemeldet(strings.ToLower(addr), func(acc *AccountState) {
 		n = acc.NaechsteNonce
-	})
-	if n > 0 {
-		return uint64(n)
+	}); err != nil {
+		return 0, err
 	}
-	return 0
+	if n > 0 {
+		return uint64(n), nil
+	}
+	return 0, nil
 }

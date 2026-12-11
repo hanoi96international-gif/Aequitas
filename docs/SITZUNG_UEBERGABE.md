@@ -4,20 +4,20 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 11.12.2026, 11:50 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51); aus der
-Quantengeld-Sitzung #775 (`2fa29f37`) und #776 (`9f539c38`); früher: Archive. Offen: #778 (Kern,
-K2 unten). Kern-Sitzung seit 09.12., 20:23 UTC: `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig
-`claude/wizardly-faraday-qlju7h`), davor `session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig
-`claude/fehlerbehebung-fortsetzen-r18bu6` hält K1 und K2, Merge `-s ours` `b47af6a6`). Prüfsitzung
-ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`. Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
+Stand: 11.12.2026, 20:55 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
+(`f58eb851`, Kern, Zeile 55); aus der Quantengeld-Sitzung #775 bis #777 und #782 (`5a8de7fa`);
+früher: Archive. Offen: #785 (Kern, K3 unten, übernimmt #783 und #781). Kern-Sitzung seit 11.12.,
+19:43 UTC: `session_014qgGeKy77cUMaUEicfPoNN` (Zweig `claude/ecstatic-turing-64xshr`), davor
+`session_01LRJ6s8V1PHcDm1oRcGZcXm` (Zweig `claude/intelligent-pasteur-px1lvi`, hier per Merge
+`-s ours` `8ad0a677`; frühere: Archiv vom 11.12.). Prüfsitzung: im PR genannt. Offenes der
+Quantengeld-Sitzung: nur ihr Abschnitt.
 
 ## Aufträge des Betreibers
 
 > „Alle Fehler müssen behoben werden bevor wir weiter machen mit Quantengeld etc“ (02.12.)
 
 > „Mergen und App bauen sobald fertig“ (03.12.); „Alles Kerne auf einmal nicht
-> ein pro Tag“ (04.12.), dazu: „Ja, gilt auch für die 400 Zeilen, alles in einem
-> PR“ (04.12., in der Prüfsitzung von #715; galt nur für #716, danach D5 unten)
+> ein pro Tag“ (04.12.; seitdem gilt D5 unten)
 
 > „Auch kleine und niedrige Befunde direkt lösen wenn sie auftreten nicht
 > tolerieren“ (05.12.), dazu „1-9 erstmal fixen“ (05.12., Liste unten)
@@ -49,24 +49,20 @@ ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`. Offenes der Quantengeld-Sitzung: nu
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06.12., 2a, 2b,
-`ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735 bis #765), Zeile 37 (#767), Zeile 43
-(#769, #771), Zeilen 50 und 51 (K1: #772, #774). Je ein Kern-PR, in dieser Reihenfolge („kalt“:
-Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle Konten, kalt erst ab
-5 Mio.):
+Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #778 (Archive). Je ein Kern-PR, in dieser
+Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle
+Konten, kalt erst ab 5 Mio.):
 
-- **K2** (#778, Zeile 55; aus `fd16a186`, nach #774 neu gebaut): `/api/wirtschaft/konto` liest ein
-  kaltes abgefragtes Konto vor der Sperre mit Frist (`kontoVorLesen`), Lesefehler 503.
-- **K3** (53 und 56): `quantenWAnnehmen` liest vor der Sperre über `umzugNullifierInhaberLocked` und
-  `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartet ohne Frist auf eine
-  Verbindung (neu beim Bau von K2). Fix: vor der Sperre über den Pool lesen, mit Frist.
-- **K4** (57): `quantenWPraegerTauglich` (Dienst der Validatoren) lädt Präger und Betreiber mit
-  `ensureAccountLoadedCtx` ganz ohne `cs.mu` und ohne Frist. **K5** (52 und 58): Der Schnellpfad
-  der Registrierung legt bei einer kalten Adresse mit Zeile ein neues Konto an (`07c93f5d`) und
-  fragt unter `cs.mu.RLock` ohne Frist die Datenbank. **K6** (59 und 60, neu beim Bau von K2): Die
-  Liste der Unternehmen, der Staffelstand und die Vorprüfung der Erneuerung lesen ein kaltes Konto
-  vor der Sperre wie K2. Fix je: wie dort in `OFFEN.md`. Danach 61: die übrigen direkten Leser
-  von `cs.accounts` durchsehen.
+- **K3** (#785, übernimmt #783 und #781; 53 und 56): `quantenWAnnehmen` las vor der Sperre über
+  `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartete ohne Frist. Fix mit
+  `nullifierInhaberVorLesen` (nur Pool, mit Frist); Befunde von #783 im PR behoben, Größe: Ausnahme
+  des Betreibers vom 11.12. (im PR). Prüfung von #785: „Mergen: ja“; B1, B2 behoben, Nachprüfung offen.
+- **K4** (57): `quantenWPraegerTauglich` lädt Präger und Betreiber ohne `cs.mu` und ohne Frist;
+  fertig in `6fe0776b` (im Sitzungszweig per Merge `-s ours` gesichert). **K5** (52 und 58): Der
+  Schnellpfad der Registrierung legt bei einer kalten Adresse mit Zeile ein neues Konto an
+  (`07c93f5d`) und fragt unter `cs.mu.RLock` ohne Frist. **K6** (59 und 60): Unternehmen,
+  Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes Konto vor der Sperre wie K2. Fix je:
+  `OFFEN.md`. Danach 61 (übrige Leser), 104 (Nonce-Reservierung der EVM unter der Shard-Sperre).
 - Danach die vier Tests mit Lesern (`OFFEN.md` 49; im selben PR die Testkommentare, die `OFFEN.md`
   mit Zeilennummer nennen, und `snapshotForRollback` in eine Testdatei, 54), 46, 47 und 48, die
   übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
@@ -143,6 +139,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main` oder braucht er
   Fixes: unverändert per Cherry-Pick neu (gleiche `patch-id`), Fixes obendrauf, den alten mit
   Verweis schließen (#740 → #741). Arbeitet die fremde Sitzung noch, vorher den Betreiber fragen.
+- **Nicht mit der parallelen Sitzung überschneiden** (11.12.: „Aber überschneid dich nicht mit der
+  anderen Sitzung die parallel arbeitet“): nichts ändern, was ihr gehört oder ihre offenen PRs
+  ändern; neue Zeilen in `OFFEN.md` ans Ende der Tabelle (keine Nummer verschiebt sich); vor dem
+  Push von Doku ein Probe-Merge mit ihren offenen PRs (`git merge-tree --write-tree`).
 - **Wochenlimit** (`get_session`, `rate_limit_info`; `allowed_warning` = nahe an der Grenze):
   eine Prüfsitzung für mehrere PRs (Kern und Quantengeld: im PR genannt; am Nutzungslimit per
   `send_message` fortsetzen, nicht erreichbar: eine neue), im Hintergrund warten. Nur ohne

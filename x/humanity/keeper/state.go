@@ -2557,10 +2557,11 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 	cs.accounts.Set(addr, acc)
 }
 
-// kontoAnsichtFrist begrenzt kontostandVorLesen und kontoVorLesen: das
-// Warten auf eine Verbindung aus dem Pool und die Abfrage zusammen. Gelesen
-// wird ohne cs.mu; die Frist bindet also nur die Goroutine der Anfrage und so
-// lange hoechstens eine Verbindung, keine Sperre.
+// kontoAnsichtFrist begrenzt kontostandVorLesen, kontoVorLesen, kontoNurLesen
+// und nullifierInhaberVorLesen: das Warten auf eine Verbindung aus dem Pool
+// und die Abfrage zusammen. Gelesen wird ohne cs.mu; die Frist bindet also nur
+// die Goroutine der Anfrage und so lange hoechstens eine Verbindung, keine
+// Sperre.
 const kontoAnsichtFrist = 5 * time.Second
 
 // kontostandVorab: der Stand eines Kontos, von kontostandVorLesen vor der
@@ -3843,8 +3844,11 @@ func (cs *ChainState) applyDemurrageLossLockedCtx(ctx context.Context, acc *Acco
 }
 
 // readAccount runs a read-only fn against address under the READ lock
-// whenever the account is already resident, escalating to the write lock only
-// when it genuinely has to be loaded from Postgres first.
+// whenever the account is already resident. An account that is not resident
+// is read from Postgres without any lock and without loading it (Audit B7,
+// lesegrenze.go); fn then runs on that copy. Neither a missing row nor an
+// unreadable one runs fn, and readAccount does not tell the two apart:
+// readAccountGemeldet does.
 //
 // FIX (P0 availability, 2026-07-25): every read-only account getter below
 // took cs.mu.Lock() — the global chain-state WRITE lock — purely because
@@ -3866,15 +3870,26 @@ func (cs *ChainState) applyDemurrageLossLockedCtx(ctx context.Context, acc *Acco
 // ensureAccountLoaded already returns immediately when the account is
 // resident, so the write lock was only ever NEEDED on a miss. Checking
 // residency under RLock first is not a weakening: a hit performs exactly the
-// same reads as before under a lock that admits other readers, and a miss
-// takes the identical write-locked path, re-checking residency after
-// acquiring it (another goroutine may have loaded it in between).
+// same reads as before under a lock that admits other readers. A miss no
+// longer takes the write lock at all: it reads the row over the pool, at most
+// kontoAnsichtFrist long, and never inserts it.
 //
 // fn MUST be pure. effectiveBalance, IsHuman, TUsdBalance and LPShares only
 // read AccountState fields; settleDemurrageLockedCtx — which actually writes
 // decay off — is deliberately not reachable from here and keeps its
 // documented write-lock contract.
 func (cs *ChainState) readAccount(address string, fn func(*AccountState)) {
+	_ = cs.readAccountGemeldet(address, fn)
+}
+
+// readAccountGemeldet liest wie readAccount, meldet aber, wenn ein Konto, das
+// nicht im Speicher steht, nicht zu lesen war (Lesefehler, auch nach Ablauf
+// von kontoAnsichtFrist): Dann laeuft fn nicht, und der Fehler kommt zurueck.
+// Ohne Zeile laeuft fn ebenfalls nicht, zurueck kommt nil. Fuer Aufrufer, die
+// mit dem Wert entscheiden und "unbekannt" nicht wie "keine Zeile" behandeln
+// duerfen (die Untergrenze der Nonce, die Wiederholung der Registrierung, die
+// Nonce, mit der die App eine PQ-Ueberweisung unterschreibt).
+func (cs *ChainState) readAccountGemeldet(address string, fn func(*AccountState)) error {
 	address = strings.ToLower(address)
 	// fn laeuft unter der Lesesperre -- paniert es, gibt defer sie frei.
 	if func() bool {
@@ -3886,15 +3901,22 @@ func (cs *ChainState) readAccount(address string, fn func(*AccountState)) {
 		}
 		return ok
 	}() {
-		return
+		return nil
 	}
 
 	// Nicht im Speicher: ohne Sperre aus der Datenbank lesen und nicht
 	// anlegen (Audit B7, lesegrenze.go) -- vorher die exklusive Sperre und
 	// ein Datenbankzugriff je Anfrage, beliebig oft von aussen.
-	if acc, ok := cs.kontoNurLesen(address); ok {
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	acc, err := cs.kontoNurLesenCtx(ctx, address)
+	if err != nil {
+		return err
+	}
+	if acc != nil {
 		fn(acc)
 	}
+	return nil
 }
 
 func (cs *ChainState) GetBalance(address string) float64 {
@@ -5107,6 +5129,17 @@ func (cs *ChainState) IsHuman(address string) bool {
 		out = acc.IsHuman
 	})
 	return out
+}
+
+// istMenschGelesen wie IsHuman, meldet aber, wenn das Konto nicht im Speicher
+// steht und seine Zeile nicht zu lesen war (readAccountGemeldet). Dann ist
+// unbekannt, ob es ein Mensch ist; false ist dann keine Antwort.
+func (cs *ChainState) istMenschGelesen(address string) (bool, error) {
+	var out bool
+	err := cs.readAccountGemeldet(address, func(acc *AccountState) {
+		out = acc.IsHuman
+	})
+	return out, err
 }
 
 func (cs *ChainState) RegisterHuman(address string) error {

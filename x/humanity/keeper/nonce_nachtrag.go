@@ -188,13 +188,20 @@ func (cs *ChainState) nonceNachtragJetzt(addr string) error {
 // nach dem Start -- das Maximum aus evm_nonces und NaechsteNonce der Kette.
 // Liegt die Kette vorn (ein Nachtrag ging bei einem Absturz verloren), wird
 // evm_nonces nachgezogen, bevor ein synchroner Compare-and-swap es liest.
-func (cs *ChainState) gespeicherteNonce(addr string) uint64 {
+// Ist die Zeile des Kontos nicht zu lesen (naechsteNonceVonGelesen), kommt
+// ein Fehler und keine Zahl: Die Kette ist die Untergrenze, evm_nonces allein
+// kann zu klein sein, und die Nonce-Shard behielte den Wert.
+func (cs *ChainState) gespeicherteNonce(addr string) (uint64, error) {
 	n := cs.LoadNonce(addr)
-	if kette := cs.naechsteNonceVon(addr); kette > n {
+	kette, err := cs.naechsteNonceVonGelesen(addr)
+	if err != nil {
+		return 0, err
+	}
+	if kette > n {
 		n = kette
 		cs.merkeNonceNachtrag(strings.ToLower(addr), kette)
 	}
-	return n
+	return n, nil
 }
 
 // NonceNachtragStand fuer /api/health/combined.
