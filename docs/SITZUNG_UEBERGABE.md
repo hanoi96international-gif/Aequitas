@@ -4,13 +4,12 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 11.12.2026, 21:15 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
-(`f58eb851`, Kern, Zeile 55), #785 (`5109d4e3`, Kern, Zeilen 53 und 56); aus der
-Quantengeld-Sitzung #775 bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: #786 (Kern, K4
-unten). Kern-Sitzung seit 11.12., 19:43 UTC: `session_014qgGeKy77cUMaUEicfPoNN` (Zweig
-`claude/ecstatic-turing-64xshr`), davor `session_01LRJ6s8V1PHcDm1oRcGZcXm` (Zweig
-`claude/intelligent-pasteur-px1lvi`; frühere: Archiv vom 11.12.). Prüfsitzung: im PR genannt.
-Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
+Stand: 11.12.2026, 22:40 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
+(`f58eb851`, Kern, Zeile 55), #785 (`5109d4e3`, Kern, Zeilen 53 und 56), #786 (`1e246169`, Kern,
+Zeilen 57 und 105); aus der Quantengeld-Sitzung #775 bis #777 und #782 (`5a8de7fa`); früher:
+Archive. Offen: K5 (#787, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
+`session_013bRLzJ8iMA3n4m8ekjo8Gv` (Zweig `claude/peaceful-brown-pgufic`; frühere: Archiv vom
+11.12.). Prüfsitzung: im PR genannt. Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
 ## Aufträge des Betreibers
 
@@ -48,18 +47,22 @@ Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #778 (Archive). Je ein Kern-PR, in dieser
+Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #786 (Archive). Je ein Kern-PR, in dieser
 Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle
 Konten, kalt erst ab 5 Mio.):
 
-- **K4** (#786; 57, dazu 105 neu): `quantenWPraegerTauglich` setzte ohne `cs.mu` kalte Konten ein
-  und las das Register über `dbExecCtx` ohne wirksame Frist. Geprüft am Commit; B1 (Test-Welten)
-  im PR behoben, Nachprüfung des PR-Kopfs offen.
-- **K5** (52 und 58): Der Schnellpfad der Registrierung legt bei einer kalten Adresse mit Zeile ein
-  neues Konto an (`07c93f5d`) und fragt unter `cs.mu.RLock` ohne Frist. **K6** (59 und 60):
-  Unternehmen, Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes Konto vor der Sperre
-  wie K2. Fix je: `OFFEN.md`. Danach 61 (übrige Leser), 104 (Nonce-Reservierung der EVM unter der
-  Shard-Sperre), 105 (übrige Aufrufer von `dbExecCtx` ohne `cs.mu`).
+- **K5** (#787 offen; 52 und 58): Prüfung `session_013bRLzHRoV7xw3K3i21GNLA` sagt „Mergen: ja“;
+  B1 bis B3 im PR behoben, Nachprüfung offen. Daraus neu: **Zeile 107** (Transaktion des
+  Schnellpfads wartet ohne Grenze auf Sperren; Fix `lock_timeout`), eigener Kern-PR nach 106.
+- **Zeile 106** (neu beim Bau von K5, Wirkung hoch): Ein Lesefehler bei `chain_config` gilt als
+  „Schlüssel fehlt“; ein Zurückrollen danach löscht `last_ubi_at`. Teil 1 (Sicherungen vor einem
+  Vorgang, `speicherKorbMarkeLesen`) lokal fertig, Commit `adc7f4e`, per Merge `-s ours` im
+  Sitzungszweig gesichert; nach #787 per Cherry-Pick als eigener PR. Teil 2: `StateRoot` und
+  `GetLastUBIAt` lesen mit `getConfigValueDB` (Fehler = leer). Beides vor K6.
+- **K6** (59 und 60): Unternehmen, Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes
+  Konto vor der Sperre wie K2. Fix je: `OFFEN.md`. Danach 61 (übrige Leser), 104
+  (Nonce-Reservierung der EVM unter der Shard-Sperre), 105 (übrige Aufrufer von `dbExecCtx` ohne
+  `cs.mu`).
 - Danach die vier Tests mit Lesern (`OFFEN.md` 49; im selben PR die Testkommentare, die `OFFEN.md`
   mit Zeilennummer nennen, und `snapshotForRollback` in eine Testdatei, 54), 46, 47 und 48, die
   übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
