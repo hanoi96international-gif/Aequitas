@@ -95,7 +95,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 11.12., 23:50 UTC (`session_01Y8yGdug9HLZygnhupyzewi`, `claude/sharp-hamilton-u5hlfu` in
+- Stand 11.12., 23:45 UTC (`session_01Y8yGdug9HLZygnhupyzewi`, `claude/sharp-hamilton-u5hlfu` in
   allen Repos): **#788** mit `main` (#787), Plan, Übergabe; Nachprüfung angefragt bei der Prüfsitzung
   `session_01Y8yGdrQze17DraLuHRU7Y2` (Antwort dort per `list_events`). Dann CI, Merge nach D5, #784
   schließen; startet `deploy-c1.yml`, Lauf 48896413735 ablehnen (E13). App 1.35.2 (75): E14.
