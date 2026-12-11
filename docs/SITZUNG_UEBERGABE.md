@@ -24,7 +24,7 @@ Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt der **Feature-Stopp**
   aus AGENTS.md bis zur externen, menschlichen Prüfung (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`).
-  **Ausnahme seit 11.12. abends: Umstellung auf Quantengeld** (unten); PQ Stufe 1 braucht eine eigene.
+  **Ausnahme seit 11.12. abends: der ganze Umbau auf Quantengeld** (unten, F12), auch PQ Stufe 1.
 - **Die Sitzung mergt, was fertig ist** (D5): CI grün und fertig, Prüfkommentar einer anderen
   Sitzung, jeder Befund (auch Hinweis) im selben PR behoben und nachgeprüft, Squash mit voller SHA.
   Ausnahme von Regel 3 (04.12. abends): „Alle offenen Punkte fixen und du darfst bis wirklich alles
@@ -90,22 +90,23 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 ## Quantengeld (eigene Sitzung, parallel seit 06.12.)
 
 > „Aequitas ist nur noch Quantengeld“, „Das muss alles Alltagstauglich sein“, „Senden muss auch
-> möglich sein“ (11.12. abends; alle Worte und gewählten Optionen wörtlich: Betreiberliste, F).
+> möglich sein“, „1 Kern Änderungen pro Tag vorerst aufheben bis der Umbau erledigt ist“ (11.12.
+> abends; alle Worte und gewählten Optionen wörtlich: Betreiberliste, F).
 
 - **Ausnahme vom Feature-Stopp** (Text der Option von der Sitzung, gewählt vom Betreiber am 11.12.
   abends): „Ausnahme vom Feature-Stopp im Kern für die Umstellung auf Quantengeld (Website und
   Kette). Kern-PRs der Umstellung einzeln nach Regel 3, abgestimmt mit der Kern-Sitzung, nie in
-  Dateien ihrer offenen Arbeit.“ Jeder Kern-PR der Umstellung zitiert diesen Wortlaut (F12).
-- Stand 11.12., 23:30 UTC: `session_01Y8yGdug9HLZygnhupyzewi` (`claude/sharp-hamilton-u5hlfu`).
-  **Offen:** #788 (übernimmt #784, E13), dann App: eine Wallet, zwei Fächer. App 1.35.2 (75): Lauf
-  48889235520, danach wartet `signieren` auf `app-signatur`. Nur mit dem Betreiber: F1, F2, F8–F12,
-  E10, E11, E13.
+  Dateien ihrer offenen Arbeit.“ Bestätigt und erweitert (F12): der ganze Umbau, auch der Tresor
+  für alle, ohne „ein Kern-PR pro Tag“ und ohne Abkühlzeit. Jeder Kern-PR des Umbaus zitiert das.
+- Stand 11.12., 23:05 UTC: `session_01Y8yGdug9HLZygnhupyzewi` (`claude/sharp-hamilton-u5hlfu`).
+  **Offen:** #788 (E13); Plan mit Analyse der Grenze von 16 Token (F13); App: Wallet mit zwei
+  Fächern. App 1.35.2 (75): Lauf 48889235520, danach wartet `signieren` auf `app-signatur`.
 
 ## Angehalten (nicht weiterbauen)
 
 - **Stichtag Mitbestimmung (15.12.2026):** `9220d3ab` nur auf
   `origin/claude/trusting-johnson-ixavz5`; Feature-Stopp, auf `main` schlafend.
-- Iris-Station, PQ Stufe 1: Betreiberliste F. Quantengeld: eigener Abschnitt oben.
+- Iris-Station: Betreiberliste F. Quantengeld und PQ Stufe 1 (Teil des Umbaus): Abschnitt oben.
 
 ## Arbeitsweise (vom Betreiber festgelegt)
 
