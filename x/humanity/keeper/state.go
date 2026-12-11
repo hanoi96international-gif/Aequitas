@@ -2557,10 +2557,11 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 	cs.accounts.Set(addr, acc)
 }
 
-// kontoAnsichtFrist begrenzt kontostandVorLesen und kontoVorLesen: das
-// Warten auf eine Verbindung aus dem Pool und die Abfrage zusammen. Gelesen
-// wird ohne cs.mu; die Frist bindet also nur die Goroutine der Anfrage und so
-// lange hoechstens eine Verbindung, keine Sperre.
+// kontoAnsichtFrist begrenzt kontostandVorLesen, kontoVorLesen, kontoNurLesen
+// und nullifierInhaberVorLesen: das Warten auf eine Verbindung aus dem Pool
+// und die Abfrage zusammen. Gelesen wird ohne cs.mu; die Frist bindet also nur
+// die Goroutine der Anfrage und so lange hoechstens eine Verbindung, keine
+// Sperre.
 const kontoAnsichtFrist = 5 * time.Second
 
 // kontostandVorab: der Stand eines Kontos, von kontostandVorLesen vor der
