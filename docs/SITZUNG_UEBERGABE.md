@@ -4,12 +4,12 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 11.12.2026, 06:50 UTC. Gemergt am 11.12.: #775 (`2fa29f37`, Quantengeld-Sitzung); am 10.12.
-#772 (`5ed71cba`, Kern, Zeile 50); früher: Archive. Offen: #774 (Kern, K1b unten). Kern-Sitzung seit
-09.12., 20:23 UTC: `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig `claude/wizardly-faraday-qlju7h`),
-davor `session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig `claude/fehlerbehebung-fortsetzen-r18bu6` hält
-K1 und K2, Merge `-s ours` `b47af6a6`). Prüfsitzung ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`.
-Was die Quantengeld-Sitzung offen hat, steht nur im Abschnitt Quantengeld unten.
+Stand: 11.12.2026, 07:00 UTC. Gemergt am 11.12.: #775 (`2fa29f37`) und #776 (`9f539c38`) aus der
+Quantengeld-Sitzung; am 10.12. #772 (`5ed71cba`, Kern, Zeile 50); früher: Archive. Offen: #774
+(Kern, K1b unten). Kern-Sitzung seit 09.12., 20:23 UTC: `session_013bRLzGxXeYjsErFMSNS8oQ` (Zweig
+`claude/wizardly-faraday-qlju7h`), davor `session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig
+`claude/fehlerbehebung-fortsetzen-r18bu6` hält K1 und K2, Merge `-s ours` `b47af6a6`). Prüfsitzung
+ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`. Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
 ## Aufträge des Betreibers
 
