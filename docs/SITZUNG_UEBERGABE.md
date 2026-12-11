@@ -95,10 +95,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 11.12., 23:55 UTC (`session_01Y8yGdug9HLZygnhupyzewi`, `claude/sharp-hamilton-u5hlfu` in
+- Stand 11.12., 23:40 UTC (`session_01Y8yGdug9HLZygnhupyzewi`, `claude/sharp-hamilton-u5hlfu` in
   allen Repos): **#788** hat „Mergen: ja“ an `fd50fcb`; dazu kamen `main` (#787), Plan, Übergabe.
-  Nachprüfung, CI, Merge nach D5, #784 schließen; startet `deploy-c1.yml` (E13). App 1.35.2 (75)
-  gebaut und signiert (Lauf 48889235520), nicht veröffentlicht.
+  Nachprüfung, CI, Merge nach D5, #784 schließen; startet `deploy-c1.yml`, Lauf 48896413735 (#787,
+  altes Skript) ablehnen (E13). App 1.35.2 (75) gebaut, signiert, nicht veröffentlicht.
 - **App A1** (Plan, 4) auf dem App-Zweig, kein PR: `aa542cd` **A1a** (Tresor-Senden: Frist,
   „unklar“, Prüfung) fertig, offen `importMeldung.test.tsx` (voller Lauf einmal rot, allein grün);
   `03fec03` Arbeitsstand **A1b/A1c** (Fächer im Wallet-Tab: aufteilen, Render-Test „mit Tresor nie

@@ -35,7 +35,7 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
 - **Aus dem Kopf der Aufträge genommen** (#788): „**Danach Quantengeld und Quantensicherheit,
   außerhalb des Kerns** (`forschung/`): „ja ist mir recht“ (04.12.). PQ Stufe 1 braucht weiter
   eine Ausnahme.“ Der Wortlaut vom 04.12. steht weiter in der Betreiberliste, Abschnitt F.
-- **Ersetzt am 11.12. um 23:55 UTC** (Übergabe, Abschnitt Quantengeld): das Zitat „Aequitas ist nur
+- **Ersetzt am 11.12. um 23:40 UTC** (Übergabe, Abschnitt Quantengeld): das Zitat „Aequitas ist nur
   noch Quantengeld“ … und der Text der Option „Ja, Ausnahme“ (beides wörtlich in der
   Betreiberliste, F), dazu der Stand von 23:05 UTC: „**Offen:** #788 (E13); Plan mit Analyse der
   Grenze von 16 Token (F13); App: Wallet mit zwei Fächern. App 1.35.2 (75): Lauf 48889235520,
