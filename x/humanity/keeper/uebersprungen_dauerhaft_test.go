@@ -71,7 +71,11 @@ func TestUebersprungen_BlockOhneUeberspringenSchreibtNichts_RealDB(t *testing.T)
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	cs.uebersprungeneSichern(context.Background(), 0)
-	if got, da := cs.getConfigValueExists(uebersprungenConfigKey); da && got != "" {
+	got, da, err := cs.getConfigValueExists(uebersprungenConfigKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if da && got != "" {
 		t.Fatalf("ein Block ohne Ueberspringen hat geschrieben (%q) -- der Normalfall muss den Geldpfad nichts kosten", got)
 	}
 }

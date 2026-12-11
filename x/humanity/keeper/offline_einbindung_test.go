@@ -468,7 +468,7 @@ func TestOfflineEinbindung_StateRootUndRueckroll(t *testing.T) {
 		return w.cs.stateRootLocked("1", "")
 	}
 	vorher := wurzel()
-	snap := w.cs.snapshotForRollback([]string{w.mensch, offlineTopfAddr}, false)
+	snap := schnappschuss(t, w.cs, []string{w.mensch, offlineTopfAddr}, false)
 	w.annehmen(w.pfandTx(10_000_000, offT0), offT0+10)
 	if vorher == wurzel() || !strings.Contains(w.cs.offlineJetzt().stateRootTeil(), "|offline:") {
 		t.Fatal("Pfand aendert die StateRoot nicht")

@@ -85,7 +85,7 @@ func nachCommitOhneWirkung(t *testing.T, cs *ChainState, code *int, commits *int
 	if offen != nil {
 		t.Fatal("activeTx bleibt gesetzt")
 	}
-	if v, ok := cs.getConfigValueExistsDB("last_ubi_at"); v != ubiVorher || ok != ubiVorhanden {
+	if v, ok := configDB(t, cs, "last_ubi_at"); v != ubiVorher || ok != ubiVorhanden {
 		t.Fatalf("chain_config last_ubi_at = %q (vorhanden %v), vorher %q (vorhanden %v)", v, ok, ubiVorher, ubiVorhanden)
 	}
 	if txHash != "" {
@@ -139,7 +139,7 @@ func TestAtomic_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
 	cs := zustandFuerAtomicPanik(t)
 	const frisch = "0x00000000000000000000000000000000000c0b01"
 	const txHash = "0xcommitohnewirkung01"
-	ubiVorher, ubiVorhanden := cs.getConfigValueExistsDB("last_ubi_at")
+	ubiVorher, ubiVorhanden := configDB(t, cs, "last_ubi_at")
 	code, _ := neustartMerken(t, cs)
 	commits, gemeldet := commitBeobachten(t, func(tx *sql.Tx) { anweisungScheitertUebergangen(t, tx) })
 
@@ -181,7 +181,7 @@ func TestAtomic_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
 // Neustart.
 func TestVerteilung_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
 	cs := zustandFuerAtomicPanik(t)
-	ubiVorher, ubiVorhanden := cs.getConfigValueExistsDB("last_ubi_at")
+	ubiVorher, ubiVorhanden := configDB(t, cs, "last_ubi_at")
 	code, _ := neustartMerken(t, cs)
 	commits, gemeldet := commitBeobachten(t, nil)
 

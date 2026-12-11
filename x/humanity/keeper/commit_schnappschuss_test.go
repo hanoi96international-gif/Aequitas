@@ -181,7 +181,7 @@ func schnappWieVorher(t *testing.T, cs *ChainState) {
 	if _, _, ok := schnappKonto(t, cs, schnappNeu); ok {
 		t.Fatal("schnappNeu steht in der Datenbank -- der Ersatz wurde geschrieben, obwohl er scheiterte")
 	}
-	if v, ok := cs.getConfigValueExistsDB(walRecoveryFloorKey); ok {
+	if v, ok := configDB(t, cs, walRecoveryFloorKey); ok {
 		t.Fatalf("Untergrenze %q steht in der Datenbank -- erwartet keine", v)
 	}
 	if n := schnappVermerke(t, cs); n != 1 {
@@ -208,13 +208,13 @@ func schnappMitBoden(t *testing.T, cs *ChainState, w schnappWeg) {
 	if !w.ersetzt && (!ok || ws != 0) {
 		t.Fatalf("schnappAlt nach dem Import: vorhanden %v, wal_seq %d -- erwartet vorhanden mit wal_seq 0 (ueber der Untergrenze)", ok, ws)
 	}
-	if v, _ := cs.getConfigValueExistsDB(walRecoveryFloorKey); v != strconv.Itoa(schnappKopf) {
+	if v, _ := configDB(t, cs, walRecoveryFloorKey); v != strconv.Itoa(schnappKopf) {
 		t.Fatalf("Untergrenze in der Datenbank %q -- erwartet %d: Der Ersatz steht ohne sie da, und der naechste Start spielte das WAL darueber", v, schnappKopf)
 	}
 	if n := schnappVermerke(t, cs); n != 0 {
 		t.Fatalf("%d Vermerke im Ausgang nach dem Ersatz -- erwartet keiner", n)
 	}
-	if v, _ := cs.getConfigValueExistsDB(walVermerkAbKey); v != strconv.Itoa(schnappKopf+1) {
+	if v, _ := configDB(t, cs, walVermerkAbKey); v != strconv.Itoa(schnappKopf+1) {
 		t.Fatalf("%s = %q -- erwartet %d", walVermerkAbKey, v, schnappKopf+1)
 	}
 }
@@ -274,7 +274,7 @@ func TestSchnappschuss_OhneWALDateiKeinBoden_RealDB(t *testing.T) {
 			if _, _, ok := schnappKonto(t, cs, schnappNeu); !ok {
 				t.Fatal("schnappNeu fehlt in der Datenbank")
 			}
-			if v, ok := cs.getConfigValueExistsDB(walRecoveryFloorKey); ok {
+			if v, ok := configDB(t, cs, walRecoveryFloorKey); ok {
 				t.Fatalf("Untergrenze %q ohne WAL-Datei", v)
 			}
 			if n := schnappVermerke(t, cs); n != 1 {

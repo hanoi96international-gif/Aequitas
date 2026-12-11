@@ -2183,11 +2183,14 @@ func (cs *ChainState) getConfigValueCtx(ctx context.Context, key string) string 
 }
 
 // getConfigValueExists is getConfigValue plus whether the key actually has a
-// row — needed by snapshotForRollback to distinguish "existed with empty
-// value" / "didn't exist" from a plain "" return, so restoreFromRollback can
-// tell a rollback "delete this key" instead of "nothing to restore". See
-// configValueSnapshot. Same cs.mu-held precondition as getConfigValue.
-func (cs *ChainState) getConfigValueExists(key string) (string, bool) {
+// row — needed by the block replay (replayTransactions) to distinguish
+// "existed with empty value" / "didn't exist" from a plain "" return, so
+// restoreFromRollback can tell a rollback "delete this key" instead of
+// "nothing to restore". See configValueSnapshot. Same cs.mu-held
+// precondition as getConfigValue. err is every read error except a missing
+// row (configWertOderFehlt): then neither the value nor existed is known, and
+// the caller must not snapshot anything from it.
+func (cs *ChainState) getConfigValueExists(key string) (string, bool, error) {
 	return cs.getConfigValueExistsCtx(context.Background(), key)
 }
 
@@ -2195,16 +2198,31 @@ func (cs *ChainState) getConfigValueExists(key string) (string, bool) {
 // ein Lesen INNERHALB einer atomaren Operation deren eigene, noch nicht
 // festgeschriebene Schreibvorgaenge sieht statt des zuletzt festgeschriebenen
 // Werts. Dieselbe cs.mu-Vorbedingung wie getConfigValue.
-func (cs *ChainState) getConfigValueExistsCtx(ctx context.Context, key string) (string, bool) {
+func (cs *ChainState) getConfigValueExistsCtx(ctx context.Context, key string) (string, bool, error) {
 	if cs.db == nil {
-		return "", false
+		return "", false, nil
 	}
 	var v string
 	err := cs.dbExecCtx(ctx).QueryRow(`SELECT value FROM chain_config WHERE key = $1`, key).Scan(&v)
-	if err != nil {
-		return "", false
+	return configWertOderFehlt(key, v, err)
+}
+
+// configWertOderFehlt wertet das Lesen eines chain_config-Schluessels aus.
+// Nur eine fehlende Zeile (sql.ErrNoRows) heisst "Schluessel fehlt"
+// (existed=false, kein Fehler). Jeder andere Fehler (Verbindung, Abbruch,
+// fehlende Tabelle) sagt nichts darueber, ob es den Schluessel gibt; er kommt
+// als Fehler zurueck, nie als "fehlt". Sonst sicherte ein Vorgang "fehlt",
+// und sein Ruecklauf loeschte einen Schluessel, den es gab
+// (restoreFromRollbackLockedCtx).
+func configWertOderFehlt(key, v string, err error) (string, bool, error) {
+	switch {
+	case err == nil:
+		return v, true, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return "", false, nil
+	default:
+		return "", false, fmt.Errorf("could not read config %q: %w", key, err)
 	}
-	return v, true
 }
 
 // deleteConfigValueCtx removes key from chain_config entirely and returns an
@@ -2245,16 +2263,15 @@ func (cs *ChainState) getConfigValueDB(key string) string {
 
 // getConfigValueExistsDB is getConfigValueDB plus whether the key actually
 // has a row. See getConfigValue/getConfigValueExists for the existed-vs-empty
-// distinction this preserves.
-func (cs *ChainState) getConfigValueExistsDB(key string) (string, bool) {
+// distinction this preserves. err is every read error except a missing row
+// (configWertOderFehlt).
+func (cs *ChainState) getConfigValueExistsDB(key string) (string, bool, error) {
 	if cs.db == nil {
-		return "", false
+		return "", false, nil
 	}
 	var v string
-	if err := cs.db.QueryRow(`SELECT value FROM chain_config WHERE key = $1`, key).Scan(&v); err != nil {
-		return "", false
-	}
-	return v, true
+	err := cs.db.QueryRow(`SELECT value FROM chain_config WHERE key = $1`, key).Scan(&v)
+	return configWertOderFehlt(key, v, err)
 }
 
 // setConfigValueDB writes a key to chain_config via cs.db directly, NEVER
@@ -5414,9 +5431,16 @@ func (cs *ChainState) runAtomicWithOutbox(touchedAddrs []string, fullSnapshot bo
 	// loop (nothing between the old Begin() and cs.mu.Lock() ever used tx)
 	// means a caller only ever holds one pool connection at a time, for the
 	// shortest window that actually needs it.
+	//
+	// Scheitert das Lesen (nicht nur: Schluessel fehlt), beginnt der Vorgang
+	// nicht: Ohne gesicherten Wert wuesste ein Ruecklauf nicht, ob er den
+	// Schluessel setzen oder loeschen soll. Bis hier ist nichts geaendert.
 	chainConfig := make(map[string]configValueSnapshot, len(stateRootRelevantConfigKeys))
 	for _, key := range stateRootRelevantConfigKeys {
-		value, existed := cs.getConfigValueExistsDB(key)
+		value, existed, err := cs.getConfigValueExistsDB(key)
+		if err != nil {
+			return fmt.Errorf("could not snapshot chain config: %w", err)
+		}
 		chainConfig[key] = configValueSnapshot{value: value, existed: existed}
 	}
 
@@ -5576,9 +5600,15 @@ func (cs *ChainState) runAtomicDistributionWithOutbox(fn func(ctx context.Contex
 	// for the full connection-pool self-deadlock this closes (identical
 	// pattern, same fix: don't hold a pool connection via an idle tx while
 	// this loop needs a second one of its own).
+	//
+	// Scheitert das Lesen, beginnt die Verteilung nicht (wie in
+	// runAtomicWithOutbox); bis hier ist nichts geaendert.
 	chainConfig := make(map[string]configValueSnapshot, len(stateRootRelevantConfigKeys))
 	for _, key := range stateRootRelevantConfigKeys {
-		value, existed := cs.getConfigValueExistsDB(key)
+		value, existed, err := cs.getConfigValueExistsDB(key)
+		if err != nil {
+			return fmt.Errorf("could not snapshot chain config: %w", err)
+		}
 		chainConfig[key] = configValueSnapshot{value: value, existed: existed}
 	}
 
@@ -9009,8 +9039,10 @@ func blockTouchedAddresses(block *Block) (addrs []string, needsFullSnapshot bool
 }
 
 // snapshotForRollback captures the current state of the given addresses
-// plus the liquidity pool, before a block's transactions are replayed.
-func (cs *ChainState) snapshotForRollback(addrs []string, full bool) *blockRollbackSnapshot {
+// plus the liquidity pool, before a block's transactions are replayed. It
+// returns an error, and no snapshot, when a StateRoot-relevant config key
+// cannot be read (configWertOderFehlt).
+func (cs *ChainState) snapshotForRollback(addrs []string, full bool) (*blockRollbackSnapshot, error) {
 	// Read StateRoot-relevant config BEFORE acquiring cs.mu — getConfigValue
 	// does a blocking DB query, and StateRoot() itself already established
 	// the pattern of never holding cs.mu across one (see its own
@@ -9022,12 +9054,15 @@ func (cs *ChainState) snapshotForRollback(addrs []string, full bool) *blockRollb
 	// cs.activeTx.
 	chainConfig := make(map[string]configValueSnapshot, len(stateRootRelevantConfigKeys))
 	for _, key := range stateRootRelevantConfigKeys {
-		value, existed := cs.getConfigValueExistsDB(key)
+		value, existed, err := cs.getConfigValueExistsDB(key)
+		if err != nil {
+			return nil, fmt.Errorf("could not snapshot chain config: %w", err)
+		}
 		chainConfig[key] = configValueSnapshot{value: value, existed: existed}
 	}
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
-	return cs.snapshotForRollbackLocked(addrs, full, chainConfig)
+	return cs.snapshotForRollbackLocked(addrs, full, chainConfig), nil
 }
 
 // snapshotForRollbackLocked is snapshotForRollback's body, for callers that
