@@ -29,9 +29,16 @@ docker image inspect "$BILD" >/dev/null 2>&1 || docker pull -q "$BILD" >/dev/nul
 mkdir -p /root/umzugtest-daten && echo geheim > /root/umzugtest-daten/a.txt
 head -c 3145728 /dev/urandom > /root/umzugtest-daten/b.bin
 docker volume create umzugtest-vol >/dev/null
+# Der Dienst setzt erst die Falle fuer TERM, dann schreibt er /data/x. Steht
+# dort "inhalt", ist er bereit; gewartet wird hoechstens 10 s, jede Abfrage
+# hoechstens 2 s.
 docker run -d --name umzugtest-dienst --restart unless-stopped -v umzugtest-vol:/data -v /root/umzugtest-daten:/b "$BILD" \
-  sh -c 'echo inhalt > /data/x; trap "exit 0" TERM; sleep 100000 & wait' >/dev/null
-sleep 2
+  sh -c 'trap "exit 0" TERM; echo inhalt > /data/x; sleep 100000 & wait' >/dev/null
+ENDE=$((SECONDS + 10))
+until [ "$(timeout 2 docker exec umzugtest-dienst cat /data/x 2>/dev/null)" = inhalt ]; do
+  [ "$SECONDS" -lt "$ENDE" ] || fehl "Dienst nach 10 s nicht bereit"
+  sleep 0.2
+done
 
 schritt "Schluessel auf dem neuen Server"
 EMPF="$(MODUS=schluessel bash deploy/umzug-auspacken.sh)"

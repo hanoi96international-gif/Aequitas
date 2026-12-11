@@ -85,7 +85,7 @@ Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte aus 9, Testbefunde vom 06
 
 **Bis zum Quantengeld** (05.12.): 2 bis 9, die neuen Befunde und neben dem Kern (`OFFEN.md`, je
 ein PR): App: WalletConnect-Daten in SecureStore, iOS-Einträge ohne `THIS_DEVICE_ONLY` (Prüfung
-von #163, Befund 2; Biometrie mit App #173 erledigt, Rest in App #174); biometric: pip und Pakete
+von #163, Befund 2; Rest und Befund 09.12.: Abschnitt Quantengeld); biometric: pip und Pakete
 mit Hash (`tests.yml`, `alter-modell-messen.yml`, `torch`; braucht `download.pytorch.org`). Alle
 M-Punkte in `OFFEN.md` gelten vor E1, neu dazu der Nachweis für `PeerRegistry` und die Sperrprüfung
 nach einem Ladefehler. Ohne Sicherheitsfehler und nicht vor dem Quantengeld nötig: Expo SDK heben
@@ -100,13 +100,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Gemergt: #748 bis #750, #752 (A5), #755 (A4), #759 und #760 (A3); Plan: `UEBERGANG.md` 10. Seit
-  07.12. abends `session_014qgGeHKkFLhM32FrvC1158` (Zweig `claude/quantengeld-05oxix`), Prüfsitzung
-  `session_014qgGeHtobkdNv83UJS6QU8`; frühere Sitzungen: Archiv 07.12.
-- **A3 erledigt (08.12.):** Release `quanten-s-nachweis-a5acd868…` (Tag `f57dcb84`), mit `pruefen`
-  nachgerechnet (Archiv 08.12.). Den Text berichtigt der Betreiber von Hand (F11, Sitzungen: 403).
-  Erinnerung per `send_later` in `session_014qgGeHKkFLhM32FrvC1158`, 08.12. 17:00 UTC; fällt sie
-  aus, gilt F11. Weiter nur mit dem Betreiber (Betreiberliste E und F): F1, F2, F8 bis F11, E10, E11.
+- Stand 10.12., 08:00 UTC: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y` (Zweig `claude/inspiring-clarke-k37apc`
+  in allen vier Repos; davor `session_01HGZJWV8L22uBCBj84eA1e2`, ab 06:26 UTC „not found“).
+- **Offen:** #775 (übernimmt #773) und App #177 (übernimmt #176): Befunde der Nachprüfung behoben,
+  nachgeprüft wird bei den Prüfsitzungen im PR. Danach je ein App-PR: Schritt 4 (`fa350f8` auf
+  `claude/quantengeld-05oxix`), dann Befund 09.12. (`OFFEN.md`). Plan: `UEBERGANG.md` 10. **F11 offen**
+  (A3; Sitzungen: 403). Nur mit dem Betreiber: F1, F2, F8 bis F11, E10, E11. Gemergt: App #175.
 
 ## Angehalten (nicht weiterbauen)
 

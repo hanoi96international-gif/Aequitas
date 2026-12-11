@@ -6,9 +6,19 @@ name: TPS-Pruefstand C1, Last von aussen (GitHub-Rechner per SSH-Tunnel)
 # nicht, was ein Validator ohne Generator schafft. Hier erzeugen 1-3
 # GitHub-Rechner die Last, jeder mit einem eigenen Teil der Konten
 # (loadtest -teil i/N, sonst kollidieren die Nonces), ueber einen SSH-Tunnel
-# auf 127.0.0.1:18080 der Box. Der Pruefknoten wird dafuer NICHT
-# oeffentlich gemacht; der laufende Knoten und seine Ports bleiben
-# unberuehrt (siehe .github/pruefstand/tps-pruefstand.sh).
+# von einem freien Port auf 127.0.0.1 des GitHub-Rechners zum Pruefknoten
+# auf der Box. Der Pruefknoten wird dafuer NICHT oeffentlich gemacht; der
+# laufende Knoten und seine Ports bleiben unberuehrt (siehe
+# .github/pruefstand/tps-pruefstand.sh). Jeder ssh-Aufruf zur Box setzt
+# ConnectTimeout=10: Die TCP-Verbindung und der Austausch der Kennungen
+# dauern dann hoechstens 10 s, sonst endet ssh mit Fehler. Den
+# Schluesseltausch und die Anmeldung begrenzt die Option nicht. Im Schritt
+# "Tunnel und Last" begrenzt timeout jeden Aufruf zur Box, auch die Messung
+# von Teil 1; in den Jobs Aufbau und Abbau begrenzt sie die Zeitgrenze des
+# Jobs. scripts/test_pruefstand_tunnel.py laesst den Schritt "Tunnel und
+# Last" mit Attrappen fuer ssh, timeout und den Generator laufen, als Teil 1
+# und als Teil 2, und prueft, dass jeder ssh-Aufruf dieser Datei
+# ConnectTimeout setzt.
 on:
   # Nur von Hand (Regel: Server-Workflows nur per workflow_dispatch).
   workflow_dispatch:
@@ -80,8 +90,8 @@ jobs:
           git rev-parse --verify --quiet "origin/$ref^{commit}" >/dev/null && ref="origin/$ref"
           echo "Quellstand: $ref ($(git rev-parse --short "$ref"))"
           echo "Laufender Knoten vorher: $(curl -s -m 10 http://$C1:8080/api/status | jq -c '{height, git_commit}')"
-          git archive --format=tar "$ref" | ssh -o BatchMode=yes root@$C1 "rm -rf /root/pruefstand/a && mkdir -p /root/pruefstand/a && tar -x -C /root/pruefstand/a"
-          ssh -o BatchMode=yes root@$C1 "PHASE=aufbau QUELLE=/root/pruefstand/a NAME=a KONTEN='$KONTEN' EINSTELLUNGEN='$EINST' bash -s" < .github/pruefstand/tps-pruefstand.sh
+          git archive --format=tar "$ref" | ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "rm -rf /root/pruefstand/a && mkdir -p /root/pruefstand/a && tar -x -C /root/pruefstand/a"
+          ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "PHASE=aufbau QUELLE=/root/pruefstand/a NAME=a KONTEN='$KONTEN' EINSTELLUNGEN='$EINST' bash -s" < .github/pruefstand/tps-pruefstand.sh
       - name: Gemeinsamer Startzeitpunkt
         id: s
         # Alle Generatoren beginnen das Lastfenster zur selben Sekunde (sonst
@@ -138,9 +148,9 @@ jobs:
           cd tools/contabo-loadtest
           # Konten des Wegwerf-Knotens; nur im Arbeitsverzeichnis dieses
           # Laufs, nie ins Protokoll oder als Artefakt.
-          ssh -o BatchMode=yes root@$C1 'cat /root/pruefstand/konten.csv' > accounts.csv
+          timeout 60 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 'cat /root/pruefstand/konten.csv' > accounts.csv
           echo "Konten: $(($(wc -l < accounts.csv) - 1)), Teil $TEIL/$N"
-          # Tunnel: lokal 18080 -> Pruefknoten auf der Box.
+          # Tunnel: freier Port auf 127.0.0.1 hier -> Pruefknoten auf der Box.
           #
           # Lauf 14/15 (02.10.2026): Box zu 92 % voll, davon 25 % im Kern --
           # sshd (Standard-Chiffre chacha20) und docker-proxy fuer den
@@ -149,27 +159,64 @@ jobs:
           # auf die Container-Adresse im Pruefstand-Netz statt ueber
           # docker-proxy. Der Absender am Knoten bleibt das Gateway des
           # Pruefstand-Netzes (freigestellt wie bisher, sonst nichts).
-          ZIEL="$(ssh -o BatchMode=yes root@$C1 "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' pruefstand-node")"
+          ZIEL="$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' pruefstand-node")"
           [[ "$ZIEL" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "::error::Adresse des Pruefknotens unbekannt: '$ZIEL'"; exit 1; }
-          ssh -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o Compression=no \
-            -c aes128-gcm@openssh.com -N -L 18080:$ZIEL:8080 root@$C1 &
-          for i in $(seq 1 20); do curl -fsS -m 3 http://127.0.0.1:18080/api/status >/dev/null 2>&1 && break; sleep 1; done
-          echo "Laufzeit zum Pruefknoten: $(curl -s -o /dev/null -w '%{time_total}' http://127.0.0.1:18080/api/status) s"
+          # Mit -f kehrt ssh erst zurueck, wenn es angemeldet ist und den
+          # lokalen Port selbst gebunden hat. Sonst endet es mit Fehler
+          # (ExitOnForwardFailure), auch wenn ein anderer Prozess den Port
+          # zwischen Wahl und Binden belegt. timeout begrenzt Anmeldung und
+          # Binden auf 30 s; der Tunnel im Hintergrund laeuft danach weiter.
+          # Er laeuft als Master mit einem Steuer-Socket in einem eigenen
+          # Verzeichnis (-M -S) und haelt den Port, solange er laeuft. Am Ende
+          # des Schritts, auch nach einem Fehler, beendet ihn "-O exit"
+          # (hoechstens 10 s). Scheitert das, beendet ihn pkill ueber den Pfad
+          # seines Steuer-Sockets, der in seinem Aufruf steht. Danach wird das
+          # Verzeichnis geloescht. Bereit ist der Tunnel, wenn /api/status mit
+          # einer Blockhoehe ab 0 antwortet; jede Abfrage wartet hoechstens
+          # 3 s, nach 20 Versuchen bricht der Schritt ab.
+          PORT="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+          [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || { echo "::error::Kein freier Port fuer den Tunnel"; exit 1; }
+          STEUERDIR="$(mktemp -d)"
+          STEUER="$STEUERDIR/tunnel"
+          trap 'timeout 10 ssh -S "$STEUER" -O exit root@$C1 >/dev/null 2>&1 || pkill -f -- "$STEUER" || true; rm -rf "$STEUERDIR"' EXIT
+          timeout 30 ssh -f -M -S "$STEUER" -o BatchMode=yes -o ConnectTimeout=10 -o ExitOnForwardFailure=yes \
+            -o ServerAliveInterval=10 -o Compression=no -c aes128-gcm@openssh.com \
+            -N -L "127.0.0.1:$PORT:$ZIEL:8080" root@$C1 \
+            || { echo "::error::Tunnel nicht aufgebaut (Port $PORT belegt, SSH-Fehler oder Zeitgrenze)"; exit 1; }
+          bereit() {
+            curl -fsS -m 3 "http://127.0.0.1:$PORT/api/status" 2>/dev/null \
+              | python3 -I -c 'import json, sys; h = json.load(sys.stdin).get("height"); sys.exit(0 if type(h) is int and h >= 0 else 1)' 2>/dev/null
+          }
+          for i in $(seq 1 20); do
+            bereit && break
+            [ "$i" -lt 20 ] || { echo "::error::Pruefknoten antwortet ueber den Tunnel nach 20 Versuchen nicht mit seinem Status"; exit 1; }
+            sleep 1
+          done
+          echo "Laufzeit zum Pruefknoten: $(curl -s -m 3 -o /dev/null -w '%{time_total}' "http://127.0.0.1:$PORT/api/status") s"
           [[ "$START" =~ ^[0-9]{10}$ ]] || { echo "::error::Startzeit fehlt"; exit 1; }
           # Teil 1 startet auf der Box die Messungen (CPU, Profil, Zeitreihe)
           # -- erst kurz vor dem gemeinsamen Start, damit das Messfenster
-          # (120 s) die Last trifft.
+          # (120 s) die Last trifft. timeout begrenzt die Messung mit ihrer
+          # Auswertung auf 600 s. Endet sie mit Fehler oder an der Grenze,
+          # meldet der Schritt das als Warnung; das Ergebnis des Generators
+          # haengt nicht von ihr ab.
           if [ "$TEIL" = 1 ]; then
             ( w=$(( START - 5 - $(date +%s) )); [ "$w" -gt 0 ] && sleep "$w"
-              ssh -o BatchMode=yes root@$C1 "PHASE=messen DAUER='$DAUER' BUENDEL='$BUENDEL' bash -s" < ../../.github/pruefstand/tps-pruefstand.sh ) > messung.txt 2>&1 &
+              timeout 600 ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "PHASE=messen DAUER='$DAUER' BUENDEL='$BUENDEL' bash -s" < ../../.github/pruefstand/tps-pruefstand.sh ) > messung.txt 2>&1 &
             MESS=$!
           fi
-          ./loadtest -accounts accounts.csv -teil "$TEIL/$N" -rpc http://127.0.0.1:18080/rpc -status http://127.0.0.1:18080/api/status \
+          ./loadtest -accounts accounts.csv -teil "$TEIL/$N" -rpc "http://127.0.0.1:$PORT/rpc" -status "http://127.0.0.1:$PORT/api/status" \
             -phase run -start-at "$START" -duration "$DAUER" -batch-size "$BUENDEL" 2>&1 \
             | grep -vE '^warmup pair [0-9]+ ok|^\[monitor\]' | tail -25
           rm -f accounts.csv
+          # Endet der Tunnel waehrend der Last, wird sein Port frei, und ein
+          # anderer Prozess kann ihn binden und Anfragen bekommen. Bestaetigt
+          # der Tunnel nach der Last nicht innerhalb von 10 s ueber seinen
+          # Steuer-Socket, dass er laeuft, gilt das Ergebnis darum nicht.
+          timeout 10 ssh -S "$STEUER" -O check root@$C1 2>/dev/null \
+            || { echo "::error::Tunnel nach der Last nicht bestaetigt (beendet oder ohne Antwort), das Ergebnis gilt nicht"; exit 1; }
           if [ "$TEIL" = 1 ]; then
-            wait "$MESS" || true
+            wait "$MESS" || echo "::warning::Messung auf der Box mit Code $? beendet (124: Zeitgrenze), ihre Ausgabe ist unvollstaendig"
             echo; echo "################ Messung auf der Box ################"
             cat messung.txt
           fi
@@ -195,5 +242,5 @@ jobs:
       - name: Abbauen
         run: |
           set -euo pipefail
-          ssh -o BatchMode=yes root@$C1 "PHASE=abbau bash -s; rm -f /root/pruefstand/konten.csv" < .github/pruefstand/tps-pruefstand.sh
+          ssh -o BatchMode=yes -o ConnectTimeout=10 root@$C1 "PHASE=abbau bash -s; rm -f /root/pruefstand/konten.csv" < .github/pruefstand/tps-pruefstand.sh
           echo "Laufender Knoten nachher: $(curl -s -m 10 http://$C1:8080/api/status | jq -c '{height, git_commit}')"
