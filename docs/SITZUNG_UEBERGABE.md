@@ -99,12 +99,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Stand 11.12., 16:30 UTC: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc`.
-  **Offen:** App #178 (Schritt 4), Kopf `bf368d5` (Hinweise behoben, CI grün), Nachprüfung bei
-  `session_01WHEW6QhCJSUnyPXc9voUYP`. Danach je ein App-PR: Befund 09.12. (`b530f7f`, `6022f15`,
-  `705b586`), Testbefund 11.12. (`95fa578`; beide im App-Zweig per Merge `-s ours` gesichert), im
-  Haupt-Repo der Deploy-Fix (Plan in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175 und
-  #177. Plan: `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10–E12.
+- Stand 11.12., 16:55 UTC: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc`.
+  **Offen:** App #179 (Befund 09.12.), Kopf `846864d`, Prüfung bei `session_01WHEW6QhCJSUnyPXc9voUYP`.
+  Danach App-PR Testbefund 11.12. (`95fa578`, im App-Zweig per Merge `-s ours` gesichert), im
+  Haupt-Repo der Deploy-Fix (Plan in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175,
+  #177 und #178. Plan: `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2,
+  F8–F11, E10–E12.
 
 ## Angehalten (nicht weiterbauen)
 
