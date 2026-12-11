@@ -99,8 +99,8 @@ Feature-Stopp im Kern gilt weiter.
 Am 02.12.2026 hast du Quantengeld und andere neue Funktionen geparkt, bis die
 Fehler behoben sind. Deine Antwort vom 04.12.2026 auf den Vorschlag, danach
 außerhalb des Kerns (`forschung/`) mit Quantengeld und Quantensicherheit
-weiterzumachen: „ja ist mir recht“. Für F5 gibt es damit keine Ausnahme vom
-Feature-Stopp.
+weiterzumachen: „ja ist mir recht“. Für F5 gab es damit bis zum 11.12.2026
+keine Ausnahme vom Feature-Stopp (seitdem Teil des Umbaus, F12).
 
 Am 06.12.2026 hast du das Quantengeld wieder aufgenommen: „Bitte Bau beim
 Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme zu
