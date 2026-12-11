@@ -53,10 +53,10 @@ Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #778 (Archive). Je ein
 Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle
 Konten, kalt erst ab 5 Mio.):
 
-- **K3** (#783, übernimmt #781; 53 und 56): `quantenWAnnehmen` las vor der Sperre über
-  `umzugNullifierInhaberLocked` und `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen`
-  wartete ohne Frist. Fix: `quantenWVorabKonten` mit `nullifierInhaberVorLesen` (nur Pool, mit Frist).
-  Gegenproben 11 von 11 rot, lokal grün; in Prüfung (neue Prüfsitzung, im PR genannt).
+- **K3** (#783, übernimmt #781; 53 und 56): `quantenWAnnehmen` las vor der Sperre über `dbExecCtx`
+  das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartete ohne Frist. Fix: `quantenWVorabKonten`
+  mit `nullifierInhaberVorLesen` (nur Pool, mit Frist). Prüfung: N1 bis N3, H1 bis H4 im PR behoben
+  (`readAccountGemeldet`: Nonce-Untergrenze und Recovery), Nachprüfung offen.
 - **K4** (57): `quantenWPraegerTauglich` (Dienst der Validatoren) lädt Präger und Betreiber ohne
   `cs.mu` und ohne Frist. **K5** (52 und 58): Der Schnellpfad der Registrierung legt bei einer
   kalten Adresse mit Zeile ein neues Konto an (`07c93f5d`) und fragt unter `cs.mu.RLock` ohne Frist.
