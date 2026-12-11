@@ -99,12 +99,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Stand 10.12., 08:00 UTC: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y` (Zweig `claude/inspiring-clarke-k37apc`
-  in allen vier Repos; davor `session_01HGZJWV8L22uBCBj84eA1e2`, ab 06:26 UTC „not found“).
-- **Offen:** #775 (übernimmt #773) und App #177 (übernimmt #176): Befunde der Nachprüfung behoben,
-  nachgeprüft wird bei den Prüfsitzungen im PR. Danach je ein App-PR: Schritt 4 (`fa350f8` auf
-  `claude/quantengeld-05oxix`), dann Befund 09.12. (`OFFEN.md`). Plan: `UEBERGANG.md` 10. **F11 offen**
-  (A3; Sitzungen: 403). Nur mit dem Betreiber: F1, F2, F8 bis F11, E10, E11. Gemergt: App #175.
+- Stand 11.12.: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc` in allen
+  vier Repos (davor `session_01HGZJWV8L22uBCBj84eA1e2`, seit 10.12. „not found“).
+- **Offen:** App #177 (übernimmt #176), Nachprüfung läuft. Danach je ein App-PR: Schritt 4 (`fa350f8`),
+  Befund 09.12. (beide vorbereitet, im App-Zweig per Merge `-s ours` gesichert), Testbefund 11.12.
+  (`OFFEN.md`). Plan: `UEBERGANG.md` 10. **F11 offen** (A3; Sitzungen: 403). Nur mit dem Betreiber:
+  F1, F2, F8 bis F11, E10, E11. Gemergt: #775 (`2fa29f37`), App #175.
 
 ## Angehalten (nicht weiterbauen)
 
