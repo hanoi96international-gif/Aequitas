@@ -93,12 +93,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Stand 11.12., 18:40 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw`, Zweig `claude/determined-volta-m2t2pw`
-  (übernahm von `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, am Limit abgebrochen). **Offen:** App #181
-  (Testbefund 11.12. und Version 1.35.2 (75), in Prüfung), danach Bau (`app-signatur` gibt der
-  Betreiber frei); #784 (Deploy-Fix, in Prüfung; sein Merge startet einen Lauf, E13).
-  Gemergt: #775 bis #777, #782, App #175, #177, #178, #180. Plan: `UEBERGANG.md` 10. **F11 offen**
-  (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10, E11, E13.
+- Stand 11.12., 18:41 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw` (am Limit), Zweig
+  `claude/determined-volta-m2t2pw`. **Offen:** App #181 (Kopf `ccf6347`) und #784 (Deploy-Fix),
+  beide mit behobenen Hinweisen; Nachprüfung bei `session_01Y8yGdrQze17DraLuHRU7Y2` angefragt,
+  Antwort als Kommentar mit Herkunftszeile einstellen. Merge nach D5 (Squash, volle SHA), dann
+  App-Bau `build-apk.yml` `variant=release` (`app-signatur` gibt der Betreiber frei), Lauf nach
+  #784 an ihn (E13), `OFFEN.md` Testbefund 11.12. auf E. Nur mit ihm: F1, F2, F8–F11, E10, E11, E13.
 
 ## Angehalten (nicht weiterbauen)
 
