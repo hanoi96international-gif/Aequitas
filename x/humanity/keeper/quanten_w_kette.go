@@ -1454,14 +1454,17 @@ type quantenWAbweisung struct{ text string }
 
 func (e *quantenWAbweisung) Error() string { return e.text }
 
-// quantenWAnnehmen: unter der Sperre genau die Pruefung jedes
-// Nachspielenden; Geld und Register atomar mit dem Ausgang.
-func (cs *ChainState) quantenWAnnehmen(tx Transaction) (Transaction, error) {
-	q := *tx.QuantenW
-	q.Anteile, q.Pfand, q.PfandAn, q.Wert, q.WertAn, q.Urteil = 0, 0, "", 0, "", ""
-	tx.QuantenW = &q
-	tx.TxHash = quantenWTxHash(&tx)
-	konten := quantenWKonten(&tx)
+// quantenWVorabKonten: die Konten, die quantenWAnnehmen runAtomicWithOutbox
+// mitgibt; dort werden sie unter der Sperre geladen und fuer das
+// Zuruecknehmen festgehalten. Jede Buchung des Bescheids muss zwischen zwei
+// dieser Konten laufen, sonst weist quantenWAnnehmen unter der Sperre mit
+// "wiederholen" ab. Laeuft ohne cs.mu: Das Register kommt aus
+// quantenWJetzt, die Wallet eines Nullifiers aus nullifierInhaberVorLesen
+// (nur ueber den Pool, mit Frist). Ist sie nicht zu lesen, fehlt sie hier,
+// und die Pruefung unter der Sperre weist ab.
+func (cs *ChainState) quantenWVorabKonten(tx *Transaction) []string {
+	q := tx.QuantenW
+	konten := quantenWKonten(tx)
 	// Variante S: die angemeldete Stelle bekommt beim Offenlegen den Wert.
 	if e := cs.quantenWJetzt().Token[q.K]; e != nil && e.token.Anmeldung != nil {
 		konten = append(konten, e.token.Anmeldung.Stelle)
@@ -1497,7 +1500,7 @@ func (cs *ChainState) quantenWAnnehmen(tx Transaction) (Transaction, error) {
 			konten = append(konten, konto)
 		}
 		if n != "" {
-			if w, err := cs.umzugNullifierInhaberLocked(context.Background(), n); err == nil && w != "" {
+			if w, err := cs.nullifierInhaberVorLesen(n); err == nil && w != "" {
 				konten = append(konten, w)
 			}
 		}
@@ -1508,12 +1511,23 @@ func (cs *ChainState) quantenWAnnehmen(tx Transaction) (Transaction, error) {
 		if v := cs.quantenWJetzt().S3[q.K]; v != nil {
 			konten = append(konten, v.Von)
 			if v.N != "" {
-				if w, err := cs.umzugNullifierInhaberLocked(context.Background(), v.N); err == nil && w != "" {
+				if w, err := cs.nullifierInhaberVorLesen(v.N); err == nil && w != "" {
 					konten = append(konten, w)
 				}
 			}
 		}
 	}
+	return konten
+}
+
+// quantenWAnnehmen: unter der Sperre genau die Pruefung jedes
+// Nachspielenden; Geld und Register atomar mit dem Ausgang.
+func (cs *ChainState) quantenWAnnehmen(tx Transaction) (Transaction, error) {
+	q := *tx.QuantenW
+	q.Anteile, q.Pfand, q.PfandAn, q.Wert, q.WertAn, q.Urteil = 0, 0, "", 0, "", ""
+	tx.QuantenW = &q
+	tx.TxHash = quantenWTxHash(&tx)
+	konten := cs.quantenWVorabKonten(&tx)
 	var fertig Transaction
 	err := cs.runAtomicWithOutbox(konten, false, func(ctx context.Context) (Transaction, error) {
 		at := nowUnix()
