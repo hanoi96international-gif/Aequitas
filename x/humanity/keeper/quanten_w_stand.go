@@ -50,16 +50,23 @@ var quantenWStandZwischen struct {
 }
 
 // quantenWStandRechnen zaehlt das Register (unter RLock, wie quantenWNoteAnsicht).
-func (cs *ChainState) quantenWStandRechnen(ctx context.Context, jetzt time.Time) *quantenWStandAntwort {
+// topfVorab liest der Aufrufer vor der Sperre mit kontostandVorLesen. nil
+// heisst: Der Stand des Topfs fehlt (quantenWMikroAnsichtLocked); dann gibt
+// es keine Antwort statt einer falschen.
+func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostandVorab) *quantenWStandAntwort {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 	reg := cs.quantenWJetzt()
+	topf, err := cs.quantenWMikroAnsichtLocked(quantenWTopfAddr, topfVorab)
+	if err != nil {
+		return nil
+	}
 	a := &quantenWStandAntwort{
 		Aktiv:     quantenWAktiv(jetzt.Unix()),
 		NotenW:    len(reg.Noten),
 		TokenS:    len(reg.Token),
 		Beendet:   len(reg.Tote),
-		TopfMikro: cs.quantenWMikroLocked(ctx, quantenWTopfAddr),
+		TopfMikro: topf,
 		Zuletzt:   []quantenWStandEnde{},
 		Stand:     jetzt.Unix(),
 	}
@@ -95,17 +102,57 @@ func (cs *ChainState) quantenWStandRechnen(ctx context.Context, jetzt time.Time)
 }
 
 // quantenWStand: die zwischengespeicherte Antwort, hoechstens quantenWStandFrische alt.
+// Ist sie aelter, liest kontostandVorLesen den Stand des Topfs, wenn sein
+// Konto nicht im Speicher steht, vor beiden Sperren (der des
+// Zwischenspeichers und cs.mu): Eine langsame Abfrage haelt so weder einen
+// Block noch andere Anfragen auf. Ist der Topf nicht zu lesen, gibt es nil,
+// und der Zwischenspeicher bleibt, wie er ist.
 func (cs *ChainState) quantenWStand(ctx context.Context, jetzt time.Time) *quantenWStandAntwort {
+	if a := quantenWStandFrisch(cs, jetzt); a != nil {
+		return a
+	}
+	topfVorab, err := cs.kontostandVorLesen(ctx, quantenWTopfAddr)
+	if err != nil {
+		return nil
+	}
+	return cs.quantenWStandMitVorab(jetzt, topfVorab)
+}
+
+// quantenWStandMitVorab: der Teil von quantenWStand nach dem Vorlesen, unter
+// der Sperre des Zwischenspeichers. Hat eine andere Anfrage ihn inzwischen
+// erneuert, gilt ihre Antwort; sonst rechnet quantenWStandRechnen mit
+// topfVorab. Gespeichert wird nur eine Antwort, nie nil.
+func (cs *ChainState) quantenWStandMitVorab(jetzt time.Time, topfVorab kontostandVorab) *quantenWStandAntwort {
 	z := &quantenWStandZwischen
 	z.Lock()
 	defer z.Unlock()
+	if a := quantenWStandFrischLocked(cs, jetzt); a != nil {
+		return a
+	}
+	a := cs.quantenWStandRechnen(jetzt, topfVorab)
+	if a != nil {
+		z.antwort, z.zeit, z.cs = a, jetzt, cs
+	}
+	return a
+}
+
+// quantenWStandFrisch: die zwischengespeicherte Antwort fuer cs, wenn sie
+// hoechstens quantenWStandFrische alt ist, sonst nil.
+func quantenWStandFrisch(cs *ChainState, jetzt time.Time) *quantenWStandAntwort {
+	z := &quantenWStandZwischen
+	z.Lock()
+	defer z.Unlock()
+	return quantenWStandFrischLocked(cs, jetzt)
+}
+
+// quantenWStandFrischLocked ist quantenWStandFrisch; der Aufrufer haelt die
+// Sperre des Zwischenspeichers.
+func quantenWStandFrischLocked(cs *ChainState, jetzt time.Time) *quantenWStandAntwort {
+	z := &quantenWStandZwischen
 	if z.antwort != nil && z.cs == cs && jetzt.Sub(z.zeit) >= 0 && jetzt.Sub(z.zeit) < quantenWStandFrische {
 		return z.antwort
 	}
-	z.antwort = cs.quantenWStandRechnen(ctx, jetzt)
-	z.zeit = jetzt
-	z.cs = cs
-	return z.antwort
+	return nil
 }
 
 func (a *APIServer) handleQuantenWStand(w http.ResponseWriter, r *http.Request) {
@@ -114,5 +161,10 @@ func (a *APIServer) handleQuantenWStand(w http.ResponseWriter, r *http.Request) 
 		jsonError(w, "GET only", http.StatusMethodNotAllowed)
 		return
 	}
-	json.NewEncoder(w).Encode(a.state.quantenWStand(r.Context(), time.Now()))
+	antwort := a.state.quantenWStand(r.Context(), time.Now())
+	if antwort == nil {
+		jsonError(w, "status temporarily unavailable, please retry", http.StatusServiceUnavailable)
+		return
+	}
+	json.NewEncoder(w).Encode(antwort)
 }

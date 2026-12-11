@@ -6,19 +6,21 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
-// Die Ansicht /api/wirtschaft/konto (oeffentlich) setzt kein Konto in
-// cs.accounts ein. Ein kaltes Konto -- eine Zeile in chain_accounts, aber
-// nicht im Speicher -- liest sie vor ihrer Sperre mit kontostandVorLesen, ohne
-// cs.mu, und nimmt den Stand unter cs.mu.RLock mit kontostandAnsichtLocked.
-// Eingesetzt wird nur unter cs.mu.Lock() (ensureAccountLoadedCtx). Setzte
-// eine Ansicht ohne diese Sperre eine aeltere Zeile ein, waehrend ein Block
-// dasselbe Konto laedt und aendert, stuende danach der alte Stand im Speicher
-// (OFFEN.md, Eintrag zu handleWirtschaftKonto).
+// Ansichten (oeffentliche Abfragen: /api/wirtschaft/konto und die Ansichten
+// von Quanten-W) setzen kein Konto in cs.accounts ein. Ein kaltes Konto --
+// eine Zeile in chain_accounts, aber nicht im Speicher -- lesen sie vor ihrer
+// Sperre mit kontostandVorLesen, ohne cs.mu, und nehmen den Stand unter
+// cs.mu.RLock mit kontostandAnsichtLocked. Eingesetzt wird nur unter
+// cs.mu.Lock() (ensureAccountLoadedCtx). Setzte eine Ansicht ohne diese
+// Sperre eine aeltere Zeile ein, waehrend ein Block dasselbe Konto laedt und
+// aendert, stuende danach der alte Stand im Speicher (OFFEN.md, Eintraege zu
+// handleWirtschaftKonto und zu den Ansichten von Quanten-W).
 
 // kaltMachen nimmt addr aus dem Speicher; die Zeile bleibt (wie ein Konto
 // jenseits von maxInMemAccounts).
@@ -275,6 +277,255 @@ func TestWirtschaftKonto_GruenderinOhneKonto_OhneDB(t *testing.T) {
 	beiNull := abgabeMit(cs, wFirmaA, func(string) float64 { return 0 })
 	if beiStand := abgabeMit(cs, wFirmaA, func(string) float64 { return 3000 }); code != http.StatusOK || angezeigt != beiNull || beiNull == beiStand {
 		t.Fatalf("Antwort %d, Ansicht %v, bei Stand 0 %v, bei Stand 3000 %v", code, angezeigt, beiNull, beiStand)
+	}
+}
+
+// Die Ansichten von Quanten-W (Note, Token, Stand) rechnen mit dem Stand des
+// Topfs. Ist er kalt, lesen sie ihn nur. Ist er nicht zu lesen, gibt es keine
+// Ansicht (503) und keinen zwischengespeicherten falschen Stand.
+func TestQuantenWAnsichten_KalterTopfNurGelesen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	seedNichtMensch(t, cs, quantenWTopfAddr, 77)
+	kaltMachen(t, cs, quantenWTopfAddr)
+	kNote, kToken := strings.Repeat("a1", 32), strings.Repeat("b2", 32)
+	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
+		Noten: map[string]*quantenWEintrag{kNote: {note: &quantenWNote{}, Anteile: 1}},
+		Token: map[string]*quantenWSEintrag{kToken: {token: &quantenSToken{}, Anteile: 1}},
+	}, ""))
+	a := &APIServer{state: cs}
+
+	// Zuerst die Handler mit einem Lesefehler (noch nichts zwischengespeichert).
+	rec := httptest.NewRecorder()
+	a.handleQuantenWStand(rec, httptest.NewRequest(http.MethodGet, "/api/quanten-w/stand", nil).WithContext(abgebrochen()))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Stand mit Lesefehler: %d, erwartet 503: %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	a.handleQuantenWNote(rec, httptest.NewRequest(http.MethodGet, "/api/quanten-w/note?k="+kNote, nil).WithContext(abgebrochen()))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Note mit Lesefehler: %d, erwartet 503: %s", rec.Code, rec.Body.String())
+	}
+	for _, k := range []string{kNote, kToken} {
+		if v, err := cs.quantenWNoteAnsicht(abgebrochen(), k); err == nil {
+			t.Fatalf("%s: Lesefehler nicht gemeldet (%v)", k, v)
+		}
+	}
+	if imSpeicher(cs, quantenWTopfAddr) || cs.kontoUnlesbar(quantenWTopfAddr) {
+		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
+	}
+
+	const halb = 38_500_000 // ein Anteil von zweien an 77 AEQ, in Mikro-AEQ
+	for _, k := range []string{kNote, kToken} {
+		v, err := cs.quantenWNoteAnsicht(context.Background(), k)
+		if err != nil || v == nil || v["wert_mikro"] != int64(halb) {
+			t.Fatalf("%s: Ansicht %v (%v), erwartet wert_mikro %d", k, v, err, halb)
+		}
+	}
+	t0 := time.Unix(1_900_000_000, 0)
+	if s := cs.quantenWStand(context.Background(), t0); s == nil || s.TopfMikro != 2*halb {
+		t.Fatalf("Stand: %+v, erwartet TopfMikro %d", s, 2*halb)
+	}
+	// Frisch zwischengespeichert: Die Antwort kommt ohne Vorlesen, auch bei
+	// einem Lesefehler.
+	if s := cs.quantenWStand(abgebrochen(), t0.Add(time.Second)); s == nil || s.TopfMikro != 2*halb {
+		t.Fatalf("frischer Stand mit Lesefehler: %+v, erwartet den zwischengespeicherten", s)
+	}
+	if imSpeicher(cs, quantenWTopfAddr) {
+		t.Fatal("eine Ansicht hat den kalten Topf in cs.accounts eingesetzt")
+	}
+
+	// Nach Ablauf: Ein Lesefehler liefert nichts; die naechste Anfrage rechnet
+	// mit dem neuen Stand.
+	if _, err := cs.db.Exec(`UPDATE chain_accounts SET balance = 99 WHERE lower(address) = $1`, quantenWTopfAddr); err != nil {
+		t.Fatal(err)
+	}
+	if s := cs.quantenWStand(abgebrochen(), t0.Add(quantenWStandFrische)); s != nil {
+		t.Fatalf("Stand mit Lesefehler: %+v, erwartet nil", s)
+	}
+	// Der Lesefehler hat den Zwischenspeicher nicht ersetzt: Fuer eine Anfrage,
+	// deren Zeit noch in seine Frische faellt, gilt er weiter.
+	if s := cs.quantenWStand(abgebrochen(), t0.Add(2*time.Second)); s == nil || s.TopfMikro != 2*halb {
+		t.Fatalf("Stand nach dem Lesefehler, Zeit im Zwischenspeicher: %+v, erwartet TopfMikro %d", s, 2*halb)
+	}
+	if s := cs.quantenWStand(context.Background(), t0.Add(quantenWStandFrische+time.Second)); s == nil || s.TopfMikro != 99_000_000 {
+		t.Fatalf("Stand nach dem Lesefehler: %+v, erwartet TopfMikro 99000000", s)
+	}
+
+	// Ohne Note und Token braucht die Ansicht den Topf nicht und liest nichts
+	// vor: Auch mit einem Lesefehler gibt es 404 (unbekannt) und 200 (S3,
+	// beendet).
+	kTot, kS3 := strings.Repeat("c3", 32), strings.Repeat("e5", 32)
+	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
+		Tote: map[string]int64{kTot: 1},
+		S3:   map[string]*quantenS3Vormerkung{kS3: {}},
+	}, ""))
+	for k, will := range map[string]int{strings.Repeat("d4", 32): http.StatusNotFound, kTot: http.StatusOK, kS3: http.StatusOK} {
+		rec = httptest.NewRecorder()
+		a.handleQuantenWNote(rec, httptest.NewRequest(http.MethodGet, "/api/quanten-w/note?k="+k, nil).WithContext(abgebrochen()))
+		if rec.Code != will {
+			t.Fatalf("%s mit Lesefehler: %d, erwartet %d: %s", k, rec.Code, will, rec.Body.String())
+		}
+	}
+}
+
+// Missbrauch mit vollem Pool: Note und Stand warten auf eine Verbindung fuer
+// den kalten Topf, ohne cs.mu oder die Sperre des Zwischenspeichers zu
+// halten. Nach kontoAnsichtFrist geben beide auf.
+func TestQuantenWAnsichten_VollerPoolSperrtNichts_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	seedNichtMensch(t, cs, quantenWTopfAddr, 77)
+	kaltMachen(t, cs, quantenWTopfAddr)
+	kNote := strings.Repeat("a1", 32)
+	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
+		Noten: map[string]*quantenWEintrag{kNote: {note: &quantenWNote{}, Anteile: 1}},
+	}, ""))
+	vorher := cs.db.Stats().MaxOpenConnections
+	cs.db.SetMaxOpenConns(1)
+	t.Cleanup(func() { cs.db.SetMaxOpenConns(vorher) })
+	conn, err := cs.db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	freigeben := sync.OnceFunc(func() { conn.Close() })
+	t.Cleanup(freigeben)
+
+	start := time.Now()
+	fertig := make(chan string, 2)
+	go func() {
+		if v, err := cs.quantenWNoteAnsicht(context.Background(), kNote); v != nil || err == nil {
+			fertig <- "Note ohne Fehler"
+			return
+		}
+		fertig <- ""
+	}()
+	go func() {
+		if s := cs.quantenWStand(context.Background(), time.Unix(1_950_000_000, 0)); s != nil {
+			fertig <- "Stand ohne Fehler"
+			return
+		}
+		fertig <- ""
+	}()
+	// Nach einer Sekunde warten beide laengst auf eine Verbindung.
+	time.Sleep(time.Second)
+	frei := make(chan struct{})
+	go func() {
+		cs.mu.Lock()
+		cs.mu.Unlock()
+		quantenWStandZwischen.Lock()
+		quantenWStandZwischen.Unlock()
+		close(frei)
+	}()
+	select {
+	case <-frei:
+	case <-time.After(time.Second):
+		freigeben()
+		t.Fatal("cs.mu oder der Zwischenspeicher wartet auf eine Ansicht, die auf eine Verbindung wartet")
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case fehler := <-fertig:
+			if d := time.Since(start); fehler != "" || d < kontoAnsichtFrist {
+				t.Fatalf("bei vollem Pool: %q nach %v, erwartet ein Fehler nach der Frist %v", fehler, d, kontoAnsichtFrist)
+			}
+		case <-time.After(kontoAnsichtFrist + 5*time.Second):
+			freigeben()
+			t.Fatalf("eine Ansicht wartete laenger als %v auf eine Verbindung", kontoAnsichtFrist+5*time.Second)
+		}
+	}
+	if imSpeicher(cs, quantenWTopfAddr) || cs.kontoUnlesbar(quantenWTopfAddr) {
+		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
+	}
+}
+
+// quantenWMikroAnsichtLocked rechnet wie quantenWMikroLocked im Block: 0,
+// wenn der Stand nicht positiv ist, sonst Mikro-AEQ; gleich, ob der Stand im
+// Speicher steht oder vorher gelesen wurde. Fehlt beides, gibt es keinen
+// Stand, sondern errKontoNichtVorGelesen.
+func TestQuantenWMikroAnsicht_WieImBlock_OhneDB(t *testing.T) {
+	cs := newTestState()
+	addr := distTestAddr(0x5121)
+	for _, stand := range []float64{-5, 0, 77.5} {
+		func() {
+			cs.mu.Lock()
+			defer cs.mu.Unlock()
+			cs.accounts.Set(addr, &AccountState{Address: addr, Balance: NewDecimal(stand)})
+			block := cs.quantenWMikroLocked(context.Background(), addr)
+			ausSpeicher, err1 := cs.quantenWMikroAnsichtLocked(addr, kontostandVorab{})
+			cs.accounts.Delete(addr)
+			vorher, err2 := cs.quantenWMikroAnsichtLocked(addr, kontostandVorab{addr: addr, stand: NewDecimal(stand), gelesen: true})
+			if err1 != nil || err2 != nil || ausSpeicher != block || vorher != block || (stand > 0) != (block > 0) {
+				t.Errorf("Stand %v: Block %d, Ansicht %d (%v), vorher gelesen %d (%v)", stand, block, ausSpeicher, err1, vorher, err2)
+			}
+			if ohne, err := cs.quantenWMikroAnsichtLocked(addr, kontostandVorab{}); !errors.Is(err, errKontoNichtVorGelesen) {
+				t.Errorf("Stand %v, weder im Speicher noch vorher gelesen: %d (%v), erwartet errKontoNichtVorGelesen", stand, ohne, err)
+			}
+		}()
+	}
+}
+
+// Ohne Datenbank: Steht der Topf unter der Sperre nicht im Speicher und
+// wurde er nicht vorgelesen, geben Note und Token den Fehler, statt mit Topf 0
+// zu rechnen; mit vorgelesenem Stand rechnen beide mit ihm. S3, beendete und
+// unbekannte k brauchen den Topf nicht und geben keinen Fehler.
+func TestQuantenWMikroAnsicht_NoteUndTokenOhneTopf_OhneDB(t *testing.T) {
+	cs := newTestState()
+	if imSpeicher(cs, quantenWTopfAddr) {
+		t.Fatal("Voraussetzung: Der Topf steht nicht im Speicher")
+	}
+	kNote, kToken, kS3, kTot := strings.Repeat("a1", 32), strings.Repeat("b2", 32), strings.Repeat("e5", 32), strings.Repeat("c3", 32)
+	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
+		Noten: map[string]*quantenWEintrag{kNote: {note: &quantenWNote{}, Anteile: 1}},
+		Token: map[string]*quantenWSEintrag{kToken: {token: &quantenSToken{}, Anteile: 1}},
+		S3:    map[string]*quantenS3Vormerkung{kS3: {}},
+		Tote:  map[string]int64{kTot: 1},
+	}, ""))
+	ansicht := func(k string, v kontostandVorab) (map[string]interface{}, error) {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		return cs.quantenWNoteAnsichtLocked(k, v)
+	}
+	vorher := kontostandVorab{addr: quantenWTopfAddr, stand: NewDecimal(77), gelesen: true}
+	for _, k := range []string{kNote, kToken} {
+		if v, err := ansicht(k, kontostandVorab{}); !errors.Is(err, errKontoNichtVorGelesen) || v != nil {
+			t.Errorf("%s ohne Topf: %v (%v), erwartet errKontoNichtVorGelesen", k, v, err)
+		}
+		// Ein Anteil von zweien an 77 AEQ, in Mikro-AEQ.
+		if v, err := ansicht(k, vorher); err != nil || v["wert_mikro"] != int64(38_500_000) {
+			t.Errorf("%s mit vorgelesenem Topf: %v (%v), erwartet wert_mikro 38500000", k, v, err)
+		}
+	}
+	for _, k := range []string{kS3, kTot} {
+		if v, err := ansicht(k, kontostandVorab{}); err != nil || v == nil {
+			t.Errorf("%s ohne Topf: %v (%v), erwartet eine Ansicht", k, v, err)
+		}
+	}
+	if v, err := ansicht(strings.Repeat("d4", 32), kontostandVorab{}); err != nil || v != nil {
+		t.Errorf("unbekannt: %v (%v), erwartet nil ohne Fehler", v, err)
+	}
+}
+
+// Ohne Datenbank: Fehlt unter der Sperre der Stand des Topfs, gibt
+// quantenWStandRechnen nil statt einer Antwort mit Topf 0, und
+// quantenWStandMitVorab speichert nichts: Fuer eine Anfrage, deren Zeit in
+// die Frische der letzten Antwort faellt, gilt diese weiter.
+func TestQuantenWStand_OhneTopfNichtsZwischengespeichert_OhneDB(t *testing.T) {
+	cs := newTestState()
+	if imSpeicher(cs, quantenWTopfAddr) {
+		t.Fatal("Voraussetzung: Der Topf steht nicht im Speicher")
+	}
+	t0 := time.Unix(1_900_000_000, 0)
+	a0 := cs.quantenWStandMitVorab(t0, kontostandVorab{addr: quantenWTopfAddr, stand: NewDecimal(77), gelesen: true})
+	if a0 == nil || a0.TopfMikro != 77_000_000 {
+		t.Fatalf("mit vorgelesenem Topf: %+v, erwartet TopfMikro 77000000", a0)
+	}
+	if a := cs.quantenWStandRechnen(t0, kontostandVorab{}); a != nil {
+		t.Fatalf("ohne Topf: %+v, erwartet nil", a)
+	}
+	if a := cs.quantenWStandMitVorab(t0.Add(quantenWStandFrische), kontostandVorab{}); a != nil {
+		t.Fatalf("ohne Topf nach der Frische: %+v, erwartet nil", a)
+	}
+	if a := quantenWStandFrisch(cs, t0.Add(time.Second)); a != a0 {
+		t.Fatalf("Zwischenspeicher: %+v, erwartet die letzte Antwort %+v", a, a0)
 	}
 }
 

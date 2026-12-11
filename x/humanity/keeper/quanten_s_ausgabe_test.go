@@ -80,9 +80,9 @@ func (n *qsNetz) stand(ctx context.Context, K string) (map[string]interface{}, e
 	if n.luegeNachAnmeldung && n.angemeldet {
 		return nil, nil
 	}
-	s := n.q.w.cs.quantenWNoteAnsicht(ctx, K)
-	if s == nil {
-		return nil, nil
+	s, err := n.q.w.cs.quantenWNoteAnsicht(ctx, K)
+	if err != nil || s == nil {
+		return nil, err
 	}
 	roh, _ := json.Marshal(s)
 	var out map[string]interface{}
@@ -151,8 +151,8 @@ func qsGutfall(t *testing.T, bz [2]int) {
 	if w.stand(w.cs, erg.Stellen[1-erg.B]) != 0 {
 		t.Fatal("die Stelle der Doppelvorlage hat etwas bekommen")
 	}
-	if s := w.cs.quantenWNoteAnsicht(context.Background(), erg.K); s == nil || s["tot"] != true {
-		t.Fatalf("Token nach dem Einloesen: %v", s)
+	if s, err := w.cs.quantenWNoteAnsicht(context.Background(), erg.K); err != nil || s == nil || s["tot"] != true {
+		t.Fatalf("Token nach dem Einloesen: %v (%v)", s, err)
 	}
 	if w.cs.quantenWJetzt().kodiert() != w.nach.quantenWJetzt().kodiert() {
 		t.Fatal("Register weichen ab")

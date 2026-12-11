@@ -935,12 +935,32 @@ func (cs *ChainState) quantenWSetzenLocked(ctx context.Context, r *quantenWRegis
 	return nil
 }
 
+// quantenWMikroLocked: Stand von addr in Mikro-AEQ (0, wenn nicht positiv).
+// Laedt ein kaltes Konto (ensureAccountLoadedCtx): Der Aufrufer haelt
+// cs.mu.Lock(). Ansichten nehmen quantenWMikroAnsichtLocked.
 func (cs *ChainState) quantenWMikroLocked(ctx context.Context, addr string) int64 {
 	cs.ensureAccountLoadedCtx(ctx, addr)
 	if acc, ok := cs.accounts.Get(addr); ok && acc.Balance > 0 {
 		return acc.Balance.Micro()
 	}
 	return 0
+}
+
+// quantenWMikroAnsichtLocked ist quantenWMikroLocked fuer Ansichten: der
+// Stand von addr in Mikro-AEQ (0, wenn nicht positiv), aus cs.accounts oder
+// aus v (kontostandAnsichtLocked; v liest der Aufrufer vor seiner Sperre mit
+// kontostandVorLesen). Es setzt kein Konto ein und fragt die Datenbank
+// nicht; fehlt der Stand, kommt der Fehler zurueck. Der Aufrufer haelt cs.mu,
+// zum Lesen genuegt.
+func (cs *ChainState) quantenWMikroAnsichtLocked(addr string, v kontostandVorab) (int64, error) {
+	stand, err := cs.kontostandAnsichtLocked(addr, v)
+	if err != nil {
+		return 0, err
+	}
+	if stand > 0 {
+		return stand.Micro(), nil
+	}
+	return 0, nil
 }
 
 // ------------------------------------------------------------ Form im Block
@@ -1599,7 +1619,11 @@ func (a *APIServer) handleQuantenWNote(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "k: 64 hex characters", http.StatusBadRequest)
 		return
 	}
-	antwort := a.state.quantenWNoteAnsicht(r.Context(), k)
+	antwort, err := a.state.quantenWNoteAnsicht(r.Context(), k)
+	if err != nil {
+		jsonError(w, "note data temporarily unavailable, please retry", http.StatusServiceUnavailable)
+		return
+	}
 	if antwort == nil {
 		jsonError(w, "unknown note", http.StatusNotFound)
 		return
@@ -1609,22 +1633,51 @@ func (a *APIServer) handleQuantenWNote(w http.ResponseWriter, r *http.Request) {
 }
 
 // quantenWNoteAnsicht: der oeffentliche Stand einer Note (nil = unbekannt).
-func (cs *ChainState) quantenWNoteAnsicht(ctx context.Context, k string) map[string]interface{} {
+// Den Stand des Topfs brauchen nur Note und Token. Fuer sie liest
+// kontostandVorLesen ihn vor der Sperre, wenn sein Konto nicht im Speicher
+// steht (ohne cs.mu und mit Frist; das Register ist ohne Sperre lesbar). Ein
+// Fehler heisst: Der Stand des Topfs ist gerade nicht zu lesen; dann gibt es
+// keine Ansicht statt eines falschen Werts.
+func (cs *ChainState) quantenWNoteAnsicht(ctx context.Context, k string) (map[string]interface{}, error) {
+	var topfVorab kontostandVorab
+	if reg := cs.quantenWJetzt(); reg.Noten[k] != nil || reg.Token[k] != nil {
+		var err error
+		if topfVorab, err = cs.kontostandVorLesen(ctx, quantenWTopfAddr); err != nil {
+			return nil, err
+		}
+	}
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
+	return cs.quantenWNoteAnsichtLocked(k, topfVorab)
+}
+
+// quantenWNoteAnsichtLocked: der Teil von quantenWNoteAnsicht unter der
+// Sperre. Der Aufrufer haelt cs.mu, zum Lesen genuegt. Note und Token nehmen
+// den Stand des Topfs aus quantenWMikroAnsichtLocked (cs.accounts, sonst
+// topfVorab); fehlt er, kommt der Fehler zurueck statt eines Werts mit Topf 0.
+// S3, beendete und unbekannte k brauchen den Topf nicht.
+func (cs *ChainState) quantenWNoteAnsichtLocked(k string, topfVorab kontostandVorab) (map[string]interface{}, error) {
 	reg := cs.quantenWJetzt()
 	if e := reg.Noten[k]; e != nil {
+		topf, err := cs.quantenWMikroAnsichtLocked(quantenWTopfAddr, topfVorab)
+		if err != nil {
+			return nil, err
+		}
 		return map[string]interface{}{"k": k, "n": e.note.N, "t": e.note.T, "validatoren": e.note.Validatoren,
 			"tol": e.note.Tol, "k_note": e.note.KNote,
 			"frei": e.note.N - len(e.note.Benutzt), "fehl": e.note.Fehl, "gesperrt": e.note.Gesperrt, "zaehl": e.note.Zaehl,
-			"wert_mikro": quantenWert(e.Anteile, cs.quantenWMikroLocked(ctx, quantenWTopfAddr), reg.summeAnteile()),
-			"anfrage":    e.note.Anfrage}
+			"wert_mikro": quantenWert(e.Anteile, topf, reg.summeAnteile()),
+			"anfrage":    e.note.Anfrage}, nil
 	}
-	if v := cs.quantenWSTokenAnsichtLocked(ctx, reg, k); v != nil {
-		return v
+	if reg.Token[k] != nil {
+		topf, err := cs.quantenWMikroAnsichtLocked(quantenWTopfAddr, topfVorab)
+		if err != nil {
+			return nil, err
+		}
+		return cs.quantenWSTokenAnsichtLocked(reg, k, topf), nil
 	}
 	if v := reg.S3[k]; v != nil {
-		return quantenS3Ansicht(k, v)
+		return quantenS3Ansicht(k, v), nil
 	}
 	if _, tot := reg.Tote[k]; tot {
 		// "tot" heisst hier: beendet (eingeloest oder tot). Das Urteil steht
@@ -1636,7 +1689,7 @@ func (cs *ChainState) quantenWNoteAnsicht(ctx context.Context, k string) map[str
 		quantenSLosAnsicht(reg, k, v)
 		quantenSIPfandAnsicht(reg, k, v)
 		quantenSNachweisAnsicht(reg, k, v)
-		return v
+		return v, nil
 	}
-	return nil
+	return nil, nil
 }

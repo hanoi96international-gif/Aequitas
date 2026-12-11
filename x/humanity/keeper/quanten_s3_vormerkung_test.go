@@ -192,7 +192,10 @@ func TestQuantenS3_Gutfall(t *testing.T) {
 		t.Fatal("Erhaltung verletzt")
 	}
 	// Ansicht: Runde und Groesse der Teilmenge, nicht die Teilmenge selbst.
-	a := w.cs.quantenWNoteAnsicht(context.Background(), K)
+	a, err := w.cs.quantenWNoteAnsicht(context.Background(), K)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if a["art"] != "s3" || a["runde"] != r || a["gezogen"] != quantenWNMax || a["teil"] != nil {
 		t.Fatalf("Ansicht: %v", a)
 	}
