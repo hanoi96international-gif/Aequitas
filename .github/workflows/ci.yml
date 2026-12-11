@@ -506,7 +506,9 @@ jobs:
       # cs.mu.RLock lesen die Felder eines Kontos ohne die Sperre seines
       # Shards“). Hier laufen die Tests der Schnellpfade und des WAL mit
       # Postgres unter -race, dazu die Leser aus
-      # konto_veroeffentlichung_test.go. Rot, wenn go test rot ist (auch bei
+      # konto_veroeffentlichung_test.go und die Tests der Ansicht
+      # /api/wirtschaft/konto fuer kalte Konten (konto_ansicht_test.go,
+      # TestWirtschaftKonto_Kalt...). Rot, wenn go test rot ist (auch bei
       # einem gemeldeten Wettlauf), wenn das Ergebnis aus dem Test-Cache kam,
       # wenn kein Test lief oder wenn sich einer uebersprang.
       - name: Schnellpfade unter -race mit Datenbank
@@ -521,7 +523,7 @@ jobs:
             psql "$ADMIN_URL" -c "CREATE DATABASE ${d};" >/dev/null
           done
           go test -race -count=1 -timeout 20m -v ./x/humanity/keeper/ \
-            -run 'TestKontoVeroeffentlichung_|TestTransferConcurrent|TestProcessTransferBatchConcurrent|TestRegisterHumanConcurrent|TestTransferWAL|TestWAL' \
+            -run 'TestKontoVeroeffentlichung_|TestTransferConcurrent|TestProcessTransferBatchConcurrent|TestRegisterHumanConcurrent|TestTransferWAL|TestWAL|TestWirtschaftKonto_Kalt' \
             2>&1 | tee race_db.txt
           if grep -qE '^ok .*\(cached\)' race_db.txt; then
             echo "::error title=race::Ergebnis aus dem Test-Cache, die Tests liefen nicht"
