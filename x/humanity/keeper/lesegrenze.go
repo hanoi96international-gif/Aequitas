@@ -16,10 +16,11 @@ import (
 //     Karte dahinter (ipBurst) ist selbst begrenzt. Grosszuegig genug fuer
 //     Website und App (Explorer: /api/status und /api/blocks alle 6 s).
 //  2. kontoNurLesen: ein Konto, das nicht im Speicher steht, wird OHNE Sperre
-//     direkt aus der Datenbank gelesen (cs.db, nie die laufende Transaktion)
-//     und NICHT in den Speicher gelegt. Vorher nahm jede Anfrage fuer eine
-//     unbekannte Adresse bis zu viermal die exklusive Sperre cs.mu, die sich
-//     Blockerzeugung und Nachspielen teilen.
+//     direkt aus der Datenbank gelesen (cs.db, nie die laufende Transaktion),
+//     hoechstens kontoAnsichtFrist lang, und NICHT in den Speicher gelegt.
+//     Vorher nahm jede Anfrage fuer eine unbekannte Adresse bis zu viermal
+//     die exklusive Sperre cs.mu, die sich Blockerzeugung und Nachspielen
+//     teilen.
 //  3. lesbareAdresse: nur 0x + 40 Hex (Gross/Klein egal).
 const lesenJeAbsender = 600
 
@@ -40,10 +41,14 @@ func lesbareAdresse(s string) (string, bool) {
 }
 
 // kontoNurLesen: der Stand eines Kontos, das nicht im Speicher steht, ohne
-// Sperre und ohne es anzulegen. ok=false: nicht in der Datenbank oder nicht
-// lesbar (dann wie "unbekannt" -- reine Anzeige, nie Grundlage einer Buchung).
+// Sperre und ohne es anzulegen. Warten auf eine Verbindung und Abfrage
+// zusammen hoechstens kontoAnsichtFrist lang. ok=false: nicht in der
+// Datenbank oder nicht lesbar, auch nach Ablauf der Frist (dann wie
+// "unbekannt" -- reine Anzeige, nie Grundlage einer Buchung).
 func (cs *ChainState) kontoNurLesen(addr string) (*AccountState, bool) {
-	acc, err := cs.kontoNurLesenCtx(context.Background(), addr)
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	acc, err := cs.kontoNurLesenCtx(ctx, addr)
 	return acc, err == nil && acc != nil
 }
 
