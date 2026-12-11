@@ -251,20 +251,21 @@ func TestRegisterHumanConcurrent_TransaktionOhneFrist_RealDB(t *testing.T) {
 	wieAusDB(t, cs)
 }
 
-// wartetAufSperre: bis ein Vorgang in dieser Datenbank auf eine Sperre wartet
-// (pg_stat_activity), hoechstens 10 s.
-func wartetAufSperre(t *testing.T, cs *ChainState) {
+// wartetAufSperre: bis ein Vorgang auf eine Sperre der Verbindung mit der
+// Prozessnummer pid wartet (pg_blocking_pids), hoechstens 10 s. Vorgaenge,
+// die auf etwas anderes warten, zaehlen nicht.
+func wartetAufSperre(t *testing.T, cs *ChainState, pid int) {
 	t.Helper()
 	for bis := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		var n int
-		if err := cs.db.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n); err != nil {
+		if err := cs.db.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, pid).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n > 0 {
 			return
 		}
 		if time.Now().After(bis) {
-			t.Fatal("Testaufbau: nach 10 s wartet kein Vorgang auf eine Sperre")
+			t.Fatalf("Testaufbau: nach 10 s wartet kein Vorgang auf die Verbindung %d", pid)
 		}
 	}
 }
@@ -290,6 +291,10 @@ func TestRegisterHumanConcurrent_FremdeZeileFestgeschrieben_RealDB(t *testing.T)
 	if _, err := fremd.Exec(`INSERT INTO chain_accounts (address, balance, is_human, version) VALUES ($1, 50, false, 1)`, addr); err != nil {
 		t.Fatal(err)
 	}
+	var fremdPID int
+	if err := fremd.QueryRow(`SELECT pg_backend_pid()`).Scan(&fremdPID); err != nil {
+		t.Fatal(err)
+	}
 
 	var applied bool
 	fertig := make(chan struct{})
@@ -297,7 +302,7 @@ func TestRegisterHumanConcurrent_FremdeZeileFestgeschrieben_RealDB(t *testing.T)
 		defer close(fertig)
 		applied, err = cs.registerHumanConcurrent(addr, tx)
 	}()
-	wartetAufSperre(t, cs) // der Weg sah keine Zeile und wartet auf die fremde
+	wartetAufSperre(t, cs, fremdPID) // der Weg sah keine Zeile und wartet auf die fremde
 	if err := fremd.Commit(); err != nil {
 		t.Fatal(err)
 	}
