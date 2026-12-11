@@ -1,6 +1,9 @@
 package keeper
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -40,13 +43,21 @@ func lesbareAdresse(s string) (string, bool) {
 // Sperre und ohne es anzulegen. ok=false: nicht in der Datenbank oder nicht
 // lesbar (dann wie "unbekannt" -- reine Anzeige, nie Grundlage einer Buchung).
 func (cs *ChainState) kontoNurLesen(addr string) (*AccountState, bool) {
+	acc, err := cs.kontoNurLesenCtx(context.Background(), addr)
+	return acc, err == nil && acc != nil
+}
+
+// kontoNurLesenCtx liest wie kontoNurLesen, trennt aber "keine Zeile"
+// (nil, nil) von einem Lesefehler (nil, err); ctx begrenzt das Warten auf
+// eine Verbindung und die Abfrage.
+func (cs *ChainState) kontoNurLesenCtx(ctx context.Context, addr string) (*AccountState, error) {
 	if cs.db == nil {
-		return nil, false
+		return nil, nil
 	}
 	acc := &AccountState{Address: addr}
 	var bal, tusd, lp, staffelRest float64
 	var version int64
-	err := cs.db.QueryRow(
+	err := cs.db.QueryRowContext(ctx,
 		`SELECT balance, is_human, tusd_balance, lp_shares,
 		        COALESCE(last_activity_at, 0), COALESCE(version, 1),
 		        COALESCE(faucet_claimed, false),
@@ -58,6 +69,9 @@ func (cs *ChainState) kontoNurLesen(addr string) (*AccountState, bool) {
 	).Scan(&bal, &acc.IsHuman, &tusd, &lp, &acc.LastActivityAt, &version,
 		&acc.FaucetClaimed, &acc.Demurrage14DayWarningShown, &staffelRest, &acc.GrantStagedUntil, &acc.LivenessRenewedAt,
 		&acc.NaechsteNonce, &acc.NaechsteAuftragsNonce, &acc.LebensnachweisAm, &acc.StaffelEinspruchAm)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		// Bewusst NICHT kontoUnlesbarMerken (Pruefung von #515, Befund 2):
 		// dieser Weg ist oeffentlich und mit beliebigen Adressen erreichbar.
@@ -67,14 +81,14 @@ func (cs *ChainState) kontoNurLesen(addr string) (*AccountState, bool) {
 		// kein Block mit neuem Empfaenger). Ein Lesen hier schreibt nie;
 		// jeder Schreibweg laedt vorher ueber ensureAccountLoadedCtx, und
 		// das merkt sich den Fehler selbst.
-		return nil, false
+		return nil, err
 	}
 	acc.Balance = NewDecimal(bal)
 	acc.TUsdBalance = NewDecimal(tusd)
 	acc.LPShares = NewDecimal(lp)
 	acc.GrantStagedRest = NewDecimal(staffelRest)
 	acc.Version = version
-	return acc, true
+	return acc, nil
 }
 
 // demurrageStatusVon: wie GetDemurrageStatus, nur lesend (ohne den

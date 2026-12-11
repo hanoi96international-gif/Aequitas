@@ -15,8 +15,9 @@ import (
 // Ansichten (oeffentliche Abfragen: /api/wirtschaft/konto und die Ansichten
 // von Quanten-W) setzen kein Konto in cs.accounts ein. Ein kaltes Konto --
 // eine Zeile in chain_accounts, aber nicht im Speicher -- lesen sie vor ihrer
-// Sperre mit kontostandVorLesen, ohne cs.mu, und nehmen den Stand unter
-// cs.mu.RLock mit kontostandAnsichtLocked. Eingesetzt wird nur unter
+// Sperre mit kontostandVorLesen (das abgefragte Konto von /api/wirtschaft/konto
+// ganz, mit kontoVorLesen), ohne cs.mu, und nehmen es unter cs.mu.RLock mit
+// kontostandAnsichtLocked (ansichtsKontoLocked). Eingesetzt wird nur unter
 // cs.mu.Lock() (ensureAccountLoadedCtx). Setzte eine Ansicht ohne diese
 // Sperre eine aeltere Zeile ein, waehrend ein Block dasselbe Konto laedt und
 // aendert, stuende danach der alte Stand im Speicher (OFFEN.md, Eintraege zu
@@ -130,9 +131,15 @@ func TestKontostandAnsicht_KaltesKontoNurGelesen_RealDB(t *testing.T) {
 		t.Fatal("die Ansicht hat ein Konto in cs.accounts eingesetzt")
 	}
 
-	// Lesefehler: kommt zurueck, setzt nichts ein und merkt nichts vor.
-	if _, err := cs.kontostandVorLesen(abgebrochen(), kalt); err == nil {
-		t.Fatal("Lesefehler nicht gemeldet")
+	// Lesefehler: kommt mit leerem Ergebnis zurueck (nicht gelesen), setzt
+	// nichts ein und merkt nichts vor. Mit dem leeren Ergebnis gibt es unter
+	// der Sperre fuer das kalte Konto errKontoNichtVorGelesen, keinen Stand 0.
+	fehlVorab, err := cs.kontostandVorLesen(abgebrochen(), kalt)
+	if err == nil || fehlVorab != (kontostandVorab{}) {
+		t.Fatalf("Lesefehler: %+v (%v), erwartet den Fehler und ein leeres Ergebnis", fehlVorab, err)
+	}
+	if _, err := unterSperre(kalt, fehlVorab); !errors.Is(err, errKontoNichtVorGelesen) {
+		t.Fatalf("mit dem Ergebnis des Lesefehlers: %v, erwartet errKontoNichtVorGelesen", err)
 	}
 	if imSpeicher(cs, kalt) || cs.kontoUnlesbar(kalt) {
 		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
@@ -222,6 +229,21 @@ func TestWirtschaftKonto_GruenderinNurWennGebraucht_RealDB(t *testing.T) {
 // unbegrenzt zu warten.
 func TestWirtschaftKonto_VollerPoolSperrtKeinenBlock_RealDB(t *testing.T) {
 	cs, firma, gruenderin := kalteGruenderin(t, 0x5113)
+	ansichtBeiVollemPool(t, cs, func() int {
+		code, _ := wirtschaftKontoFragen(cs, context.Background(), firma)
+		return code
+	})
+	if imSpeicher(cs, gruenderin) || cs.kontoUnlesbar(gruenderin) {
+		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
+	}
+}
+
+// ansichtBeiVollemPool: Der Test haelt die einzige Verbindung des Pools, und
+// frage ruft eine Ansicht, die eine Zeile vorlesen muss. Waehrend sie wartet,
+// bekommt ein Block cs.mu.Lock() binnen 1 s; nach kontoAnsichtFrist gibt sie
+// mit 503 auf, statt unbegrenzt zu warten.
+func ansichtBeiVollemPool(t *testing.T, cs *ChainState, frage func() int) {
+	t.Helper()
 	// Den Pool erschoepfen: hoechstens eine Verbindung, und die haelt der Test.
 	vorher := cs.db.Stats().MaxOpenConnections
 	cs.db.SetMaxOpenConns(1)
@@ -235,10 +257,7 @@ func TestWirtschaftKonto_VollerPoolSperrtKeinenBlock_RealDB(t *testing.T) {
 
 	start := time.Now()
 	fertig := make(chan int, 1)
-	go func() {
-		code, _ := wirtschaftKontoFragen(cs, context.Background(), firma)
-		fertig <- code
-	}()
+	go func() { fertig <- frage() }()
 	// Nach einer Sekunde wartet die Ansicht laengst auf eine Verbindung.
 	time.Sleep(time.Second)
 	gesperrt := make(chan struct{})
@@ -258,9 +277,6 @@ func TestWirtschaftKonto_VollerPoolSperrtKeinenBlock_RealDB(t *testing.T) {
 		freigeben()
 		<-fertig
 		t.Fatalf("die Ansicht wartete laenger als %v auf eine Verbindung", kontoAnsichtFrist+5*time.Second)
-	}
-	if imSpeicher(cs, gruenderin) || cs.kontoUnlesbar(gruenderin) {
-		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
 	}
 }
 
@@ -534,37 +550,11 @@ func TestQuantenWStand_OhneTopfNichtsZwischengespeichert_OhneDB(t *testing.T) {
 // cs.mu. Schreiber unter cs.mu.Lock() aendern beide daneben. Ohne Datenbank,
 // laeuft also im ersten Schritt des Race-Jobs der CI.
 func TestWirtschaftKonto_RechnetUnterSperre_OhneDB(t *testing.T) {
-	ansichtNebenSchreiber := func(t *testing.T, cs *ChainState, adresse string, schreibe func(i int64)) {
-		t.Helper()
-		stop := make(chan struct{})
-		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := int64(1); ; i++ {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				cs.mu.Lock()
-				schreibe(i)
-				cs.mu.Unlock()
-			}
-		}()
-		defer func() { close(stop); wg.Wait() }()
-		for i := 0; i < 200; i++ {
-			if code, _ := wirtschaftKontoFragen(cs, context.Background(), adresse); code != http.StatusOK {
-				t.Fatalf("Antwort %d", code)
-			}
-		}
-	}
-
 	t.Run("Satz des Gleichgewichts", func(t *testing.T) {
 		gleichgewichtAn(t)
 		cs := newTestState()
 		addHuman(cs, wMensch1, 30_000)
-		ansichtNebenSchreiber(t, cs, wMensch1, func(i int64) {
+		wirtschaftAnsichtNebenSchreiber(t, cs, wMensch1, func(i int64) {
 			cs.satzPlan = satzPlan{Stufen: []satzStufe{{Ab: 1, Bp: satzVorgabeBp}}, Zuletzt: i}
 		})
 	})
@@ -575,8 +565,272 @@ func TestWirtschaftKonto_RechnetUnterSperre_OhneDB(t *testing.T) {
 		eroeffne(t, cs, context.Background(), wFirmaA, wMensch1)
 		geben(cs, wFirmaA, 20_000)
 		gruenderin, _ := cs.accounts.Get(wMensch1)
-		ansichtNebenSchreiber(t, cs, wFirmaA, func(i int64) {
+		wirtschaftAnsichtNebenSchreiber(t, cs, wFirmaA, func(i int64) {
 			gruenderin.Balance = NewDecimal(3000 + float64(i%2))
 		})
 	})
+}
+
+// wirtschaftAnsichtNebenSchreiber fragt /api/wirtschaft/konto fuer adresse
+// 200-mal ab, waehrend ein Schreiber unter cs.mu.Lock() schreibe aufruft.
+// Unter -race faellt so jedes Lesen dessen auf, was schreibe aendert, das
+// die Ansicht ohne cs.mu liest.
+func wirtschaftAnsichtNebenSchreiber(t *testing.T, cs *ChainState, adresse string, schreibe func(i int64)) {
+	t.Helper()
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := int64(1); ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			cs.mu.Lock()
+			schreibe(i)
+			cs.mu.Unlock()
+		}
+	}()
+	defer func() { close(stop); wg.Wait() }()
+	for i := 0; i < 200; i++ {
+		if code, _ := wirtschaftKontoFragen(cs, context.Background(), adresse); code != http.StatusOK {
+			t.Fatalf("Antwort %d", code)
+		}
+	}
+}
+
+// kontoVorLesen und ansichtsKontoLocked wie kontostandVorLesen und
+// kontostandAnsichtLocked, mit der ganzen Zeile: Steht das Konto im
+// Speicher, liest kontoVorLesen nichts vor. Unter der Sperre gilt das Konto
+// im Speicher, sonst die vorher gelesene Zeile derselben Adresse, ohne Zeile
+// nil. Ein Lesefehler kommt zurueck; nichts wird eingesetzt oder vorgemerkt.
+func TestKontoAnsicht_KaltesKontoNurGelesen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	warm, kalt, ohne := distTestAddr(0x5131), distTestAddr(0x5132), distTestAddr(0x5133)
+	seedNichtMensch(t, cs, warm, 70)
+	seedConcurrentTestAccount(t, cs, kalt, 123.45, time.Now().Unix())
+	kaltMachen(t, cs, kalt)
+	standImSpeicher(t, cs, warm, 71) // im Speicher gilt 71, die Zeile sagt 70
+
+	unterSperre := func(addr string, v kontoVorab) (*AccountState, error) {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		return cs.ansichtsKontoLocked(addr, v)
+	}
+	vorab := func(ctx context.Context, addr string) kontoVorab {
+		v, err := cs.kontoVorLesen(ctx, addr)
+		if err != nil {
+			t.Fatalf("%s: %v", addr, err)
+		}
+		return v
+	}
+	if acc, err := unterSperre(warm, vorab(context.Background(), warm)); err != nil || acc == nil || acc.Balance != NewDecimal(71) {
+		t.Fatalf("im Speicher: %+v (%v), erwartet Stand 71", acc, err)
+	}
+	// Im Speicher liest kontoVorLesen nichts vor, auch nicht mit einem
+	// Kontext, an dem jede Abfrage scheitern wuerde.
+	if v, err := cs.kontoVorLesen(abgebrochen(), warm); err != nil || v.gelesen || v.acc != nil {
+		t.Fatalf("im Speicher: %+v (%v), erwartet nichts vorgelesen", v, err)
+	}
+	v := vorab(context.Background(), kalt)
+	if acc, err := unterSperre(kalt, v); err != nil || acc == nil || acc.Balance != NewDecimal(123.45) || !acc.IsHuman {
+		t.Fatalf("kalt: %+v (%v), erwartet die Zeile (123,45, Mensch)", acc, err)
+	}
+	if acc, err := unterSperre(ohne, vorab(context.Background(), ohne)); err != nil || acc != nil {
+		t.Fatalf("ohne Zeile: %+v (%v), erwartet nil ohne Fehler", acc, err)
+	}
+	if imSpeicher(cs, kalt) || imSpeicher(cs, ohne) {
+		t.Fatal("die Ansicht hat ein Konto in cs.accounts eingesetzt")
+	}
+
+	// Lesefehler: kommt mit leerem Ergebnis zurueck (nicht gelesen), setzt
+	// nichts ein und merkt nichts vor. Mit dem leeren Ergebnis gibt es unter
+	// der Sperre fuer das kalte Konto errKontoNichtVorGelesen, nicht nil wie
+	// fuer eine Adresse ohne Zeile.
+	fehlVorab, err := cs.kontoVorLesen(abgebrochen(), kalt)
+	if err == nil || fehlVorab != (kontoVorab{}) {
+		t.Fatalf("Lesefehler: %+v (%v), erwartet den Fehler und ein leeres Ergebnis", fehlVorab, err)
+	}
+	if acc, err := unterSperre(kalt, fehlVorab); !errors.Is(err, errKontoNichtVorGelesen) || acc != nil {
+		t.Fatalf("mit dem Ergebnis des Lesefehlers: %+v (%v), erwartet errKontoNichtVorGelesen", acc, err)
+	}
+	if imSpeicher(cs, kalt) || cs.kontoUnlesbar(kalt) {
+		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
+	}
+
+	// Ein Block laedt und aendert das Konto zwischen Vorlesen und Sperre:
+	// Es gilt das Konto im Speicher; die vorher gelesene Zeile ist eine
+	// eigene Kopie und bleibt, wie sie war.
+	func() {
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		cs.ensureAccountLoadedCtx(context.Background(), kalt)
+	}()
+	standImSpeicher(t, cs, kalt, 200)
+	if acc, err := unterSperre(kalt, v); err != nil || acc == nil || acc.Balance != NewDecimal(200) || v.acc.Balance != NewDecimal(123.45) {
+		t.Fatalf("%+v (%v), vorher gelesen %+v: erwartet 200 aus dem Speicher", acc, err, v.acc)
+	}
+
+	// Stand das Konto beim Vorlesen im Speicher und unter der Sperre nicht
+	// mehr, oder gilt die gelesene Zeile einer anderen Adresse, gibt es kein
+	// Konto.
+	v = vorab(context.Background(), warm)
+	kaltMachen(t, cs, warm)
+	for _, v := range []kontoVorab{v, vorab(context.Background(), ohne)} {
+		if acc, err := unterSperre(warm, v); !errors.Is(err, errKontoNichtVorGelesen) || acc != nil {
+			t.Fatalf("vorher gelesen %+v: %+v (%v), erwartet errKontoNichtVorGelesen", v, acc, err)
+		}
+	}
+}
+
+// Die Ansicht /api/wirtschaft/konto zeigt ein kaltes abgefragtes Konto wie
+// eines im Speicher: Art, Guthaben, LP-Wert und Abgabe stimmen ueberein, und
+// das Konto steht danach nicht in cs.accounts. Ist die Zeile nicht zu lesen,
+// antwortet sie mit 503 statt mit Stand 0 und Art "frei". Steht das Konto im
+// Speicher, liest sie nichts vor.
+func TestWirtschaftKonto_KaltesKontoNurGelesen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	wirtschaftAn(t)
+	schnellpfadLeeren(t, cs) // beim Start Geladenes verwerfen
+	t.Cleanup(func() { schnellpfadLeeren(t, cs) })
+	firma, gruenderin, mensch, ohne := distTestAddr(0x5121), distTestAddr(0x5122), distTestAddr(0x5123), distTestAddr(0x5124)
+	seedConcurrentTestAccount(t, cs, gruenderin, 3000, time.Now().Unix())
+	eroeffne(t, cs, context.Background(), firma, gruenderin)
+	seedNichtMensch(t, cs, firma, 20_000)
+	seedConcurrentTestAccount(t, cs, mensch, 4321, time.Now().Unix())
+	func() {
+		// LP-Anteile der Firma, damit auch lp_wert aus der Zeile kommt.
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		cs.pool.ReserveAEQ, cs.pool.TotalLPShares = NewDecimal(1000), NewDecimal(100)
+		acc, _ := cs.accounts.Get(firma)
+		acc.LPShares = NewDecimal(10)
+		if err := cs.saveAccountToDB(acc); err != nil {
+			t.Fatal(err)
+		}
+	}()
+
+	a := &APIServer{state: cs}
+	frage := func(ctx context.Context, addr string) (int, map[string]interface{}) {
+		rec := httptest.NewRecorder()
+		a.handleWirtschaftKonto(rec, httptest.NewRequest(http.MethodGet, "/api/wirtschaft/konto?adresse="+addr, nil).WithContext(ctx))
+		var antwort map[string]interface{}
+		if rec.Code == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), &antwort); err != nil {
+				t.Fatalf("%s: %v", addr, err)
+			}
+		}
+		return rec.Code, antwort
+	}
+	felder := []string{"art", "guthaben", "lp_wert", "abgabe_grundlage", "abgabe_pro_monat_bei_diesem_stand"}
+	for _, f := range []struct {
+		addr, art string
+		guthaben  float64
+	}{{firma, "unternehmen", 20_000}, {mensch, "mensch", 4321}} {
+		code, warm := frage(context.Background(), f.addr)
+		if code != http.StatusOK || warm["art"] != f.art || warm["guthaben"] != f.guthaben {
+			t.Fatalf("%s im Speicher: Antwort %d %v", f.addr, code, warm)
+		}
+		// Im Speicher liest die Ansicht nichts vor: Auch mit einem Kontext,
+		// an dem jede Abfrage scheitern wuerde, antwortet sie wie eben.
+		if code, mitAbbruch := frage(abgebrochen(), f.addr); code != http.StatusOK || mitAbbruch["guthaben"] != f.guthaben {
+			t.Fatalf("%s im Speicher mit abgebrochenem Kontext: Antwort %d %v", f.addr, code, mitAbbruch)
+		}
+		kaltMachen(t, cs, f.addr)
+		code, kalt := frage(context.Background(), f.addr)
+		if code != http.StatusOK {
+			t.Fatalf("%s kalt: Antwort %d", f.addr, code)
+		}
+		for _, k := range felder {
+			if kalt[k] != warm[k] {
+				t.Errorf("%s: %s kalt %v, im Speicher %v", f.addr, k, kalt[k], warm[k])
+			}
+		}
+		if imSpeicher(cs, f.addr) {
+			t.Fatalf("%s: die Ansicht hat das kalte Konto in cs.accounts eingesetzt", f.addr)
+		}
+
+		// Lesefehler: 503, der Zustand bleibt.
+		if code, antwort := frage(abgebrochen(), f.addr); code != http.StatusServiceUnavailable {
+			t.Fatalf("%s mit Lesefehler: Antwort %d %v, erwartet 503", f.addr, code, antwort)
+		}
+		if imSpeicher(cs, f.addr) || cs.kontoUnlesbar(f.addr) {
+			t.Fatalf("%s: ein Lesefehler der Ansicht hat den Zustand geaendert", f.addr)
+		}
+	}
+	// Die Firma haelt 10 von 100 Anteilen an 1000 AEQ: lp_wert 100, auch kalt.
+	if _, kalt := frage(context.Background(), firma); kalt["lp_wert"] != 100.0 {
+		t.Fatalf("lp_wert der kalten Firma %v, erwartet 100", kalt["lp_wert"])
+	}
+
+	// Ohne Zeile: Art "frei", Stand 0, nichts eingesetzt.
+	code, leer := frage(context.Background(), ohne)
+	if code != http.StatusOK || leer["art"] != "frei" || leer["guthaben"] != 0.0 || imSpeicher(cs, ohne) {
+		t.Fatalf("ohne Zeile: Antwort %d %v", code, leer)
+	}
+}
+
+// Missbrauch mit vollem Pool fuer ein kaltes abgefragtes Konto: wie bei der
+// Gruenderin (ansichtBeiVollemPool).
+func TestWirtschaftKonto_KaltesKontoVollerPoolSperrtKeinenBlock_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	kalt := distTestAddr(0x5125)
+	seedNichtMensch(t, cs, kalt, 5)
+	kaltMachen(t, cs, kalt)
+	ansichtBeiVollemPool(t, cs, func() int {
+		code, _ := wirtschaftKontoFragen(cs, context.Background(), kalt)
+		return code
+	})
+	if imSpeicher(cs, kalt) || cs.kontoUnlesbar(kalt) {
+		t.Fatal("ein Lesefehler der Ansicht hat den Zustand geaendert")
+	}
+}
+
+// Unter -race: Auch fuer ein kaltes Konto rechnet die Ansicht unter
+// cs.mu.RLock; ein Schreiber unter cs.mu.Lock() aendert daneben den Pool, aus
+// dem lp_wert kommt. Braucht die Datenbank, laeuft also im zweiten Schritt
+// des Race-Jobs der CI.
+func TestWirtschaftKonto_KaltRechnetUnterSperre_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	kalt := distTestAddr(0x5126)
+	seedNichtMensch(t, cs, kalt, 500)
+	kaltMachen(t, cs, kalt)
+	wirtschaftAnsichtNebenSchreiber(t, cs, kalt, func(i int64) {
+		cs.pool.TotalLPShares = NewDecimal(float64(100 + i%2))
+	})
+	if imSpeicher(cs, kalt) {
+		t.Fatal("die Ansicht hat das kalte Konto in cs.accounts eingesetzt")
+	}
+}
+
+// kontoNurLesenCtx trennt "keine Zeile" (nil, nil) von einem Lesefehler
+// (nil, err). kontoNurLesen (readAccount, GetDemurrageStatus) meldet wie
+// vorher ok nur mit gelesener Zeile. Keiner von beiden setzt ein Konto ein
+// oder merkt einen Fehler vor.
+func TestKontoNurLesen_OkNurMitZeile_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	da, ohne := distTestAddr(0x5127), distTestAddr(0x5128)
+	seedNichtMensch(t, cs, da, 42)
+	kaltMachen(t, cs, da)
+
+	if acc, err := cs.kontoNurLesenCtx(context.Background(), da); err != nil || acc == nil || acc.Balance != NewDecimal(42) {
+		t.Fatalf("mit Zeile: %+v (%v)", acc, err)
+	}
+	if acc, err := cs.kontoNurLesenCtx(context.Background(), ohne); err != nil || acc != nil {
+		t.Fatalf("ohne Zeile: %+v (%v), erwartet nil ohne Fehler", acc, err)
+	}
+	if acc, err := cs.kontoNurLesenCtx(abgebrochen(), da); err == nil || acc != nil {
+		t.Fatalf("Lesefehler: %+v (%v), erwartet nil mit Fehler", acc, err)
+	}
+	if acc, ok := cs.kontoNurLesen(da); !ok || acc.Balance != NewDecimal(42) {
+		t.Fatalf("kontoNurLesen mit Zeile: %+v %v", acc, ok)
+	}
+	if acc, ok := cs.kontoNurLesen(ohne); ok || acc != nil {
+		t.Fatalf("kontoNurLesen ohne Zeile: %+v %v", acc, ok)
+	}
+	if imSpeicher(cs, da) || imSpeicher(cs, ohne) || cs.kontoUnlesbar(da) {
+		t.Fatal("ein Lesen hat den Zustand geaendert")
+	}
 }
