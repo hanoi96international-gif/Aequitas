@@ -512,7 +512,9 @@ jobs:
       # vor der Sperre liest, neben laufenden Bloecken (vorab_lesen_test.go,
       # TestQuantenWVorabKonten_...; den alten Fehler zeigt
       # TestQuantenWVorabKonten_NebenBloecken_RealDB sicher nur hier, unter
-      # -race, ohne -race nur zufaellig). Rot, wenn go test rot ist (auch bei
+      # -race, ohne -race nur zufaellig), ebenso die Pruefung des Praegers im
+      # Dienst der Validatoren (praeger_tauglich_test.go,
+      # TestQuantenWPraegerTauglich_...). Rot, wenn go test rot ist (auch bei
       # einem gemeldeten Wettlauf), wenn das Ergebnis aus dem Test-Cache kam,
       # wenn kein Test lief oder wenn sich einer uebersprang.
       - name: Schnellpfade unter -race mit Datenbank
@@ -527,7 +529,7 @@ jobs:
             psql "$ADMIN_URL" -c "CREATE DATABASE ${d};" >/dev/null
           done
           go test -race -count=1 -timeout 20m -v ./x/humanity/keeper/ \
-            -run 'TestKontoVeroeffentlichung_|TestTransferConcurrent|TestProcessTransferBatchConcurrent|TestRegisterHumanConcurrent|TestTransferWAL|TestWAL|TestWirtschaftKonto_Kalt|TestQuantenWVorabKonten_' \
+            -run 'TestKontoVeroeffentlichung_|TestTransferConcurrent|TestProcessTransferBatchConcurrent|TestRegisterHumanConcurrent|TestTransferWAL|TestWAL|TestWirtschaftKonto_Kalt|TestQuantenWVorabKonten_|TestQuantenWPraegerTauglich_' \
             2>&1 | tee race_db.txt
           if grep -qE '^ok .*\(cached\)' race_db.txt; then
             echo "::error title=race::Ergebnis aus dem Test-Cache, die Tests liefen nicht"

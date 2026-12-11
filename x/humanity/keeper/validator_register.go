@@ -434,12 +434,40 @@ func (cs *ChainState) validatorZuSignieradresseCtx(ctx context.Context, signing 
 	if cs.db == nil {
 		return "", nil
 	}
-	rows, err := cs.dbExecCtx(ctx).Query(
-		`SELECT operator_wallet FROM validator_register WHERE signing_address = $1 AND NOT ueberholt
-		 ORDER BY operator_wallet LIMIT 2`, strings.ToLower(signing))
+	rows, err := cs.dbExecCtx(ctx).Query(validatorZuSignieradresseSQL, strings.ToLower(signing))
 	if err != nil {
 		return "", err
 	}
+	return validatorBetreiberAusZeilen(rows)
+}
+
+// validatorZuSignieradresseVorLesen: wie validatorZuSignieradresseCtx, fuer
+// Aufrufer ohne cs.mu (quantenWPraegerTauglich). Es liest nur ueber den Pool
+// (cs.db), nie ueber dbExecCtx: dbExecCtx liest das Feld cs.activeTx, das ein
+// Block unter cs.mu setzt und leert. Warten auf eine Verbindung und Abfrage
+// zusammen hoechstens kontoAnsichtFrist lang. Fehler = nicht lesbar.
+func (cs *ChainState) validatorZuSignieradresseVorLesen(signing string) (string, error) {
+	if cs.db == nil {
+		return "", nil
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	rows, err := cs.db.QueryContext(ctx, validatorZuSignieradresseSQL, strings.ToLower(signing))
+	if err != nil {
+		return "", err
+	}
+	return validatorBetreiberAusZeilen(rows)
+}
+
+// validatorZuSignieradresseSQL: die nicht ueberholten Bindungen an eine
+// Signieradresse, hoechstens zwei.
+const validatorZuSignieradresseSQL = `SELECT operator_wallet FROM validator_register WHERE signing_address = $1 AND NOT ueberholt
+		 ORDER BY operator_wallet LIMIT 2`
+
+// validatorBetreiberAusZeilen liest die Zeilen von
+// validatorZuSignieradresseSQL und schliesst rows: der Betreiber, "" bei
+// keiner oder zwei Bindungen (umstritten).
+func validatorBetreiberAusZeilen(rows *sql.Rows) (string, error) {
 	defer rows.Close()
 	var betreiber []string
 	for rows.Next() {
