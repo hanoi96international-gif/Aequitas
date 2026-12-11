@@ -134,7 +134,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
 - Toten Code und Umbauten nachweisen: Syntaxbaum ohne Kommentare vergleichen (`go/parser` mit
-  Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.4`.
+  Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.5`.
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,
   `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`). Mit Datenbank,
   `-race`, Gruppen wie `db-tests`, übersprungene Tests: `docs/GO_TESTS.md`.
