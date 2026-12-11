@@ -51,7 +51,7 @@ Physik geschützt“ oder „Quanten-Bargeld“, solange die Stufe das nicht tr�
 
 ## 3. Kapazität: warum 16, und wie es mehr werden
 
-### 3.1 Die Grenzen heute (Code auf `main`, `68ca8fe`)
+### 3.1 Die Grenzen heute (Code auf `main`, `3e330a3`; die Quanten-Dateien seit `68ca8fe` unverändert)
 
 | Grenze | Wert | Ort |
 |---|---|---|
@@ -60,17 +60,17 @@ Physik geschützt“ oder „Quanten-Bargeld“, solange die Stufe das nicht tr�
 | Stellen je Token | bis 16.384 | `quantenWNMax`, `quanten_w.go` |
 | offene Bestellungen | 32, eine je Ausgeber, 2 Tage gültig | `quantenSBestellHoechstens`, `quanten_s_bestellung.go` |
 | Messen beim Validator | Standard 8 Abschnitte am Tag (höchstens 64) | `QS_JE_TAG`, `deploy/validator/quanten-einrichten.sh` |
-| Token je App | 1 | `neu` in `lib/quantenSInhaberin.ts` (App) |
+| Token je App | 1 | `neuMit` (aus `neu` und `neuWegB`) in `lib/quantenSInhaberin.ts` (App) |
 | Rechenzeit | 10 Minuten je IBM-Konto in 28 Tagen, geschätzt ~10 s je Auftrag (nicht gemessen) | `UEBERGANG.md`, `DEZENTRAL.md` |
 
 ### 3.2 Warum gerade 16
 
 Das Register (Noten, Token, Tote, Bestellungen, Präparatoren, Lose, Pfänder) ist **ein**
 Zustand. Bei jeder Änderung kodiert der Knoten es **ganz** neu als JSON und hasht es
-(`neuerQuantenWStand`; der Hash ist der Teil `|quantenw:` der StateRoot). Beim Start, aus einem
-Snapshot und beim Resync prüft `quantenWRegisterLesen` es ganz. Seit dem 16.11. stehen die
-Einträge zwar je Zeile in der Datenbank (`quanten_w_tabelle.go`). Das spart aber nur das
-Schreiben, nicht das Kodieren und Hashen.
+(`quantenWSetzenLocked` kodiert, `neuerQuantenWStand` hasht; der Hash ist der Teil `|quantenw:`
+der StateRoot). Beim Start, aus einem Snapshot und beim Resync prüft `quantenWRegisterLesen` es
+ganz. Seit dem 16.11. stehen die Einträge zwar je Zeile in der Datenbank
+(`quanten_w_tabelle.go`). Das spart aber nur das Schreiben, nicht das Kodieren und Hashen.
 
 Die Kosten jeder Token-Transaktion wachsen also mit der Größe des ganzen Registers. 16 Token zu
 je bis ~104 KB sind bis ~1,7 MB je Transaktion, dazu die Noten. 1000 Token wären bis ~100 MB je
@@ -82,9 +82,9 @@ Grenze der Physik.
 1. **Wurzel je Eintrag** (Kern, mit Stichtag): Jeder Eintrag wird für sich kodiert und gehasht.
    Der Teil der StateRoot wird ein Hash über die sortierte Liste der Paare (K, Hash des
    Eintrags) oder ein Merkle-Baum darüber. Eine Transaktion kodiert nur den geänderten Eintrag
-   neu. Bei 10.000 Token sind das je Transaktion ~640 KB Hash-Eingabe (Liste), mit Merkle-Baum
-   nur log₂(10.000) ≈ 14 Hashes. Bis zum Stichtag gilt die alte Wurzel, ab ihm die neue, auf
-   allen Knoten bei derselben Höhe.
+   neu. Bei 10.000 Token sind das je Transaktion ~640 KB Hash-Eingabe (Liste, 64 Byte je Paar:
+   K und Hash je 32 Byte), mit Merkle-Baum nur log₂(10.000) ≈ 14 Hashes. Bis zum Stichtag gilt
+   die alte Wurzel, ab ihm die neue, auf allen Knoten bei derselben Höhe.
 2. **Kleine Einträge** (Kern): Auf der Kette bleibt nur, was später gebraucht wird: K, Inhaberin,
    Stellen, Wert, Stand, Merkle-Wurzeln der Abschnitte. Die offengelegten Stellen einer Anmeldung
    prüft der Knoten, wenn sie kommen. Danach behält er nur das Ergebnis. Ziel: höchstens ~1 KB
