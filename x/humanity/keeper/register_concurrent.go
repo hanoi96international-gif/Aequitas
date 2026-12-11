@@ -6,7 +6,20 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
+
+// schnellpfadVerbindungFrist: so lange wartet registerHumanConcurrent unter
+// cs.mu.RLock auf eine Verbindung aus dem Pool, und so lange wartet ein Block
+// vor cs.mu.Lock() hoechstens auf dieses Holen. Die Transaktion danach hat
+// keine Frist (siehe registerHumanConcurrent); solange sie laeuft, haelt der
+// Weg cs.mu.RLock, und ein Block wartet auch darauf. Ist der Pool voll, nimmt
+// der Weg danach nicht teil, ohne etwas geaendert zu haben; der gesperrte Weg
+// (RegisterHumanAtomic) holt seine Verbindung vor cs.mu.Lock(), nach einem
+// Platz mit Frist (atomar_plaetze.go). Eine Sekunde ist ein Takt der
+// Blockproduktion (BLOCK_TIME_VORGABE); eine freie Verbindung kommt sofort,
+// eine neue zur eigenen Datenbank in Millisekunden.
+const schnellpfadVerbindungFrist = time.Second
 
 // registerHumanConcurrent is SCALING_ARCHITECTURE.md Phase 8's first slice:
 // the same shard-locked, non-blocking-lock treatment transferConcurrent
@@ -34,19 +47,26 @@ import (
 // Unlike Transfer, registration can also target a genuinely COLD address
 // (the common case: a brand-new user's very first chain interaction) --
 // excluding cold addresses the way transferConcurrent does would make this
-// path nearly useless in practice, so this function does its own lightweight
-// Postgres existence check for a cold address instead of unconditionally
-// bailing. That check is a plain read (no cs.accounts shard lock touched),
-// safe to run at any point under cs.mu.RLock() without the Range-before-
-// TryLockAddrs ordering constraint that transferConcurrent's comment on its
-// wealthCapAmountLocked call describes.
+// path nearly useless in practice. Steht die Adresse nicht im Speicher,
+// liest der Weg deshalb in seiner eigenen Transaktion, unter der
+// Shard-Sperre, ob es ihre Zeile in chain_accounts gibt und ob sie ein Mensch
+// ist. Nur ohne Zeile legt er ein neues Konto an; vorher beansprucht er die
+// Adresse mit INSERT ... ON CONFLICT DO NOTHING. Eine Zeile ohne Mensch
+// (Version 0 ueberschriebe sie beim Speichern, saveAccountToDBCtx) laedt der
+// gesperrte Weg (ensureAccountLoadedCtx unter cs.mu.Lock()). Die Verbindung
+// fuer die Transaktion holt der Weg unter cs.mu.RLock hoechstens
+// schnellpfadVerbindungFrist lang; eine andere Abfrage ueber den Pool macht
+// er nicht.
 //
 // Returns (applied, err):
 //   - applied=false: this path was not eligible (would touch a pool address
-//     via the wealth cap, a real DB error while checking cold-address
-//     state) -- the caller MUST fall back to the slow,
-//     cs.mu.Lock()-based RegisterHumanAtomic path. err is always nil in
-//     this case; nothing was attempted.
+//     via the wealth cap, no connection from the pool within
+//     schnellpfadVerbindungFrist, a cold address that has a row and is not
+//     human, a cold address whose row another writer committed after the
+//     check, a real DB error while checking cold-address state) -- the
+//     caller MUST fall back to the slow, cs.mu.Lock()-based
+//     RegisterHumanAtomic path. err is always nil in this case; nothing was
+//     changed.
 //   - applied=true, err!=nil: the fast path genuinely ran and genuinely
 //     failed (already registered, nullifier reused by a different wallet,
 //     a real DB error before the commit) -- a real error for the caller to
@@ -71,25 +91,11 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 
-	// Pre-check: already registered? Fast, lock-free reject either from a
-	// warm account or (for a cold one) a direct, read-only Postgres check --
-	// exactly the fact ensureAccountLoadedCtx would establish for the slow
-	// path, but without that function's cs.accounts.Set (which needs the
-	// shard lock, acquired further down instead).
-	warmAcc, warm := cs.accounts.Get(address)
-	if warm {
-		if warmAcc.IsHuman {
-			return true, errSchonRegistriert
-		}
-	} else {
-		var isHuman bool
-		err := cs.db.QueryRow(`SELECT is_human FROM chain_accounts WHERE lower(address) = $1`, address).Scan(&isHuman)
-		if err != nil && err != sql.ErrNoRows {
-			return false, nil // DB hiccup -- bail to the slow, proven path rather than guess
-		}
-		if err == nil && isHuman {
-			return true, errSchonRegistriert
-		}
+	// Vorpruefung: Ein Konto im Speicher, das schon Mensch ist, weist der Weg
+	// sofort ab, ohne Shard-Sperre und ohne Datenbank. Fuer ein kaltes Konto
+	// fragt er erst in seiner Transaktion (unten).
+	if warmAcc, warm := cs.accounts.Get(address); warm && warmAcc.IsHuman {
+		return true, errSchonRegistriert
 	}
 
 	// Wealth-cap pre-check: Ohne cs.useDB laeuft es mit Range ueber jeden
@@ -100,6 +106,23 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	if hasCapAmt && 1000 > capAmt {
 		return false, nil // the flat 1,000 AEQ grant alone exceeds the cap -> touches a pool address
 	}
+
+	// Die Verbindung fuer die Transaktion, hoechstens
+	// schnellpfadVerbindungFrist lang. Die Frist gilt nur dem Warten auf sie:
+	// Die Transaktion beginnt unten mit context.Background(). Mit einer Frist
+	// ueber die ganze Transaktion (cs.db.BeginTx mit Frist) meldete tx.Commit
+	// nach ihrem Ablauf einen Fehler, ohne COMMIT zu senden, und
+	// commitOderNeustart startete den Knoten neu. conn.Close ist vor der
+	// Shard-Sperre und schnellpfadFenster angemeldet und laeuft deshalb nach
+	// ihnen, wenn die Transaktion beendet ist: Solange sie offen ist, wartete
+	// Close auf sie.
+	vctx, vabbruch := context.WithTimeout(context.Background(), schnellpfadVerbindungFrist)
+	conn, err := cs.db.Conn(vctx)
+	vabbruch()
+	if err != nil {
+		return false, nil
+	}
+	defer conn.Close()
 
 	unlock, ok := cs.accounts.TryLockAddrs(address)
 	if !ok {
@@ -151,7 +174,7 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		return false, nil
 	}
 
-	tx, err := cs.db.Begin()
+	tx, err := conn.BeginTx(context.Background(), nil)
 	if err != nil {
 		return true, fmt.Errorf("could not begin concurrent registration transaction: %w", err)
 	}
@@ -186,6 +209,44 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 			cs.accountSetXORMu.Unlock()
 		}
 		w.schliessen()
+	}
+
+	// Kaltes Konto: Gibt es seine Zeile? Gelesen in der Transaktion, auf
+	// ihrer Verbindung, unter cs.mu.RLock und der Shard-Sperre: Kein Block
+	// und kein anderer Schnellpfad aendert die Zeile bis zum Commit. Ein
+	// Mensch ist schon registriert. Eine Zeile ohne Mensch (oder ein
+	// Lesefehler) geht an den gesperrten Weg: Das neue Konto mit Version 0
+	// ueberschriebe die Zeile (UPSERT in saveAccountToDBCtx) samt Kontostand,
+	// Nonces und Uhren, und das Blatt der alten Zeile bliebe in accountSetXOR.
+	//
+	// Ohne Zeile beansprucht der Weg die Adresse, bevor er schreibt: Das
+	// INSERT ... ON CONFLICT DO NOTHING legt eine Zeile mit den Vorgaben der
+	// Spalten an, die saveAccountToDBCtx danach fuellt (Version 1). Hat ein
+	// Schreiber ohne diese Sperren (etwa ein anderer Prozess an derselben
+	// Datenbank) die Zeile seit dem SELECT festgeschrieben, legt es nichts an,
+	// und der gesperrte Weg uebernimmt. Ist dessen Zeile noch nicht
+	// festgeschrieben, wartet das INSERT auf das Ende seiner Transaktion.
+	if !existed {
+		var mensch bool
+		err := tx.QueryRow(`SELECT is_human FROM chain_accounts WHERE lower(address) = $1`, address).Scan(&mensch)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err == nil && mensch:
+			abortWithRollback()
+			return true, errSchonRegistriert
+		default:
+			abortWithRollback()
+			return false, nil
+		}
+		res, err := tx.Exec(`INSERT INTO chain_accounts (address) VALUES ($1) ON CONFLICT (address) DO NOTHING`, address)
+		var angelegt int64
+		if err == nil {
+			angelegt, err = res.RowsAffected()
+		}
+		if err != nil || angelegt != 1 {
+			abortWithRollback()
+			return false, nil
+		}
 	}
 
 	if err := cs.saveAccountToDBCtx(ctx, &scratch); err != nil {
