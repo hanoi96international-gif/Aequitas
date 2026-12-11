@@ -39,11 +39,11 @@ Neben dem Kern offen (Quantengeld-Sitzung): #770 (Testskripte und Prüfstand; Na
 ## Live
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `7bbb98c` seit 01.12., Go 1.27.4; später Gemergtes nicht ausgerollt, E12), ein Vergleichsdienst,
+  `ddf5b32` (#753) seit 07.12., Go 1.27.4; Neueres nicht ausgerollt, E12), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
-- **Vor dem nächsten Deploy des Knotens** (E9): Seit #723 muss der Knoten seinen Proxy per Name
+- **Schon fällig** (E9; #723 läuft seit dem Deploy vom 07.12.): Der Knoten muss seinen Proxy per Name
   finden (`VERTRAUTER_PROXY`, sonst `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert
   Kern-Dateien (`p2p.go`, `sync_blocks.go`) und wird am 23.12. gemergt: spätestens
@@ -101,9 +101,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 - Stand 11.12.: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc` in allen
   vier Repos (davor `session_01HGZJWV8L22uBCBj84eA1e2`, seit 10.12. „not found“).
-- **Offen:** App #177 (übernimmt #176), vierte Nachprüfung. Danach je ein App-PR: Schritt 4
-  (`552aa8a`, `b3a1e45`), Befund 09.12. (`b530f7f`, `6022f15`, `705b586`), Testbefund 11.12.
-  (`95fa578`; alle im App-Zweig per Merge `-s ours` gesichert). Gemergt: #775, #776, App #175.
+- **Offen:** App #178 (Schritt 4), in Prüfung. Danach je ein App-PR: Befund 09.12. (`b530f7f`,
+  `6022f15`, `705b586`), Testbefund 11.12. (`95fa578`; im App-Zweig per Merge `-s ours` gesichert),
+  im Haupt-Repo der Deploy-Fix (`OFFEN.md`, neu 11.12.). Gemergt: #775, #776, App #175, App #177.
   Plan: `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8 bis F11, E10 bis E12.
 
 ## Angehalten (nicht weiterbauen)
