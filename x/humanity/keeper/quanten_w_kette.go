@@ -1648,6 +1648,15 @@ func (cs *ChainState) quantenWNoteAnsicht(ctx context.Context, k string) (map[st
 	}
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
+	return cs.quantenWNoteAnsichtLocked(k, topfVorab)
+}
+
+// quantenWNoteAnsichtLocked: der Teil von quantenWNoteAnsicht unter der
+// Sperre. Der Aufrufer haelt cs.mu, zum Lesen genuegt. Note und Token nehmen
+// den Stand des Topfs aus quantenWMikroAnsichtLocked (cs.accounts, sonst
+// topfVorab); fehlt er, kommt der Fehler zurueck statt eines Werts mit Topf 0.
+// S3, beendete und unbekannte k brauchen den Topf nicht.
+func (cs *ChainState) quantenWNoteAnsichtLocked(k string, topfVorab kontostandVorab) (map[string]interface{}, error) {
 	reg := cs.quantenWJetzt()
 	if e := reg.Noten[k]; e != nil {
 		topf, err := cs.quantenWMikroAnsichtLocked(quantenWTopfAddr, topfVorab)

@@ -352,10 +352,14 @@ func TestQuantenWAnsichten_KalterTopfNurGelesen_RealDB(t *testing.T) {
 	}
 
 	// Ohne Note und Token braucht die Ansicht den Topf nicht und liest nichts
-	// vor: Auch mit einem Lesefehler gibt es 404 (unbekannt) und 200 (beendet).
-	kTot := strings.Repeat("c3", 32)
-	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{Tote: map[string]int64{kTot: 1}}, ""))
-	for k, will := range map[string]int{strings.Repeat("d4", 32): http.StatusNotFound, kTot: http.StatusOK} {
+	// vor: Auch mit einem Lesefehler gibt es 404 (unbekannt) und 200 (S3,
+	// beendet).
+	kTot, kS3 := strings.Repeat("c3", 32), strings.Repeat("e5", 32)
+	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
+		Tote: map[string]int64{kTot: 1},
+		S3:   map[string]*quantenS3Vormerkung{kS3: {}},
+	}, ""))
+	for k, will := range map[string]int{strings.Repeat("d4", 32): http.StatusNotFound, kTot: http.StatusOK, kS3: http.StatusOK} {
 		rec = httptest.NewRecorder()
 		a.handleQuantenWNote(rec, httptest.NewRequest(http.MethodGet, "/api/quanten-w/note?k="+k, nil).WithContext(abgebrochen()))
 		if rec.Code != will {
@@ -456,6 +460,72 @@ func TestQuantenWMikroAnsicht_WieImBlock_OhneDB(t *testing.T) {
 				t.Errorf("Stand %v, weder im Speicher noch vorher gelesen: %d (%v), erwartet errKontoNichtVorGelesen", stand, ohne, err)
 			}
 		}()
+	}
+}
+
+// Ohne Datenbank: Steht der Topf unter der Sperre nicht im Speicher und
+// wurde er nicht vorgelesen, geben Note und Token den Fehler, statt mit Topf 0
+// zu rechnen; mit vorgelesenem Stand rechnen beide mit ihm. S3, beendete und
+// unbekannte k brauchen den Topf nicht und geben keinen Fehler.
+func TestQuantenWMikroAnsicht_NoteUndTokenOhneTopf_OhneDB(t *testing.T) {
+	cs := newTestState()
+	if imSpeicher(cs, quantenWTopfAddr) {
+		t.Fatal("Voraussetzung: Der Topf steht nicht im Speicher")
+	}
+	kNote, kToken, kS3, kTot := strings.Repeat("a1", 32), strings.Repeat("b2", 32), strings.Repeat("e5", 32), strings.Repeat("c3", 32)
+	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
+		Noten: map[string]*quantenWEintrag{kNote: {note: &quantenWNote{}, Anteile: 1}},
+		Token: map[string]*quantenWSEintrag{kToken: {token: &quantenSToken{}, Anteile: 1}},
+		S3:    map[string]*quantenS3Vormerkung{kS3: {}},
+		Tote:  map[string]int64{kTot: 1},
+	}, ""))
+	ansicht := func(k string, v kontostandVorab) (map[string]interface{}, error) {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		return cs.quantenWNoteAnsichtLocked(k, v)
+	}
+	vorher := kontostandVorab{addr: quantenWTopfAddr, stand: NewDecimal(77), gelesen: true}
+	for _, k := range []string{kNote, kToken} {
+		if v, err := ansicht(k, kontostandVorab{}); !errors.Is(err, errKontoNichtVorGelesen) || v != nil {
+			t.Errorf("%s ohne Topf: %v (%v), erwartet errKontoNichtVorGelesen", k, v, err)
+		}
+		// Ein Anteil von zweien an 77 AEQ, in Mikro-AEQ.
+		if v, err := ansicht(k, vorher); err != nil || v["wert_mikro"] != int64(38_500_000) {
+			t.Errorf("%s mit vorgelesenem Topf: %v (%v), erwartet wert_mikro 38500000", k, v, err)
+		}
+	}
+	for _, k := range []string{kS3, kTot} {
+		if v, err := ansicht(k, kontostandVorab{}); err != nil || v == nil {
+			t.Errorf("%s ohne Topf: %v (%v), erwartet eine Ansicht", k, v, err)
+		}
+	}
+	if v, err := ansicht(strings.Repeat("d4", 32), kontostandVorab{}); err != nil || v != nil {
+		t.Errorf("unbekannt: %v (%v), erwartet nil ohne Fehler", v, err)
+	}
+}
+
+// Ohne Datenbank: Fehlt unter der Sperre der Stand des Topfs, gibt
+// quantenWStandRechnen nil statt einer Antwort mit Topf 0, und
+// quantenWStandMitVorab speichert nichts: Fuer eine Anfrage, deren Zeit in
+// die Frische der letzten Antwort faellt, gilt diese weiter.
+func TestQuantenWStand_OhneTopfNichtsZwischengespeichert_OhneDB(t *testing.T) {
+	cs := newTestState()
+	if imSpeicher(cs, quantenWTopfAddr) {
+		t.Fatal("Voraussetzung: Der Topf steht nicht im Speicher")
+	}
+	t0 := time.Unix(1_900_000_000, 0)
+	a0 := cs.quantenWStandMitVorab(t0, kontostandVorab{addr: quantenWTopfAddr, stand: NewDecimal(77), gelesen: true})
+	if a0 == nil || a0.TopfMikro != 77_000_000 {
+		t.Fatalf("mit vorgelesenem Topf: %+v, erwartet TopfMikro 77000000", a0)
+	}
+	if a := cs.quantenWStandRechnen(t0, kontostandVorab{}); a != nil {
+		t.Fatalf("ohne Topf: %+v, erwartet nil", a)
+	}
+	if a := cs.quantenWStandMitVorab(t0.Add(quantenWStandFrische), kontostandVorab{}); a != nil {
+		t.Fatalf("ohne Topf nach der Frische: %+v, erwartet nil", a)
+	}
+	if a := quantenWStandFrisch(cs, t0.Add(time.Second)); a != a0 {
+		t.Fatalf("Zwischenspeicher: %+v, erwartet die letzte Antwort %+v", a, a0)
 	}
 }
 

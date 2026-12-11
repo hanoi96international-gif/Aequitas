@@ -108,7 +108,6 @@ func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostand
 // Block noch andere Anfragen auf. Ist der Topf nicht zu lesen, gibt es nil,
 // und der Zwischenspeicher bleibt, wie er ist.
 func (cs *ChainState) quantenWStand(ctx context.Context, jetzt time.Time) *quantenWStandAntwort {
-	z := &quantenWStandZwischen
 	if a := quantenWStandFrisch(cs, jetzt); a != nil {
 		return a
 	}
@@ -116,6 +115,15 @@ func (cs *ChainState) quantenWStand(ctx context.Context, jetzt time.Time) *quant
 	if err != nil {
 		return nil
 	}
+	return cs.quantenWStandMitVorab(jetzt, topfVorab)
+}
+
+// quantenWStandMitVorab: der Teil von quantenWStand nach dem Vorlesen, unter
+// der Sperre des Zwischenspeichers. Hat eine andere Anfrage ihn inzwischen
+// erneuert, gilt ihre Antwort; sonst rechnet quantenWStandRechnen mit
+// topfVorab. Gespeichert wird nur eine Antwort, nie nil.
+func (cs *ChainState) quantenWStandMitVorab(jetzt time.Time, topfVorab kontostandVorab) *quantenWStandAntwort {
+	z := &quantenWStandZwischen
 	z.Lock()
 	defer z.Unlock()
 	if a := quantenWStandFrischLocked(cs, jetzt); a != nil {
