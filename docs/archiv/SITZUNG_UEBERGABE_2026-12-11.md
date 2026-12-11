@@ -55,3 +55,14 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   lässt ihn von einer neuen Prüfsitzung prüfen. Aus dem Kopf der Übergabe genommen: „davor
   `session_011TNNxAyT2iAxMCKMc2yzTZ` (ihr Zweig `claude/fehlerbehebung-fortsetzen-r18bu6` hält K1
   und K2, Merge `-s ours` `b47af6a6`). Prüfsitzung ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`“.
+- **Neue Kern-Sitzung** (19:43 UTC): Der Betreiber startete `session_014qgGeKy77cUMaUEicfPoNN`
+  („Weiter mit Fehlerbehebung“). Die Sitzung von #783 war zuletzt um 19:04 UTC aktiv (Nachprüfung
+  gepostet, N1 offen) und ist von hier aus „not found“. Auf die Frage, ob sie noch arbeite,
+  antwortete der Betreiber „Nein, übernimm #783 (Empfohlen)“. Übernahme als #785: Merge `-s ours`
+  des Zweigs von #783 (`8ad0a677`), dann die sechs Commits per `git cherry-pick -x`, gleiche
+  `patch-id`; der Baum weicht vom Kopf von #783 nur um #782 ab (Doku). Auf die Frage nach der Größe
+  (Kern 775 Zeilen, mit dem Nachtrag zur Nachprüfung etwa 950) wählte er „Ausnahme, ein PR
+  (Empfohlen)“; der Wortlaut steht in #785. Der Container der Sitzung startete einmal neu, der
+  lokale Stand blieb. Aus dem Kopf der Übergabe genommen: „davor `session_013bRLzGxXeYjsErFMSNS8oQ`
+  (Zweig `claude/wizardly-faraday-qlju7h`, hier per Merge `-s ours` `59f556c2`; frühere: Archiv vom
+  11.12.)“.
