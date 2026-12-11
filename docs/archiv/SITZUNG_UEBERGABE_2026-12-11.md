@@ -41,3 +41,9 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   am Ende der Tabelle von `OFFEN.md` (104), damit sich keine Zeilennummer verschiebt, die die
   andere Sitzung nennt oder ändert (Deploy-Eintrag, Zeile 80). Ihre Abschnitte der Übergabe und
   die Betreiberliste ändert K3 nicht; ein Probe-Merge mit #780 lief ohne Konflikt.
+- **Aus der Übergabe genommen** (17:12 UTC, für die Regel der parallelen Sitzung in der
+  Arbeitsweise; sie bleibt bei 150 Zeilen): „Erledigt aus „1-9 erstmal fixen“: 1, Methodenwerte
+  aus 9, Testbefunde vom 06.12., 2a, 2b, `ProduceBlock`, 9, 5a, `wurzel-wettlauf`, 5b und 5c (#735
+  bis #765), Zeile 37 (#767), Zeile 43 (#769, #771), Zeilen 50 und 51 (K1: #772, #774), Zeile 55
+  (K2: #778)“; der Auftrag „Ja, gilt auch für die 400 Zeilen, alles in einem PR“ (04.12., in der
+  Prüfsitzung von #715; galt nur für #716).
