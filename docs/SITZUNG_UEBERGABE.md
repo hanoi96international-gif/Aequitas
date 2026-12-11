@@ -37,7 +37,7 @@ ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`. Offenes der Quantengeld-Sitzung: nu
 ## Live
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `5cdb9b6` (#777) seit 11.12., 16:47 UTC, Go 1.27.5; Lauf 48080850880, E12), ein Vergleichsdienst,
+  `f58eb85` (#778) seit 11.12., 17:15 UTC, Go 1.27.5; Lauf 48775531467, E12), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
@@ -99,12 +99,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Stand 11.12., 17:00 UTC: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc`.
-  **Offen:** App #179 (Befund 09.12.), Kopf `846864d`, Prüfung bei `session_01WHEW6QhCJSUnyPXc9voUYP`.
-  Danach App-PR Testbefund 11.12. (`95fa578`, im App-Zweig per Merge `-s ours` gesichert), im
-  Haupt-Repo der Deploy-Fix (Plan in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175,
-  #177 und #178. Plan: `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2,
-  F8–F11, E10–E12.
+- Stand 11.12., 17:30 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw`, Zweig `claude/determined-volta-m2t2pw`
+  (übernahm von `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, am Limit abgebrochen). **Offen:** App #180
+  (übernimmt #179, Befund 09.12., mit der Korrektur nach dessen Prüfung). Danach App-PR Testbefund
+  11.12. (`95fa578`, im App-Zweig per Merge `-s ours` gesichert), im Haupt-Repo der Deploy-Fix (Plan
+  in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175, #177, #178. Plan: `UEBERGANG.md` 10.
+  **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10–E12.
 
 ## Angehalten (nicht weiterbauen)
 
