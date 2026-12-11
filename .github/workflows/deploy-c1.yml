@@ -1,8 +1,12 @@
 name: Deploy -- C1 (netcup, Primary)
+# Ein Lauf mit der Ausnahme traegt sie im Namen, damit sie vor der Freigabe
+# zu sehen ist; sonst der uebliche Name (Commit-Nachricht oder Workflow).
+run-name: ${{ inputs.ohne_rueckschritt_schutz == 'ja' && 'Deploy C1 -- OHNE Schutz gegen Rueckschritt (von Hand)' || '' }}
 # Ein Push auf main rollt den Knoten aus:
 #   1. Die volle CI (ci.yml)
-#   2. C1 (188.172.229.121, Primary): bauen, neu starten, pruefen
-#      (antwortet, Hoehe steigt, nimmt_an=true)
+#   2. C1 (188.172.229.121, Primary): genau den Commit dieses Laufs bauen
+#      (SOLL, deploy/deploy-c1.sh), neu starten, pruefen (antwortet, Hoehe
+#      steigt, meldet SOLL, nimmt_an=true)
 # Bis zum 23.10.2026 hiess dieser Workflow deploy-c1-dann-c2.yml und zog
 # danach C2 nach. C2 ist seit dem 03.10.2026 abgeschaltet, seine IP neu
 # vergeben; der C2-Teil ist entfernt. Ein neuer zweiter Server kommt als
@@ -34,6 +38,16 @@ on:
       - 'deploy/rueckrollen-c1.sh'
       - 'deploy/quanten-c1-messverzeichnis.sh'
   workflow_dispatch:
+    inputs:
+      # Nur fuer einen Abbruch "laufender Stand ... keinem Commit auf main
+      # eindeutig zuzuordnen" (deploy-c1.sh). Ein Push kann sie nicht setzen;
+      # SOLL muss dann der Kopf von main sein, alle anderen Pruefungen bleiben.
+      ohne_rueckschritt_schutz:
+        description: "ja: ohne Schutz gegen Rueckschritt (nur nach Abbruch wegen unbekanntem laufendem Stand, nur mit dem Kopf von main)"
+        required: true
+        default: nein
+        type: choice
+        options: [nein, ja]
 permissions:
   contents: read
 concurrency:
@@ -48,6 +62,9 @@ jobs:
 
   c1:
     needs: ci
+    # Nur auf main: Ein Start von Hand auf einem anderen Zweig naehme dessen
+    # Workflow und dessen deploy-c1.sh, ohne die Pruefungen von main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: produktion
     timeout-minutes: 60
@@ -117,35 +134,41 @@ jobs:
         run: bash .github/neustart/pq-stempel-bereit.sh http://$C1:8080
       - name: Bescheinigung PQ bereit (Stichtag nur nach beobachteter gueltiger Registrierung)
         run: bash .github/neustart/bio-pq-bereit.sh http://$C1:8080
-      - name: Schluessel
+      - name: Schluessel und Host-Pruefung
         env:
           KEY: ${{ secrets.CONTABO_SSH_KEY }}
-        run: |
-          set -eu
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s' "$KEY" | perl -0777 -pe 's/\r//g; s/(?:-|\xE2\x80[\x93\x94])+ *(BEGIN|END) OPENSSH PRIVATE KEY *(?:-|\xE2\x80[\x93\x94])+/-----$1 OPENSSH PRIVATE KEY-----/g; unless (/-----BEGIN OPENSSH PRIVATE KEY-----/) { (my $z = $_) =~ s/\s//g; if ($z =~ m|^[A-Za-z0-9+/]+=*$|) { require MIME::Base64; my $d = MIME::Base64::decode_base64($z); if ($d =~ /-----BEGIN OPENSSH PRIVATE KEY-----/) { $_ = $d; } elsif ($d =~ /\Aopenssh-key-v1\x00/) { $_ = qq{-----BEGIN OPENSSH PRIVATE KEY-----\n$z\n-----END OPENSSH PRIVATE KEY-----\n}; } } } s/\s*(-----BEGIN OPENSSH PRIVATE KEY-----)\s*(.*?)\s*(-----END OPENSSH PRIVATE KEY-----)\s*/my ($k, $b, $f) = ($1, $2, $3); $b =~ s|\s||g; $b =~ s|(.{70})|$1\n|g; $b =~ s|\n\z||; "$k\n$b\n$f\n"/se' > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          HOST: 188.172.229.121
           # Host-Schluessel des neuen C1 festgepinnt (ED25519, gelesen am 26.09.2026).
-          ssh-keyscan -t ed25519 $C1 2>/dev/null > ~/.ssh/kh1
-          ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}' | grep -qx 'SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA' || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
-          cat ~/.ssh/kh1 >> ~/.ssh/known_hosts
-      - name: C1 ausrollen
+          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+        run: bash .github/neustart/ssh-einrichten.sh
+      # fern.sh wertet den Lauf nur mit seiner Endmarke als gelungen: Ein
+      # Befehl, der die Standardeingabe liest, kann den Rest des Skripts nicht
+      # unbemerkt verschlucken. Die Ausnahme kommt als Umgebung in den Schritt
+      # und wird hier auf ja oder nein abgebildet, nie als Text eingesetzt.
+      - name: C1 ausrollen (genau der Commit dieses Laufs)
         id: ausrollen
-        run: ssh -o BatchMode=yes -o ServerAliveInterval=30 root@$C1 'bash -s' < deploy/deploy-c1.sh
-      - name: C1 lebt und die Hoehe steigt
+        env:
+          AUSNAHME: ${{ inputs.ohne_rueckschritt_schutz }}
+        run: |
+          if [ "$AUSNAHME" = ja ]; then A=ja; else A=nein; fi
+          bash .github/neustart/fern.sh "$C1" "SOLL=$GITHUB_SHA OHNE_RUECKSCHRITT_SCHUTZ=$A" deploy/deploy-c1.sh
+      - name: C1 lebt, die Hoehe steigt, der Stand ist der dieses Laufs
         id: hoehe
-        run: bash deploy/pruefe-knoten.sh http://$C1:8080
-      # Ruecknahme (Beta-Pruefung, MITTEL): scheitert das Ausrollen oder
-      # steigt die Hoehe nicht, laeuft wieder das Image, das VOR diesem
-      # Deploy lief (deploy-c1.sh merkt es sich als aequitas-node:vorher).
+        run: bash deploy/pruefe-knoten.sh http://$C1:8080 "$GITHUB_SHA"
+      # Ruecknahme (Beta-Pruefung, MITTEL): scheitert das Ausrollen, steigt
+      # die Hoehe nicht oder meldet der Knoten einen anderen Stand, laeuft
+      # wieder das Image, das VOR diesem Deploy lief (deploy-c1.sh merkt es
+      # sich als aequitas-node:vorher, vor jeder seiner Pruefungen; nach einem
+      # Abbruch dort ist das dasselbe Image, das schon laeuft).
       # Der Job bleibt rot -- die Ursache muss trotzdem geklaert werden --,
       # aber die Kette steht nicht still, bis jemand eingreift.
       - name: C1 zurueck auf das vorige Image
         id: zurueck
         if: failure() && (steps.ausrollen.outcome == 'failure' || steps.hoehe.outcome == 'failure')
-        run: ssh -o BatchMode=yes -o ServerAliveInterval=30 root@$C1 'bash -s' < deploy/rueckrollen-c1.sh
+        run: bash .github/neustart/fern.sh "$C1" "" deploy/rueckrollen-c1.sh
       - name: C1 lebt nach der Ruecknahme
         if: failure() && steps.zurueck.outcome == 'success'
         run: |
           bash deploy/pruefe-knoten.sh http://$C1:8080
-          echo "::error::Deploy gescheitert, C1 laeuft wieder auf dem vorigen Image -- Ursache klaeren"
+          echo "::error::Deploy gescheitert, C1 laeuft auf dem Image von vor diesem Lauf -- Ursache klaeren"
 
