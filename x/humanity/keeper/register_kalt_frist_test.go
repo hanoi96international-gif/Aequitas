@@ -138,6 +138,7 @@ func TestRegisterHumanConcurrent_VollerPoolSperrtKeinenBlock_RealDB(t *testing.T
 
 	var applied bool
 	var dauer time.Duration
+	wartendVorher := cs.db.Stats().WaitCount
 	fertig := make(chan struct{})
 	go func() {
 		defer close(fertig)
@@ -145,7 +146,15 @@ func TestRegisterHumanConcurrent_VollerPoolSperrtKeinenBlock_RealDB(t *testing.T
 		applied, err = cs.registerHumanConcurrent(addr, tx)
 		dauer = time.Since(start)
 	}()
-	time.Sleep(200 * time.Millisecond) // der Weg haelt cs.mu.RLock und wartet auf die Verbindung
+	// Warten, bis der Weg auf die Verbindung wartet: WaitCount steigt, sobald
+	// er sich beim Pool einreiht, und cs.mu.RLock haelt er da schon.
+	for bis := time.Now().Add(5 * time.Second); cs.db.Stats().WaitCount == wartendVorher; time.Sleep(time.Millisecond) {
+		if time.Now().After(bis) {
+			freigeben()
+			<-fertig
+			t.Fatalf("Testaufbau: der Weg wartete nach 5 s nicht auf eine Verbindung (applied=%v, err=%v)", applied, err)
+		}
+	}
 	gesperrt := make(chan struct{})
 	go func() { cs.mu.Lock(); cs.mu.Unlock(); close(gesperrt) }()
 	select {
@@ -240,4 +249,68 @@ func TestRegisterHumanConcurrent_TransaktionOhneFrist_RealDB(t *testing.T) {
 		t.Fatalf("Menschen %d, erwartet %d", m2, m+1)
 	}
 	wieAusDB(t, cs)
+}
+
+// wartetAufSperre: bis ein Vorgang in dieser Datenbank auf eine Sperre wartet
+// (pg_stat_activity), hoechstens 10 s.
+func wartetAufSperre(t *testing.T, cs *ChainState) {
+	t.Helper()
+	for bis := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var n int
+		if err := cs.db.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		if time.Now().After(bis) {
+			t.Fatal("Testaufbau: nach 10 s wartet kein Vorgang auf eine Sperre")
+		}
+	}
+}
+
+// Missbrauch (Schreiber ohne cs.mu und Shard-Sperre): Eine fremde
+// Transaktion legt die Zeile der Adresse an, nachdem der Weg gelesen hat,
+// dass es keine gibt, und schreibt sie fest. Ohne Beanspruchung der Adresse
+// ueberschrieb der UPSERT die fremde Zeile (Stand 50 -> 1000, Version 1 ->
+// 2), und ihr Blatt fehlte in accountSetXOR. Jetzt legt das INSERT ... ON
+// CONFLICT DO NOTHING nichts an, der Weg nimmt nicht teil, und die fremde
+// Zeile bleibt, wie sie ist.
+func TestRegisterHumanConcurrent_FremdeZeileFestgeschrieben_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	addr := distTestAddr(0x5204)
+	tx := regKaltTx(addr, 0x5204)
+	code, _ := neustartMerken(t, cs)
+	k, n, m := summen(cs)
+	fremd, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fremd.Rollback()
+	if _, err := fremd.Exec(`INSERT INTO chain_accounts (address, balance, is_human, version) VALUES ($1, 50, false, 1)`, addr); err != nil {
+		t.Fatal(err)
+	}
+
+	var applied bool
+	fertig := make(chan struct{})
+	go func() {
+		defer close(fertig)
+		applied, err = cs.registerHumanConcurrent(addr, tx)
+	}()
+	wartetAufSperre(t, cs) // der Weg sah keine Zeile und wartet auf die fremde
+	if err := fremd.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-fertig:
+	case <-time.After(10 * time.Second):
+		t.Fatal("10 s nach dem Commit der fremden Transaktion nicht fertig")
+	}
+	if applied || err != nil || *code != -1 {
+		t.Fatalf("applied=%v, err=%v, Neustart-Code %d; erwartet false, nil, kein Neustart", applied, err, *code)
+	}
+	if s, mensch, _, version, _ := zeileVon(t, cs, addr); s != 50 || mensch || version != 1 {
+		t.Fatalf("fremde Zeile: Stand %v, Mensch %v, Version %d; erwartet 50, false, 1", s, mensch, version)
+	}
+	nichtsGeschrieben(t, cs, tx, k, n, m)
 }

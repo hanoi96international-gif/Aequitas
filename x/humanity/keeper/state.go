@@ -5182,8 +5182,9 @@ func (cs *ChainState) RegisterHuman(address string) error {
 // e.g. already registered) is final and returned as-is. Only when applied
 // is false (would touch a pool address via the wealth cap, no connection
 // from the pool within schnellpfadVerbindungFrist, a cold address that has
-// a row and is not human, or a real DB error while checking cold-address
-// state) does this fall through to the slow path, unchanged from before
+// a row and is not human, a cold address whose row another writer committed
+// after the check, or a real DB error while checking cold-address state)
+// does this fall through to the slow path, unchanged from before
 // this fast path existed. registerHumanConcurrent self-gates on
 // cs.db == nil, so this is a no-op for no-DB nodes.
 func (cs *ChainState) RegisterHumanAtomic(address string, pendingTx Transaction) error {
