@@ -912,8 +912,14 @@ func (s *EVMRPCServer) getTransactionCount(params []json.RawMessage) (interface{
 	// der Knoten, der annimmt -- ein nur lesender Knoten (C2) kennt dort die
 	// Nonces nicht, die C1 angenommen hat, und schickte einer Wallet, die ihn
 	// ueber ihre Ausweichliste fragt, eine verbrauchte Nonce ("nonce too
-	// low" bei C1). Deshalb der hoehere der beiden Werte.
-	if k := s.state.naechsteNonceVon(addr); k > dbNonce {
+	// low" bei C1). Deshalb der hoehere der beiden Werte. Ist die Zeile des
+	// Kontos nicht zu lesen, ist die Untergrenze unbekannt: keine Antwort, die
+	// zu klein sein kann, und nichts in die Shard (gespeicherteNonce).
+	k, err := s.state.naechsteNonceVonGelesen(addr)
+	if err != nil {
+		return nil, &RPCError{Code: -32603, Message: nonceUnbekannt}
+	}
+	if k > dbNonce {
 		dbNonce = k
 	}
 	// Lock only for the map read/write — brief critical section. Must be the
@@ -1142,6 +1148,11 @@ type precomputedSendTx struct {
 	params  []json.RawMessage
 }
 
+// nonceUnbekannt: die Antwort, wenn die Untergrenze der Nonce (NaechsteNonce
+// der Kette) nicht zu lesen ist (gespeicherteNonce, naechsteNonceVonGelesen).
+// Die Nonce-Shard behaelt dann keinen Wert; die naechste Anfrage liest neu.
+const nonceUnbekannt = "nonce unknown: account state not readable, retry later"
+
 // reserveNoncePerItem is the original one-transaction-at-a-time nonce check
 // and reservation, unchanged in behaviour and still the path for anything the
 // batch pre-pass did not cover: single-transaction requests, non-consecutive
@@ -1159,9 +1170,16 @@ func (s *EVMRPCServer) reserveNoncePerItem(tx *types.Transaction, senderAddr str
 
 	// Populate from DB on first sight to recover correct nonce after restart.
 	// Die Kette ist die Untergrenze: ging ein Nachtrag (nonce_nachtrag.go)
-	// bei einem Absturz verloren, kennt NaechsteNonce den richtigen Wert.
+	// bei einem Absturz verloren, kennt NaechsteNonce den richtigen Wert. Ist
+	// sie nicht zu lesen, bleibt die Shard leer, und die Anfrage scheitert
+	// wiederholbar (nonceUnbekannt).
 	if nonceLock.nonces[senderAddr] == 0 {
-		if n := s.state.gespeicherteNonce(senderAddr); n > 0 {
+		n, err := s.state.gespeicherteNonce(senderAddr)
+		if err != nil {
+			nonceLock.mu.Unlock()
+			return &RPCError{Code: -32603, Message: nonceUnbekannt}
+		}
+		if n > 0 {
 			nonceLock.nonces[senderAddr] = n
 		}
 	}
@@ -1196,7 +1214,14 @@ func (s *EVMRPCServer) reserveNoncePerItem(tx *types.Transaction, senderAddr str
 		return &RPCError{Code: -32603, Message: "nonce reservation failed: " + err.Error()}
 	}
 	if !reserved {
-		dbNonce := s.state.gespeicherteNonce(senderAddr)
+		dbNonce, err := s.state.gespeicherteNonce(senderAddr)
+		if err != nil {
+			// Der Wert der Shard galt nicht, der richtige ist unbekannt:
+			// vergessen, die naechste Anfrage liest neu.
+			delete(nonceLock.nonces, senderAddr)
+			nonceLock.mu.Unlock()
+			return &RPCError{Code: -32603, Message: nonceUnbekannt}
+		}
 		nonceLock.nonces[senderAddr] = dbNonce
 		nonceLock.mu.Unlock()
 		return &RPCError{Code: -32603, Message: fmt.Sprintf("nonce already reserved: tx=%d expected=%d", txNonce, dbNonce)}

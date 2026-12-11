@@ -131,8 +131,8 @@ func TestNonceNachtrag_SynchronNachSchnell_RealDB(t *testing.T) {
 	cs.mu.Lock()
 	cs.accounts.Set(addr, &AccountState{Address: addr, NaechsteNonce: 9})
 	cs.mu.Unlock()
-	if got := cs.gespeicherteNonce(addr); got != 9 {
-		t.Fatalf("gespeicherteNonce %d statt 9", got)
+	if got, err := cs.gespeicherteNonce(addr); err != nil || got != 9 {
+		t.Fatalf("gespeicherteNonce %d (%v) statt 9", got, err)
 	}
 	if ok, err := cs.ReserveNonce(addr, 9, 10); err != nil || !ok {
 		t.Fatalf("Compare-and-swap nach Ketten-Nachtrag: ok=%v err=%v", ok, err)

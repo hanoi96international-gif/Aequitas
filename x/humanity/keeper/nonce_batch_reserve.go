@@ -142,7 +142,13 @@ func (s *EVMRPCServer) reserveOneSenderRun(sender string, items []*precomputedSe
 	defer lock.mu.Unlock()
 
 	if lock.nonces[sender] == 0 {
-		if n := s.state.gespeicherteNonce(sender); n > 0 {
+		n, err := s.state.gespeicherteNonce(sender)
+		if err != nil {
+			// Untergrenze unbekannt: nichts in die Shard und nichts markieren;
+			// der Weg je Transaktion liest neu und antwortet selbst.
+			return
+		}
+		if n > 0 {
 			lock.nonces[sender] = n
 		}
 	}

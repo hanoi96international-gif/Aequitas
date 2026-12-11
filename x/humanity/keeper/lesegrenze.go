@@ -18,6 +18,7 @@ import (
 //  2. kontoNurLesen: ein Konto, das nicht im Speicher steht, wird OHNE Sperre
 //     direkt aus der Datenbank gelesen (cs.db, nie die laufende Transaktion),
 //     hoechstens kontoAnsichtFrist lang, und NICHT in den Speicher gelegt.
+//     Ist die Zeile nicht zu lesen, ist das Konto unbekannt, nicht leer.
 //     Vorher nahm jede Anfrage fuer eine unbekannte Adresse bis zu viermal
 //     die exklusive Sperre cs.mu, die sich Blockerzeugung und Nachspielen
 //     teilen.
@@ -43,8 +44,13 @@ func lesbareAdresse(s string) (string, bool) {
 // kontoNurLesen: der Stand eines Kontos, das nicht im Speicher steht, ohne
 // Sperre und ohne es anzulegen. Warten auf eine Verbindung und Abfrage
 // zusammen hoechstens kontoAnsichtFrist lang. ok=false: nicht in der
-// Datenbank oder nicht lesbar, auch nach Ablauf der Frist (dann wie
-// "unbekannt" -- reine Anzeige, nie Grundlage einer Buchung).
+// Datenbank oder nicht lesbar, auch nach Ablauf der Frist; der Aufrufer sieht
+// beides gleich, ok=false heisst also "unbekannt". Wer damit entscheidet,
+// behandelt es wie "nein" (weist ab) oder prueft unter der Sperre erneut.
+// Wer "keine Zeile" von "nicht lesbar" trennen muss, liest mit
+// kontoNurLesenCtx oder readAccountGemeldet (die Untergrenze der Nonce in
+// gespeicherteNonce, die Wiederholung der Registrierung in
+// vorEVMIntentAufloesen).
 func (cs *ChainState) kontoNurLesen(addr string) (*AccountState, bool) {
 	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
 	defer abbruch()

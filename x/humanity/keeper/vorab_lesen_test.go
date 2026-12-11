@@ -54,17 +54,15 @@ func vorabRegister(cs *ChainState, konto, n string) []Transaction {
 	}
 }
 
-// Zwischen den beiden Schreibstellen von setActiveTx(nil) ist
-// activeTxOwnerGID schon 0 und cs.activeTx noch die Transaktion des Blocks,
-// schon beendet. Wer dort ueber dbExecCtx liest, bekommt sie: Die Abfrage
-// scheitert, die Wallet des Nullifiers fehlt unter den Konten, und die
-// Annahme weist unter der Sperre mit "wiederholen" ab. quantenWVorabKonten
-// liest ueber den Pool und findet sie.
-func TestQuantenWVorabKonten_FensterVonSetActiveTx_RealDB(t *testing.T) {
-	cs := newConcurrentTransferTestState(t)
-	konto, neu := distTestAddr(0x5311), distTestAddr(0x53a1)
-	txs := vorabRegister(cs, konto, vorabNullifier(t, cs, neu))
-
+// fensterOeffnen stellt das Fenster zwischen den beiden Schreibstellen von
+// setActiveTx(nil) her: activeTxOwnerGID ist schon 0, cs.activeTx noch die
+// Transaktion des Blocks, schon beendet. Es prueft, dass dbExecCtx dort jeder
+// Goroutine diese Transaktion gibt. Mit AEQUITAS_ACTIVETX_STRICT=1 gaebe es
+// den Pool, und ein Leser ueber dbExecCtx waere ebenso gruen wie einer ueber
+// den Pool; der Test bricht dann ab, statt nichts zu pruefen. Das Fenster
+// schliesst t.Cleanup.
+func fensterOeffnen(t *testing.T, cs *ChainState) {
+	t.Helper()
 	beendet, err := cs.db.Begin()
 	if err != nil {
 		t.Fatal(err)
@@ -76,11 +74,28 @@ func TestQuantenWVorabKonten_FensterVonSetActiveTx_RealDB(t *testing.T) {
 	cs.setActiveTx(beendet)
 	cs.activeTxOwnerGID.Store(0) // die erste Schreibstelle von setActiveTx(nil)
 	cs.mu.Unlock()
-	defer func() {
+	t.Cleanup(func() {
 		cs.mu.Lock()
 		cs.setActiveTx(nil)
 		cs.mu.Unlock()
-	}()
+	})
+	if got := cs.dbExecCtx(context.Background()); got != sqlExecutor(beendet) {
+		t.Fatalf("im Fenster gibt dbExecCtx %T statt der beendeten Transaktion (AEQUITAS_ACTIVETX_STRICT=1?): "+
+			"ein Leser ueber dbExecCtx bestuende den Test auch", got)
+	}
+}
+
+// Im Fenster von setActiveTx(nil) (fensterOeffnen) bekommt ein Leser ueber
+// dbExecCtx die beendete Transaktion: Die Abfrage scheitert, die Wallet des
+// Nullifiers fehlt unter den Konten, und die Annahme weist unter der Sperre
+// mit "wiederholen" ab. quantenWVorabKonten liest ueber den Pool und findet
+// sie.
+func TestQuantenWVorabKonten_FensterVonSetActiveTx_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	konto, neu := distTestAddr(0x5311), distTestAddr(0x53a1)
+	txs := vorabRegister(cs, konto, vorabNullifier(t, cs, neu))
+
+	fensterOeffnen(t, cs)
 	for _, tx := range txs {
 		if k := cs.quantenWVorabKonten(&tx); !slices.Contains(k, neu) || !slices.Contains(k, konto) {
 			t.Errorf("%s: Konten %v, erwartet %s (Wallet des Nullifiers) und %s", tx.Type, k, neu, konto)
@@ -90,42 +105,60 @@ func TestQuantenWVorabKonten_FensterVonSetActiveTx_RealDB(t *testing.T) {
 
 var errVorabBlock = errors.New("Block ohne Buchung")
 
-// Neben laufenden Bloecken (runAtomicWithOutbox: cs.mu.Lock(), setActiveTx
-// mit der Transaktion des Blocks, setActiveTx(nil)) findet
-// quantenWVorabKonten die Wallet jedes Mal. Unter -race (CI, Job race) meldet
-// sich kein Wettlauf auf cs.activeTx: Gelesen wird ohne cs.mu, also nur ueber
-// den Pool.
-func TestQuantenWVorabKonten_NebenBloecken_RealDB(t *testing.T) {
-	cs := newConcurrentTransferTestState(t)
-	konto, neu := distTestAddr(0x5321), distTestAddr(0x53b1)
-	txs := vorabRegister(cs, konto, vorabNullifier(t, cs, neu))
-
+// nebenBloecken laesst block in einer eigenen Goroutine immer wieder laufen.
+// lesen ruft es erst, wenn block eine Runde hinter sich hat, und so lange,
+// bis lesen mindestens runden Mal lief und block mindestens bloeckeMin Runden
+// hinter sich hat. Ob sich beide ueberlappen, haengt so nicht am Scheduler.
+// Laeuft binnen 10 s kein Block oder sind es nach einer Minute zu wenige,
+// bricht der Test ab, ebenso bei einem Fehler aus block oder lesen. Zurueck
+// kommt die Zahl der Bloecke.
+func nebenBloecken(t *testing.T, block func() error, lesen func(i int) error, runden int, bloeckeMin int64) int64 {
+	t.Helper()
 	var halt atomic.Bool
 	var bloecke atomic.Int64
+	ersterBlock := make(chan struct{})
 	blockFehler := make(chan error, 1)
 	fertig := make(chan struct{})
 	go func() {
 		defer close(fertig)
 		for !halt.Load() {
-			err := cs.runAtomicWithOutbox(nil, false, func(context.Context) (Transaction, error) {
-				return Transaction{}, errVorabBlock
-			})
-			if !errors.Is(err, errVorabBlock) {
+			if err := block(); err != nil {
 				blockFehler <- err
 				return
 			}
-			bloecke.Add(1)
+			if bloecke.Add(1) == 1 {
+				close(ersterBlock)
+			}
 		}
 	}()
 	anhalten := func() {
 		halt.Store(true)
 		<-fertig
 	}
-	for i := 0; i < 300; i++ {
-		tx := txs[i%len(txs)]
-		if k := cs.quantenWVorabKonten(&tx); !slices.Contains(k, neu) {
+	select {
+	case <-ersterBlock:
+	case err := <-blockFehler:
+		anhalten()
+		t.Fatalf("Block: %v", err)
+	case <-time.After(10 * time.Second):
+		anhalten()
+		t.Fatal("binnen 10 s lief kein Block")
+	}
+	frist := time.Now().Add(time.Minute)
+	for i := 0; i < runden || bloecke.Load() < bloeckeMin; i++ {
+		select {
+		case err := <-blockFehler:
 			anhalten()
-			t.Fatalf("Lauf %d, %s: Konten %v ohne die Wallet des Nullifiers %s", i, tx.Type, k, neu)
+			t.Fatalf("Block: %v", err)
+		default:
+		}
+		if time.Now().After(frist) {
+			anhalten()
+			t.Fatalf("nach einer Minute erst %d Bloecke", bloecke.Load())
+		}
+		if err := lesen(i); err != nil {
+			anhalten()
+			t.Fatalf("Lauf %d: %v", i, err)
 		}
 	}
 	anhalten()
@@ -134,10 +167,40 @@ func TestQuantenWVorabKonten_NebenBloecken_RealDB(t *testing.T) {
 		t.Fatalf("Block: %v", err)
 	default:
 	}
-	if bloecke.Load() == 0 {
-		t.Fatal("kein Block lief nebenher")
-	}
-	t.Logf("%d Bloecke nebenher", bloecke.Load())
+	return bloecke.Load()
+}
+
+// Neben laufenden Bloecken (runAtomicWithOutbox: cs.mu.Lock(), setActiveTx
+// mit der Transaktion des Blocks, setActiveTx(nil)) findet
+// quantenWVorabKonten die Wallet jedes Mal. Gelesen wird erst, wenn ein
+// Block lief, und so lange, bis mindestens 20 liefen (nebenBloecken). Unter
+// -race (CI, Job race) meldet sich kein Wettlauf auf cs.activeTx: Gelesen
+// wird ohne cs.mu, also nur ueber den Pool. Einen Leser ueber dbExecCtx
+// zeigt der Test sicher nur unter -race (Wettlauf auf cs.activeTx); ohne
+// -race nur, wenn ein Lesen in das Fenster von setActiveTx faellt (Panik
+// oder fehlende Wallet). Deshalb steht er im Muster des Race-Schritts in
+// ci.yml.
+func TestQuantenWVorabKonten_NebenBloecken_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	konto, neu := distTestAddr(0x5321), distTestAddr(0x53b1)
+	txs := vorabRegister(cs, konto, vorabNullifier(t, cs, neu))
+
+	bloecke := nebenBloecken(t, func() error {
+		err := cs.runAtomicWithOutbox(nil, false, func(context.Context) (Transaction, error) {
+			return Transaction{}, errVorabBlock
+		})
+		if errors.Is(err, errVorabBlock) {
+			return nil
+		}
+		return err
+	}, func(i int) error {
+		tx := txs[i%len(txs)]
+		if k := cs.quantenWVorabKonten(&tx); !slices.Contains(k, neu) {
+			return fmt.Errorf("%s: Konten %v ohne die Wallet des Nullifiers %s", tx.Type, k, neu)
+		}
+		return nil
+	}, 300, 20)
+	t.Logf("%d Bloecke nebenher", bloecke)
 }
 
 // beiVollemPool: Der Test haelt die einzige Verbindung des Pools, und frage
