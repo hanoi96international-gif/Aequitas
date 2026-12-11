@@ -101,10 +101,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 - Stand 11.12.: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc` in allen
   vier Repos (davor `session_01HGZJWV8L22uBCBj84eA1e2`, seit 10.12. „not found“).
-- **Offen:** App #177 (übernimmt #176), Nachprüfung läuft. Danach je ein App-PR: Schritt 4 (`fa350f8`),
-  Befund 09.12. (beide vorbereitet, im App-Zweig per Merge `-s ours` gesichert), Testbefund 11.12.
-  (`OFFEN.md`). Plan: `UEBERGANG.md` 10. **F11 offen** (A3; Sitzungen: 403). Nur mit dem Betreiber:
-  F1, F2, F8 bis F11, E10, E11. Gemergt: #775 (`2fa29f37`), App #175.
+- **Offen:** App #177 (übernimmt #176), in Nachprüfung. Danach je ein App-PR: Schritt 4 (`552aa8a`,
+  `b3a1e45`), Befund 09.12. (`b530f7f`, `6022f15`, `705b586`; beide im App-Zweig per Merge `-s ours`
+  gesichert), Testbefund 11.12. (`OFFEN.md`). Plan: `UEBERGANG.md` 10. **F11 offen** (A3; Sitzungen:
+  403). Nur mit dem Betreiber: F1, F2, F8 bis F11, E10, E11. Gemergt: #775 (`2fa29f37`), App #175.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -126,10 +126,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - Jeder PR hat den Abschnitt **Sicherheit** (5 Fragen aus AGENTS.md). Zu jeder
   neuen Prüfung ein Missbrauchstest. Gegenprobe durch Mutation: die Regel
   zurückdrehen, dann muss der Test rot werden. Die Mutation muss bauen.
-- Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR behoben und
-  nachgeprüft (05.12.). Lokale Commits, die noch nicht in einen PR gehören, sichert ein Merge
-  `-s ours` im Sitzungszweig (Historie, kein Diff). Sie kommen per `git cherry-pick` in den
-  nächsten PR, nie per `git merge`; einen Zweig mit so einem Merge nur als Squash mergen.
+- Jeder Befund einer Prüfung, auch niedrig oder Hinweis, wird im selben PR behoben und nachgeprüft
+  (05.12.). Lokale Commits, die noch nicht in einen PR gehören, sichert ein Merge `-s ours` im
+  Sitzungszweig (kein Diff). Sie kommen per `git cherry-pick` in den nächsten PR, nie per `git merge`
+  oder `git rebase` (der spielt sie wieder ein); einen Zweig mit so einem Merge nur als Squash mergen.
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
