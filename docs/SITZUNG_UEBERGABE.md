@@ -99,12 +99,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Stand 11.12., 17:30 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw`, Zweig `claude/determined-volta-m2t2pw`
+- Stand 11.12., 18:10 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw`, Zweig `claude/determined-volta-m2t2pw`
   (übernahm von `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, am Limit abgebrochen). **Offen:** App #180
-  (übernimmt #179, Befund 09.12., mit der Korrektur nach dessen Prüfung). Danach App-PR Testbefund
-  11.12. (`95fa578`, im App-Zweig per Merge `-s ours` gesichert), im Haupt-Repo der Deploy-Fix (Plan
-  in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175, #177, #178. Plan: `UEBERGANG.md` 10.
-  **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10–E12.
+  (übernimmt #179, Befund 09.12.; geprüft, Hinweis behoben). Danach App-PR Testbefund 11.12.
+  (`95fa578`, gesichert) mit Version 1.35.2 (75), dann Bau; im Haupt-Repo der Deploy-Fix (lokal
+  fertig; Plan in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175, #177, #178. Plan:
+  `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
