@@ -7616,7 +7616,9 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// sichern. Scheitert das Lesen (nicht nur: Schluessel fehlt), gilt der
 	// Block als abgewiesen, wie bei einem gescheiterten Begin unten: Ohne
 	// gesicherten Wert koennte der Ruecklauf den Schluessel loeschen oder
-	// falsch setzen. Bis hier ist nichts geaendert.
+	// falsch setzen. Bis hier ist nichts geaendert. Der Fehlschlag zaehlt wie
+	// jeder andere (nachspielAusgangMerken): Ein neuer Versuch kommt nach der
+	// Wartezeit (nachspielZurueckgestellt), mit force ohne sie.
 	configBackup := make(map[string]configValueSnapshot, len(stateRootRelevantConfigKeys))
 	for _, key := range stateRootRelevantConfigKeys {
 		value, existed, err := dag.state.getConfigValueExists(key)
