@@ -798,29 +798,55 @@ func quantenWGleicherAuftrag(e *quantenWTresorEintrag, q QuantenWBestaetigenAnfr
 // quanten_s_ausgabe.go). Das Register erlaubt je Mensch EINE Signieradresse:
 // ein Mensch belegt damit hoechstens doppelt so viele offene Plaetze
 // (quantenWOffeneJePraeger), die Gesamtgrenze quantenWOffeneHoechstens bleibt.
-// Register nicht lesbar = nicht tauglich (fail-closed).
+// Der Dienst ruft es ohne cs.mu. Die Konten liest praegerKontoAnsicht, das
+// Register quantenWBetreiberVorLesen: ohne cs.mu nur ueber den Pool und mit
+// Frist; eingesetzt wird kein Konto. Konto oder Register nicht lesbar =
+// nicht tauglich (fail-closed).
 // var: Tests ohne Datenbank setzen ein.
 var quantenWPraegerTauglich = func(cs *ChainState, wallet string) bool {
-	ctx := context.Background()
-	cs.ensureAccountLoadedCtx(ctx, wallet)
-	acc, ok := cs.accounts.Get(wallet)
-	if !ok || acc.Balance.Micro() < quantenMindestDeckungMik {
+	mikro, mensch, ok := cs.praegerKontoAnsicht(wallet)
+	if !ok || mikro < quantenMindestDeckungMik {
 		return false
 	}
-	if acc.IsHuman {
+	if mensch {
 		return true
 	}
-	// Oeffentlicher Eingang: die Abfrage des Registers hat eine feste Frist.
-	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	b, err := quantenWBetreiberVon(cs, rctx, wallet)
+	b, err := quantenWBetreiberVorLesen(cs, wallet)
 	b = strings.ToLower(b)
 	if err != nil || b == "" {
 		return false
 	}
-	cs.ensureAccountLoadedCtx(ctx, b)
-	mensch, ok := cs.accounts.Get(b)
-	return ok && mensch.IsHuman
+	_, betreiberMensch, ok := cs.praegerKontoAnsicht(b)
+	return ok && betreiberMensch
+}
+
+// quantenWBetreiberVorLesen: wie quantenWBetreiberVon, fuer Aufrufer ohne
+// cs.mu (quantenWPraegerTauglich); validatorZuSignieradresseVorLesen liest
+// das Register nur ueber den Pool und mit Frist. var: Tests ohne Datenbank
+// setzen eine Tabelle ein.
+var quantenWBetreiberVorLesen = func(cs *ChainState, signing string) (string, error) {
+	return cs.validatorZuSignieradresseVorLesen(signing)
+}
+
+// praegerKontoAnsicht: Kontostand (Balance) in Mikro-AEQ und Mensch-Merkmal
+// des Kontos addr, fuer quantenWPraegerTauglich. Der Aufrufer haelt cs.mu
+// nicht. Steht das Konto nicht im Speicher, liest kontoVorLesen vorher seine
+// Zeile, ohne cs.mu, ueber den Pool und hoechstens kontoAnsichtFrist lang.
+// Unter cs.mu.RLock gilt dann das Konto in cs.accounts, sonst diese Zeile
+// (ansichtsKontoLocked). Es setzt kein Konto ein und merkt sich keinen
+// Fehler. ok=false ohne Zeile oder wenn die Zeile nicht zu lesen ist.
+func (cs *ChainState) praegerKontoAnsicht(addr string) (mikro int64, mensch, ok bool) {
+	v, err := cs.kontoVorLesen(context.Background(), addr)
+	if err != nil {
+		return 0, false, false
+	}
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	acc, err := cs.ansichtsKontoLocked(addr, v)
+	if err != nil || acc == nil {
+		return 0, false, false
+	}
+	return acc.Balance.Micro(), acc.IsHuman, true
 }
 
 func (d *quantenWDienst) praegerTauglich(wallet string) bool {

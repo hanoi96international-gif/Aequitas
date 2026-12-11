@@ -66,3 +66,16 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   lokale Stand blieb. Aus dem Kopf der Übergabe genommen: „davor `session_013bRLzGxXeYjsErFMSNS8oQ`
   (Zweig `claude/wizardly-faraday-qlju7h`, hier per Merge `-s ours` `59f556c2`; frühere: Archiv vom
   11.12.)“.
+- **#785 gemergt** (21:04 UTC, `5109d4e3`, Kern, OFFEN Zeilen 53 und 56). Prüfsitzung
+  `session_014qgGeJJSf2K5GXRECsQwRg`: Prüfung am Kopf `33121a4c` „Mergen: ja“ mit B1 (niedrig, ein
+  Test auf derselben Datenbank nicht wiederholbar) und B2 (Hinweis, Wartezeit des Vorlaufs in
+  Zeile 104), beide im PR behoben; Nachprüfung am Kopf `ba4e6d36` „Mergen: ja“, ohne Befunde. Der
+  Betreiber schrieb „Mergen“; gemergt nach grüner, fertiger CI (16 von 16), Baum gleich dem
+  geprüften Kopf. Aus der Übergabe genommen: „**K3** (#785, übernimmt #783 und #781; 53 und 56):
+  `quantenWAnnehmen` las vor der Sperre über `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`;
+  `kontoNurLesen` wartete ohne Frist. Fix mit `nullifierInhaberVorLesen` (nur Pool, mit Frist)“
+  und „hier per Merge `-s ours` `8ad0a677`“.
+- **K4 vor dem PR geprüft** (20:55 UTC): Solange #785 offen war, durfte kein zweiter PR über den
+  Sitzungszweig auf. Die Prüfsitzung prüfte deshalb den Commit `6fe0776b` (gesichert per Merge
+  `-s ours` `ba4e6d36`). B1 (mittel): Die Test-Welten ersetzten nur `quantenWBetreiberVon`, 44
+  Zeilen `--- FAIL`; behoben in `41b01e4f`. Beide kamen per Cherry-Pick in #786 (gleiche `patch-id`).

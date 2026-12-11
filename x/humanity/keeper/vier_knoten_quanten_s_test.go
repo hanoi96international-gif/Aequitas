@@ -354,12 +354,12 @@ func qsVierKnotenModusPfand(t *testing.T, ausfall, abschnitte, rollen, pfand boo
 	if pfand {
 		quantenSPfaenderAbOverride.Store(nowUnix() - 60)
 	}
-	altBetreiber := quantenWBetreiberVon
+	altBetreiber, altVorLesen := quantenWBetreiberVon, quantenWBetreiberVorLesen
 	t.Cleanup(func() {
 		quantenWAbOverride.Store(0)
 		quantenWKNoteOverride.Store(0)
 		quantenSPfaenderAbOverride.Store(0)
-		quantenWBetreiberVon = altBetreiber
+		quantenWBetreiberVon, quantenWBetreiberVorLesen = altBetreiber, altVorLesen
 	})
 
 	netz := neuesVierKnotenNetz(t)
@@ -371,6 +371,11 @@ func qsVierKnotenModusPfand(t *testing.T, ausfall, abschnitte, rollen, pfand boo
 	}
 	quantenWBetreiberVon = func(_ *ChainState, _ context.Context, signing string) (string, error) {
 		return betreiber[strings.ToLower(signing)], nil
+	}
+	// Der Dienst der Validatoren (quantenWPraegerTauglich) liest das Register
+	// ueber quantenWBetreiberVorLesen: dieselbe Tabelle.
+	quantenWBetreiberVorLesen = func(cs *ChainState, signing string) (string, error) {
+		return quantenWBetreiberVon(cs, context.Background(), signing)
 	}
 	ausgeber := netz.sender[4]
 
