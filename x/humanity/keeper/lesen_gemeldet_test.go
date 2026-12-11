@@ -328,6 +328,14 @@ func TestNonceUntergrenze_BuendelLiestEinmal_RealDB(t *testing.T) {
 	if srv.nonceShardFor(kalt) == srv.nonceShardFor(bekannt) {
 		t.Fatal("beide Absender in derselben Shard")
 	}
+	// Ohne Zeilen in evm_nonces anfangen: Ein frueherer Lauf auf derselben
+	// Datenbank hinterliess dort fuer kalt 12, gespeicherteNonce gaebe dann
+	// 12 statt 9.
+	for _, a := range []string{kalt, bekannt} {
+		if _, err := cs.db.Exec(`DELETE FROM evm_nonces WHERE address = $1`, a); err != nil {
+			t.Fatal(err)
+		}
+	}
 	kaltesKonto(t, cs, kalt, 9)
 	if _, err := cs.db.Exec(`INSERT INTO evm_nonces (address, nonce) VALUES ($1, 4)
 		ON CONFLICT (address) DO UPDATE SET nonce = 4`, bekannt); err != nil {

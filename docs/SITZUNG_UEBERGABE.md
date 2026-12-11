@@ -4,7 +4,7 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 11.12.2026, 20:25 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
+Stand: 11.12.2026, 20:55 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
 (`f58eb851`, Kern, Zeile 55); aus der Quantengeld-Sitzung #775 bis #777 und #782 (`5a8de7fa`);
 früher: Archive. Offen: #785 (Kern, K3 unten, übernimmt #783 und #781). Kern-Sitzung seit 11.12.,
 19:43 UTC: `session_014qgGeKy77cUMaUEicfPoNN` (Zweig `claude/ecstatic-turing-64xshr`), davor
@@ -56,13 +56,13 @@ Konten, kalt erst ab 5 Mio.):
 - **K3** (#785, übernimmt #783 und #781; 53 und 56): `quantenWAnnehmen` las vor der Sperre über
   `dbExecCtx` das Feld `cs.activeTx` ohne `cs.mu`; `kontoNurLesen` wartete ohne Frist. Fix mit
   `nullifierInhaberVorLesen` (nur Pool, mit Frist); Befunde von #783 im PR behoben, Größe: Ausnahme
-  des Betreibers vom 11.12. (im PR). Nachprüfung des neuen Kopfs offen.
-- **K4** (57): `quantenWPraegerTauglich` (Dienst der Validatoren) lädt Präger und Betreiber ohne
-  `cs.mu` und ohne Frist. **K5** (52 und 58): Der Schnellpfad der Registrierung legt bei einer
-  kalten Adresse mit Zeile ein neues Konto an (`07c93f5d`) und fragt unter `cs.mu.RLock` ohne Frist.
-  **K6** (59 und 60): Unternehmen, Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes Konto
-  vor der Sperre wie K2. Fix je: `OFFEN.md`. Danach 61 (übrige Leser von `cs.accounts`) und 104
-  (neu beim Bau von K3): Die Nonce-Reservierung der EVM fragt unter ihrer Shard-Sperre ohne Frist.
+  des Betreibers vom 11.12. (im PR). Prüfung von #785: „Mergen: ja“; B1, B2 behoben, Nachprüfung offen.
+- **K4** (57): `quantenWPraegerTauglich` lädt Präger und Betreiber ohne `cs.mu` und ohne Frist;
+  fertig in `6fe0776b` (im Sitzungszweig per Merge `-s ours` gesichert). **K5** (52 und 58): Der
+  Schnellpfad der Registrierung legt bei einer kalten Adresse mit Zeile ein neues Konto an
+  (`07c93f5d`) und fragt unter `cs.mu.RLock` ohne Frist. **K6** (59 und 60): Unternehmen,
+  Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes Konto vor der Sperre wie K2. Fix je:
+  `OFFEN.md`. Danach 61 (übrige Leser), 104 (Nonce-Reservierung der EVM unter der Shard-Sperre).
 - Danach die vier Tests mit Lesern (`OFFEN.md` 49; im selben PR die Testkommentare, die `OFFEN.md`
   mit Zeilennummer nennen, und `snapshotForRollback` in eine Testdatei, 54), 46, 47 und 48, die
   übrigen Befunde vom 06. und 07.12., ein Test mit Datenbank zur Lücke aus #747, 5d, 3, 4, 6, 7, 8.
