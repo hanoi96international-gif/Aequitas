@@ -328,14 +328,20 @@ func TestQuantenSAusgabe_MessungStreng(t *testing.T) {
 }
 
 // praegerTauglich: Mensch mit Deckung, oder an einen Menschen GEBUNDENE
-// Signieradresse mit Deckung. Alles andere nicht (fail-closed).
+// Signieradresse mit Deckung. Alles andere nicht (fail-closed). Das Register
+// liest es ueber quantenWBetreiberVorLesen (nur Pool, mit Frist), nie ueber
+// quantenWBetreiberVon (dbExecCtx): Der Dienst haelt cs.mu nicht.
 func TestQuantenWPraegerTauglich_Gebunden(t *testing.T) {
 	cs := newTestState()
-	alt := quantenWBetreiberVon
-	t.Cleanup(func() { quantenWBetreiberVon = alt })
+	altVon, altVorLesen := quantenWBetreiberVon, quantenWBetreiberVorLesen
+	t.Cleanup(func() { quantenWBetreiberVon, quantenWBetreiberVorLesen = altVon, altVorLesen })
+	quantenWBetreiberVon = func(*ChainState, context.Context, string) (string, error) {
+		t.Error("quantenWPraegerTauglich liest das Register ueber quantenWBetreiberVon (dbExecCtx)")
+		return "", errors.New("Register ueber dbExecCtx gelesen")
+	}
 	bindung := map[string]string{}
 	var registerKaputt bool
-	quantenWBetreiberVon = func(_ *ChainState, _ context.Context, s string) (string, error) {
+	quantenWBetreiberVorLesen = func(_ *ChainState, s string) (string, error) {
 		if registerKaputt {
 			return bindung[s], errors.New("Register nicht lesbar")
 		}
