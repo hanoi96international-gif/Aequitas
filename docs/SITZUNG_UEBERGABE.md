@@ -37,7 +37,7 @@ ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`. Offenes der Quantengeld-Sitzung: nu
 ## Live
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `ddf5b32` (#753) seit 07.12., Go 1.27.4; Neueres nicht ausgerollt, E12), ein Vergleichsdienst,
+  `f58eb85` (#778) seit 11.12., 17:15 UTC, Go 1.27.5; Lauf 48775531467, E12), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
@@ -99,12 +99,12 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 > „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
 > zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
 
-- Stand 11.12.: `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, Zweig `claude/inspiring-clarke-k37apc` in allen
-  vier Repos (davor `session_01HGZJWV8L22uBCBj84eA1e2`, seit 10.12. „not found“).
-- **Offen:** App #178 (Schritt 4), in Prüfung. Danach je ein App-PR: Befund 09.12. (`b530f7f`,
-  `6022f15`, `705b586`), Testbefund 11.12. (`95fa578`; im App-Zweig per Merge `-s ours` gesichert),
-  im Haupt-Repo der Deploy-Fix (`OFFEN.md`, neu 11.12.). Gemergt: #775, #776, App #175, App #177.
-  Plan: `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8 bis F11, E10 bis E12.
+- Stand 11.12., 18:10 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw`, Zweig `claude/determined-volta-m2t2pw`
+  (übernahm von `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, am Limit abgebrochen). **Offen:** App #180
+  (übernimmt #179, Befund 09.12.; geprüft, Hinweis behoben). Danach App-PR Testbefund 11.12.
+  (`95fa578`, gesichert) mit Version 1.35.2 (75), dann Bau; im Haupt-Repo der Deploy-Fix (lokal
+  fertig; Plan in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175, #177, #178. Plan:
+  `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10, E11.
 
 ## Angehalten (nicht weiterbauen)
 
