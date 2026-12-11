@@ -63,7 +63,11 @@ jobs:
   c1:
     needs: ci
     # Nur auf main: Ein Start von Hand auf einem anderen Zweig naehme dessen
-    # Workflow und dessen deploy-c1.sh, ohne die Pruefungen von main.
+    # Workflow und dessen deploy-c1.sh, ohne die Pruefungen von main. Die
+    # Bedingung wirkt nur in Zweigen, deren Workflow sie enthaelt; fuer
+    # aeltere Zweige und einen Zweig, der sie entfernt, begrenzen nur die
+    # Umgebung produktion (nur main zulassen, Betreiberliste A3) und die
+    # Freigabe.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: produktion
