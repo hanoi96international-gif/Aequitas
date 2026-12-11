@@ -24,8 +24,7 @@ Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt der **Feature-Stopp**
   aus AGENTS.md bis zur externen, menschlichen Prüfung (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`).
-  **Ausnahme seit 11.12. abends: die Umstellung auf Quantengeld** (Abschnitt Quantengeld unten).
-  PQ Stufe 1 braucht weiter eine eigene Ausnahme.
+  **Ausnahme seit 11.12. abends: Umstellung auf Quantengeld** (unten); PQ Stufe 1 braucht eine eigene.
 - **Die Sitzung mergt, was fertig ist** (D5): CI grün und fertig, Prüfkommentar einer anderen
   Sitzung, jeder Befund (auch Hinweis) im selben PR behoben und nachgeprüft, Squash mit voller SHA.
   Ausnahme von Regel 3 (04.12. abends): „Alle offenen Punkte fixen und du darfst bis wirklich alles
@@ -36,8 +35,8 @@ Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
 ## Live
 
-- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `f58eb85` (#778) seit 11.12., 17:15 UTC, Go 1.27.5; Lauf 48775531467, E12), ein Vergleichsdienst,
+- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `68ca8fe`
+  seit 11.12., 21:49 UTC, Go 1.27.5; Läufe 48875465705 und 48881476519, E13), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
@@ -90,17 +89,17 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 ## Quantengeld (eigene Sitzung, parallel seit 06.12.)
 
-> „Es soll komplett auf Quantengeld umgestellt werden. Also gar keine andere Auswahl mehr“; „Das
-> muss alles vollständig auf Website und App implementiert werden“; „Es soll richtig Quantengeld
-> sein. Für alles wo es heute noch keine Lösung gibt Umwege bauen. Aequitas ist nur noch
-> Quantengeld“ (11.12. abends). Gewählt: „Ja, Ausnahme“ vom Feature-Stopp im Kern für die
-> Umstellung (Website und Kette), Kern-PRs einzeln nach Regel 3, abgestimmt mit der Kern-Sitzung,
-> nie in Dateien ihrer offenen Arbeit.
+> „Aequitas ist nur noch Quantengeld“, „Das muss alles Alltagstauglich sein“, „Senden muss auch
+> möglich sein“ (11.12. abends; alle Worte und gewählten Optionen wörtlich: Betreiberliste, F).
 
-- Stand 11.12., 22:45 UTC: `session_01Y8yGdug9HLZygnhupyzewi`, Zweig `claude/sharp-hamilton-u5hlfu`.
-  App #181 gemergt (`d1f341d`); Bau 1.35.2 (75), Lauf 48889235520, wartet auf `app-signatur`.
-  **Offen:** der PR, der #784 übernimmt (Deploy-Fix; sein Merge startet einen Lauf, E13), danach
-  der Plan der Umstellung. Nur mit dem Betreiber: F1, F2, F8–F11, E10, E11, E13.
+- **Ausnahme vom Feature-Stopp** (Text der Option von der Sitzung, gewählt vom Betreiber am 11.12.
+  abends): „Ausnahme vom Feature-Stopp im Kern für die Umstellung auf Quantengeld (Website und
+  Kette). Kern-PRs der Umstellung einzeln nach Regel 3, abgestimmt mit der Kern-Sitzung, nie in
+  Dateien ihrer offenen Arbeit.“ Jeder Kern-PR der Umstellung zitiert diesen Wortlaut (F12).
+- Stand 11.12., 23:30 UTC: `session_01Y8yGdug9HLZygnhupyzewi` (`claude/sharp-hamilton-u5hlfu`).
+  **Offen:** #788 (übernimmt #784, E13), dann App: eine Wallet, zwei Fächer. App 1.35.2 (75): Lauf
+  48889235520, danach wartet `signieren` auf `app-signatur`. Nur mit dem Betreiber: F1, F2, F8–F12,
+  E10, E11, E13.
 
 ## Angehalten (nicht weiterbauen)
 

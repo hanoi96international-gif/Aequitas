@@ -17,6 +17,24 @@ Aus der Quantengeld-Sitzung gemergt: #775 (`2fa29f37`, Testskripte und Prüfstan
 v3.1.14 für den Pflicht-Check `schwachstellen`) und #777 (`5cdb9b63`, Übergabe und
 Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
 
+## Quantengeld
+
+- **Aus der Übergabe genommen** (#788, 11.12. abends), ersetzt durch die Aufträge vom 11.12.
+  abends (Übergabe, Abschnitt Quantengeld; Betreiberliste, Abschnitt F): der Auftrag „Bitte Bau
+  beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme zu finden damit
+  das Quantengeld auch bald gelauncht werden kann“ (06.12. abends; steht weiter in der
+  Betreiberliste, Abschnitt F) und der Stand „Stand 11.12., 18:10 UTC:
+  `session_01Y8yGdqgKbUgMwgSkJuK2xw`, Zweig `claude/determined-volta-m2t2pw` (übernahm von
+  `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, am Limit abgebrochen). **Offen:** App #180 (übernimmt #179,
+  Befund 09.12.; geprüft, Hinweis behoben). Danach App-PR Testbefund 11.12. (`95fa578`, gesichert)
+  mit Version 1.35.2 (75), dann Bau; im Haupt-Repo der Deploy-Fix (lokal fertig; Plan in
+  `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175, #177, #178. Plan: `UEBERGANG.md` 10.
+  **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10, E11.“ Danach gemergt: App #180
+  (`256f819`) und App #181 (`d1f341d`); den Deploy-Fix übernimmt #788.
+- **Aus dem Kopf der Aufträge genommen** (#788): „**Danach Quantengeld und Quantensicherheit,
+  außerhalb des Kerns** (`forschung/`): „ja ist mir recht“ (04.12.). PQ Stufe 1 braucht weiter
+  eine Ausnahme.“ Der Wortlaut vom 04.12. steht weiter in der Betreiberliste, Abschnitt F.
+
 ## Kern
 
 - **Befunde von #774:** N1, H1 und H2 behoben in `def009d8`. Die Teile unter der Sperre sind
