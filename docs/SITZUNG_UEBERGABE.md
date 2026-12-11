@@ -99,10 +99,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   allen Repos): **#788** hat „Mergen: ja“ an `fd50fcb`; dazu kamen `main` (#787), Plan, Übergabe.
   Nachprüfung, CI, Merge nach D5, #784 schließen; startet `deploy-c1.yml`, Lauf 48896413735 (#787,
   altes Skript) ablehnen (E13). App 1.35.2 (75) gebaut, signiert, nicht veröffentlicht.
-- **App A1** (Plan, 4) auf dem App-Zweig, kein PR: `aa542cd` **A1a** (Tresor-Senden: Frist,
+- **App QA1** (Plan, 4) auf dem App-Zweig, kein PR: `aa542cd` **QA1a** (Tresor-Senden: Frist,
   „unklar“, Prüfung) fertig, offen `importMeldung.test.tsx` (voller Lauf einmal rot, allein grün);
-  `03fec03` Arbeitsstand **A1b/A1c** (Fächer im Wallet-Tab: aufteilen, Render-Test „mit Tresor nie
-  klassisch“, Lint-Warnung). Dann **A1d**, Kern **K1**. Neue Sitzung: Zweig auf diesen Commits.
+  `03fec03` Arbeitsstand **QA1b/QA1c** (Fächer im Wallet-Tab: aufteilen, Render-Test „mit Tresor
+  nie klassisch“, Lint-Warnung). Dann **QA1d**, Kern **QK1**. Neue Sitzung: Zweig auf diesen Commits.
 
 ## Angehalten (nicht weiterbauen)
 

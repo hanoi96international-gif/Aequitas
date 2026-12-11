@@ -45,7 +45,7 @@ Physik geschützt“ oder „Quanten-Bargeld“, solange die Stufe das nicht tr�
 | Höchstens 16 lebende Token im ganzen Netz | Abschnitt 3 |
 | Rechenzeit: 10 Minuten je IBM-Konto in 28 Tagen | Sammelläufe, mehr Konten und Anbieter (Abschnitt 3) |
 | WalletConnect-Wallets können keinen ML-DSA-Schlüssel halten | Umzug in die Wallet der App, in einem Schritt |
-| Der Tresor braucht einmal die Seed-Phrase; ohne sie (verloren, Import per Schlüssel) gibt es keinen | beim Anlegen und beim Import gleich einrichten; ohne alte Phrase eine eigene Tresor-Phrase, einmal gezeigt (A1d) |
+| Der Tresor braucht einmal die Seed-Phrase; ohne sie (verloren, Import per Schlüssel) gibt es keinen | beim Anlegen und beim Import gleich einrichten; ohne alte Phrase eine eigene Tresor-Phrase, einmal gezeigt (QA1d) |
 | Bis das Menschsein umzieht, hält der Tresor höchstens 250 AEQ | Die Wallet zeigt den Umzug; bis dahin gehen Zahlungen an die alte Adresse |
 | Grundeinkommen, Prüfer, Wächter usw. laufen über die klassische Adresse | Tresor für alle (PQ Stufe 1, F5): diese Wege gehen vom Tresor aus |
 
@@ -106,31 +106,35 @@ Registrierungen. Ob das stimmt, zeigt die Messung in 6.
 
 ## 4. Schritte
 
+Die Schritte heißen QA (App) und QK (Kern), damit sie nicht mit A1 bis A3 der Betreiberliste,
+den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die App-Commits vom
+11.12. (`aa542cd`, `03fec03`) nennen QA1a bis QA1c noch A1a bis A1c.
+
 **App** (`Aequitas-App`, nicht Kern):
 
-- **A1:** Wallet mit zwei Fächern. Senden aus dem Tresor, Empfangen an den Tresor, das
+- **QA1:** Wallet mit zwei Fächern. Senden aus dem Tresor, Empfangen an den Tresor, das
   klassische Senden fällt weg (Wallet in der App). WalletConnect behält es vorerst, mit dem
-  Hinweis zum Umzug. In Schritten: **A1a** Senden aus dem Tresor sicher (Frist, „unklar“ statt
-  „nicht gesendet“, Prüfung vor dem Senden); **A1b** Fach Konto im Wallet-Tab; **A1c** Fach Token
-  und ein Kontostand; **A1d** Tresor für jede Wallet der App, danach kein klassisches Senden mehr.
-- **A2:** viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen.
-- **A3:** Bezahlen und Empfangen mit Token (braucht K3).
-- **A4:** Umzug von WalletConnect in die Wallet der App.
+  Hinweis zum Umzug. In Schritten: **QA1a** Senden aus dem Tresor sicher (Frist, „unklar“ statt
+  „nicht gesendet“, Prüfung vor dem Senden); **QA1b** Fach Konto im Wallet-Tab; **QA1c** Fach Token
+  und ein Kontostand; **QA1d** Tresor für jede Wallet der App, danach kein klassisches Senden mehr.
+- **QA2:** viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen.
+- **QA3:** Bezahlen und Empfangen mit Token (braucht QK3).
+- **QA4:** Umzug von WalletConnect in die Wallet der App.
 
 **Kern** (Ausnahme F12):
 
-- **K1:** Wurzel je Eintrag und kleine Einträge (Stichtag), neue Grenzen (3.3, Punkte 1 bis 4).
-- **K2:** Laufzeit; nach Ablauf geht der Wert an die Ausgeber-Wallet.
-- **K3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die
+- **QK1:** Wurzel je Eintrag und kleine Einträge (Stichtag), neue Grenzen (3.3, Punkte 1 bis 4).
+- **QK2:** Laufzeit; nach Ablauf geht der Wert an die Ausgeber-Wallet.
+- **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die
   Stichprobe kommt aus einem Zufall, der erst nach der Vorlage feststeht.
-- **K4:** Sammelläufe: Werkzeug der Validatoren und Kette (ein Lauf für viele Bestellungen).
-- **K5:** Startguthaben als Token.
-- **K6:** Tresor für alle (F5): Grundeinkommen, Prüfer, Wächter, Treuhand, Unternehmen.
-- **K7:** Website.
-- **K8:** Stichtag: Zwischen Menschen geht nur noch Quantengeld. Das Datum setzt der Betreiber.
+- **QK4:** Sammelläufe: Werkzeug der Validatoren und Kette (ein Lauf für viele Bestellungen).
+- **QK5:** Startguthaben als Token.
+- **QK6:** Tresor für alle (F5): Grundeinkommen, Prüfer, Wächter, Treuhand, Unternehmen.
+- **QK7:** Website.
+- **QK8:** Stichtag: Zwischen Menschen geht nur noch Quantengeld. Das Datum setzt der Betreiber.
 
-Reihenfolge: A1 sofort. K1 zuerst im Kern, denn ohne Platz für viele Token trägt nichts
-Weiteres. Dann K2 und K3 mit A2 und A3, dann K4 und K5, dann K6 und K7, zuletzt K8.
+Reihenfolge: QA1 sofort. QK1 zuerst im Kern, denn ohne Platz für viele Token trägt nichts
+Weiteres. Dann QK2 und QK3 mit QA2 und QA3, dann QK4 und QK5, dann QK6 und QK7, zuletzt QK8.
 
 ## 5. Offen
 
