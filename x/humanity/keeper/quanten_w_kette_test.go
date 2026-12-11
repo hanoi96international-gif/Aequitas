@@ -40,12 +40,21 @@ func neueQwWelt(t *testing.T, n int) *qwWelt {
 	// TestQuantenSPfaender_Stichtag prueft den echten Stichtag.
 	quantenSPfaenderAbOverride.Store(math.MaxInt64)
 	qwLabor(t) // Ablaeufe mit k_note = 64; sichere Groessen: TestQuantenW_SicherePruefgroesse
-	alt := quantenWBetreiberVon
-	t.Cleanup(func() { quantenWAbOverride.Store(0); quantenSPfaenderAbOverride.Store(0); quantenWBetreiberVon = alt })
+	alt, altVorLesen := quantenWBetreiberVon, quantenWBetreiberVorLesen
+	t.Cleanup(func() {
+		quantenWAbOverride.Store(0)
+		quantenSPfaenderAbOverride.Store(0)
+		quantenWBetreiberVon, quantenWBetreiberVorLesen = alt, altVorLesen
+	})
 	w := &qwWelt{t: t, cs: newTestState(), nach: newTestState(), p: qwPraegen(n, 3, 5, int64(n)),
 		betreiber: map[string]string{}, keys: map[string]*ecdsa.PrivateKey{}}
 	quantenWBetreiberVon = func(_ *ChainState, _ context.Context, signing string) (string, error) {
 		return w.betreiber[strings.ToLower(signing)], nil
+	}
+	// Der Dienst der Validatoren (quantenWPraegerTauglich) liest das Register
+	// ueber quantenWBetreiberVorLesen: dieselbe Tabelle.
+	quantenWBetreiberVorLesen = func(cs *ChainState, signing string) (string, error) {
+		return quantenWBetreiberVon(cs, context.Background(), signing)
 	}
 	for x := 0; x < 5; x++ {
 		k, a := neuerSchluessel(t)

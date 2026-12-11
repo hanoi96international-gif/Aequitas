@@ -29,7 +29,8 @@ import (
 // dessen Dateikopf). Dazu hier:
 //   - quantenWAbOverride: der Stichtag liegt fuer diesen Test in der
 //     Vergangenheit (im Betrieb MaxInt64).
-//   - quantenWBetreiberVon: die vier Signieradressen sind an vier
+//   - quantenWBetreiberVon und quantenWBetreiberVorLesen (Dienst der
+//     Validatoren): die vier Signieradressen sind an vier
 //     Genesis-Menschen gebunden. Das Validator-Register selbst hat eigene
 //     Tests (validator_register*_test.go); hier geht es um den Dienst.
 //   - quantenWKNoteOverride = 128: die Tabelle verlangt fuer 3 von 4
@@ -45,11 +46,11 @@ func TestVierKnotenQuantenW_RealDB(t *testing.T) {
 	const kNote = 128
 	quantenWAbOverride.Store(nowUnix() - 86400)
 	quantenWKNoteOverride.Store(kNote)
-	altBetreiber := quantenWBetreiberVon
+	altBetreiber, altVorLesen := quantenWBetreiberVon, quantenWBetreiberVorLesen
 	t.Cleanup(func() {
 		quantenWAbOverride.Store(0)
 		quantenWKNoteOverride.Store(0)
-		quantenWBetreiberVon = altBetreiber
+		quantenWBetreiberVon, quantenWBetreiberVorLesen = altBetreiber, altVorLesen
 	})
 
 	netz := neuesVierKnotenNetz(t)
@@ -61,6 +62,11 @@ func TestVierKnotenQuantenW_RealDB(t *testing.T) {
 	}
 	quantenWBetreiberVon = func(_ *ChainState, _ context.Context, signing string) (string, error) {
 		return betreiber[strings.ToLower(signing)], nil
+	}
+	// Der Dienst der Validatoren (quantenWPraegerTauglich) liest das Register
+	// ueber quantenWBetreiberVorLesen: dieselbe Tabelle.
+	quantenWBetreiberVorLesen = func(cs *ChainState, signing string) (string, error) {
+		return quantenWBetreiberVon(cs, context.Background(), signing)
 	}
 	praeger, halter := netz.sender[4], netz.sender[5]
 
