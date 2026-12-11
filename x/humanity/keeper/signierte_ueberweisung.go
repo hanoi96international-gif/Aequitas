@@ -471,18 +471,10 @@ func SignierteUeberweisungenStand() map[string]interface{} {
 	}
 }
 
-// naechsteNonceVon: NaechsteNonce des Kontos im Kettenzustand (0, wenn es
-// das Konto nicht gibt, aber auch, wenn seine Zeile nicht zu lesen ist). Fuer
-// die Anzeige (pqKontoStand). Wer damit eine Untergrenze festlegt, nimmt
-// naechsteNonceVonGelesen.
-func (cs *ChainState) naechsteNonceVon(addr string) uint64 {
-	n, _ := cs.naechsteNonceVonGelesen(addr)
-	return n
-}
-
-// naechsteNonceVonGelesen wie naechsteNonceVon, meldet aber, wenn das Konto
-// nicht im Speicher steht und seine Zeile nicht zu lesen war (Lesefehler oder
-// kontoAnsichtFrist abgelaufen): Dann ist die Nonce unbekannt, nicht 0. Fuer
+// naechsteNonceVonGelesen: NaechsteNonce des Kontos im Kettenzustand (0, wenn
+// es das Konto nicht gibt). Steht das Konto nicht im Speicher und ist seine
+// Zeile nicht zu lesen (Lesefehler oder kontoAnsichtFrist abgelaufen), kommt
+// ein Fehler: Dann ist die Nonce unbekannt, nicht 0. Fuer
 // eth_getTransactionCount und gespeicherteNonce.
 func (cs *ChainState) naechsteNonceVonGelesen(addr string) (uint64, error) {
 	if cs == nil {

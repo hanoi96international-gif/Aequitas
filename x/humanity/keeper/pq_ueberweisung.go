@@ -305,7 +305,14 @@ func (a *APIServer) handlePQStand(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "adresse must be a 0x address", http.StatusBadRequest)
 			return
 		}
-		nonce, guthaben := a.state.pqKontoStand(adr)
+		nonce, guthaben, err := a.state.pqKontoStand(adr)
+		if err != nil {
+			// Nonce und Guthaben unbekannt, nicht 0: Die App unterschreibt
+			// mit dieser Nonce, und eine Antwort ohne das Feld liest sie als
+			// "0". Darum wiederholbar statt einer Antwort mit 200.
+			jsonError(w, "account state not readable, retry later", http.StatusServiceUnavailable)
+			return
+		}
 		antwort["adresse"] = adr
 		antwort["nonce"] = strconv.FormatInt(nonce, 10)
 		antwort["guthaben"] = guthaben
@@ -313,9 +320,21 @@ func (a *APIServer) handlePQStand(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(antwort)
 }
 
-// pqKontoStand: NaechsteNonce und Guthaben (AEQ) eines Kontos -- ueber
-// dieselben Leser wie eth_getTransactionCount und eth_getBalance (der
-// schnelle Annahmeweg aendert unter der Kontensperre, nicht unter cs.mu).
-func (cs *ChainState) pqKontoStand(adr string) (int64, float64) {
-	return int64(cs.naechsteNonceVon(adr)), cs.GetBalance(adr)
+// pqKontoStand: NaechsteNonce und Guthaben (AEQ) eines Kontos, beide aus
+// einem Lesen mit readAccountGemeldet (der schnelle Annahmeweg aendert unter
+// der Kontensperre, nicht unter cs.mu). Steht das Konto nicht im Speicher und
+// ist seine Zeile nicht zu lesen (Lesefehler oder kontoAnsichtFrist
+// abgelaufen), kommt der Fehler zurueck: Dann sind Nonce und Guthaben
+// unbekannt, nicht 0, wie bei eth_getTransactionCount
+// (naechsteNonceVonGelesen). Ohne Zeile: 0 und 0.
+func (cs *ChainState) pqKontoStand(adr string) (int64, float64, error) {
+	var nonce int64
+	var guthaben float64
+	if err := cs.readAccountGemeldet(adr, func(acc *AccountState) {
+		nonce = max(acc.NaechsteNonce, 0)
+		guthaben = effectiveBalance(acc).Float()
+	}); err != nil {
+		return 0, 0, err
+	}
+	return nonce, guthaben, nil
 }

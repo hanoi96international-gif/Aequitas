@@ -50,7 +50,8 @@ func lesbareAdresse(s string) (string, bool) {
 // Wer "keine Zeile" von "nicht lesbar" trennen muss, liest mit
 // kontoNurLesenCtx oder readAccountGemeldet (die Untergrenze der Nonce in
 // gespeicherteNonce, die Wiederholung der Registrierung in
-// vorEVMIntentAufloesen).
+// vorEVMIntentAufloesen, Nonce und Guthaben fuer /api/pq/stand in
+// pqKontoStand).
 func (cs *ChainState) kontoNurLesen(addr string) (*AccountState, bool) {
 	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
 	defer abbruch()

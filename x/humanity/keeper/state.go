@@ -3887,7 +3887,8 @@ func (cs *ChainState) readAccount(address string, fn func(*AccountState)) {
 // von kontoAnsichtFrist): Dann laeuft fn nicht, und der Fehler kommt zurueck.
 // Ohne Zeile laeuft fn ebenfalls nicht, zurueck kommt nil. Fuer Aufrufer, die
 // mit dem Wert entscheiden und "unbekannt" nicht wie "keine Zeile" behandeln
-// duerfen (die Untergrenze der Nonce, die Wiederholung der Registrierung).
+// duerfen (die Untergrenze der Nonce, die Wiederholung der Registrierung, die
+// Nonce, mit der die App eine PQ-Ueberweisung unterschreibt).
 func (cs *ChainState) readAccountGemeldet(address string, fn func(*AccountState)) error {
 	address = strings.ToLower(address)
 	// fn laeuft unter der Lesesperre -- paniert es, gibt defer sie frei.

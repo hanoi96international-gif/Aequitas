@@ -57,7 +57,9 @@ import (
 
 // preReserveBatchNonces reserves each sender's consecutive nonce run in one
 // database round trip, and marks the items it covered so sendRawTransaction
-// skips its own reservation for them.
+// skips its own reservation for them. Kann es die Untergrenze eines Absenders
+// nicht lesen, markiert es dessen Posten als unbekannt
+// (untergrenzeUnbekannt): Sie antworten wiederholbar, ohne erneut zu lesen.
 //
 // Called from handleRPC's batch path after the parallel decode, so tx and
 // sender are already available for every item.
@@ -144,8 +146,14 @@ func (s *EVMRPCServer) reserveOneSenderRun(sender string, items []*precomputedSe
 	if lock.nonces[sender] == 0 {
 		n, err := s.state.gespeicherteNonce(sender)
 		if err != nil {
-			// Untergrenze unbekannt: nichts in die Shard und nichts markieren;
-			// der Weg je Transaktion liest neu und antwortet selbst.
+			// Untergrenze unbekannt: nichts in die Shard und nichts
+			// reservieren. Jeder Posten dieses Absenders antwortet an der
+			// Stelle seiner Reservierung wiederholbar (untergrenzeUnbekannt),
+			// ohne noch einmal bis zu kontoAnsichtFrist unter der
+			// Shard-Sperre zu lesen.
+			for _, p := range items {
+				p.untergrenzeUnbekannt = true
+			}
 			return
 		}
 		if n > 0 {

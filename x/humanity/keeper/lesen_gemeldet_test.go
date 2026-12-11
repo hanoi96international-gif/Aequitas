@@ -2,7 +2,10 @@ package keeper
 
 import (
 	"encoding/json"
+	"math"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -234,5 +237,149 @@ func TestVorEVMIntent_KontoUnlesbar_RealDB(t *testing.T) {
 		if e := cs.vorEVMIntentAufloesen(id, w, "", alt, time.Now().Unix()); e != vorEVMErledigt {
 			t.Errorf("%s mit lesbarem Konto: %v, erwartet erledigt", w, e)
 		}
+	}
+}
+
+// pqStandFragen ruft /api/pq/stand fuer addr: Status und Antwort.
+func pqStandFragen(api *APIServer, addr string) (int, map[string]interface{}) {
+	rec := httptest.NewRecorder()
+	api.handlePQStand(rec, httptest.NewRequest(http.MethodGet, "/api/pq/stand?adresse="+addr, nil))
+	var antwort map[string]interface{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &antwort)
+	return rec.Code, antwort
+}
+
+// /api/pq/stand nennt der App die Nonce, mit der sie unterschreibt. Ist die
+// Zeile eines Kontos, das nicht im Speicher steht, nicht zu lesen, sind Nonce
+// und Guthaben unbekannt: Der Endpunkt antwortet 503 (wiederholbar), nicht
+// mit Nonce 0 und Guthaben 0 (Nachpruefung von #783, N1). Ein Konto im
+// Speicher liest er ohne Datenbank, auch waehrend chain_accounts gesperrt
+// ist. Mit lesbarer Zeile nennt er NaechsteNonce und Guthaben der Zeile, und
+// das Konto bleibt kalt.
+func TestPQStand_KontoUnlesbar_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	api := &APIServer{state: cs}
+	kalt, warm := distTestAddr(0x5b01), distTestAddr(0x5b02)
+	kaltesKonto(t, cs, kalt, 9)
+	acc := seedConcurrentTestAccount(t, cs, warm, 7, nowUnix())
+	cs.mu.Lock()
+	acc.NaechsteNonce = 4
+	cs.mu.Unlock()
+
+	var codeKalt, codeWarm int
+	var antwortKalt, antwortWarm map[string]interface{}
+	var dauerWarm time.Duration
+	kontenGesperrt(t, cs, func() {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); codeKalt, antwortKalt = pqStandFragen(api, kalt) }()
+		go func() {
+			defer wg.Done()
+			start := time.Now()
+			codeWarm, antwortWarm = pqStandFragen(api, warm)
+			dauerWarm = time.Since(start)
+		}()
+		wg.Wait()
+	})
+	if codeKalt != http.StatusServiceUnavailable {
+		t.Errorf("kaltes Konto bei unlesbarer Zeile: %d %v, erwartet 503", codeKalt, antwortKalt)
+	}
+	for _, feld := range []string{"nonce", "guthaben"} {
+		if v, da := antwortKalt[feld]; da {
+			t.Errorf("kaltes Konto bei unlesbarer Zeile: %s=%v in der Antwort", feld, v)
+		}
+	}
+	if codeWarm != http.StatusOK || antwortWarm["nonce"] != "4" || antwortWarm["guthaben"] != 7.0 {
+		t.Errorf("Konto im Speicher: %d %v, erwartet 200 mit nonce 4 und guthaben 7", codeWarm, antwortWarm)
+	}
+	if dauerWarm > time.Second {
+		t.Errorf("Konto im Speicher wartete %v auf chain_accounts", dauerWarm)
+	}
+	if t.Failed() {
+		return
+	}
+
+	if code, antwort := pqStandFragen(api, kalt); code != http.StatusOK || antwort["nonce"] != "9" || antwort["guthaben"] != 10.0 {
+		t.Errorf("kaltes Konto mit lesbarer Zeile: %d %v, erwartet 200 mit nonce 9 und guthaben 10", code, antwort)
+	}
+	if imSpeicher(cs, kalt) {
+		t.Error("das Lesen hat das kalte Konto in den Speicher gelegt")
+	}
+}
+
+// Ein Buendel liest die Untergrenze der Nonce je Absender einmal, im Vorlauf
+// (reserveOneSenderRun). Ist sie nicht zu lesen, antworten alle Posten dieses
+// Absenders wiederholbar, ohne je Posten noch einmal bis zu kontoAnsichtFrist
+// unter der Shard-Sperre zu lesen (Nachpruefung von #783, H1): Vorher dauerte
+// ein Buendel mit n Posten eines Absenders bis zu n+1 Fristen. Hier drei
+// Posten: mit erneutem Lesen 20 s, kontenGesperrt erlaubt 10 s. Ein anderer
+// Absender im selben Buendel, dessen Untergrenze die Shard schon kennt, wird
+// reserviert. Mit lesbarer Zeile reserviert ein neues Buendel den Lauf.
+func TestNonceUntergrenze_BuendelLiestEinmal_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	srv := NewEVMRPCServer(&BlockDAG{state: cs}, cs)
+	// Annahme offen, ohne Pflicht zur signierten Rohform: Die Posten kommen
+	// bis zur Stelle ihrer Reservierung.
+	withProducedAt(t, time.Now().Unix())
+	vorher := signierteUeberweisungenOverride.Load()
+	signierteUeberweisungenOverride.Store(math.MaxInt64)
+	t.Cleanup(func() { signierteUeberweisungenOverride.Store(vorher) })
+	kalt, bekannt := distTestAddr(0x5a01), distTestAddr(0x5a02)
+	if srv.nonceShardFor(kalt) == srv.nonceShardFor(bekannt) {
+		t.Fatal("beide Absender in derselben Shard")
+	}
+	kaltesKonto(t, cs, kalt, 9)
+	if _, err := cs.db.Exec(`INSERT INTO evm_nonces (address, nonce) VALUES ($1, 4)
+		ON CONFLICT (address) DO UPDATE SET nonce = 4`, bekannt); err != nil {
+		t.Fatal(err)
+	}
+	s := srv.nonceShardFor(bekannt)
+	s.mu.Lock()
+	s.nonces[bekannt] = 4
+	s.mu.Unlock()
+	buendel := func() []*precomputedSendTx {
+		return []*precomputedSendTx{
+			{tx: nonceTestTx(4), sender: bekannt}, {tx: nonceTestTx(5), sender: bekannt},
+			{tx: nonceTestTx(9), sender: kalt}, {tx: nonceTestTx(10), sender: kalt}, {tx: nonceTestTx(11), sender: kalt},
+		}
+	}
+	roh := []json.RawMessage{json.RawMessage(`"0x00"`)}
+
+	posten := buendel()
+	var fehler []*RPCError
+	kontenGesperrt(t, cs, func() {
+		srv.preReserveBatchNonces(posten, allIndexes(len(posten)))
+		for _, p := range posten[2:] {
+			_, f := srv.sendRawTransaction(roh, p)
+			fehler = append(fehler, f)
+		}
+	})
+	for i, f := range fehler {
+		if f == nil || f.Message != nonceUnbekannt {
+			t.Errorf("Posten %d des kalten Absenders bei unlesbarer Kette: %+v, erwartet %q", i, f, nonceUnbekannt)
+		}
+	}
+	for i, p := range posten {
+		kaltPosten := p.sender == kalt
+		if p.nonceReserved == kaltPosten || p.untergrenzeUnbekannt != kaltPosten {
+			t.Errorf("Posten %d (%s): reserviert=%v unbekannt=%v", i, p.sender, p.nonceReserved, p.untergrenzeUnbekannt)
+		}
+	}
+	if w := shardWert(srv, kalt); w != 0 {
+		t.Errorf("die Shard behielt %d bei unlesbarer Kette", w)
+	}
+	if t.Failed() {
+		return
+	}
+
+	posten = buendel()[2:]
+	srv.preReserveBatchNonces(posten, allIndexes(len(posten)))
+	for i, p := range posten {
+		if !p.nonceReserved || p.untergrenzeUnbekannt {
+			t.Errorf("Posten %d mit lesbarer Kette: reserviert=%v unbekannt=%v", i, p.nonceReserved, p.untergrenzeUnbekannt)
+		}
+	}
+	if w := shardWert(srv, kalt); w != 12 {
+		t.Errorf("Shard %d mit lesbarer Kette, erwartet 12", w)
 	}
 }
