@@ -7,7 +7,7 @@ Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 Stand: 11.12.2026, 23:00 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
 (`f58eb851`, Kern, Zeile 55), #785 (`5109d4e3`, Kern, Zeilen 53 und 56), #786 (`1e246169`, Kern,
 Zeilen 57 und 105); aus der Quantengeld-Sitzung #775 bis #777 und #782 (`5a8de7fa`); früher:
-Archive. Offen: K5 (Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
+Archive. Offen: K5 (#787, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
 `session_013bRLzJ8iMA3n4m8ekjo8Gv` (Zweig `claude/peaceful-brown-pgufic`), davor
 `session_014qgGeKy77cUMaUEicfPoNN` (Zweig `claude/ecstatic-turing-64xshr`; frühere: Archiv vom
 11.12.). Prüfsitzung: im PR genannt. Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
@@ -53,7 +53,7 @@ Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #786 (Archive). Je ein
 Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle
 Konten, kalt erst ab 5 Mio.):
 
-- **K5** (PR offen; 52 und 58): Der Schnellpfad der Registrierung legte bei einer kalten Adresse
+- **K5** (#787 offen; 52 und 58): Der Schnellpfad der Registrierung legte bei einer kalten Adresse
   mit Zeile ein neues Konto an und wartete unter `cs.mu.RLock` ohne Frist auf den Pool. Jetzt
   fragt er in seiner Transaktion (Zeile ohne Mensch: gesperrter Weg) und holt die Verbindung mit
   `schnellpfadVerbindungFrist` (1 s). Prüfung durch eine andere Sitzung offen.
