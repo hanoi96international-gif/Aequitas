@@ -37,7 +37,7 @@ ab #772: `session_013bRLzJSuz2y1u7yo3K4zVg`. Offenes der Quantengeld-Sitzung: nu
 ## Live
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `ddf5b32` (#753) seit 07.12., Go 1.27.4; Neueres nicht ausgerollt, E12), ein Vergleichsdienst,
+  `5cdb9b6` (#777) seit 11.12., 16:47 UTC, Go 1.27.5; Lauf 48080850880, E12), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
