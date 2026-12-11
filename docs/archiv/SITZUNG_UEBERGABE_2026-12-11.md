@@ -10,10 +10,12 @@ dem des geprüften Kopfs.
 | Repo | PR | Inhalt |
 |---|---|---|
 | Aequitas | #774 | Kern, Zeile 51 von `OFFEN.md` (K1b): Die Ansichten von Quanten-W (`GET /api/quanten-w/note` für Note und Token, `GET /api/quanten-w/stand`) setzten einen kalten Topf unter `cs.mu.RLock` in `cs.accounts` ein, mit dem Kontext der Anfrage und ohne Frist. Jetzt lesen sie ihn vor der Sperre (`kontostandVorLesen` aus #772: ohne `cs.mu`, über den Pool, höchstens `kontoAnsichtFrist` lang), für die Note-Ansicht nur bei Note und Token, und setzen ihn nicht ein. Unter der Sperre gilt `quantenWMikroAnsichtLocked`: der Speicher, sonst der vorgelesene Stand, sonst `errKontoNichtVorGelesen`. Ein Lesefehler gibt 503; der Zwischenspeicher des Stands bleibt dabei und nimmt nie `nil` auf. Neue Zeilen 57 und 58 in `OFFEN.md`. Geprüft von `session_013bRLzJSuz2y1u7yo3K4zVg`: Prüfung 7612185274 am Kopf `32236f1b` (N1 niedrig: zwei fail-closed-Regeln ohne Test; H1, H2), Nachtrag 7612185495 zum Merge von `main` (#775), Nachprüfung 7619225740 am Kopf `ff43fa68` („Mergen: ja“, nichts Neues). Gegenproben W1 bis W15, Q3, Q4, Q4b, Q8 und Q9: 20 von 20 rot. CI 16 von 16 grün. Squash `c4f46601` um 11:42 UTC, Baum gleich dem Kopf `ff43fa68`. |
+| Aequitas | #778 | Kern, Zeile 55 von `OFFEN.md` (K2): `/api/wirtschaft/konto` zeigte ein kaltes abgefragtes Konto (Zeile in `chain_accounts`, nicht in `cs.accounts`) wie eines ohne Zeile: Guthaben, `lp_wert` und `abgabe_grundlage` 0, einen Menschen als „frei“. Jetzt liest `kontoVorLesen` vorher seine ganze Zeile (`kontoNurLesenCtx`: ohne `cs.mu`, über den Pool, höchstens `kontoAnsichtFrist` lang) und setzt sie nicht ein; unter `cs.mu.RLock` gilt `ansichtsKontoLocked` (Speicher, sonst die vorgelesene Zeile). Ein Lesefehler gibt 503. Test-Commit `dfbf4856`: Beide Vorleser geben bei einem Lesefehler ein leeres Ergebnis (gefunden mit den Gegenproben G19 und G20). Neue Zeilen 59 bis 61 in `OFFEN.md`. Geprüft von `session_013bRLzJSuz2y1u7yo3K4zVg`: Prüfung 7620725569 am Kopf `d98d68d5` (N1 niedrig: Zeile 61 nannte `gruenderStand` toten Code, aber `umlaufBetrag` und `umlaufBetragRoh` übergeben es als Methodenwert), behoben in `f47b3a64`; Merge von `main` mit #777 (`34cc8944`); Nachprüfung 7627602427 am Kopf `34cc8944` („Mergen: ja“, nichts Neues). Gegenproben G1 bis G20: 20 von 20 rot. CI 16 von 16 grün. Squash `f58eb851` um 16:51 UTC, Baum gleich dem Kopf `34cc8944`. |
 
 Aus der Quantengeld-Sitzung gemergt: #775 (`2fa29f37`, Testskripte und Prüfstand, übernimmt
-#773) und #776 (`9f539c38`, Übergabe und `OFFEN.md` nach #775; Go 1.27.5 und `pion/dtls`
-v3.1.14 für den Pflicht-Check `schwachstellen`). Einzelheiten in ihren PRs.
+#773), #776 (`9f539c38`, Übergabe und `OFFEN.md` nach #775; Go 1.27.5 und `pion/dtls`
+v3.1.14 für den Pflicht-Check `schwachstellen`) und #777 (`5cdb9b63`, Übergabe und
+Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
 
 ## Kern
 
@@ -31,3 +33,11 @@ v3.1.14 für den Pflicht-Check `schwachstellen`). Einzelheiten in ihren PRs.
 - **Weiterleitung maskiert:** Wie am 10.12. maskierte die Weiterleitung der Nachprüfung `<` und
   `>`. Gepostet ist der Text aus dem Aufruf von `send_message`, ohne Maskierung; er ist bis auf die
   Maskierung gleich der Weiterleitung.
+- **#778:** Die Prüfsitzung lief um 12:41 UTC mitten in der Nachprüfung ins Nutzungslimit (bis
+  16:20 UTC). Danach ging der Auftrag per `send_message` neu raus, am neuen Kopf `34cc8944` (Merge
+  von `main` mit #777, nur Doku). Der Container startete um 16:26 UTC neu; Postgres danach neu
+  starten.
+- **Parallel zur Quantengeld-Sitzung (#780):** Die neue Zeile aus K3 (Nonce-Reservierung) steht
+  am Ende der Tabelle von `OFFEN.md` (104), damit sich keine Zeilennummer verschiebt, die die
+  andere Sitzung nennt oder ändert (Deploy-Eintrag, Zeile 80). Ihre Abschnitte der Übergabe und
+  die Betreiberliste ändert K3 nicht; ein Probe-Merge mit #780 lief ohne Konflikt.
