@@ -24,8 +24,8 @@ Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt der **Feature-Stopp**
   aus AGENTS.md bis zur externen, menschlichen Prüfung (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`).
-  **Danach Quantengeld und Quantensicherheit, außerhalb des Kerns** (`forschung/`): „ja ist mir
-  recht“ (04.12.). PQ Stufe 1 braucht weiter eine Ausnahme.
+  **Ausnahme seit 11.12. abends: die Umstellung auf Quantengeld** (Abschnitt Quantengeld unten).
+  PQ Stufe 1 braucht weiter eine eigene Ausnahme.
 - **Die Sitzung mergt, was fertig ist** (D5): CI grün und fertig, Prüfkommentar einer anderen
   Sitzung, jeder Befund (auch Hinweis) im selben PR behoben und nachgeprüft, Squash mit voller SHA.
   Ausnahme von Regel 3 (04.12. abends): „Alle offenen Punkte fixen und du darfst bis wirklich alles
@@ -90,15 +90,17 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 ## Quantengeld (eigene Sitzung, parallel seit 06.12.)
 
-> „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
-> zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
+> „Es soll komplett auf Quantengeld umgestellt werden. Also gar keine andere Auswahl mehr“; „Das
+> muss alles vollständig auf Website und App implementiert werden“; „Es soll richtig Quantengeld
+> sein. Für alles wo es heute noch keine Lösung gibt Umwege bauen. Aequitas ist nur noch
+> Quantengeld“ (11.12. abends). Gewählt: „Ja, Ausnahme“ vom Feature-Stopp im Kern für die
+> Umstellung (Website und Kette), Kern-PRs einzeln nach Regel 3, abgestimmt mit der Kern-Sitzung,
+> nie in Dateien ihrer offenen Arbeit.
 
-- Stand 11.12., 18:41 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw` (am Limit), Zweig
-  `claude/determined-volta-m2t2pw`. **Offen:** App #181 (Kopf `ccf6347`) und #784 (Deploy-Fix),
-  beide mit behobenen Hinweisen; Nachprüfung bei `session_01Y8yGdrQze17DraLuHRU7Y2` angefragt,
-  Antwort als Kommentar mit Herkunftszeile einstellen. Merge nach D5 (Squash, volle SHA), dann
-  App-Bau `build-apk.yml` `variant=release` (`app-signatur` gibt der Betreiber frei), Lauf nach
-  #784 an ihn (E13), `OFFEN.md` Testbefund 11.12. auf E. Nur mit ihm: F1, F2, F8–F11, E10, E11, E13.
+- Stand 11.12., 22:45 UTC: `session_01Y8yGdug9HLZygnhupyzewi`, Zweig `claude/sharp-hamilton-u5hlfu`.
+  App #181 gemergt (`d1f341d`); Bau 1.35.2 (75), Lauf 48889235520, wartet auf `app-signatur`.
+  **Offen:** der PR, der #784 übernimmt (Deploy-Fix; sein Merge startet einen Lauf, E13), danach
+  der Plan der Umstellung. Nur mit dem Betreiber: F1, F2, F8–F11, E10, E11, E13.
 
 ## Angehalten (nicht weiterbauen)
 
