@@ -3780,7 +3780,16 @@ func (cs *ChainState) vorEVMIntentAufloesen(id int64, wallet, nullifier string, 
 		n, err := res.RowsAffected()
 		return err == nil && n == 1
 	}
-	if cs.IsHuman(wallet) {
+	// Ist das Konto nicht zu lesen (Lesefehler oder kontoAnsichtFrist), ist
+	// unbekannt, ob die Wallet schon Mensch ist: Die Zeile bleibt liegen,
+	// statt als nie bestaetigt verworfen oder dem Betreiber gemeldet zu
+	// werden.
+	mensch, err := cs.istMenschGelesen(wallet)
+	if err != nil {
+		fmt.Printf("[RECOVERY] ⚠ Vor-EVM-Intent id=%d: Konto %s nicht lesbar (%v) -- bleibt liegen\n", id, wallet, err)
+		return vorEVMOffen
+	}
+	if mensch {
 		if schliessen("pre-evm intent: wallet already human in go-state (block replay) — closed, nothing registered") {
 			fmt.Printf("[RECOVERY] ✓ Vor-EVM-Intent id=%d: %s ist schon Mensch -- geschlossen\n", id, wallet)
 			return vorEVMErledigt
