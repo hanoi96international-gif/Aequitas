@@ -200,7 +200,8 @@ func commitOderNeustart(tx *sql.Tx, wo string) error {
 //
 // So geht es: w := &schnellpfadFenster{wo: "..."} und defer
 // w.neustartBeiAbbruch() nach dem letzten Sperren, damit es vor dem Freigeben
-// laeuft. w.oeffnen(tx) direkt nach cs.db.Begin(). w.schliessen(), sobald der
+// laeuft. w.oeffnen(tx) direkt nach dem Beginn der Transaktion (cs.db.Begin(),
+// bei der Registrierung conn.BeginTx). w.schliessen(), sobald der
 // Speicher wieder zur Datenbank passt: nach dem Zuruecknehmen vor dem Commit
 // und nach einem Commit, der sicher nichts festschrieb
 // (errNichtFestgeschrieben; Rollback, accountSetXOR und Nullifier zurueck),
