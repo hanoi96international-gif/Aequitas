@@ -63,6 +63,12 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   übernimmt App #182 und #792). **App #183** (QA1a): die Commits von #182 und der Fix der Lücke
   „späte Bestätigung“ (den Merker löscht nur `erledigt()`, wenn die Person das Ergebnis sieht).
   Offen: Prüfung, CI, Merge (D5). E13, E14.“
+- **App #183 gemergt** (12.12., 02:23 UTC, `9b95781e`; übernimmt #182) von
+  `session_01WHEW6NqJA5Q78apvmVxCB6`. Prüfung 7641763865 (`session_01WHEW6RRW27mNRDCNFmcj39`) am
+  Kopf `ed8cff1`: N1 (ein unlesbarer Merker wurde gelöscht, das nächste Senden zahlte ohne Schutz),
+  N2 (ein Text des Knotens konnte als Meldung der App gelten), zwei Hinweise; behoben in `bc7fad7`.
+  Nachprüfung 7642250212 am Kopf `bc7fad7`: „Mergen: ja“, kein neuer Befund. 55 Gegenproben rot,
+  CI grün, Baum gleich dem Kopf `bc7fad7`. In der Übergabe ist jetzt QA1a2 dran.
 
 ## Kern
 

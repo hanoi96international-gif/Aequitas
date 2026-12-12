@@ -94,14 +94,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 02:30 UTC: `session_01WHEW6NqJA5Q78apvmVxCB6` (Zweig
-  `claude/elegant-mccarthy-eqp3ab`, seit 00:57 UTC); #793 gemergt (`edd4345f`). **App #183** (QA1a,
-  übernimmt #182): Prüfung 7641763865 (N1, N2, zwei Hinweise), behoben in `bc7fad7`; offen:
-  Nachprüfung (`session_01WHEW6RRW27mNRDCNFmcj39`), CI, Merge (D5). E13, E14.
-- Danach **QA1a2** (nur aus dem angezeigten Tresor senden; WIP `0b821af` im App-Zweig
-  `claude/vibrant-knuth-tgmt5e-qa1a2`), **QA1b/QA1c** (`03fec03` aus `claude/sharp-hamilton-u5hlfu`
-  aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung), **QA1d**, Kern **QK1**. Nach
-  #791 ans Ende von `OFFEN.md`: Folger lehnt ab, obwohl der Leiter gebucht hat (App #182, Hinweis 1).
+- Stand 12.12., 02:40 UTC: `session_01WHEW6NqJA5Q78apvmVxCB6` (Zweig
+  `claude/elegant-mccarthy-eqp3ab`, seit 00:57 UTC); gemergt: #793 (`edd4345f`), **App #183** (QA1a,
+  `9b95781e`, übernimmt #182). Jetzt **QA1a2** (nur aus dem angezeigten Tresor senden; WIP `0b821af`
+  im App-Zweig `claude/vibrant-knuth-tgmt5e-qa1a2`). E13, E14.
+- Danach **QA1b/QA1c** (`03fec03` aus `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“:
+  kein Senden; Render-Test, Lint-Warnung), **QA1d**, Kern **QK1**. Nach #791 ans Ende von
+  `OFFEN.md`: Folger lehnt ab, obwohl der Leiter gebucht hat (App #182, Hinweis 1).
 
 ## Angehalten (nicht weiterbauen)
 
