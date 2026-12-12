@@ -4,7 +4,7 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 12.12.2026, 16:59 UTC. Zuletzt gemergt: #789 (`189e9af7`, Kern, Zeile 106, Teil 1) und
+Stand: 12.12.2026, 17:06 UTC. Zuletzt gemergt: #789 (`189e9af7`, Kern, Zeile 106, Teil 1) und
 Übergaben bis #802; davor: Archiv vom 11.12. Offen: #805 (Kern, unten). Nicht erreichbar
 (Nutzungslimit am 12.12.): die Kern-Sitzung `session_013bRLzJ8iMA3n4m8ekjo8Gv`, die
 Quantengeld-Sitzung `session_01Y8yGdstEGQkaEyPFoYvXZw` und `session_01LRJ6s6DHY3xpheQtsmKL3Y` (Zweig
@@ -93,18 +93,18 @@ Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`). Einzelheiten zu allem: `O
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
 - **#805** übernimmt #804 unverändert (Cherry-Pick, Baum gleich `396c0b60`), behebt B1 bis B3 der
-  Prüfung von #804 und N1 bis N5 der Prüfung von #805 (beide im PR). Nach dem Merge #804, #803
+  Prüfung von #804 und N1 bis N6 der Prüfungen von #805 (alle im PR). Nach dem Merge #804, #803
   und #791 mit Verweis schließen.
-- **Die eine Liste:** Entwurf in `3bf00e0` und `3f49b3d`, nur auf `claude/zen-curie-tpcen5` (Kopf
-  `396c0b60`) und `refs/pull/804/head`, nicht im neuen Sitzungszweig; den Zweig nicht löschen.
-  Inhalt: neue `docs/OFFEN.md`, Archivkopien, Verweise, AGENTS.md. Nach dem Merge von #805:
-  Archivkopien aus `main` neu, Doku-PR, Prüfung; danach App #192, biometric #143 und proof-server
-  #39 (AGENTS.md → `docs/OFFEN.md`) mit derselben Prüfung, dann der Reihe nach.
+- **Die eine Liste:** Erster Entwurf `3bf00e0`, `3f49b3d` (nur auf `claude/zen-curie-tpcen5`, Kopf
+  `396c0b60`, und `refs/pull/804/head`; Zweig nicht löschen); angepasst am 12.12. (F14, Bezug,
+  Abschnitt 3, `cancel-in-progress`) in `7b949de2`, per `-s ours` im Sitzungszweig gesichert, mit
+  Werkzeug (`entwurf_eine_liste/`, nicht für `main`). Nach dem Merge von #805 daraus neu bauen
+  (Archivkopien aus `main`), Doku-PR, Prüfung; dann App #192, biometric #143, proof-server #39.
 - **F14** (Verzahnung von Fehlerbehebung und Umbau): Die Sitzung liest die Worte vom 12.12. abends
-  als Antwort: jeder Fehler nach seinem Bezug zum Quantengeld eingeordnet; zuerst, was es
-  angreifbar macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden
-  Kern; Fehler des klassischen Wegs werden behoben, solange er läuft. So steht F14 in der einen
-  Liste; sagt der Betreiber etwas anderes, ändert die Sitzung die Reihenfolge.
+  als Antwort: jeder Fehler nach seinem Bezug zum Quantengeld eingeordnet; zuerst, was es angreifbar
+  macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden Kern; Fehler des
+  klassischen Wegs werden behoben, solange er läuft. So steht F14 im Entwurf `7b949de2`; sagt der
+  Betreiber etwas anderes, ändert die Sitzung die Reihenfolge.
 
 ## Angehalten (nicht weiterbauen)
 
