@@ -94,11 +94,11 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 13:37 UTC: `session_01Y8yGdstEGQkaEyPFoYvXZw`, Zweig `claude/affectionate-keller-2fhyc0`
-  in allen Repos. **Offen:** Signieren von 1.35.5 (78) (E17). **App #190** (Quanten-Token, übernimmt
-  App #189): Nachprüfung, Merge, Bau 1.35.6 (79). Nächster PR: `identity.ts` (`fd925a8`, `560ad06`).
-- **Danach je ein App-PR** (Lese-Lücke in expo-secure-store, #796): `identity.ts`;
-  nach Biometrie-Wechsel unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
+- Stand 12.12., 13:58 UTC: `session_01Y8yGdstEGQkaEyPFoYvXZw`, Zweig `claude/affectionate-keller-2fhyc0`
+  in allen Repos. **Offen:** E17 (ein neuer Bau bricht den Lauf von 1.35.5 ab; 1.35.6 nicht gebaut).
+  **App #191** (`identity.ts`, 1.35.7 (80)): Prüfung, Merge, Bau. App #190 ist gemergt (`607a8dc`).
+- **Danach ein App-PR** (Lese-Lücke in expo-secure-store, #796): nach einem Wechsel der
+  Biometrie unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
   **QA1d**, Kern **QK1**. Nach #791 ans Ende von `OFFEN.md`: diese Lücken; je Sprache Anrede, Wort
   für Wallet, pt/fr Name des Codes (App #186); Folger lehnt trotz Buchung des Leiters ab (App #182).
