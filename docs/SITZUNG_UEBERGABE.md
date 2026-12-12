@@ -4,13 +4,14 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 12.12.2026, 15:50 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
+Stand: 12.12.2026, 17:10 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
 Quantengeld-Sitzung #775 bis #777 und #782; am 12.12.: #789 (`189e9af7`, Kern, Zeile 106, Teil 1)
-und Übergaben bis #802. Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#804, Kern,
-übernimmt #803 und #791, unten). Nicht erreichbar: die Kern-Sitzung `session_013bRLzJ8iMA3n4m8ekjo8Gv`
-und die Quantengeld-Sitzung `session_01Y8yGdstEGQkaEyPFoYvXZw` (Nutzungslimit, 12.12., 14:56 UTC).
-Beider Arbeit führt `session_01LRJ6s6DHY3xpheQtsmKL3Y` fort (Zweig `claude/zen-curie-tpcen5` in
-allen Repos; „Weitermachen“, 12.12.). Prüfer: im PR.
+und Übergaben bis #802. Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#805, Kern,
+übernimmt #804, #803 und #791, unten). Nicht erreichbar (Nutzungslimit am 12.12.): die Kern-Sitzung
+`session_013bRLzJ8iMA3n4m8ekjo8Gv`, die Quantengeld-Sitzung `session_01Y8yGdstEGQkaEyPFoYvXZw`
+und die Sitzung `session_01LRJ6s6DHY3xpheQtsmKL3Y` (Zweig `claude/zen-curie-tpcen5`), die beide
+fortführte. Seit 12.12., 16:38 UTC arbeitet allein `session_011TNNxEtbwdQdwVc6fxGZVM` (Zweig
+`claude/admiring-ptolemy-h4qphg` in allen Repos; „Weiter geht's“). Prüfer: im PR.
 
 ## Aufträge des Betreibers
 
@@ -32,6 +33,12 @@ allen Repos; „Weitermachen“, 12.12.). Prüfer: im PR.
   etwa 400 Zeilen, CI grün und fertig, Prüfung wie eben, Wortlaut im PR.
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
+
+> 12.12. abends: „Denk dran es soll nur noch ein Übergabe Dokument geben und nicht so viele wie
+> jetzt“; „Die Fehlerbeseitigung muss komplett auf das Quantengeld ausgelegt werden“; „Also wenn
+> Betreiber, offen, Übergabe zu einem Dokument zusammen gelegt werden muss wirklich alles up To Date
+> sein und in jeder Sitzung aktualisiert werden bis alles abgearbeitet ist“; „Bitte mach das
+> komplett gründlich“
 
 > 12.12.: „Aufräumen und die Liste offen nach dem anpassen der Reihe nach abarbeiten mit dem
 > Wissen das alles für Quantengeld gebaut wird“; „1-3 auch umsetzen“ (B1–B3 im Umbau, #791
@@ -59,7 +66,7 @@ Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heut
 Konten, kalt erst ab 5 Mio.):
 
 - **Zeile 106** (Wirkung hoch): Ein Lesefehler bei `chain_config` galt als „Schlüssel fehlt“ oder
-  als leerer Wert. Teil 1 gemergt (#789). Teil 2 (#804 offen, übernimmt #803 und #791 unverändert:
+  als leerer Wert. Teil 1 gemergt (#789). Teil 2 (#805 offen, übernimmt #804, #803 und #791 unverändert:
   `StateRoot`, `stateRootMitCheckpoint`, `StateRootComponentBreakdown`, Vergleich beim Nachspielen;
   dazu Tests zu B1 der Prüfung von #803); #791 „Mergen: ja“, #803 „Mergen: nein“ nur wegen B1. Teil 3,
   eigener Kern-PR: `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung
@@ -102,25 +109,18 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 16:15 UTC (Nutzungslimit): `session_01LRJ6s6DHY3xpheQtsmKL3Y`. **#804:** Prüfsitzung
-  `session_01LRJ6s7hBqtVJfHgSNCKCXn` sagt „Mergen: nein“ (Code und Tests ohne Befund), beide Prüftexte
-  sind gepostet. In #804 beheben: **B1** in den Plan am Ende von `docs/OFFEN.md` wörtlich: QA1b/QA1c
-  `03fec03` aus `claude/sharp-hamilton-u5hlfu` aufteilen, Fach „unlesbar“: kein Senden, Render-Test,
-  Lint-Warnung; Reihenfolge App-PR (#796) → QA1b/QA1c → QA1d → Kern QK1; App #186: je Sprache Anrede,
-  Wort für Wallet, pt/fr Name des Codes; App #182: Folger lehnt trotz Buchung des Leiters ab. **B2**
-  E17/E18 in `BETREIBER_LISTE.md` wie E15 umschreiben (1.35.7 aus Bau 48983899344, `signieren`
-  14:45:23–14:45:50 UTC, veröffentlicht 14:50 UTC mit Lauf 48987709812, SHA-256 `7713d62a…`; 1.35.5
-  signiert, nicht veröffentlicht). **B3** PR-Text: M11a macht auch `…WurzelVergleichWeistAb_RealDB`
-  rot. Dann Nachprüfung per `send_message` an dieselbe Prüfsitzung, CI abwarten, mergen, #803 und
-  #791 schließen.
+- Stand 12.12., 17:10 UTC: `session_011TNNxEtbwdQdwVc6fxGZVM`. **#805** übernimmt #804 unverändert
+  (Cherry-Pick, Baum gleich `396c0b60`) und behebt B1 bis B3 der Prüfung von #804 (Kommentar
+  7655293575): **B1** die Einzelheiten zu QA1b/QA1c, zur Reihenfolge, zu App #186 und #182 stehen
+  wieder im Plan am Ende von `docs/OFFEN.md`; **B2** E17 und E18 wie E15 umgeschrieben; **B3** im
+  PR-Text. Die Prüfsitzung von #804 ist nicht erreichbar; eine neue prüft, im PR genannt. Dann CI
+  abwarten, mergen, #804, #803 und #791 mit Verweis schließen.
 - **Die eine Liste:** Der Entwurf ist fertig, in den Commits `3bf00e0` und `3f49b3d`. Sie sind per
   `-s ours` im Sitzungszweig gesichert und ändern dort nichts. Inhalt: neue `docs/OFFEN.md`,
-  Archivkopien, Verweise, AGENTS.md. Nach dem Merge von #804: die drei Archivkopien aus `main` neu
+  Archivkopien, Verweise, AGENTS.md. Nach dem Merge von #805: die drei Archivkopien aus `main` neu
   kopieren (B1 und B2 ändern sie), `ZEITPUNKT` und `OFFENE_PRS` füllen, Doku-PR, Prüfung. Offen sind
   App #192, biometric #143 und proof-server #39 (AGENTS.md → `docs/OFFEN.md`). Sie werden erst nach
-  dem Doku-PR gemergt, mit derselben Prüfung. Den Betreiber nach F14 fragen (Verzahnung).
-- **Danach die eine Liste** (Doku-PR, Aufträge 12.12.; Plan am Ende von `docs/OFFEN.md`), dann
-  AGENTS.md in allen vier Repos, dann der Reihe nach.
+  dem Doku-PR gemergt, mit derselben Prüfung. Danach der Reihe nach.
 
 ## Angehalten (nicht weiterbauen)
 
