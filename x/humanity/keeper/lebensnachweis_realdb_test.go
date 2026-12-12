@@ -283,13 +283,13 @@ func TestLebensnachweis_SpalteLadenZaehlen_RealDB(t *testing.T) {
 		t.Fatalf("kalt geladen ohne Lebensnachweis: %+v", geladen)
 	}
 	// Neuaufbau aus der Datenbank (wie beim Start) == Speicher.
-	vorher := f.cs.StateRootComponentBreakdown()
+	vorher := bestandteile(t, f.cs)
 	f.cs.mu.Lock()
 	f.cs.rebuildStateAccumulators()
 	f.cs.mu.Unlock()
 	// Nur die Konten: validator_verlauf hat der Test direkt beschrieben
 	// (verlaufEintrag), am Speicher vorbei -- das ist nicht Gegenstand hier.
-	if nachher := f.cs.StateRootComponentBreakdown(); vorher.AccountSetXOR != nachher.AccountSetXOR {
+	if nachher := bestandteile(t, f.cs); vorher.AccountSetXOR != nachher.AccountSetXOR {
 		t.Fatalf("account_set_xor vor/nach Neuaufbau verschieden: %s / %s", vorher.AccountSetXOR, nachher.AccountSetXOR)
 	}
 	// Nur EIN zugelassener Betreiber: niemand wird pausiert -- sein eigener

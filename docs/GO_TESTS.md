@@ -16,3 +16,9 @@ Aus `docs/SITZUNG_UEBERGABE.md` (Arbeitsweise) hierher verschoben am 06.12.2026,
   der sich dort überspringt, braucht einen Eintrag mit Grund in
   `.github/db-tests-uebersprungen.txt`, und jeder Eintrag muss sich überspringen;
   MUSTER und AUSSER ohne „/“ (am Ende prüft `scripts/db_tests_pruefen.sh` alles).
+- Vor jedem Push (aus der Übergabe hierher verschoben am 12.12.2026, unverändert): die
+  Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`, `go vet ./...`,
+  `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`).
+- Toten Code und Umbauten nachweisen (ebenso verschoben): Syntaxbaum ohne Kommentare
+  vergleichen (`go/parser` mit Modus 0, `go/printer`), staticcheck mit
+  `GOTOOLCHAIN=go1.27.5`.

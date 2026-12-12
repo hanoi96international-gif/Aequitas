@@ -178,7 +178,7 @@ func TestApplyCheckpointTx_RealDB(t *testing.T) {
 		t.Fatalf("letzter: %q", lesen())
 	}
 	// Er geht in die StateRoot ein.
-	if !strings.Contains(f.dag.state.StateRootComponentBreakdown().LetzterCheckpoint, b2.Hash) {
+	if !strings.Contains(bestandteile(t, f.dag.state).LetzterCheckpoint, b2.Hash) {
 		t.Fatal("letzter Checkpoint nicht in den StateRoot-Bestandteilen")
 	}
 }

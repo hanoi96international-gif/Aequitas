@@ -3482,6 +3482,16 @@ func (dag *BlockDAG) ProduceBlock() *Block {
 	if cpVorschau.geaendert {
 		stateRoot = dag.state.stateRootMitCheckpoint(cpVorschau.neu)
 	}
+	// Ohne StateRoot kein Block. "" heisst: StateRoot oder
+	// stateRootMitCheckpoint konnte einen Schluessel der Wurzel nicht lesen,
+	// oder der Arbeiter oben brach ab (recover). Ein Block mit leerer Wurzel
+	// bliebe beim Nachspielen ungeprueft, einer mit geratener wiche ab. Die
+	// Auftraege gehen zurueck (blockGespeichert), wie beim Abbruch oben.
+	if stateRoot == "" {
+		fmt.Printf("[BLOCK] ⚠ StateRoot nicht berechenbar -- kein Block in diesem Takt\n")
+		merkeProduktionsAusfall("stateroot_unlesbar")
+		return nil
+	}
 	block := &Block{
 		Height:       maxParentHeight + 1,
 		Timestamp:    blockZeit,
@@ -8959,10 +8969,32 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		// damit er widerspiegelt, was dieser Replay gerade geschrieben hat.
 		// Vorher kam er ueber den stillen Rueckfall auf cs.activeTx dorthin --
 		// dieselbe Transaktion, aber nur, solange es das Feld gibt.
+		//
+		// Ein Lesefehler (anders als ein fehlender Schluessel) weist den
+		// Block ab wie ein Fehler beim Kontenschreiben oben: Mit einem
+		// geratenen Wert zaehlte der Vergleich eine Abweichung, die es nicht
+		// gibt, und der Zaehler kann eine Heilung ausloesen.
 		phMarkRoot := time.Now()
-		localRoot := dag.state.stateRootLocked(
-			dag.state.getConfigValueCtx(withTx(context.Background(), dbTx), "last_ubi_at"),
-			dag.state.getConfigValueCtx(withTx(context.Background(), dbTx), letzterCheckpointSchluessel))
+		ctxTx := withTx(context.Background(), dbTx)
+		lastUBIAt, _, errRoot := dag.state.getConfigValueExistsCtx(ctxTx, "last_ubi_at")
+		var letzterCP string
+		if errRoot == nil {
+			letzterCP, _, errRoot = dag.state.getConfigValueExistsCtx(ctxTx, letzterCheckpointSchluessel)
+		}
+		if errRoot != nil {
+			fmt.Printf("[REPLAY] ✗ Block #%d: StateRoot nicht pruefbar: %v — Block wird zurueckgerollt\n", block.Height, errRoot)
+			commitOrRollback(false)
+			dag.state.zurueckrollenOderNeustart(rollbackSnap, fmt.Sprintf("Nachspielen Block #%d nach einem Lesefehler bei der StateRoot", block.Height))
+			for _, n := range claimedNullifiers {
+				dag.state.releaseNullifierLocked(context.Background(), n)
+			}
+			if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
+				dag.loeseHeilungAus(block, folgen)
+			}
+			regulaer = true
+			return false
+		}
+		localRoot := dag.state.stateRootLocked(lastUBIAt, letzterCP)
 		merkeReplayPhase(&rpStateRootNanos, phMarkRoot)
 		phBlock.stateroot = time.Since(phMarkRoot)
 		if block.StateRoot != localRoot {

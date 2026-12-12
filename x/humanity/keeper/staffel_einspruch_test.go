@@ -552,11 +552,11 @@ func TestStaffelEinspruch_SpalteUndAusgang_RealDB(t *testing.T) {
 		t.Fatalf("kalt geladen: %+v / %+v", ga, gc)
 	}
 	// Neuaufbau aus der Datenbank == Speicher.
-	vorherRoot := cs.StateRootComponentBreakdown()
+	vorherRoot := bestandteile(t, cs)
 	cs.mu.Lock()
 	cs.rebuildStateAccumulators()
 	cs.mu.Unlock()
-	if nachher := cs.StateRootComponentBreakdown(); vorherRoot.AccountSetXOR != nachher.AccountSetXOR {
+	if nachher := bestandteile(t, cs); vorherRoot.AccountSetXOR != nachher.AccountSetXOR {
 		t.Fatalf("account_set_xor vor/nach Neuaufbau verschieden: %s / %s", vorherRoot.AccountSetXOR, nachher.AccountSetXOR)
 	}
 
