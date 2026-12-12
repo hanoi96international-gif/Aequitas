@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 12.12.2026, 22:55 UTC.
+**Zuerst lesen.** Stand: 12.12.2026, 23:01 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -146,23 +146,24 @@ Was daraus folgt:
   trägt er nur App #194. Der Teil 2 von Nr. 111 lag nur lokal bei ihr und ist verloren (neu bauen).
   Davor: `session_01TjisVz2t86yrc1RBBoKeAR`, `session_011TNNxEtbwdQdwVc6fxGZVM`,
   `session_01LRJ6s6DHY3xpheQtsmKL3Y`, die Kern-Sitzung (`session_013bRLzJ8iMA3n4m8ekjo8Gv`) und die
-  Quantengeld-Sitzung (`session_01Y8yGdstEGQkaEyPFoYvXZw`), alle nicht mehr erreichbar. Die
-  Prüfsitzung `session_01LRJ6s5AJv8jMwpDaXkzo4V` ist ebenfalls nicht mehr erreichbar; eine neue
-  folgt (Abschnitt 9, Wochenlimit).
-- **Zuletzt gemergt** (12.12.): #810 (`b0cc3313`, Nr. 65 mit Weg A, Kern, Umbau nach F12), davor
+  Quantengeld-Sitzung (`session_01Y8yGdstEGQkaEyPFoYvXZw`), alle nicht mehr erreichbar.
+  Prüfsitzung: `session_011TNNxD5opTH4TmKyE8ZE12` (getrennt, seit 22:44 UTC, für alle PRs dieser
+  Sitzung); die frühere `session_01LRJ6s5AJv8jMwpDaXkzo4V` ist nicht mehr erreichbar.
+- **Zuletzt gemergt** (12.12.): App #194 (`ebf9a3a0`, Nr. 111 Teil 1, 23:00 UTC; Nachprüfung
+  ohne Befund, Kommentar 7661513665), #810 (`b0cc3313`, Nr. 65 mit Weg A, Kern, Umbau nach F12), davor
   #809 (`97b37b3b`, Nr. 133, übernimmt #808), #807 (`506fc614`, dieses Dokument) und Nr. 119 (App
   #193, biometric #144, proof-server #40).
-- **Offene PRs:** App #194 (Nr. 111, Teil 1, Wallet; CI grün, geprüft und nachgeprüft; der
-  Vermerk aus N1 der Nachprüfung steht mit #810 in Nr. 111).
+- **Offene PRs:** App #195 (Nr. 111, N1 der Prüfung von #194: Meldung `SCHLUESSEL_WEG` in 12
+  Sprachen), in Prüfung.
 - **Fällig:** E20 (zwei Deploy-Läufe stehen an: 49028918610 für `97b37b3b` wartet auf deine
   Freigabe, 49034799919 für `b0cc3313` mit #810 wartet dahinter; Empfehlung in E20), F11
   (Release-Text berichtigen; Sitzungen dürfen Releases nicht ändern, also du von Hand oder eine
   Sitzung über deinen PC) und E7 (Umzug von C1 am 23.12.; der Ziel-PR ändert Kern-Dateien,
   spätestens am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen;
   `docs/UMZUG_C1_2026-12-23.md`).
-- **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): App #194
-  mergen; dann 111 weiter (Übersetzung der Meldung, Teil 2) und 134 (App; E21 entschieden); dann
-  106 Teil 3, 107, 108, 71.
+- **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): App #195
+  prüfen lassen und mergen; dann 111 Teil 2 (Gerätegeheimnis) und 134 (App; E21 entschieden);
+  dann 106 Teil 3, 107, 108, 71.
 - **Wartet:** QK4 auf die Messung Nr. 112.
 
 ## 3. Reihenfolge der Arbeit (auf Quantengeld ausgelegt)
@@ -208,7 +209,8 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
      `b0cc3313`; auf C1 erst nach dem Deploy, E20). Der Rest von 65 kommt mit QK1 und QK2.
    - **111 (App):** Nach einem Wechsel der Biometrie sind Schlüssel in `expo-secure-store` nicht
      mehr lesbar; das trifft den Tresor und die Token. Vor QA1b. Teil 1 (Wallet): App #194; danach
-     die Übersetzung der Meldung, dann Teil 2 (Gerätegeheimnis).
+     die Übersetzung der Meldung, dann Teil 2 (Gerätegeheimnis). Teil 1 **gemergt 12.12.2026** (App
+     #194, `ebf9a3a0`); die Übersetzung: App #195.
    - **134 (App, E21, entschieden 12.12.):** Schlüssel der Quanten-Token ohne Biometrie-Bindung,
      Gerätesperre vor jedem Lesen. Mit oder direkt nach 111, vor QA1c.
    - **106, Teil 3:** `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung des
@@ -460,7 +462,7 @@ Lücken“.
 |---|---|---|---|---|
 | 109 | **Konten-Shards:** `Range`, `Len`, `CombinedXOR` mit `defer` (Prüfung von #734, N1); bei `LockAddrs`/`TryLockAddrs` prüft die Wache die Aufrufer. In `sperreOhneDefer` steht nur noch `TryLockAddrs (Try)` (Nr. 25). | trägt | Übergabe, Schritt 3 | |
 | 110 | **Grundursache H3:** Annahmeweg neu, mit externer Prüfung; Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`). Nicht in einer Sitzung lösbar. Gehört zu Nr. 95 und D1. | trägt | Übergabe | |
-| 111 | **App:** Nach einem Wechsel der Biometrie sind Schlüssel in `expo-secure-store` nicht mehr lesbar (Lese-Lücke, #796). Das trifft Wallet, Tresor und Token. Ein App-PR vor QA1b. **Befund 12.12. abends (Quellen von expo-secure-store 15.0.8):** Android macht Schlüssel mit Biometrie-Pflicht bei neuer Biometrie ungültig; das Lesen gibt dann `null`, der Eintrag bleibt; Schreiben nach dem Löschen geht wieder. iOS legt sie mit `.biometryCurrentSet` ab; dass das Lesen dort ebenso `null` gibt, ist auf keinem Gerät belegt (siehe Teil 1, N4). In der App: Die Wallet meldet „Keine Wallet“, obwohl die Adresse da ist (Abhilfe heute: Wallet entfernen, mit der Phrase neu importieren). Der Tresor meldet `kein_tresor` und bietet das Einrichten mit der Phrase an (geht). `identity.ts` legt still ein neues Gerätegeheimnis an. Die Schlüssel der Quanten-Token (Inhaberin, Annahmestelle) sind nicht aus der Phrase ableitbar: Mit ihnen sind die Token verloren, also Geld. Plan: Merker `…bio` gleich 1 und Lesen `null` heißt ungültig geworden; dann klar melden, nichts still ersetzen, Wallet und Tresor mit der Phrase wiederherstellen; für die Token-Schlüssel E21. **Teil 1 (Wallet): App #194.** `unlockWallet` meldet bei gespeicherter Adresse ohne lesbaren Schlüssel `SCHLUESSEL_WEG` statt „Keine Wallet“. Die neue Seite „Schlüssel wiederherstellen“ (Wallet-Tab) legt den Schlüssel aus Phrase oder privatem Schlüssel neu ab, nur wenn die Adresse gleich der gespeicherten ist; die Adresse schreibt sie nie. Offen aus der Prüfung von #194: **N1** `SCHLUESSEL_WEG` steht nur auf Deutsch (vorher ebenso `KEINE_WALLET`); die Übersetzung (`wallet.schluesselWeg` in 12 Sprachen) folgt im nächsten App-PR. **N4** Unter iOS belegen nur die Attrappen der Tests, dass das Lesen eines ungültig gewordenen Eintrags `null` gibt; expo-secure-store wirft bei jedem anderen Status, dann zeigt `unlockWallet` den Text der Ausnahme, die Seite hilft trotzdem. Beim nächsten Test auf einem iPhone nachsehen. **Teil 2 (Gerätegeheimnis, `lib/identity.ts`):** kein stilles neues Geheimnis mehr, erst nach Rückfrage auf der Seite Identität; liegt lokal bereit, PR nach der Übersetzung. Der Tresor braucht nichts (er bietet das Einrichten mit der Phrase an); die Token-Schlüssel: Nr. 134. Teil 2 lag nur lokal bei der Sitzung `session_01LRJ6s9W7eAdiibTPtkTASC` und ist mit ihr verloren; er wird neu gebaut. | Quantengeld | Übergabe, Quantengeld | `session_011TNNxCYnWp1qozbbU5sCdJ` (App #194) |
+| 111 | **App:** Nach einem Wechsel der Biometrie sind Schlüssel in `expo-secure-store` nicht mehr lesbar (Lese-Lücke, #796). Das trifft Wallet, Tresor und Token. Ein App-PR vor QA1b. **Befund 12.12. abends (Quellen von expo-secure-store 15.0.8):** Android macht Schlüssel mit Biometrie-Pflicht bei neuer Biometrie ungültig; das Lesen gibt dann `null`, der Eintrag bleibt; Schreiben nach dem Löschen geht wieder. iOS legt sie mit `.biometryCurrentSet` ab; dass das Lesen dort ebenso `null` gibt, ist auf keinem Gerät belegt (siehe Teil 1, N4). In der App: Die Wallet meldet „Keine Wallet“, obwohl die Adresse da ist (Abhilfe heute: Wallet entfernen, mit der Phrase neu importieren). Der Tresor meldet `kein_tresor` und bietet das Einrichten mit der Phrase an (geht). `identity.ts` legt still ein neues Gerätegeheimnis an. Die Schlüssel der Quanten-Token (Inhaberin, Annahmestelle) sind nicht aus der Phrase ableitbar: Mit ihnen sind die Token verloren, also Geld. Plan: Merker `…bio` gleich 1 und Lesen `null` heißt ungültig geworden; dann klar melden, nichts still ersetzen, Wallet und Tresor mit der Phrase wiederherstellen; für die Token-Schlüssel E21. **Teil 1 (Wallet): App #194.** `unlockWallet` meldet bei gespeicherter Adresse ohne lesbaren Schlüssel `SCHLUESSEL_WEG` statt „Keine Wallet“. Die neue Seite „Schlüssel wiederherstellen“ (Wallet-Tab) legt den Schlüssel aus Phrase oder privatem Schlüssel neu ab, nur wenn die Adresse gleich der gespeicherten ist; die Adresse schreibt sie nie. **Teil 1 gemergt 12.12.2026, 23:00 UTC** (`ebf9a3a0`). Offen aus der Prüfung von #194: **N1** `SCHLUESSEL_WEG` steht nur auf Deutsch (vorher ebenso `KEINE_WALLET`); die Übersetzung (`wallet.schluesselWeg` in 12 Sprachen): **App #195** (`unlockWallet` wirft den Text der gewählten Sprache über `gewaehlteTexte` in `lib/i18n`). **N4** Unter iOS belegen nur die Attrappen der Tests, dass das Lesen eines ungültig gewordenen Eintrags `null` gibt; expo-secure-store wirft bei jedem anderen Status, dann zeigt `unlockWallet` den Text der Ausnahme, die Seite hilft trotzdem. Beim nächsten Test auf einem iPhone nachsehen. **Teil 2 (Gerätegeheimnis, `lib/identity.ts`):** kein stilles neues Geheimnis mehr, erst nach Rückfrage auf der Seite Identität; liegt lokal bereit, PR nach der Übersetzung. Der Tresor braucht nichts (er bietet das Einrichten mit der Phrase an); die Token-Schlüssel: Nr. 134. Teil 2 lag nur lokal bei der Sitzung `session_01LRJ6s9W7eAdiibTPtkTASC` und ist mit ihr verloren; er wird neu gebaut. | Quantengeld | Übergabe, Quantengeld | `session_011TNNxCYnWp1qozbbU5sCdJ` (App #195) |
 | 112 | **Messung der Sammelläufe:** was ein IBM-Lauf mit vielen Parametersätzen an Rechenzeit kostet (`UMSTELLUNG.md` 3.3, Punkt 6). Braucht ein IBM-Konto (eine Präparatorin oder der Betreiber); der Schlüssel kommt nur als Secret in die Umgebung, nie in den Chat. Vor QK4. | Quantengeld | `UMSTELLUNG.md` 5 | |
 | 113 | **App #186:** je Sprache die Anrede, das Wort für Wallet, auf pt und fr der Name des Codes. | Umfeld | Übergabe, Quantengeld | |
 | 114 | **Kern, aus der Prüfung von App #182:** Scheitert in `leiteWeiterMit` die Weiterleitung an den Leiter, behandelt `zumLeiter` die Anfrage selbst. Hat der Leiter sie schon gebucht, kann der Folger mit 4xx antworten, und die App zeigt „abgelehnt“, obwohl gebucht ist. Wirkt erst, wenn mehr als ein Knoten annimmt (Leitung aktiv). | trägt (M) | Übergabe, Quantengeld | |
