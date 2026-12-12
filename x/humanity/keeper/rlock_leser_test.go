@@ -117,7 +117,10 @@ func TestWurzel_SummenUnterIhrerSperre_OhneDB(t *testing.T) {
 				return
 			default:
 			}
-			_ = cs.snapshotForRollback(nil, false)
+			if _, err := cs.snapshotForRollback(nil, false); err != nil {
+				t.Errorf("snapshotForRollback: %v", err)
+				return
+			}
 			schnappschuesse++
 		}
 	}()

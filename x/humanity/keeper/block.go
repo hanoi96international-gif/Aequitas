@@ -7612,9 +7612,21 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// (kappung_verteilt.go). Vor dem Unlock zurueckgesetzt (defers LIFO).
 	dag.state.nachspielZeit = block.Timestamp
 	defer func() { dag.state.nachspielZeit = 0 }()
+	// Die Schluessel, die in die StateRoot eingehen, fuer den Ruecklauf
+	// sichern. Scheitert das Lesen (nicht nur: Schluessel fehlt), gilt der
+	// Block als abgewiesen, wie bei einem gescheiterten Begin unten: Ohne
+	// gesicherten Wert koennte der Ruecklauf den Schluessel loeschen oder
+	// falsch setzen. Bis hier ist nichts geaendert. Der Fehlschlag zaehlt wie
+	// jeder andere (nachspielAusgangMerken): Ein neuer Versuch kommt nach der
+	// Wartezeit (nachspielZurueckgestellt), mit force ohne sie.
 	configBackup := make(map[string]configValueSnapshot, len(stateRootRelevantConfigKeys))
 	for _, key := range stateRootRelevantConfigKeys {
-		value, existed := dag.state.getConfigValueExists(key)
+		value, existed, err := dag.state.getConfigValueExists(key)
+		if err != nil {
+			fmt.Printf("[REPLAY] ✗ Block #%d: %v — block rejected\n", block.Height, err)
+			regulaer = true
+			return false
+		}
 		configBackup[key] = configValueSnapshot{value: value, existed: existed}
 	}
 	phMarkReplay := time.Now()

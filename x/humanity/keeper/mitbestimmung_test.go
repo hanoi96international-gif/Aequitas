@@ -323,7 +323,7 @@ func TestMitbestimmung_Rueckroll(t *testing.T) {
 	f := neuerMbFall(t, 3)
 	id := f.laufendeFrage(frageArtJaNein, 0, 0)
 	vorher := f.cs.mitbestimmungJetzt().kodiert()
-	snap := f.cs.snapshotForRollback(nil, false)
+	snap := schnappschuss(t, f.cs, nil, false)
 	f.ok(f.stimmeTx(0, id, stimmeJa, mbT+100), mbT+100)
 	if f.cs.mitbestimmungJetzt().kodiert() == vorher {
 		t.Fatal("Stimme nicht gespeichert")

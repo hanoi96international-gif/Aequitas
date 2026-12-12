@@ -415,7 +415,7 @@ func TestSnapshotRestoreRollback_RevertsExistingAccountAndPool(t *testing.T) {
 	cs.pool.ReserveAEQ = NewDecimal(500)
 	cs.pool.ReserveTUSD = NewDecimal(500)
 
-	snap := cs.snapshotForRollback([]string{"0xa"}, false)
+	snap := schnappschuss(t, cs, []string{"0xa"}, false)
 
 	// Mutate as if a TX had partially applied.
 	acct(cs, "0xa").Balance = NewDecimal(1)
@@ -434,7 +434,7 @@ func TestSnapshotRestoreRollback_RevertsExistingAccountAndPool(t *testing.T) {
 func TestSnapshotRestoreRollback_RemovesAccountCreatedDuringBlock(t *testing.T) {
 	cs := newTestState()
 	// "0xnew" does not exist yet at snapshot time.
-	snap := cs.snapshotForRollback([]string{"0xnew"}, false)
+	snap := schnappschuss(t, cs, []string{"0xnew"}, false)
 
 	// Simulate a transfer creating the recipient mid-block.
 	cs.accounts.Set("0xnew", &AccountState{Address: "0xnew", Balance: NewDecimal(50)})
@@ -453,7 +453,7 @@ func TestSnapshotRestoreRollback_FullSnapshotCoversAllAccounts(t *testing.T) {
 
 	// full=true (the ubi_distribution case) must capture every account,
 	// not just ones explicitly named.
-	snap := cs.snapshotForRollback(nil, true)
+	snap := schnappschuss(t, cs, nil, true)
 
 	acct(cs, "0x01").Balance = NewDecimal(5000)
 	acct(cs, "0x02").Balance = NewDecimal(5000)

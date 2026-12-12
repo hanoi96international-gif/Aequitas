@@ -78,7 +78,7 @@ func nachCommitFehler(t *testing.T, cs *ChainState, code *int, unterSperre *bool
 	if offen != nil {
 		t.Fatal("activeTx bleibt gesetzt")
 	}
-	if v, ok := cs.getConfigValueExistsDB("last_ubi_at"); !ok || v != ubiNeu {
+	if v, ok := configDB(t, cs, "last_ubi_at"); !ok || v != ubiNeu {
 		t.Fatalf("chain_config last_ubi_at = %q (vorhanden %v), festgeschrieben war %q", v, ok, ubiNeu)
 	}
 	var n int
