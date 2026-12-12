@@ -34,8 +34,8 @@ bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789
 
 ## Live
 
-- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `3e330a3`
-  seit 11.12., 23:41 UTC, Go 1.27.5; Lauf 48896413735, E13), ein Vergleichsdienst,
+- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `189e9af`
+  seit 12.12., 00:41 UTC, Go 1.27.5; Lauf 48902932416, E13), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
@@ -94,13 +94,14 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 00:00 UTC (`session_01LRJ6s9g1xGHWdysWtig7rq`, Zweig `claude/vibrant-knuth-tgmt5e`;
-  übernahm am 11.12., 23:48 UTC, von `session_01Y8yGdug9HLZygnhupyzewi`, am Limit beendet): **#790**
-  übernimmt #788 (dieselben Commits, dazu die Befunde der vierten Nachprüfung), Prüfsitzung
-  `session_01LRJ6s68kRbW9pLunA7ZTDJ`. Dann CI, Merge (D5), #784 und #788 schließen; E13. App: E14.
-- **App QA1** (Plan, 4): **QA1a** (`aa542cd`, Tresor-Senden) mit Fix für `importMeldung.test.tsx`
-  auf dem App-Zweig der Sitzung, PR als Nächstes. **QA1b/QA1c**: `03fec03` (nur auf
-  `claude/sharp-hamilton-u5hlfu`) aufteilen, Render-Test, Lint-Warnung. Dann **QA1d**, Kern **QK1**.
+- Stand 12.12., 00:57 UTC (`session_01LRJ6s9g1xGHWdysWtig7rq` endet): **#790** gemergt (`96e4f487`;
+  #784, #788 zu); E13, E14. **Zuerst App #182** (QA1a, `3a44b67`): behebt die Prüfung 7639880227,
+  nicht aber „Offen vor der Nachprüfung“ im PR-Text (späte Bestätigung löscht den Merker der
+  Nonce; Plan dort). Dann Gegenproben (Skript im PR-Text), Nachprüfung, CI, Merge.
+- Danach **QA1a2** (nur aus dem angezeigten Tresor senden; WIP `0b821af` im App-Zweig
+  `claude/vibrant-knuth-tgmt5e-qa1a2`), **QA1b/QA1c** (`03fec03` aus `claude/sharp-hamilton-u5hlfu`
+  aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung), **QA1d**, Kern **QK1**. Nach
+  #791 ans Ende von `OFFEN.md`: Folger lehnt ab, obwohl der Leiter gebucht hat (App #182, Hinweis 1).
 
 ## Angehalten (nicht weiterbauen)
 

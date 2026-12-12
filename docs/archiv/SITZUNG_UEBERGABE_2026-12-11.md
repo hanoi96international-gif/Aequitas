@@ -42,6 +42,12 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   Grenze von 16 Token (F13); App: Wallet mit zwei Fächern. App 1.35.2 (75): Lauf 48889235520,
   danach wartet `signieren` auf `app-signatur`.“ Seitdem: `signieren` lief (gebaut und signiert),
   der Plan steht in #788, die App-Arbeit auf dem App-Zweig der Sitzung.
+- **#790 gemergt** (12.12., `96e4f487`; übernimmt #788 und damit #784) von
+  `session_01LRJ6s9g1xGHWdysWtig7rq`; #784 und #788 geschlossen. Aus der Übergabe genommen: „Stand
+  12.12., 00:00 UTC (…): **#790** übernimmt #788 (dieselben Commits, dazu die Befunde der vierten
+  Nachprüfung), Prüfsitzung `session_01LRJ6s68kRbW9pLunA7ZTDJ`. Dann CI, Merge (D5), #784 und #788
+  schließen; E13. App: E14.“ und „**QA1a** (`aa542cd`, Tresor-Senden) mit Fix für
+  `importMeldung.test.tsx` auf dem App-Zweig der Sitzung, PR als Nächstes.“ Seitdem ist QA1a App #182.
 
 ## Kern
 
