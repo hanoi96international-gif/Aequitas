@@ -161,6 +161,24 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   Prüfung (Kommentar 7649898149) standen im Zweig, PR-Text und Nachprüfung fehlten. Sechs Commits als
   Cherry-Pick mit gleicher `patch-id`, Baum gleich `61eeff5`; neuer PR-Text mit 15 Gegenproben am neuen Kopf.
   App #187 mit Verweis geschlossen (Kommentar 7651119500).
+- **App #188 gemergt** (12.12., 12:44 UTC, `c47856d8`) von `session_011TNNxDBk2FMDY7yvnNHc9X`: Schlüssel
+  der Wallet nur nach Biometrie oder Gerätesperre (Lese-Lücke, #796), zweiter Name mit Umzug, Löschen
+  mit Nachlesen, Entsperren, Anlegen und Entfernen nacheinander; Version 1.35.5 (78). Prüfsitzung
+  `session_011TNNxBR5eSjV3nQPSYyZYU`: am Kopf `9e23720` „Mergen: nein“ (niedrig: zwei Tests fehlten;
+  behoben in `c798110`, dazu eine zweite Sicherung in `deleteWallet`), am Kopf `c798110` „Mergen: nein“
+  (Hinweis zum PR-Text, dort behoben), dann „Mergen: ja“ (Kommentare 7651441632, 7651748184,
+  7651797017). CI grün, Baum gleich dem geprüften Kopf. Bau: Lauf 48975755349 (E17).
+- **#799 gemergt** (12.12., 12:45 UTC, `b499b4e2`): Übergabe nach der Veröffentlichung von 1.35.4 und der
+  Übernahme von App #187; übernimmt #798 (sechs Commits mit gleicher `patch-id`, Baum gleich `104f498c`).
+  Prüfsitzung `session_011TNNxBR5eSjV3nQPSYyZYU`: am Kopf `147bfa89` „Mergen: nein“ (Hinweis: Zeit des
+  Stands, behoben in `12255d8`), am Kopf `12255d89` „Mergen: nein“ (Hinweis zum PR-Text, dort behoben),
+  dann „Mergen: ja“ (Kommentare 7651446780, 7651748351, 7651797196). CI 16 von 16 grün, Baum gleich dem
+  geprüften Kopf.
+- **Übergabe nach App #188 und #799** (12.12.): Ersetzt aus dem Abschnitt Quantengeld der Punkt „Stand
+  12.12., 12:25 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in allen
+  Repos. **Offen:** **App #188** (Wallet-Schlüssel, 1.35.5 (78)): Befund der Nachprüfung behoben
+  (`c798110`); Nachprüfung, CI, Merge, Bau. Im App-Zweig gesichert: `a141a57` (Quanten-Token, nächster
+  PR).“ und aus „Danach je ein App-PR“ das Wort „Quanten-Token,“ (jetzt App #189).
 
 ## Kern
 
