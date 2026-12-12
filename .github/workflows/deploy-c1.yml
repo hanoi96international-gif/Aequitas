@@ -6,7 +6,7 @@ run-name: ${{ inputs.ohne_rueckschritt_schutz == 'ja' && 'Deploy C1 -- OHNE Schu
 #   1. Die volle CI (ci.yml)
 #   2. C1 (188.172.229.121, Primary): genau den Commit dieses Laufs bauen
 #      (SOLL, deploy/deploy-c1.sh), neu starten, pruefen (antwortet, Hoehe
-#      steigt, meldet SOLL, nimmt_an=true)
+#      steigt, meldet SOLL, nimmt_an=true, findet seinen Proxy)
 # Bis zum 23.10.2026 hiess dieser Workflow deploy-c1-dann-c2.yml und zog
 # danach C2 nach. C2 ist seit dem 03.10.2026 abgeschaltet, seine IP neu
 # vergeben; der C2-Teil ist entfernt. Ein neuer zweiter Server kommt als
@@ -36,6 +36,7 @@ on:
       - 'deploy/deploy-c1.sh'
       - 'deploy/pruefe-knoten.sh'
       - 'deploy/rueckrollen-c1.sh'
+      - 'deploy/proxy-aufloesbar.sh'
       - 'deploy/quanten-c1-messverzeichnis.sh'
   workflow_dispatch:
     inputs:
@@ -159,6 +160,15 @@ jobs:
       - name: C1 lebt, die Hoehe steigt, der Stand ist der dieses Laufs
         id: hoehe
         run: bash deploy/pruefe-knoten.sh http://$C1:8080 "$GITHUB_SHA"
+      # Findet der Knoten seinen eigenen Proxy (docs/OFFEN.md Nr. 133 und E9)?
+      # Jeder Name in VERTRAUTER_PROXY, ohne die Variable aequitas-caddy, muss
+      # im Container des Knotens aufloesbar sein; sonst zaehlen alle Nutzer
+      # hinter dem Proxy unter einer Adresse. Rot nimmt nichts zurueck: Ein
+      # fehlender Name haengt nicht an der Version (die Ruecknahme darunter
+      # sieht nur ausrollen und hoehe). Die Abhilfe steht im Log des Schritts.
+      - name: C1 findet seinen Proxy (VERTRAUTER_PROXY, sonst aequitas-caddy)
+        id: proxy
+        run: bash .github/neustart/fern.sh "$C1" "" deploy/proxy-aufloesbar.sh
       # Ruecknahme (Beta-Pruefung, MITTEL): scheitert das Ausrollen, steigt
       # die Hoehe nicht oder meldet der Knoten einen anderen Stand, laeuft
       # wieder das Image, das VOR diesem Deploy lief (deploy-c1.sh merkt es
