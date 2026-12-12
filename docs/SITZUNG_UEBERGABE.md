@@ -34,8 +34,8 @@ Archive. Offen: K5 (#787, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
 
 ## Live
 
-- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `68ca8fe`
-  seit 11.12., 21:49 UTC, Go 1.27.5; Läufe 48875465705 und 48881476519, E13), ein Vergleichsdienst,
+- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `3e330a3`
+  seit 11.12., 23:41 UTC, Go 1.27.5; Lauf 48896413735, E13), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
@@ -95,14 +95,13 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 11.12., 23:45 UTC (`session_01Y8yGdug9HLZygnhupyzewi`, `claude/sharp-hamilton-u5hlfu` in
-  allen Repos): **#788** mit `main` (#787), Plan, Übergabe; Nachprüfung angefragt bei der Prüfsitzung
-  `session_01Y8yGdrQze17DraLuHRU7Y2` (Antwort dort per `list_events`). Dann CI, Merge nach D5, #784
-  schließen; startet `deploy-c1.yml`, Lauf 48896413735 ablehnen (E13). App 1.35.2 (75): E14.
-- **App QA1** (Plan, 4) auf dem App-Zweig, kein PR: `aa542cd` **QA1a** (Tresor-Senden: Frist,
-  „unklar“, Prüfung) fertig, offen `importMeldung.test.tsx` (voller Lauf einmal rot, allein grün);
-  `03fec03` Arbeitsstand **QA1b/QA1c** (Fächer im Wallet-Tab: aufteilen, Render-Test „mit Tresor
-  nie klassisch“, Lint-Warnung). Dann **QA1d**, Kern **QK1**. Neue Sitzung: Zweig auf diesen Commits.
+- Stand 12.12., 00:00 UTC (`session_01LRJ6s9g1xGHWdysWtig7rq`, Zweig `claude/vibrant-knuth-tgmt5e`;
+  übernahm am 11.12., 23:48 UTC, von `session_01Y8yGdug9HLZygnhupyzewi`, am Limit beendet): **#790**
+  übernimmt #788 (dieselben Commits, dazu die Befunde der vierten Nachprüfung), Prüfsitzung
+  `session_01LRJ6s68kRbW9pLunA7ZTDJ`. Dann CI, Merge (D5), #784 und #788 schließen; E13. App: E14.
+- **App QA1** (Plan, 4): **QA1a** (`aa542cd`, Tresor-Senden) mit Fix für `importMeldung.test.tsx`
+  auf dem App-Zweig der Sitzung, PR als Nächstes. **QA1b/QA1c**: `03fec03` (nur auf
+  `claude/sharp-hamilton-u5hlfu`) aufteilen, Render-Test, Lint-Warnung. Dann **QA1d**, Kern **QK1**.
 
 ## Angehalten (nicht weiterbauen)
 
