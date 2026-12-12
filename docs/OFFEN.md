@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 12.12.2026, 20:05 UTC.
+**Zuerst lesen.** Stand: 12.12.2026, 20:09 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 134.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 135.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -159,7 +159,7 @@ Was daraus folgt:
   23.12. keinen anderen Kern-PR mergen; `docs/UMZUG_C1_2026-12-23.md`).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): #808
   mergen; dann Nr. 65 mit Weg A als Kern-PR (Entwurf in Nr. 65 beschrieben, nicht gepusht); dann
-  111 (App; Befund und Plan in Nr. 111, dazu E21); dann 106 Teil 3, 107, 108, 71. Die Sitzung
+  111 und 134 (App; E21 entschieden); dann 106 Teil 3, 107, 108, 71. Die Sitzung
   endete am 12.12. um 20:05 UTC am Nutzungslimit (Betreiber: „Aktualisiere die noch offen Datei“).
 - **Wartet:** QK4 auf die Messung Nr. 112.
 
@@ -204,6 +204,8 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
      behoben mit QK1 (Grenze je Mensch) und QK2 (Laufzeit).
    - **111 (App):** Nach einem Wechsel der Biometrie sind Schlüssel in `expo-secure-store` nicht
      mehr lesbar; das trifft den Tresor und die Token. Vor QA1b.
+   - **134 (App, E21, entschieden 12.12.):** Schlüssel der Quanten-Token ohne Biometrie-Bindung,
+     Gerätesperre vor jedem Lesen. Mit oder direkt nach 111, vor QA1c.
    - **106, Teil 3:** `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung des
      Grundeinkommens, das mit QK6 aus dem Tresor kommt.
    - **107:** Schnellpfad der Registrierung wartet ohne Grenze auf Sperren (`SET LOCAL
@@ -323,7 +325,7 @@ gelten.
 | E11 | Entscheiden: Grenze für lebende W-Noten und S-Token je Mensch (Befund B3, Nr. 65) | 06.12.2026 | entschieden 12.12.2026: Weg A | Deine Antworten am 12.12. abends: „Ich gebe dir hier meine Freigabe“, „E9 und e11“, „Finde einen Weg ohne mich !!!“, „Ich meine für e11“: Die Sitzung wählt den Weg selbst. Gewählt hattest du „E11: Weg A (Empfohlen)“ (Text der Option, von der Sitzung: „Sofort: Der Dienst auf C1 zählt je Ausgeber auch die lebenden Token (Kern-PR des Umbaus, F12). Mit QK1 kommt die Grenze je Mensch, mit QK2 die Laufzeit. Damit kann Nr. 65 als Nächstes in Schritt 1 starten.“). Umsetzung: Nr. 65 in Schritt 1. Der Punkt lautete: Heute kann ein Mensch mit 16 AEQ alle 16 Plätze einer Art belegen und weitere Ausgaben sperren. Möglich ohne Konsensänderung: Der Dienst von C1 zählt je Ausgeber auch die lebenden Noten und Token (Weg A; Weg B bleibt offen). Mit Konsensänderung (Ausnahme vom Feature-Stopp): eine Grenze je Mensch auf der Kette oder eine Laufzeit. Fertig heißt: Du wählst einen Weg oder nimmst das Restrisiko hin. **Seit dem 11.12.** gilt die Ausnahme für den ganzen Umbau (F12), und der Plan hat eine Grenze je Mensch in QK1 und eine Laufzeit in QK2. Weil Aequitas nur noch Quantengeld ist, sperrt der Befund dann das Geld selbst. Vorschlag der Sitzung: Weg A sofort (ein Kern-PR des Umbaus), Grenze je Mensch mit QK1, Laufzeit mit QK2. |
 | E19 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #805 freigeben | 12.12.2026 | erledigt 12.12.2026 | Von dir freigegeben. Lauf 49004446703 grün: im Log des Jobs `c1` „Stand: 7b6c8fc“, Nachkontrolle passt (Höhe 2333940 → 2333971); C1 läuft seit 18:03 UTC mit #805. Der Punkt lautete: #805 ändert Kern-Code im Image (`block.go`, `state.go`, `api.go`, `checkpoint_tx.go`, `divergenz_waechter.go`), der Merge startet also einen Lauf, der auf deine Freigabe der Umgebung `produktion` wartet. Freigeben, wenn seine CI grün ist, er auf `main` steht und kein neuerer dahinter wartet (wie E13, Archiv der Betreiberliste). Im Log des Jobs `c1` muss „Stand: …“ seinen Commit zeigen und die Nachkontrolle passen. Vorher oder dabei E9 prüfen. Bricht der Lauf ab, bleibt C1 unverändert; schick der Sitzung die Zeile „ABBRUCH …“. |
 | E20 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #808 (Nr. 133) freigeben | 12.12.2026 | offen, sobald #808 gemergt ist | #808 ändert `deploy/proxy-aufloesbar.sh`, das in der Pfadliste des Deploys steht. Sein Merge startet also einen Lauf, der auf deine Freigabe der Umgebung `produktion` wartet. Er baut denselben Kern-Code wie heute, nur mit neuem Commit, und startet C1 kurz neu. Danach prüft er zum ersten Mal E9 (Schritt „C1 findet seinen Proxy“). Freigeben, wenn seine CI grün ist, er auf `main` steht und kein neuerer Lauf dahinter wartet (wie E19). Im Log des Jobs `c1` muss „Stand: …“ seinen Commit zeigen und die Nachkontrolle passen. Endet der Schritt „C1 findet seinen Proxy“ rot, läuft der neue Stand weiter (keine Rücknahme). Die Abhilfe steht im Log unter den Zeilen mit `::error::`; schick diese Zeilen der Sitzung. |
-| E21 | Entscheiden: Schlüssel der Quanten-Token ohne Biometrie-Bindung ablegen (Nr. 111) | 12.12.2026 | offen | Die Schlüssel der Inhaberin und der Annahmestelle (`lib/quantenSInhaberin.ts`) lassen sich nicht aus der Phrase ableiten. Mit Biometrie-Pflicht macht jeder Wechsel der Biometrie (neuer Finger, Gesicht neu eingerichtet) sie unlesbar, und die Token darauf sind verloren. Vorschlag der Sitzung: diese beiden Schlüssel ablegen wie heute schon auf Geräten ohne Biometrie (nur dieses Gerät, nur entsperrt) und vor jedem Lesen die Gerätesperre abfragen (Biometrie oder Code). Das übersteht einen Wechsel. Wallet und Tresor bleiben mit Biometrie-Pflicht, weil die Phrase sie wiederherstellt. Fertig heißt: Du wählst diesen Weg oder einen anderen, etwa die Schlüssel aus dem Seed des Tresors ableiten (größerer Umbau, QA1c). |
+| E21 | Entscheiden: Schlüssel der Quanten-Token ohne Biometrie-Bindung ablegen (Nr. 111) | 12.12.2026 | entschieden 12.12.2026: so umsetzen (Nr. 134) | Deine Antwort am 12.12. abends: „Das soll so umgesetzt werden und als Punkt aufgenommen werden“ (zum Vorschlag unten). Die Schlüssel der Inhaberin und der Annahmestelle (`lib/quantenSInhaberin.ts`) lassen sich nicht aus der Phrase ableiten. Mit Biometrie-Pflicht macht jeder Wechsel der Biometrie (neuer Finger, Gesicht neu eingerichtet) sie unlesbar, und die Token darauf sind verloren. Vorschlag der Sitzung: diese beiden Schlüssel ablegen wie heute schon auf Geräten ohne Biometrie (nur dieses Gerät, nur entsperrt) und vor jedem Lesen die Gerätesperre abfragen (Biometrie oder Code). Das übersteht einen Wechsel. Wallet und Tresor bleiben mit Biometrie-Pflicht, weil die Phrase sie wiederherstellt. Fertig heißt: Du wählst diesen Weg oder einen anderen, etwa die Schlüssel aus dem Seed des Tresors ableiten (größerer Umbau, QA1c). |
 
 ### F. Quantengeld und Geparktes
 
@@ -476,6 +478,7 @@ Lücken“.
 | 131 | **Checkpoints, Weg (a):** konsensfeste Liste der Validatoren für den offenen Betrieb (heute Weg (b), `validator_liste.go`); dazu die übrigen „noch offen“-Punkte vor der Konsensregel. Vor dem offenen Betrieb. | trägt (M) | `docs/CHECKPOINT_FAHRPLAN.md` 4 und 5 | |
 | 132 | **Betreiberzugang zur Box (Grundsatz 1b):** Wer Shell- oder Datenbankzugriff auf C1 hat, kann den Stand direkt ändern; eine abweichende StateRoot wird nur gewarnt, Auto-Heal übernimmt den Snapshot von C1. Erst mit Knoten, die selbst nachrechnen und streng ablehnen, und Snapshots von mehr als einem Betreiber. Gehört zu Nr. 95 und 110. | trägt (M) | `docs/VERIFIER_PRINZIPIEN.md` 1b | |
 | 133 | **E9 im Deploy:** Nach der Nachkontrolle prüft ein eigener Schritt von `deploy-c1.yml` auf C1, dass jeder Name in `VERTRAUTER_PROXY` (ohne Variable `aequitas-caddy`) im Container des Knotens auflösbar ist (`getent hosts`). Sonst endet der Lauf rot, ohne Rücknahme (ein fehlender Name hängt nicht an der Version), mit der Abhilfe aus E9. Dazu darf der Knoten in seinem Log seit dem Start zuletzt nicht „eigener Proxy nicht aufloesbar“ melden. So prüft jeder Deploy E9 selbst. PR #808, geprüft ohne offenen Befund (Kommentare 7658235377, 7658283236, 7658702135), (`deploy/proxy-aufloesbar.sh`, Workflow und Tests, kein Kern); sein Merge startet einen Deploy-Lauf, der E9 zum ersten Mal prüft (E20). | trägt | E9; Freigabe des Betreibers 12.12. abends („E9 und e11“) | `session_01TjisVz2t86yrc1RBBoKeAR` |
+| 134 | **App (E21, entschieden 12.12.2026):** Die Schlüssel der Inhaberin und der Annahmestelle (`lib/quantenSInhaberin.ts`, `sicherSpeicher`, Namen in `GEHEIM`) werden ohne Biometrie-Pflicht abgelegt: nur dieses Gerät, nur entsperrt (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`). Vor jedem Lesen fragt die App die Gerätesperre ab (`ensureDeviceAuthentication`, Biometrie oder Code). So übersteht der Schlüssel einen Wechsel der Biometrie, und die Token gehen nicht verloren. Vorhandene Schlüssel mit Pflicht beim nächsten gelungenen Lesen umziehen: erst ohne Pflicht ablegen und nachlesen, dann den alten Eintrag und seinen Merker löschen; scheitert ein Schritt, bleibt der alte Schlüssel lesbar. Wallet und Tresor behalten die Biometrie-Pflicht, weil die Phrase sie wiederherstellt (Nr. 111). Missbrauchstests: ohne bestätigte Gerätesperre wird nichts gelesen; eine abgebrochene Abfrage liest nicht; ein gescheiterter Umzug verliert keinen Schlüssel. | Quantengeld | E21; Betreiber 12.12. abends: „Das soll so umgesetzt werden und als Punkt aufgenommen werden“ | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
