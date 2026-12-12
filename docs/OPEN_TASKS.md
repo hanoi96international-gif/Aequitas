@@ -1,5 +1,10 @@
 # Open tasks
 
+> **Seit dem 12.12.2026 steht alles Offene in `docs/OFFEN.md`** (die eine Liste für alle vier
+> Repos). Diese Datei bleibt als Quelle (Geschichte, Stand 20.08.2026, vor dem Neustart der
+> Kette); was aus ihr offen ist, steht dort: A16, E2, E1, C5, Nr. 128 und Abschnitt 8 (Zuordnung
+> je Punkt: Abschnitt 10).
+
 Written 2026-08-20. This exists because "is MPC done?" could not be answered
 from the repository: the code is complete and its tests are green, which looks
 like done, while no validator runs any of it. Every item below states what is
