@@ -21,15 +21,17 @@ When writing or modifying tests, configuring `hardhat.config.ts`, or interacting
 
 ## Uebergabe zwischen Sitzungen
 
-Zu Beginn jeder Sitzung `docs/SITZUNG_UEBERGABE.md` lesen und dort weitermachen. Die
-Liste nach jedem Merge und jedem groesseren Schritt aktualisieren und committen/pushen,
-damit ein Abbruch am Nutzungslimit nichts verliert (offene PRs, lokale Arbeit, naechste
-Schritte, Arbeitsweise).
+Zu Beginn jeder Sitzung `docs/OFFEN.md` lesen und dort weitermachen. Das ist seit dem
+12.12.2026 die **einzige** Liste offener Punkte fuer alle vier Repos: Auftraege des
+Betreibers, Lage, Reihenfolge der Arbeit, was nur der Betreiber tun kann (jeder Punkt
+mit Datum und Status), Umbau auf Quantengeld, Fehler im Code, Arbeitsweise. Die Datei
+nach jedem Merge und jedem groesseren Schritt aktualisieren und committen/pushen,
+damit ein Abbruch am Nutzungslimit nichts verliert (offene PRs, lokale Arbeit,
+naechste Schritte).
 
-Die Uebergabe haelt nur den **aktuellen** Stand (hoechstens etwa 150 Zeilen). Was
-erledigt ist, wandert nach `docs/archiv/`. Alles, was nur der Betreiber tun kann,
-steht an **einer** Stelle: `docs/BETREIBER_LISTE.md`, jeder Punkt mit Datum und
-Status. Keine weiteren Listen offener Punkte anlegen.
+Jeder offene Punkt steht dort genau einmal, mit einer festen Nummer. Was erledigt
+ist, wandert nach `docs/archiv/`. Keine weiteren Listen offener Punkte anlegen.
+`docs/SITZUNG_UEBERGABE.md` und `docs/BETREIBER_LISTE.md` verweisen nur noch dorthin.
 
 ## Pruefbarkeit — Feature-Stopp im Kern (seit 02.12.2026)
 
