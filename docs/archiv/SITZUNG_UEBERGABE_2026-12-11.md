@@ -161,6 +161,43 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   Prüfung (Kommentar 7649898149) standen im Zweig, PR-Text und Nachprüfung fehlten. Sechs Commits als
   Cherry-Pick mit gleicher `patch-id`, Baum gleich `61eeff5`; neuer PR-Text mit 15 Gegenproben am neuen Kopf.
   App #187 mit Verweis geschlossen (Kommentar 7651119500).
+- **App #188 gemergt** (12.12., 12:44 UTC, `c47856d8`) von `session_011TNNxDBk2FMDY7yvnNHc9X`: Schlüssel
+  der Wallet nur nach Biometrie oder Gerätesperre (Lese-Lücke, #796), zweiter Name mit Umzug, Löschen
+  mit Nachlesen, Entsperren, Anlegen und Entfernen nacheinander; Version 1.35.5 (78). Prüfsitzung
+  `session_011TNNxBR5eSjV3nQPSYyZYU`: am Kopf `9e23720` „Mergen: nein“ (niedrig: zwei Tests fehlten;
+  behoben in `c798110`, dazu eine zweite Sicherung in `deleteWallet`), am Kopf `c798110` „Mergen: nein“
+  (Hinweis zum PR-Text, dort behoben), dann „Mergen: ja“ (Kommentare 7651441632, 7651748184,
+  7651797017). CI grün, Baum gleich dem geprüften Kopf. Bau: Lauf 48975755349 (E17).
+- **#799 gemergt** (12.12., 12:45 UTC, `b499b4e2`): Übergabe nach der Veröffentlichung von 1.35.4 und der
+  Übernahme von App #187; übernimmt #798 (sechs Commits mit gleicher `patch-id`, Baum gleich `104f498c`).
+  Prüfsitzung `session_011TNNxBR5eSjV3nQPSYyZYU`: am Kopf `147bfa89` „Mergen: nein“ (Hinweis: Zeit des
+  Stands, behoben in `12255d8`), am Kopf `12255d89` „Mergen: nein“ (Hinweis zum PR-Text, dort behoben),
+  dann „Mergen: ja“ (Kommentare 7651446780, 7651748351, 7651797196). CI 16 von 16 grün, Baum gleich dem
+  geprüften Kopf.
+- **Übergabe nach App #188 und #799** (12.12.): Ersetzt aus dem Abschnitt Quantengeld der Punkt „Stand
+  12.12., 12:25 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in allen
+  Repos. **Offen:** **App #188** (Wallet-Schlüssel, 1.35.5 (78)): Befund der Nachprüfung behoben
+  (`c798110`); Nachprüfung, CI, Merge, Bau. Im App-Zweig gesichert: `a141a57` (Quanten-Token, nächster
+  PR).“ und aus „Danach je ein App-PR“ das Wort „Quanten-Token,“ (jetzt App #189).
+- **#800 übernommen** (12.12.) von `session_01Y8yGdstEGQkaEyPFoYvXZw` (Auftrag „Weiter mit Quantengeld“):
+  `session_011TNNxDBk2FMDY7yvnNHc9X` nicht mehr erreichbar (`get_session`: nicht gefunden; letzte Änderung
+  an #800 um 12:56 UTC). Ihre zwei Commits als Cherry-Pick mit gleicher `patch-id`, Baum gleich `fbd58d19`;
+  die Nachprüfung von `fbd58d1` (Hinweis zu E15) fehlte noch. App #189 bleibt auf ihrem Zweig; die
+  Prüfung macht `session_01Y8yGdqohMCMuuV31Bo8eTF`.
+- **Übergabe nach der Übernahme** (12.12.): Ersetzt aus dem Abschnitt Quantengeld der Punkt „Stand
+  12.12., 12:48 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in allen
+  Repos. **Offen:** Bau und Signieren von 1.35.5 (78) (App #188, E17). **App #189** (Quanten-Token, 1.35.6
+  (79)): Prüfung, CI, Merge, Bau. Im App-Zweig gesichert: `61ae960` (`identity.ts`, nächster PR).“
+- **App #189 übernommen** (12.12.): Die Prüfung von `fb6fbadb` ergab „Mergen: nein“ (zwei niedrige
+  Befunde an Kommentaren, ein Hinweis zum PR-Text). `session_01Y8yGdstEGQkaEyPFoYvXZw` hat die drei
+  Commits als Cherry-Pick mit gleicher `patch-id` übernommen, die Befunde in `496b917` behoben und App #190
+  geöffnet; App #189 ist mit Verweis darauf geschlossen. `61ae960` (`identity.ts`) liegt jetzt als
+  `fd925a8` vor, dazu `560ad06` (Aufrufe nacheinander), beide in `011e815` auf dem Zweig der App gesichert.
+- **Übergabe danach** (12.12.): Ersetzt aus dem Abschnitt Quantengeld der Punkt „Stand 12.12., 13:15
+  UTC: `session_01Y8yGdstEGQkaEyPFoYvXZw`, Zweig `claude/affectionate-keller-2fhyc0` in allen Repos.
+  **Offen:** Bau und Signieren von 1.35.5 (78) (E17). **App #189** (Quanten-Token): Prüfung, Merge, Bau
+  1.35.6 (79). Nächster PR: `identity.ts` (`61ae960` auf `claude/friendly-cerf-x3d40q`).“ Die Zeit
+  13:15 UTC lag nach dem Commit `566987ee` (13:11 UTC); Hinweis der Prüfung von #801.
 
 ## Kern
 
