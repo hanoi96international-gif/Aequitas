@@ -48,6 +48,13 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   Nachprüfung), Prüfsitzung `session_01LRJ6s68kRbW9pLunA7ZTDJ`. Dann CI, Merge (D5), #784 und #788
   schließen; E13. App: E14.“ und „**QA1a** (`aa542cd`, Tresor-Senden) mit Fix für
   `importMeldung.test.tsx` auf dem App-Zweig der Sitzung, PR als Nächstes.“ Seitdem ist QA1a App #182.
+- **App #182 und #792 übernommen** (12.12.) von `session_01WHEW6NqJA5Q78apvmVxCB6`: App #182 als
+  App #183 (dieselben Commits, gleiche `patch-id`, dazu der Fix der Lücke „späte Bestätigung“), #792
+  per Cherry-Pick (gleiche `patch-id`) im PR dieser Übergabe; beide geschlossen. Aus der Übergabe
+  genommen: „Stand 12.12., 00:57 UTC (`session_01LRJ6s9g1xGHWdysWtig7rq` endet): **#790** gemergt
+  (`96e4f487`; #784, #788 zu); E13, E14. **Zuerst App #182** (QA1a, `3a44b67`): behebt die Prüfung
+  7639880227, nicht aber „Offen vor der Nachprüfung“ im PR-Text (späte Bestätigung löscht den Merker
+  der Nonce; Plan dort). Dann Gegenproben (Skript im PR-Text), Nachprüfung, CI, Merge.“
 
 ## Kern
 

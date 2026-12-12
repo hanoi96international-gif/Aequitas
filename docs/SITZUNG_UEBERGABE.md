@@ -94,10 +94,10 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 00:57 UTC (`session_01LRJ6s9g1xGHWdysWtig7rq` endet): **#790** gemergt (`96e4f487`;
-  #784, #788 zu); E13, E14. **Zuerst App #182** (QA1a, `3a44b67`): behebt die Prüfung 7639880227,
-  nicht aber „Offen vor der Nachprüfung“ im PR-Text (späte Bestätigung löscht den Merker der
-  Nonce; Plan dort). Dann Gegenproben (Skript im PR-Text), Nachprüfung, CI, Merge.
+- Stand 12.12., 01:36 UTC: `session_01WHEW6NqJA5Q78apvmVxCB6` (Zweig
+  `claude/elegant-mccarthy-eqp3ab`, seit 00:57 UTC; übernimmt App #182 und #792). **App #183**
+  (QA1a): die Commits von #182 und der Fix der Lücke „späte Bestätigung“ (den Merker löscht nur
+  `erledigt()`, wenn die Person das Ergebnis sieht). Offen: Prüfung, CI, Merge (D5). E13, E14.
 - Danach **QA1a2** (nur aus dem angezeigten Tresor senden; WIP `0b821af` im App-Zweig
   `claude/vibrant-knuth-tgmt5e-qa1a2`), **QA1b/QA1c** (`03fec03` aus `claude/sharp-hamilton-u5hlfu`
   aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung), **QA1d**, Kern **QK1**. Nach
