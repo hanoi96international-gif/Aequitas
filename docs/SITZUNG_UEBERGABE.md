@@ -4,7 +4,7 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 12.12.2026, 16:15 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
+Stand: 12.12.2026, 15:50 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
 Quantengeld-Sitzung #775 bis #777 und #782; am 12.12.: #789 (`189e9af7`, Kern, Zeile 106, Teil 1)
 und Übergaben bis #802. Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#804, Kern,
 übernimmt #803 und #791, unten). Nicht erreichbar: die Kern-Sitzung `session_013bRLzJ8iMA3n4m8ekjo8Gv`
@@ -102,7 +102,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 16:15 UTC: `session_01LRJ6s6DHY3xpheQtsmKL3Y` (oben) führt die Arbeit fort. **App
+- Stand 12.12., 15:50 UTC: `session_01LRJ6s6DHY3xpheQtsmKL3Y` (oben) führt die Arbeit fort. **App
   1.35.7 (80) veröffentlicht** (14:50 UTC, Lauf 48987709812). **#804 offen** (übernimmt #803 und
   #791): Prüfauftrag an eine neue Prüfsitzung (im PR), Antwort per `send_message`, Text zwischen
   `=====PRUEFTEXT ANFANG=====` und `=====PRUEFTEXT ENDE=====`. Dann mergen, #803 und #791 schließen.
