@@ -35,8 +35,8 @@ bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789
 ## Live
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `96e4f48`
-  seit 12.12., 06:49 UTC, Go 1.27.5; Lauf 48909404983, E13), ein Vergleichsdienst,
-  Coordinator allein. **App 1.35.2 (75)** seit 11.12., 23:52 UTC (E14); 1.35.4 (77) im Bau (E15).
+  seit 12.12., 06:49 UTC, Go 1.27.5; Lauf 48909404983, E13), ein Vergleichsdienst, Coordinator allein.
+  **App 1.35.4 (77)** seit 12.12., 11:22 UTC (E15); davor 1.35.2 (75) (E14).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Schon fällig** (E9; #723 läuft seit dem Deploy vom 07.12.): Der Knoten muss seinen Proxy per Name
@@ -94,9 +94,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 09:50 UTC: `session_01Y8yGdsAsbo21qTn8A6r8c6`. **Offen:** Bau 1.35.4 (77) (E15);
-  biometric #142 (Neuaufbau E16, dann wie im PR); Wallet-Schlüssel: Entwurf im Repo `Aequitas-App` auf
-  `claude/determined-bell-xm2hp7` (Commit `7d420a6`), noch kein PR; Offenes im Commit-Text.
+- Stand 12.12., 12:25 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in
+  allen Repos. **Offen:** **App #188** (Wallet-Schlüssel, 1.35.5 (78)): Befund der Nachprüfung behoben
+  (`c798110`); Nachprüfung, CI, Merge, Bau. Im App-Zweig gesichert: `a141a57` (Quanten-Token, nächster PR).
 - **Danach je ein App-PR** (Lese-Lücke in expo-secure-store, #796): Quanten-Token, `identity.ts`;
   nach Biometrie-Wechsel unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),

@@ -133,6 +133,34 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   auf `claude/determined-bell-xm2hp7` (App; tsc, Lint und Jest 2233 von 2233 grün). Ersetzt aus dem
   Punkt „Danach je ein App-PR“: „(expo-secure-store wertet `requireAuthentication` beim Lesen nicht
   aus)“ und „nach einer Änderung der Biometrie unlesbare Schlüssel“.
+- **#797 gemergt** (12.12., 10:07 UTC, `e667fc13`): Übergabe nach #796, App #185, App #186 und
+  biometric #141; E15 (Bau 1.35.4 (77)) und E16 (Neuaufbau von biometric #142). Geschrieben von
+  `session_01Y8yGdsAsbo21qTn8A6r8c6`, übernommen und gemergt von `session_01LRJ6s7DsnPd9WUVU9QBAA7`
+  (Auftrag „Weiter Mit dem Quantengeld“, 12.12.), denn die frühere Sitzung ist nicht mehr erreichbar.
+  Prüfsitzung `session_01Y8yGdsWnAh7xwPSKpHXfVS` an den Köpfen `3fb5b994` und `77bb4bb8` „Mergen: nein“
+  (zwei niedrig in E15: Begründung der Empfehlung, Bedingung der Freigabe; ein Hinweis: Ort des
+  Entwurfs), behoben in `a8c21df6`. Nachprüfung durch `session_01LRJ6s6Gqbq5GyyLG1uoq4Z` am Kopf
+  `a8c21df6` „Mergen: ja“ (Kommentar 7649531479) mit zwei Hinweisen: E15 und Live nachziehen, sobald
+  der Bau fertig ist (erledigt im Übergabe-PR danach); der Befehl im PR-Text war verstümmelt (dort
+  durch einen Verweis auf E16 ersetzt). CI 16 von 16 grün, Baum gleich dem geprüften Kopf.
+- **Übergabe nach #797** (12.12.): Ersetzt aus Live „1.35.4 (77) im Bau (E15)“ und aus dem Abschnitt
+  Quantengeld der Punkt „Stand 12.12., 09:50 UTC: `session_01Y8yGdsAsbo21qTn8A6r8c6`. **Offen:** Bau
+  1.35.4 (77) (E15); biometric #142 (Neuaufbau E16, dann wie im PR); Wallet-Schlüssel: Entwurf im Repo
+  `Aequitas-App` auf `claude/determined-bell-xm2hp7` (Commit `7d420a6`), noch kein PR; Offenes im
+  Commit-Text.“
+- **biometric #142 gemergt** (12.12., 10:23 UTC, `78ef127d`) von `session_01LRJ6s7DsnPd9WUVU9QBAA7` (E16,
+  Auftrag „Mach du e16“, 12.12.): Dependabot, `cryptography` 51.0.1. Prüfsitzung
+  `session_014qgGeJJSf2K5GXRECsQwRg` am Kopf `466ef1d4` „Mergen: ja“ nach dem Neuaufbau (11.12.). Neuaufbau
+  ohne Bot-Befehl über „Update branch“ (Kopf `fe9be76c`, Merge mit `main` `7336e86e`); Version und
+  Hash-Menge gleich dem geprüften Kopf (Kommentar 7649851508). CI 3 von 3 grün, Baum gleich dem Kopf.
+- **1.35.4 (77) veröffentlicht** (12.12., 11:22 UTC, E15): Release v1.35.4, Lauf 48968206374 von
+  `release-apk.yml` aus dem Bau 48958277097 (`5263d2f`, App #186); „Lauf pruefen“ grün. 1.35.3 (76) bleibt
+  unveröffentlicht.
+- **App #187 übernommen als App #188** (12.12.) von `session_011TNNxDBk2FMDY7yvnNHc9X` (Auftrag „Weiter mit
+  Übergabe Quantengeld“): `session_01LRJ6s7DsnPd9WUVU9QBAA7` nicht mehr erreichbar; ihre Korrekturen zur
+  Prüfung (Kommentar 7649898149) standen im Zweig, PR-Text und Nachprüfung fehlten. Sechs Commits als
+  Cherry-Pick mit gleicher `patch-id`, Baum gleich `61eeff5`; neuer PR-Text mit 15 Gegenproben am neuen Kopf.
+  App #187 mit Verweis geschlossen (Kommentar 7651119500).
 
 ## Kern
 
