@@ -1,7 +1,8 @@
 # Umstellung: Aequitas ist nur noch Quantengeld
 
 Plan vom 11.12.2026. Auftrag und Wahl des Betreibers stehen wörtlich in
-`docs/BETREIBER_LISTE.md`, Abschnitt F (F12, F13). Daraus:
+`docs/OFFEN.md`, Abschnitt 4 F (F12, F13; bis 12.12. in der Betreiberliste). Stand der
+Schritte QA und QK und alles Offene: `docs/OFFEN.md`, Abschnitt 5. Daraus:
 
 > „Aequitas ist nur noch Quantengeld“; „Für alles wo es heute noch keine Lösung gibt Umwege
 > bauen“; „Die Lücken müssen alle geschlossen werden. Das muss alles Alltagstauglich sein“;
@@ -137,6 +138,8 @@ Reihenfolge: QA1 sofort. QK1 zuerst im Kern, denn ohne Platz für viele Token tr
 Weiteres. Dann QK2 und QK3 mit QA2 und QA3, dann QK4 und QK5, dann QK6 und QK7, zuletzt QK8.
 
 ## 5. Offen
+
+Seit dem 12.12.2026 in `docs/OFFEN.md`: F13 (Abschnitt 4) und Nr. 112 (Abschnitt 7).
 
 - **F13:** was gilt, wenn beim Senden kein frischer Token da ist (Betreiber).
 - **Messung der Sammelläufe:** braucht ein IBM-Konto (eine Präparatorin oder der Betreiber).
