@@ -4,11 +4,11 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 12.12.2026, 00:15 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
-Quantengeld-Sitzung #775 bis #777 und #782; am 12.12.: #789 (`189e9af7`, Kern, Zeile 106, Teil 1).
-Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#791, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
-`session_013bRLzJ8iMA3n4m8ekjo8Gv` (Zweig `claude/peaceful-brown-pgufic`; frühere: Archiv vom
-11.12.). Prüfsitzung: im PR genannt. Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
+Stand: 12.12.2026, 14:48 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
+Quantengeld-Sitzung #775 bis #777 und #782; am 12.12.: #789 (`189e9af7`, Kern, Zeile 106, Teil 1)
+und Übergaben bis #802. Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#803, Kern,
+übernimmt #791, unten). Die Kern-Sitzung `session_013bRLzJ8iMA3n4m8ekjo8Gv` ist seit 12.12. nicht
+erreichbar; ihre Arbeit führt die Quantengeld-Sitzung fort (Freigabe des Betreibers). Prüfer: im PR.
 
 ## Aufträge des Betreibers
 
@@ -51,11 +51,11 @@ Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heut
 Konten, kalt erst ab 5 Mio.):
 
 - **Zeile 106** (Wirkung hoch): Ein Lesefehler bei `chain_config` galt als „Schlüssel fehlt“ oder
-  als leerer Wert. Teil 1 gemergt (#789). Teil 2 (#791 offen: `StateRoot`,
-  `stateRootMitCheckpoint`, `StateRootComponentBreakdown`, Vergleich beim Nachspielen;
-  Cherry-Pick von `7dcb08b`), Prüfung durch eine andere Sitzung offen. Teil 3, eigener Kern-PR:
-  `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung (`TryLockDistribution`),
-  `LetzteVerteilungsrunde`, `VerteilungsSperreAb` und `DistributionHealth`.
+  als leerer Wert. Teil 1 gemergt (#789). Teil 2 (#803 offen, übernimmt #791 unverändert:
+  `StateRoot`, `stateRootMitCheckpoint`, `StateRootComponentBreakdown`, Vergleich beim
+  Nachspielen); #791 war geprüft („Mergen: ja“), die Prüfung der Übernahme ist offen. Teil 3,
+  eigener Kern-PR: `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung
+  (`TryLockDistribution`), `LetzteVerteilungsrunde`, `VerteilungsSperreAb` und `DistributionHealth`.
 - **Zeile 107** (aus der Prüfung von #787, B2): Die Transaktion des Schnellpfads der Registrierung
   wartet ohne Grenze auf Sperren, unter `cs.mu.RLock`. Fix `SET LOCAL lock_timeout`, nach 106.
 - **K6** (59 und 60): Unternehmen, Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes
@@ -100,7 +100,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Danach ein App-PR** (Lese-Lücke in expo-secure-store, #796): nach einem Wechsel der
   Biometrie unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
-  **QA1d**, Kern **QK1**. Nach #791 ans Ende von `OFFEN.md`: diese Lücken; je Sprache Anrede, Wort
+  **QA1d**, Kern **QK1**. Nach #803 ans Ende von `OFFEN.md`: diese Lücken; je Sprache Anrede, Wort
   für Wallet, pt/fr Name des Codes (App #186); Folger lehnt trotz Buchung des Leiters ab (App #182).
 
 ## Angehalten (nicht weiterbauen)
