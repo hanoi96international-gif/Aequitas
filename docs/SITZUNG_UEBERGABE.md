@@ -36,7 +36,7 @@ bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `96e4f48`
   seit 12.12., 06:49 UTC, Go 1.27.5; Lauf 48909404983, E13), ein Vergleichsdienst, Coordinator allein.
-  **App 1.35.2 (75)** seit 11.12., 23:52 UTC (E14); 1.35.4 (77) gebaut, Signieren wartet (E15).
+  **App 1.35.2 (75)** seit 11.12., 23:52 UTC (E14); 1.35.4 (77) signiert, nicht veröffentlicht (E15).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Schon fällig** (E9; #723 läuft seit dem Deploy vom 07.12.): Der Knoten muss seinen Proxy per Name
@@ -94,9 +94,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 10:30 UTC: `session_01LRJ6s7DsnPd9WUVU9QBAA7`, Zweig `claude/nifty-einstein-w0zeyx` in
-  allen Repos. **Offen:** **App #187** (Wallet-Schlüssel, übernimmt `7d420a6`; 1.35.5 (78)): Befunde der
-  Prüfung (Kommentar im PR) beheben, Nachprüfung, CI, Merge, Bau; Signieren von 1.35.4 (77) (E15).
+- Stand 12.12., 11:15 UTC: `session_01LRJ6s7DsnPd9WUVU9QBAA7`, Zweig `claude/nifty-einstein-w0zeyx` in
+  allen Repos. **Offen:** **App #187** (Wallet-Schlüssel, übernimmt `7d420a6`; 1.35.5 (78)): Befunde
+  behoben (`61eeff5`); Nachprüfung, CI, Merge, Bau. Veröffentlichen von 1.35.4 (77): Betreiber (E15).
 - **Danach je ein App-PR** (Lese-Lücke in expo-secure-store, #796): Quanten-Token, `identity.ts`;
   nach Biometrie-Wechsel unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
