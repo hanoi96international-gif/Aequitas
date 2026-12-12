@@ -114,6 +114,13 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   `session_01Y8yGdrhLeFkmPeFqhgVDwa`), dann CI und Merge (D5). E15.“, aus dem Punkt danach
   „Wallet-Schlüssel (`unlockWallet`, mit Umzug)“ und „; Begriff der Phrase je Sprache“, aus dem Satz
   zu `OFFEN.md` „Folger lehnt ab, obwohl der Leiter gebucht hat (App #182, Hinweis 1)“.
+- **App #186 gemergt** (12.12., 09:32 UTC, `5263d2fb`) von `session_01Y8yGdsAsbo21qTn8A6r8c6`: Die
+  Phrase der Wallet heißt in jeder Sprache überall wie beim Anlegen (Hinweis 9 aus #185); Version
+  1.35.4 (77). Prüfsitzung `session_01Y8yGdrhLeFkmPeFqhgVDwa` am Kopf `6d6427b` „Mergen: ja“, kein
+  Befund (Anmerkung: in pt und fr heißen Phrase und Wiederherstellungscode beide „de recuperação“
+  bzw. „de récupération“). CI 2 von 2 grün, Baum gleich dem geprüften Kopf. Bau 1.35.4 (77): Lauf
+  48958277097. 1.35.3 (76), Lauf 48947579335: um 08:31 UTC vom Betreiber freigegeben und signiert,
+  nicht veröffentlicht (E15).
 
 ## Kern
 
