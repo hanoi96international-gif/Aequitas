@@ -89,6 +89,15 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   `96e4f48`. Aus der Übergabe (Live) genommen: „C1 mit `189e9af` seit 12.12., 00:41 UTC, Go 1.27.5;
   Lauf 48902932416, E13“ und „**App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und
   Kommentare)“; seit dem 11.12., 23:52 UTC gilt 1.35.2 (75), E14.
+- **App #185 geöffnet** (12.12., 08:24 UTC) von `session_01Y8yGdsAsbo21qTn8A6r8c6`: QA1a3 aus
+  `75757e9` (Cherry-Pick, Baum gleich) und dazu der Merker der Biometrie-Pflicht (expo-secure-store
+  prüft `requireAuthentication` beim Lesen nicht). Aus der Übergabe genommen: „Stand 12.12., 07:50
+  UTC: `session_01WHEW6NqJA5Q78apvmVxCB6`; gemergt #794, **App #184** (`5be73bd1`, QA1a2; 1.35.3
+  (76)). Bau: Lauf 48947579335; danach wartet `signieren` auf `app-signatur` (E15).“ und „Dann
+  **QA1a3**, App-Zweig `claude/elegant-mccarthy-eqp3ab` bis `75757e9` (gepusht, ohne PR):
+  Gerätesperre vor dem Seed auch ohne Biometrie; Wallet entfernen löscht Seed und Tresor-Adresse.
+  Offen: Jest, Lint, Gegenproben, PR (Grenzen: Trennen von WalletConnect lässt den Tresor, iOS meldet
+  Löschfehler nicht), Prüfung.“
 
 ## Kern
 
