@@ -102,10 +102,23 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 15:50 UTC: `session_01LRJ6s6DHY3xpheQtsmKL3Y` (oben) führt die Arbeit fort. **App
-  1.35.7 (80) veröffentlicht** (14:50 UTC, Lauf 48987709812). **#804 offen** (übernimmt #803 und
-  #791): Prüfauftrag an eine neue Prüfsitzung (im PR), Antwort per `send_message`, Text zwischen
-  `=====PRUEFTEXT ANFANG=====` und `=====PRUEFTEXT ENDE=====`. Dann mergen, #803 und #791 schließen.
+- Stand 12.12., 16:15 UTC (Nutzungslimit): `session_01LRJ6s6DHY3xpheQtsmKL3Y`. **#804:** Prüfsitzung
+  `session_01LRJ6s7hBqtVJfHgSNCKCXn` sagt „Mergen: nein“ (Code und Tests ohne Befund), beide Prüftexte
+  sind gepostet. In #804 beheben: **B1** in den Plan am Ende von `docs/OFFEN.md` wörtlich: QA1b/QA1c
+  `03fec03` aus `claude/sharp-hamilton-u5hlfu` aufteilen, Fach „unlesbar“: kein Senden, Render-Test,
+  Lint-Warnung; Reihenfolge App-PR (#796) → QA1b/QA1c → QA1d → Kern QK1; App #186: je Sprache Anrede,
+  Wort für Wallet, pt/fr Name des Codes; App #182: Folger lehnt trotz Buchung des Leiters ab. **B2**
+  E17/E18 in `BETREIBER_LISTE.md` wie E15 umschreiben (1.35.7 aus Bau 48983899344, `signieren`
+  14:45:23–14:45:50 UTC, veröffentlicht 14:50 UTC mit Lauf 48987709812, SHA-256 `7713d62a…`; 1.35.5
+  signiert, nicht veröffentlicht). **B3** PR-Text: M11a macht auch `…WurzelVergleichWeistAb_RealDB`
+  rot. Dann Nachprüfung per `send_message` an dieselbe Prüfsitzung, CI abwarten, mergen, #803 und
+  #791 schließen.
+- **Die eine Liste:** Der Entwurf ist fertig, in den Commits `3bf00e0` und `3f49b3d`. Sie sind per
+  `-s ours` im Sitzungszweig gesichert und ändern dort nichts. Inhalt: neue `docs/OFFEN.md`,
+  Archivkopien, Verweise, AGENTS.md. Nach dem Merge von #804: die drei Archivkopien aus `main` neu
+  kopieren (B1 und B2 ändern sie), `ZEITPUNKT` und `OFFENE_PRS` füllen, Doku-PR, Prüfung. Offen sind
+  App #192, biometric #143 und proof-server #39 (AGENTS.md → `docs/OFFEN.md`). Sie werden erst nach
+  dem Doku-PR gemergt, mit derselben Prüfung. Den Betreiber nach F14 fragen (Verzahnung).
 - **Danach die eine Liste** (Doku-PR, Aufträge 12.12.; Plan am Ende von `docs/OFFEN.md`), dann
   AGENTS.md in allen vier Repos, dann der Reihe nach.
 
