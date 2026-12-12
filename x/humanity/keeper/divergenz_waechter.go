@@ -239,12 +239,18 @@ func (dag *BlockDAG) offeneUeberweisungen() int64 {
 }
 
 // DivergenzAuskunftFuer baut die Antwort von /api/debug/stateroot-components.
-func (dag *BlockDAG) DivergenzAuskunftFuer() DivergenzAuskunft {
+// Den Fehler von StateRootComponentBreakdown gibt es weiter: Dann gibt es
+// keine Auskunft, statt Bestandteilen aus geratenen Werten.
+func (dag *BlockDAG) DivergenzAuskunftFuer() (DivergenzAuskunft, error) {
+	bestandteile, err := dag.state.StateRootComponentBreakdown()
+	if err != nil {
+		return DivergenzAuskunft{}, err
+	}
 	return DivergenzAuskunft{
-		StateRootComponents: dag.state.StateRootComponentBreakdown(),
+		StateRootComponents: bestandteile,
 		RuheSeitS:           ruheSeit().Seconds(),
 		Offen:               dag.offeneUeberweisungen(),
-	}
+	}, nil
 }
 
 func (dag *BlockDAG) divergenzEinmalPruefen() {
@@ -266,7 +272,12 @@ func (dag *BlockDAG) divergenzEinmalPruefen() {
 	if eigeneOffen != 0 {
 		return // Ausgangskorb nicht leer: der eigene Zustand laeuft der Kette voraus
 	}
-	eigene := dag.state.StateRootComponentBreakdown()
+	eigene, err := dag.state.StateRootComponentBreakdown()
+	if err != nil {
+		// Ohne die eigenen Bestandteile kein Vergleich in dieser Runde.
+		fmt.Printf("[DIVERGENZ] eigene StateRoot-Bestandteile nicht lesbar: %v -- kein Vergleich\n", err)
+		return
+	}
 	eigeneHoehe := dag.heightSchnell.Load()
 	hc := divergenzKlient()
 	for _, seed := range seeds {

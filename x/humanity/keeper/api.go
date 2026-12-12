@@ -506,8 +506,15 @@ func (a *APIServer) handleDAGGates(w http.ResponseWriter, r *http.Request) {
 func (a *APIServer) handleStateRootComponents(w http.ResponseWriter, r *http.Request) {
 	writeJSONCORS(w)
 	// Mit ruhe_seit_s: der Divergenz-Waechter des Partners vergleicht nur,
-	// wenn auch dieser Knoten still ist (divergenz_waechter.go).
-	body, err := json.Marshal(a.blockchain.DivergenzAuskunftFuer())
+	// wenn auch dieser Knoten still ist (divergenz_waechter.go). Ohne lesbare
+	// Bestandteile 503 statt geratener Werte; der Fehlertext bleibt im Log.
+	auskunft, err := a.blockchain.DivergenzAuskunftFuer()
+	if err != nil {
+		fmt.Printf("[API] stateroot-components: %v\n", err)
+		jsonError(w, "state root components unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	body, err := json.Marshal(auskunft)
 	if err != nil {
 		jsonError(w, "internal error building response", http.StatusInternalServerError)
 		return
