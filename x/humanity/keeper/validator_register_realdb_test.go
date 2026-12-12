@@ -117,7 +117,7 @@ func TestValidatorRegister_OhneEintraegeUnveraendert_RealDB(t *testing.T) {
 	if got, alt := f.cs.StateRoot(), stateRootOhneTreuhand(f.cs); got != alt {
 		t.Fatalf("ohne Register hat sich die StateRoot geaendert: %s statt %s", got, alt)
 	}
-	if c := f.cs.StateRootComponentBreakdown(); c.ValidatorSetXOR != "" {
+	if c := bestandteile(t, f.cs); c.ValidatorSetXOR != "" {
 		t.Fatalf("ohne Register meldet die Aufschluesselung eine Summe: %s", c.ValidatorSetXOR)
 	}
 	leer, _ := json.Marshal(f.cs.ExportSnapshot(nil, 1, false))
@@ -149,7 +149,7 @@ func TestValidatorRegister_BindenUndNeuBinden_RealDB(t *testing.T) {
 	if got, ohne := f.cs.StateRoot(), stateRootOhneTreuhand(f.cs); got == ohne {
 		t.Fatal("die StateRoot traegt das Register nicht")
 	}
-	if c := f.cs.StateRootComponentBreakdown(); c.ValidatorSetXOR == "" {
+	if c := bestandteile(t, f.cs); c.ValidatorSetXOR == "" {
 		t.Fatal("die Aufschluesselung zeigt das Register nicht")
 	}
 	// Ein frisch gestarteter Knoten (Summe null) rechnet dieselbe Wurzel.

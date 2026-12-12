@@ -55,7 +55,7 @@ func TestTreuhandStateRoot_OhneTreuhandUnveraendert_RealDB(t *testing.T) {
 	if got, alt := k.cs.StateRoot(), stateRootOhneTreuhand(k.cs); got != alt {
 		t.Fatalf("ohne Treuhand hat sich die StateRoot geaendert: %s statt %s", got, alt)
 	}
-	if c := k.cs.StateRootComponentBreakdown(); c.EscrowSetXOR != "" {
+	if c := bestandteile(t, k.cs); c.EscrowSetXOR != "" {
 		t.Fatalf("ohne Treuhand meldet die Aufschluesselung eine Summe: %s", c.EscrowSetXOR)
 	}
 }
@@ -80,7 +80,7 @@ func TestTreuhandStateRoot_VerschiebungUndFreigabe_RealDB(t *testing.T) {
 	if got, ohne := k.cs.StateRoot(), stateRootOhneTreuhand(k.cs); got == ohne {
 		t.Fatal("die StateRoot traegt die Treuhand nicht")
 	}
-	if c := k.cs.StateRootComponentBreakdown(); c.EscrowSetXOR == "" {
+	if c := bestandteile(t, k.cs); c.EscrowSetXOR == "" {
 		t.Fatal("die Aufschluesselung zeigt die Treuhand nicht")
 	}
 	// Ein frisch gestarteter Knoten rechnet dieselbe Wurzel.

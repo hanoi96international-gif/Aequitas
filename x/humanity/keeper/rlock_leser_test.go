@@ -52,7 +52,11 @@ func wurzelLesen(t *testing.T, cs *ChainState, stop <-chan struct{}) (runden int
 		}
 		_ = cs.StateRoot()
 		_ = cs.stateRootMitCheckpoint("")
-		b := cs.StateRootComponentBreakdown()
+		b, err := cs.StateRootComponentBreakdown()
+		if err != nil {
+			t.Errorf("Aufschluesselung: %v", err)
+			return runden
+		}
 		konten, err1 := summeAusHex(b.AccountSetXOR)
 		nullifier, err2 := summeAusHex(b.NullifierSetXOR)
 		if err1 != nil || err2 != nil {

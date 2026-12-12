@@ -8163,21 +8163,44 @@ func (cs *ChainState) StateRoot() string {
 	// under THAT operation's own cs.mu hold, which this read never
 	// acquires). StateRoot is consensus-relevant: observing another
 	// operation's uncommitted last_ubi_at here could produce a StateRoot
-	// no replay could ever reproduce. getConfigValueDB always reads cs.db
-	// directly, so under Postgres's read-committed isolation it only ever
-	// sees the last value that was actually committed — never a
-	// concurrent transaction's in-flight write, and never races on
-	// cs.activeTx itself.
+	// no replay could ever reproduce. stateRootSchluesselDB (like
+	// getConfigValueDB) always reads cs.db directly, so under Postgres's
+	// read-committed isolation it only ever sees the last value that was
+	// actually committed — never a concurrent transaction's in-flight
+	// write, and never races on cs.activeTx itself.
+	//
+	// Scheitert das Lesen eines der beiden Schluessel (anders als ein
+	// fehlender Schluessel), gibt StateRoot "" zurueck, nie eine Wurzel aus
+	// einem geratenen Wert (stateRootSchluesselDB). "" ist sonst nie eine
+	// StateRoot; ProduceBlock baut dann in diesem Takt keinen Block.
 	t0 := time.Now()
-	lastUBIAt := cs.getConfigValueDB("last_ubi_at")
-	letzterCP := cs.getConfigValueDB(letzterCheckpointSchluessel)
+	lastUBIAt, letzterCP, err := cs.stateRootSchluesselDB()
 	tuStateRootDB.seit(t0)
+	if err != nil {
+		fmt.Printf("[STATEROOT] ✗ %v -- keine StateRoot\n", err)
+		return ""
+	}
 	t1 := time.Now()
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 	tuStateRootSperre.seit(t1)
 	defer tuStateRootHash.seit(time.Now())
 	return cs.stateRootLocked(lastUBIAt, letzterCP)
+}
+
+// stateRootSchluesselDB liest die beiden chain_config-Schluessel, die in die
+// StateRoot eingehen (last_ubi_at, letzterCheckpointSchluessel), ueber cs.db
+// (wie getConfigValueDB, ohne cs.mu). Ein fehlender Schluessel ist "", wie
+// bisher. Jeder andere Lesefehler kommt als Fehler zurueck
+// (configWertOderFehlt), nie als "".
+func (cs *ChainState) stateRootSchluesselDB() (lastUBIAt, letzterCP string, err error) {
+	if lastUBIAt, _, err = cs.getConfigValueExistsDB("last_ubi_at"); err != nil {
+		return "", "", err
+	}
+	if letzterCP, _, err = cs.getConfigValueExistsDB(letzterCheckpointSchluessel); err != nil {
+		return "", "", err
+	}
+	return lastUBIAt, letzterCP, nil
 }
 
 // stateRootLocked is StateRoot's body, for callers that already hold cs.mu
@@ -8347,10 +8370,14 @@ type StateRootComponents struct {
 // StateRootComponentBreakdown returns the same inputs stateRootLocked hashes,
 // plus the resulting root, so two nodes can be diffed component by component.
 // Reads last_ubi_at before taking the lock for exactly the reason StateRoot's
-// own P1-1 comment describes.
-func (cs *ChainState) StateRootComponentBreakdown() StateRootComponents {
-	lastUBIAt := cs.getConfigValueDB("last_ubi_at")
-	letzterCP := cs.getConfigValueDB(letzterCheckpointSchluessel)
+// own P1-1 comment describes. Kann es einen der beiden Schluessel nicht lesen
+// (stateRootSchluesselDB), gibt es den Fehler zurueck und keine Bestandteile:
+// ein Vergleich mit geratenen Werten meldete eine Abweichung, die es nicht gibt.
+func (cs *ChainState) StateRootComponentBreakdown() (StateRootComponents, error) {
+	lastUBIAt, letzterCP, err := cs.stateRootSchluesselDB()
+	if err != nil {
+		return StateRootComponents{}, err
+	}
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 	// Die Summen einmal lesen: Bestandteile und Wurzel kommen aus denselben
@@ -8374,7 +8401,7 @@ func (cs *ChainState) StateRootComponentBreakdown() StateRootComponents {
 	if cs.validatorSetXOR != ([32]byte{}) {
 		out.ValidatorSetXOR = hex.EncodeToString(cs.validatorSetXOR[:])
 	}
-	return out
+	return out, nil
 }
 
 // xorInto XORs src into dst in place — the combine step of both set accumulators.
