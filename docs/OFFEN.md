@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 12.12.2026, 18:44 UTC.
+**Zuerst lesen.** Stand: 12.12.2026, 19:08 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -24,7 +24,7 @@ alle älteren Listen (Abschnitt 10).
   dürfen Einzelheiten tragen und auf die Nummer verweisen. Eine neue Liste offener Punkte legt
   niemand an, auch nicht in `forschung/` oder in den anderen Repos.
 - **Jeder Punkt hat eine feste Nummer**, die sich nie ändert:
-  - Betreiberpunkte A1 bis F14 (Abschnitt 4), neue weiter je Gruppe (A17, B3, C7, D7, E20, F15).
+  - Betreiberpunkte A1 bis F14 (Abschnitt 4), neue weiter je Gruppe (A17, B3, C7, D7, E21, F15).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
@@ -145,19 +145,18 @@ Was daraus folgt:
   Davor: `session_01LRJ6s6DHY3xpheQtsmKL3Y` (Zweig `claude/zen-curie-tpcen5`), die Kern-Sitzung
   (`session_013bRLzJ8iMA3n4m8ekjo8Gv`) und die Quantengeld-Sitzung
   (`session_01Y8yGdstEGQkaEyPFoYvXZw`), alle nicht mehr erreichbar. Prüfsitzung: im PR genannt.
-- **Zuletzt gemergt:** #805 (`7b6c8fc3`, Kern, Nr. 106 Teil 2: ohne lesbare Schlüssel keine
-  StateRoot; übernimmt #804, #803 und #791, die mit Verweis geschlossen sind).
-- **Offene PRs:** #807 (dieses Dokument, Schritt 0; übernimmt #806, der danach mit Verweis
-  geschlossen wird); danach Nr. 119: App #193, biometric #144, proof-server #40 (übernehmen #192,
-  #143 und #39, die nach dem Merge mit Verweis geschlossen werden).
-- **Fällig:** E9 (der Knoten muss seinen Proxy per Name finden; mit Nr. 133 prüft das jeder Deploy
-  selbst), F11 (Release-Text berichtigen; Sitzungen dürfen Releases nicht ändern, also du von Hand
-  oder eine Sitzung über deinen PC) und E7 (Umzug von C1 am 23.12.; der Ziel-PR ändert
-  Kern-Dateien, spätestens am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR
-  mergen; `docs/UMZUG_C1_2026-12-23.md`).
-- **Als Nächstes** (der Reihe nach, Abschnitt 3): Schritt 0 fertig machen (dieses Dokument, dann
-  Nr. 119), dann Schritt 1: Nr. 133 (E9 im Deploy), dann Nr. 65 mit Weg A (E11, entschieden am
-  12.12.).
+- **Zuletzt gemergt** (12.12.): #807 (`506fc614`, dieses Dokument; #806 mit Verweis geschlossen),
+  dann Nr. 119: App #193, biometric #144, proof-server #40 (#192, #143 und #39 mit Verweis
+  geschlossen). Davor #805 (`7b6c8fc3`, Kern, Nr. 106 Teil 2).
+- **Offene PRs:** #808 (Nr. 133, E9 im Deploy, kein Kern). Sein Merge startet einen Deploy-Lauf,
+  der auf deine Freigabe wartet (E20).
+- **Fällig:** E9 (der Knoten muss seinen Proxy per Name finden; mit #808 prüft das jeder Deploy
+  selbst, zum ersten Mal der Lauf nach seinem Merge, E20), F11 (Release-Text berichtigen; Sitzungen
+  dürfen Releases nicht ändern, also du von Hand oder eine Sitzung über deinen PC) und E7 (Umzug von
+  C1 am 23.12.; der Ziel-PR ändert Kern-Dateien, spätestens am 22.12. öffnen und prüfen lassen, am
+  23.12. keinen anderen Kern-PR mergen; `docs/UMZUG_C1_2026-12-23.md`).
+- **Als Nächstes** (der Reihe nach, Abschnitt 3): Schritt 0 ist erledigt. Schritt 1: Nr. 133
+  (#808) fertig machen, dann Nr. 65 mit Weg A (E11, entschieden am 12.12.), dann 111.
 - **Wartet:** QK4 auf die Messung Nr. 112.
 
 ## 3. Reihenfolge der Arbeit (auf Quantengeld ausgelegt)
@@ -190,10 +189,10 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
 
 0. **Dieses Dokument** (Doku-PR #807, übernimmt #806) und AGENTS.md in App, biometric und
    proof-server (**119**: App #193, biometric #144, proof-server #40; sie übernehmen #192, #143
-   und #39).
+   und #39). **Erledigt 12.12.2026.**
 1. **Quantengeld heute angreifbar, oder Boden für den Umbau** (je ein PR, in dieser Reihenfolge):
    - **133 (E9 im Deploy, fällig):** Ein eigener Schritt von `deploy-c1.yml` prüft nach jedem
-     Deploy, dass der Knoten seinen Proxy findet (Abschnitt 7). Kein Kern, eigener PR.
+     Deploy, dass der Knoten seinen Proxy findet (Abschnitt 7). Kein Kern, PR #808.
    - **65 mit E11:** Ein Mensch mit 16 AEQ belegt alle 16 Plätze lebender Token (mit 32 AEQ für W
      und S) und sperrt damit jede weitere Ausgabe, auf dem Hauptnetz, heute. Weil Aequitas nur noch
      Quantengeld ist, sperrt das das Geld selbst. Entschieden (E11, 12.12.): sofort Weg A (der
@@ -315,10 +314,11 @@ gelten.
 | E5 | Play Store: Konto, 12 Tester über 14 Tage, Bildschirmfotos | 13.09.2026 | offen | Texte und Anleitung liegen in der App: `store/PLAY_STORE.md`, `store/play/`. |
 | E6 | Eintrag der Chain-ID 19260930 bei ethereum-lists einreichen | 17.10.2026 | prüfen | `docs/ETHEREUM_LISTS_PR.md` |
 | E7 | **Umzug von C1 auf einen kleineren Server am 23.12.2026** | 22.11.2026 | offen | Ablauf, Abnahme und Rückweg: `docs/UMZUG_C1_2026-12-23.md`. Bis 22.12.: messen, bestellen, prüfen, proben, DNS-TTL senken, Sicherungen. Der Ziel-PR ändert auch Kern-Dateien (`p2p.go`, `sync_blocks.go`). Deshalb gilt Regel 3 aus AGENTS.md: spätestens am 22.12. öffnen, eigene Sicherheitsprüfung, am 23.12. kein anderer Kern-PR. |
-| E9 | Vor dem nächsten Deploy des Knotens prüfen, dass er seinen Proxy per Name findet | 04.12.2026 | offen, wird mit Nr. 133 bei jedem Deploy geprüft | Deine Freigabe am 12.12. abends („E9 und e11“): Eine Prüfung auf C1 geht nur über die Umgebung `produktion`, die deine Freigabe braucht (A3, gewollt; eine Sitzung umgeht das nicht). Deshalb prüft mit Nr. 133 jeder Deploy, den du ohnehin freigibst, selbst. Seit #723 glaubt der Knoten `X-Forwarded-For` nur noch vom eigenen Proxy: Einträge in `VERTRAUTER_PROXY`, ohne Variable der Containername `aequitas-caddy`. Vor dem Deploy, spätestens beim Umzug (E7): `docker exec aequitas-node getent hosts aequitas-caddy` muss eine Adresse zeigen. Sonst `VERTRAUTER_PROXY` auf den Namen oder die feste Adresse des Proxys setzen. Ohne das zählen alle Nutzer hinter Caddy unter einer Adresse und laufen gemeinsam in die Grenzen je Absender (Log `[GRENZE] ⚠ eigener Proxy nicht aufloesbar`). Seit dem Deploy vom 07.12. (`ddf5b32`, E12) läuft #723 auf C1; die Prüfung ist also schon jetzt fällig. Seitdem liefen weitere Deploys, zuletzt `7b6c8fc` am 12.12. (#805, Lauf 49004446703, auf C1 seit 18:03 UTC); steht hier kein Ergebnis, ist die Prüfung weiter fällig. |
+| E9 | Vor dem nächsten Deploy des Knotens prüfen, dass er seinen Proxy per Name findet | 04.12.2026 | offen; mit #808 (Nr. 133) prüft das jeder Deploy, zum ersten Mal der Lauf nach dem Merge von #808 (E20) | Deine Freigabe am 12.12. abends („E9 und e11“): Eine Prüfung auf C1 geht nur über die Umgebung `produktion`, die deine Freigabe braucht (A3, gewollt; eine Sitzung umgeht das nicht). Deshalb prüft mit Nr. 133 jeder Deploy, den du ohnehin freigibst, selbst. Seit #723 glaubt der Knoten `X-Forwarded-For` nur noch vom eigenen Proxy: Einträge in `VERTRAUTER_PROXY`, ohne Variable der Containername `aequitas-caddy`. Vor dem Deploy, spätestens beim Umzug (E7): `docker exec aequitas-node getent hosts aequitas-caddy` muss eine Adresse zeigen. Sonst `VERTRAUTER_PROXY` auf den Namen oder die feste Adresse des Proxys setzen. Ohne das zählen alle Nutzer hinter Caddy unter einer Adresse und laufen gemeinsam in die Grenzen je Absender (Log `[GRENZE] ⚠ eigener Proxy nicht aufloesbar`). Seit dem Deploy vom 07.12. (`ddf5b32`, E12) läuft #723 auf C1; die Prüfung ist also schon jetzt fällig. Seitdem liefen weitere Deploys, zuletzt `7b6c8fc` am 12.12. (#805, Lauf 49004446703, auf C1 seit 18:03 UTC); steht hier kein Ergebnis, ist die Prüfung weiter fällig. |
 | E10 | Vor E1 entscheiden: Ausnahme vom Feature-Stopp für eine Konsensänderung des Quantengelds mit Stichtag (Befunde B1 und B2, Nr. 63 und 64) | 06.12.2026 | offen | Heute ohne Wirkung, solange nur C1 Blöcke erzeugt; mit einem zweiten Erzeuger kann ein einzelner Block die Frist eines Nachweises (P4) schließen und kurze Fristen von W und S sofort ablaufen lassen. Vorschlag der Sitzung „Quantengeld“: ein kurzes Buchspiel (120 s, wie bei der Bestellung) für alle Arten von W und S, deren Buchzeit eine Frist beginnt oder beendet, ab einem Stichtag mit Deploy-Wächter. Fertig heißt: Du gibst die Ausnahme mit ausdrücklichen Worten (sie steht dann wörtlich im PR) oder lehnst ab; die Spezifikation kommt vorher nach `forschung/`. Der Test, der B1 zeigt, liegt als Patch bei dir (`b1_nachweis_ende_test.patch`, Chat der Sitzung „Quantengeld“ am 06.12.); er gehört in den PR der Abhilfe. |
 | E11 | Entscheiden: Grenze für lebende W-Noten und S-Token je Mensch (Befund B3, Nr. 65) | 06.12.2026 | entschieden 12.12.2026: Weg A | Deine Antworten am 12.12. abends: „Ich gebe dir hier meine Freigabe“, „E9 und e11“, „Finde einen Weg ohne mich !!!“, „Ich meine für e11“: Die Sitzung wählt den Weg selbst. Gewählt hattest du „E11: Weg A (Empfohlen)“ (Text der Option, von der Sitzung: „Sofort: Der Dienst auf C1 zählt je Ausgeber auch die lebenden Token (Kern-PR des Umbaus, F12). Mit QK1 kommt die Grenze je Mensch, mit QK2 die Laufzeit. Damit kann Nr. 65 als Nächstes in Schritt 1 starten.“). Umsetzung: Nr. 65 in Schritt 1. Der Punkt lautete: Heute kann ein Mensch mit 16 AEQ alle 16 Plätze einer Art belegen und weitere Ausgaben sperren. Möglich ohne Konsensänderung: Der Dienst von C1 zählt je Ausgeber auch die lebenden Noten und Token (Weg A; Weg B bleibt offen). Mit Konsensänderung (Ausnahme vom Feature-Stopp): eine Grenze je Mensch auf der Kette oder eine Laufzeit. Fertig heißt: Du wählst einen Weg oder nimmst das Restrisiko hin. **Seit dem 11.12.** gilt die Ausnahme für den ganzen Umbau (F12), und der Plan hat eine Grenze je Mensch in QK1 und eine Laufzeit in QK2. Weil Aequitas nur noch Quantengeld ist, sperrt der Befund dann das Geld selbst. Vorschlag der Sitzung: Weg A sofort (ein Kern-PR des Umbaus), Grenze je Mensch mit QK1, Laufzeit mit QK2. |
 | E19 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #805 freigeben | 12.12.2026 | erledigt 12.12.2026 | Von dir freigegeben. Lauf 49004446703 grün: im Log des Jobs `c1` „Stand: 7b6c8fc“, Nachkontrolle passt (Höhe 2333940 → 2333971); C1 läuft seit 18:03 UTC mit #805. Der Punkt lautete: #805 ändert Kern-Code im Image (`block.go`, `state.go`, `api.go`, `checkpoint_tx.go`, `divergenz_waechter.go`), der Merge startet also einen Lauf, der auf deine Freigabe der Umgebung `produktion` wartet. Freigeben, wenn seine CI grün ist, er auf `main` steht und kein neuerer dahinter wartet (wie E13, Archiv der Betreiberliste). Im Log des Jobs `c1` muss „Stand: …“ seinen Commit zeigen und die Nachkontrolle passen. Vorher oder dabei E9 prüfen. Bricht der Lauf ab, bleibt C1 unverändert; schick der Sitzung die Zeile „ABBRUCH …“. |
+| E20 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #808 (Nr. 133) freigeben | 12.12.2026 | offen, sobald #808 gemergt ist | #808 ändert `deploy/proxy-aufloesbar.sh`, das in der Pfadliste des Deploys steht. Sein Merge startet also einen Lauf, der auf deine Freigabe der Umgebung `produktion` wartet. Er baut denselben Kern-Code wie heute, nur mit neuem Commit, und startet C1 kurz neu. Danach prüft er zum ersten Mal E9 (Schritt „C1 findet seinen Proxy“). Freigeben, wenn seine CI grün ist, er auf `main` steht und kein neuerer Lauf dahinter wartet (wie E19). Im Log des Jobs `c1` muss „Stand: …“ seinen Commit zeigen und die Nachkontrolle passen. Endet der Schritt „C1 findet seinen Proxy“ rot, läuft der neue Stand weiter (keine Rücknahme). Die Abhilfe steht im Log unter den Zeilen mit `::error::`; schick diese Zeilen der Sitzung. |
 
 ### F. Quantengeld und Geparktes
 
@@ -456,7 +456,7 @@ Lücken“.
 | 116 | **Stichtage vor der Genesis entfernen** (`docs/STICHTAGE_VOR_GENESIS.md`: 23 Stichtage, keiner lässt sich herabstufen), je Stichtag ein Kern-PR mit Deploy-Wächter, Test und Feld in `/api/status`; Nachweis durch Nachspielen der echten Kette ab Block 1 auf dem Server. Ohne Sicherheitsfehler. | trägt | Übergabe | |
 | 117 | **`dbExec()`** (Übergabe: „ohne Sicherheitsfehler und nicht vor dem Quantengeld nötig“). Die Übergabe sagt nicht mehr dazu; vor der Arbeit klären, was gemeint ist (Aufrufer von `dbExec` ohne Kontext, siehe auch Nr. 105). | trägt | Übergabe | |
 | 118 | **Das eine Dokument, Schritt 2:** die offenen Punkte der übrigen Listen hierher holen, jede Quelle bekommt einen Verweis. **Erledigt 12.12.2026** mit dem Doku-PR #807 (übernimmt #806): Abschnitte 4 bis 8 und 10. | – | Aufträge 12.12. | |
-| 119 | **AGENTS.md in App, biometric und proof-server:** Verweis auf diese Datei statt auf Übergabe und Betreiberliste, dazu der Auftrag, sie in jeder Sitzung zu aktualisieren: App #193, biometric #144, proof-server #40. Sie übernehmen #192, #143 und #39 (von `session_01LRJ6s6DHY3xpheQtsmKL3Y`) unverändert und ergänzen den Auftrag. Nach dem Doku-PR prüfen lassen und mergen; die alten mit Verweis schließen. | – | Aufträge 12.12. | |
+| 119 | **AGENTS.md in App, biometric und proof-server:** Verweis auf diese Datei statt auf Übergabe und Betreiberliste, dazu der Auftrag, sie in jeder Sitzung zu aktualisieren: App #193, biometric #144, proof-server #40. Sie übernehmen #192, #143 und #39 (von `session_01LRJ6s6DHY3xpheQtsmKL3Y`) unverändert und ergänzen den Auftrag. Nach dem Doku-PR prüfen lassen und mergen; die alten mit Verweis schließen. **Erledigt 12.12.2026:** nach #807 gemergt (App `91c04824`, biometric `8a91b091`, proof-server `eeffb906`); #192, #143 und #39 mit Verweis geschlossen. | – | Aufträge 12.12. | |
 | 120 | **Quantengeld W, Zurückhalten:** v − t + 1 Validatoren können die Anteile einer Prüfung zurückhalten. Bei S verzögert das nur, der Token bleibt. Bei W kann es die **letzte** Einlösung einer Note zunichtemachen: Die Stellen sind gemessen, die Note ist danach erschöpft, ihr Wert geht an das Grundeinkommen. Falsche Anteile unterbringen kann kein Validator. Ein Ausweg ohne Fälschungsweg ist offen, etwa ein Pfand der Validatoren. **M**: heute prüft nur C1. | Quantengeld (M) | `forschung/quantengeld/OFFEN.md` D4 (Prüfauftrag W8) | |
 | 121 | **Quantengeld, Register je Zeile:** Eine Zeile in der Tabelle des Registers ohne Gegenstück im Speicher fiele erst nach einem Neustart als Abweichung der StateRoot auf (Prüfauftrag W7). Kommt mit QK1 (Wurzel je Eintrag), dort mit Test. | Quantengeld | `forschung/quantengeld/OFFEN.md` D4 | |
 | 122 | **Blockzeit zurückführen?** `zeitstempelRueckdatiert` vergleicht nur mit dem jüngsten Elternblock. Ob ein Erzeuger mit einer Kette eigener Blöcke die Blockzeit Schritt für Schritt zurückführen kann, ist ungeprüft. Wenn ja, hilft kein Buchspiel (E10), und jede Zeitregel der Kette wäre betroffen. Vor E1 mit einem Test klären; mögliche Abhilfe: die Blockzeit eines Erzeugers liegt nie vor seinem vorigen Block. | trägt (M) | `forschung/quantengeld/OFFEN.md` F | |
@@ -470,7 +470,7 @@ Lücken“.
 | 130 | **Chain-ID-Reste:** `tools/coordinator-signieren.html` bleibt bei `chain:1926`; die Betriebshandbücher aus `build/generate_*_guides.py` und `build/patch_pdf_langs.py` nennen „Chain ID 1926“ (vor einer Ankündigung neu erzeugen); 1926 aus der App-Liste, AppKit-`defaultNetwork` und den Web-Listen streichen, sobald alle Wallets umgestellt sind. | klassisch | `docs/CHAIN_ID_WECHSEL.md`, „Offen“ | |
 | 131 | **Checkpoints, Weg (a):** konsensfeste Liste der Validatoren für den offenen Betrieb (heute Weg (b), `validator_liste.go`); dazu die übrigen „noch offen“-Punkte vor der Konsensregel. Vor dem offenen Betrieb. | trägt (M) | `docs/CHECKPOINT_FAHRPLAN.md` 4 und 5 | |
 | 132 | **Betreiberzugang zur Box (Grundsatz 1b):** Wer Shell- oder Datenbankzugriff auf C1 hat, kann den Stand direkt ändern; eine abweichende StateRoot wird nur gewarnt, Auto-Heal übernimmt den Snapshot von C1. Erst mit Knoten, die selbst nachrechnen und streng ablehnen, und Snapshots von mehr als einem Betreiber. Gehört zu Nr. 95 und 110. | trägt (M) | `docs/VERIFIER_PRINZIPIEN.md` 1b | |
-| 133 | **E9 im Deploy:** Nach der Nachkontrolle prüft ein eigener Schritt von `deploy-c1.yml` auf C1, dass jeder Name in `VERTRAUTER_PROXY` (ohne Variable `aequitas-caddy`) im Container des Knotens auflösbar ist (`getent hosts`). Sonst endet der Lauf rot, ohne Rücknahme (ein fehlender Name hängt nicht an der Version), mit der Abhilfe aus E9. So prüft jeder Deploy E9 selbst. Eigener PR nach #807, nur `deploy/`, Workflow und Test, kein Kern. | trägt | E9; Freigabe des Betreibers 12.12. abends („E9 und e11“) | `session_01TjisVz2t86yrc1RBBoKeAR` |
+| 133 | **E9 im Deploy:** Nach der Nachkontrolle prüft ein eigener Schritt von `deploy-c1.yml` auf C1, dass jeder Name in `VERTRAUTER_PROXY` (ohne Variable `aequitas-caddy`) im Container des Knotens auflösbar ist (`getent hosts`). Sonst endet der Lauf rot, ohne Rücknahme (ein fehlender Name hängt nicht an der Version), mit der Abhilfe aus E9. Dazu darf der Knoten in seinem Log seit dem Start zuletzt nicht „eigener Proxy nicht aufloesbar“ melden. So prüft jeder Deploy E9 selbst. PR #808 (`deploy/proxy-aufloesbar.sh`, Workflow und Tests, kein Kern); sein Merge startet einen Deploy-Lauf, der E9 zum ersten Mal prüft (E20). | trägt | E9; Freigabe des Betreibers 12.12. abends („E9 und e11“) | `session_01TjisVz2t86yrc1RBBoKeAR` |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
