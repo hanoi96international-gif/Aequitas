@@ -94,9 +94,9 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 12:10 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in
-  allen Repos. **Offen:** **App #188** (Wallet-Schlüssel, übernimmt App #187 unverändert; 1.35.5 (78)):
-  Nachprüfung (`session_011TNNxBR5eSjV3nQPSYyZYU`), CI, Merge, Bau.
+- Stand 12.12., 12:25 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in
+  allen Repos. **Offen:** **App #188** (Wallet-Schlüssel, 1.35.5 (78)): Befund der Nachprüfung behoben
+  (`c798110`); Nachprüfung, CI, Merge, Bau. Im App-Zweig gesichert: `a141a57` (Quanten-Token, nächster PR).
 - **Danach je ein App-PR** (Lese-Lücke in expo-secure-store, #796): Quanten-Token, `identity.ts`;
   nach Biometrie-Wechsel unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
