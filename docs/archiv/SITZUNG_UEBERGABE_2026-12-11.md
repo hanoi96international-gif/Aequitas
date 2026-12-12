@@ -148,6 +148,11 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   1.35.4 (77) (E15); biometric #142 (Neuaufbau E16, dann wie im PR); Wallet-Schlüssel: Entwurf im Repo
   `Aequitas-App` auf `claude/determined-bell-xm2hp7` (Commit `7d420a6`), noch kein PR; Offenes im
   Commit-Text.“
+- **biometric #142 gemergt** (12.12., 10:23 UTC, `78ef127d`) von `session_01LRJ6s7DsnPd9WUVU9QBAA7` (E16,
+  Auftrag „Mach du e16“, 12.12.): Dependabot, `cryptography` 51.0.1. Prüfsitzung
+  `session_014qgGeJJSf2K5GXRECsQwRg` am Kopf `466ef1d4` „Mergen: ja“ nach dem Neuaufbau (11.12.). Neuaufbau
+  ohne Bot-Befehl über „Update branch“ (Kopf `fe9be76c`, Merge mit `main` `7336e86e`); Version und
+  Hash-Menge gleich dem geprüften Kopf (Kommentar 7649851508). CI 3 von 3 grün, Baum gleich dem Kopf.
 
 ## Kern
 
