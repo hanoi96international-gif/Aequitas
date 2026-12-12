@@ -2,6 +2,8 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -258,4 +260,246 @@ func TestDivergenzWaechter_OhneEigeneBestandteileKeinVergleich_RealDB(t *testing
 	if anfragen.Load() == 0 && divergenzAuskunftUngueltig.Load() == ungueltig {
 		t.Error("Gegenprobe: Waechter fragte den Seed auch mit lesbarer chain_config nicht -- der Testaufbau erreicht den Vergleich nicht")
 	}
+}
+
+// blockiertVon: die Prozessnummer eines Vorgangs, der auf eine Sperre der
+// Verbindung pid wartet (pg_blocking_pids), hoechstens 10 s. Wie
+// wartetAufSperre, nur mit dem Wartenden als Ergebnis.
+func blockiertVon(t *testing.T, cs *ChainState, pid int) int {
+	t.Helper()
+	for bis := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var wartend int
+		err := cs.db.QueryRow(`SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) LIMIT 1`, pid).Scan(&wartend)
+		if err == nil {
+			return wartend
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal(err)
+		}
+		if time.Now().After(bis) {
+			t.Fatalf("Testaufbau: nach 10 s wartet kein Vorgang auf die Verbindung %d", pid)
+		}
+	}
+}
+
+// anweisungAbbrechen bricht die laufende Anweisung der Verbindung pid ab
+// (pg_cancel_backend). Die Anweisung scheitert dann mit einem Fehler, die
+// Datenbank bleibt lesbar und beschreibbar.
+func anweisungAbbrechen(t *testing.T, cs *ChainState, pid int) {
+	t.Helper()
+	var ok bool
+	if err := cs.db.QueryRow(`SELECT pg_cancel_backend($1)`, pid).Scan(&ok); err != nil || !ok {
+		t.Fatalf("Testaufbau: Anweisung der Verbindung %d nicht abgebrochen (%v, %v)", pid, ok, err)
+	}
+}
+
+// nachspielAbbruch: ein Block mit einer Registrierung (echter Beweis, wie in
+// TestNachspielen_CommitOhneWirkungGibtNullifierFrei_RealDB) und danach
+// einer Ueberweisung von sender an empfaenger. Eine fremde Transaktion haelt
+// die Zeile von empfaenger. Die Ueberweisung speichert den Sender gleich und
+// sammelt den Empfaenger; das Nachspielen wartet also in dbTx auf die Zeile,
+// wenn es die gesammelten Konten schreibt (sammlerSchreiben). Bis dahin hat
+// der Block den Nullifier beansprucht. eingriff bekommt die Verbindung des
+// Nachspielens und die fremde Transaktion; er bricht eine Anweisung des
+// Nachspielens ab und gibt die Zeile frei (fremd.Rollback). Danach prueft
+// nachspielAbbruch, dass der Block abgewiesen und ohne Neustart
+// zurueckgerollt ist und dass der Nullifier frei ist: nicht im Speicher,
+// nicht in der Tabelle, nullifierSetXOR und StateRoot wie vorher.
+func nachspielAbbruch(t *testing.T, eingriff func(cs *ChainState, wartend int, fremd *sql.Tx)) {
+	t.Helper()
+	// V7: Unter V8 verlangte das Nachspielen zusaetzlich die Unterschrift der
+	// Wallet (pruefeRegistrierungV8); um die geht es hier nicht.
+	zurueckV := _setVertragForTest(&vertragKonfig{version: vertragVersionV7})
+	t.Cleanup(zurueckV)
+	truncateDistTestTables(t)
+	cs := testKnoten(t, "unused-stateroot-lesefehler-test.json")
+	if !cs.useDB {
+		t.Fatal("expected a live PostgreSQL connection (cs.useDB == false) -- check DATABASE_URL")
+	}
+	evm, err := NewEVMEngine(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	EnsureContractsDeployed(evm, cs, "0x00000000000000000000000000000000000d0e01")
+	dag := nachspielDAG(cs)
+	dag.evm = evm
+	sender, empfaenger, wallet := distTestAddr(344), distTestAddr(345), distTestAddr(346)
+	cs.mu.Lock()
+	for adresse, stand := range map[string]float64{sender: 100, empfaenger: 5} {
+		if err := cs.saveAccountToDB(&AccountState{Address: adresse, Balance: NewDecimal(stand)}); err != nil {
+			cs.mu.Unlock()
+			t.Fatal(err)
+		}
+	}
+	cs.mu.Unlock()
+	if err := cs.setConfigValueDB("last_ubi_at", "1234"); err != nil {
+		t.Fatal(err)
+	}
+	reg := Transaction{Type: "register_human", Wallet: wallet}
+	nullifier := bioBeweisFuerTx(t, &reg)
+	reg.Nullifier = nullifier
+	if nullifierBelegt(t, cs, nullifier) {
+		t.Fatal("Testaufbau: der Nullifier ist schon vor dem Block belegt")
+	}
+	cs.mu.RLock()
+	summeVorher := cs.nullifierSetXOR
+	cs.mu.RUnlock()
+	wurzelVorher := cs.StateRoot()
+	block := &Block{Height: 1, Hash: "stateroot-lesefehler-nullifier-1", Proposer: distTestAddr(347), StateRoot: "behauptet",
+		Transactions: []Transaction{reg, {Type: "transfer", Wallet: sender, To: empfaenger, Amount: 10}}}
+	code, _ := neustartMerken(t, cs)
+
+	ctx, abbrechen := context.WithTimeout(context.Background(), 30*time.Second)
+	defer abbrechen()
+	fremd, err := cs.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fremd.Rollback()
+	if _, err := fremd.Exec(`SELECT 1 FROM chain_accounts WHERE address = $1 FOR UPDATE`, empfaenger); err != nil {
+		t.Fatal(err)
+	}
+	var fremdPID int
+	if err := fremd.QueryRow(`SELECT pg_backend_pid()`).Scan(&fremdPID); err != nil {
+		t.Fatal(err)
+	}
+	ergebnis := make(chan bool, 1)
+	go func() { ergebnis <- dag.replayTransactions(block, false) }()
+	wartend := blockiertVon(t, cs, fremdPID)
+	// Das Nachspielen haelt cs.mu; cs.nullifiers hat seine eigene Sperre.
+	cs.nullifiersMu.Lock()
+	_, beansprucht := cs.nullifiers[nullifier]
+	cs.nullifiersMu.Unlock()
+	if !beansprucht {
+		t.Fatal("Testaufbau: der Block hat den Nullifier nicht beansprucht, bevor er wartet -- dann prueft der Test die Freigabe nicht")
+	}
+	eingriff(cs, wartend, fremd)
+	var nachgespielt bool
+	select {
+	case nachgespielt = <-ergebnis:
+	case <-time.After(30 * time.Second):
+		t.Fatal("Nachspielen nach 30 s nicht fertig")
+	}
+
+	if nachgespielt {
+		t.Fatal("Block nachgespielt, obwohl er abgebrochen wurde")
+	}
+	if *code != -1 {
+		t.Fatalf("Neustart (Code %d), obwohl das Zurueckrollen gelingen kann -- dann prueft der Test die Freigabe nicht", *code)
+	}
+	sperreFrei(t, cs)
+	// Ob der Block in der Replay-Mauer zaehlt, prueft der Test nicht: Eigene
+	// Fehler der Datenbank sollen dort kuenftig nicht mehr zaehlen
+	// (docs/OFFEN.md).
+	dag.stateRootMismatchesMu.Lock()
+	gezaehlt := len(dag.stateRootMismatches) + len(dag.stateRootEcht) + len(dag.stateRootGeschwister)
+	dag.stateRootMismatchesMu.Unlock()
+	if gezaehlt != 0 {
+		t.Errorf("Abweichung gezaehlt (%d Eintraege), obwohl nichts verglichen wurde", gezaehlt)
+	}
+	if nullifierBelegt(t, cs, nullifier) {
+		t.Error("Nullifier nach dem abgewiesenen Block belegt: eine Registrierung damit gaelte als schon vergeben")
+	}
+	cs.nullifiersMu.Lock()
+	_, imSpeicher := cs.nullifiers[nullifier]
+	cs.nullifiersMu.Unlock()
+	if imSpeicher {
+		t.Error("Nullifier steht nach dem abgewiesenen Block im Zwischenspeicher")
+	}
+	var zeilen int
+	if err := cs.db.QueryRow(`SELECT count(*) FROM nullifiers WHERE nullifier = $1`, nullifier).Scan(&zeilen); err != nil {
+		t.Fatal(err)
+	}
+	if zeilen != 0 {
+		t.Errorf("%d Zeilen in nullifiers nach dem abgewiesenen Block", zeilen)
+	}
+	cs.mu.RLock()
+	summeNachher := cs.nullifierSetXOR
+	cs.mu.RUnlock()
+	if summeNachher != summeVorher {
+		t.Error("nullifierSetXOR steht nach dem abgewiesenen Block anders als vorher")
+	}
+	if r := cs.StateRoot(); r != wurzelVorher {
+		t.Errorf("StateRoot nach dem abgewiesenen Block %q, vorher %q", r, wurzelVorher)
+	}
+	if cs.IsHuman(wallet) {
+		t.Error("Wallet ist ein Mensch, obwohl der Block abgewiesen ist")
+	}
+	kontoInDB(t, cs, sender, 100)
+	kontoInDB(t, cs, empfaenger, 5)
+	if v, ok := configDB(t, cs, "last_ubi_at"); !ok || v != "1234" {
+		t.Errorf("last_ubi_at danach: %q, vorhanden %v; erwartet \"1234\"", v, ok)
+	}
+}
+
+// Missbrauch (Lesefehler beim Vergleich der Wurzel, das Zurueckrollen
+// gelingt; Pruefung von #803, B1): Der Block hat einen Nullifier beansprucht.
+// Das Lesen von last_ubi_at fuer den Vergleich scheitert (die Anweisung wird
+// abgebrochen, waehrend sie auf eine fremde Sperre der Tabelle wartet), die
+// Tabelle bleibt aber beschreibbar. Der Knoten rollt zurueck und laeuft ohne
+// Neustart weiter. Ohne die Freigabe in diesem Abbruch bliebe der Nullifier
+// im Speicher belegt (nullifierBenutzt), und eine Registrierung mit ihm
+// gaelte als schon vergeben.
+func TestNachspielen_LesefehlerBeimWurzelVergleichGibtNullifierFrei_RealDB(t *testing.T) {
+	nachspielAbbruch(t, func(cs *ChainState, wartend int, fremd *sql.Tx) {
+		// Die Tabelle sperren, solange das Nachspielen noch auf die Zeile
+		// wartet: dbTx hat chain_config bis dahin nicht gelesen.
+		sperre, err := cs.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer sperre.Rollback()
+		if _, err := sperre.Exec(`SET LOCAL lock_timeout = '5s'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sperre.Exec(`LOCK TABLE chain_config IN ACCESS EXCLUSIVE MODE`); err != nil {
+			t.Fatalf("Testaufbau: chain_config sperren: %v", err)
+		}
+		var sperrePID int
+		if err := sperre.QueryRow(`SELECT pg_backend_pid()`).Scan(&sperrePID); err != nil {
+			t.Fatal(err)
+		}
+		if err := fremd.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		// Die Konten sind geschrieben; jetzt wartet dieselbe Verbindung auf
+		// chain_config, beim Lesen fuer den Vergleich der Wurzel.
+		if w := blockiertVon(t, cs, sperrePID); w != wartend {
+			t.Fatalf("Testaufbau: auf die Sperre von chain_config wartet die Verbindung %d, nicht die des Nachspielens (%d)", w, wartend)
+		}
+		var anweisung string
+		if err := cs.db.QueryRow(`SELECT query FROM pg_stat_activity WHERE pid = $1`, wartend).Scan(&anweisung); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(anweisung, "FROM chain_config WHERE key") {
+			t.Fatalf("Testaufbau: das Nachspielen wartet bei %q, nicht beim Lesen von chain_config", anweisung)
+		}
+		anweisungAbbrechen(t, cs, wartend)
+		if err := sperre.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// Missbrauch (Fehler beim Kontenschreiben, das Zurueckrollen gelingt;
+// Pruefung von #803, B1, derselbe Abbruch schon vorher ohne Test): Der Block
+// hat einen Nullifier beansprucht. Das Schreiben der gesammelten Konten
+// scheitert (die Anweisung wird abgebrochen, waehrend sie auf die fremd
+// gesperrte Zeile des Empfaengers wartet). Der Knoten rollt zurueck und laeuft ohne Neustart
+// weiter. Ohne die Freigabe in diesem Abbruch bliebe der Nullifier im
+// Speicher belegt.
+func TestNachspielen_FehlerBeimKontenschreibenGibtNullifierFrei_RealDB(t *testing.T) {
+	nachspielAbbruch(t, func(cs *ChainState, wartend int, fremd *sql.Tx) {
+		var anweisung string
+		if err := cs.db.QueryRow(`SELECT query FROM pg_stat_activity WHERE pid = $1`, wartend).Scan(&anweisung); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(anweisung, "chain_accounts") {
+			t.Fatalf("Testaufbau: das Nachspielen wartet bei %q, nicht beim Schreiben der Konten", anweisung)
+		}
+		anweisungAbbrechen(t, cs, wartend)
+		if err := fremd.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
