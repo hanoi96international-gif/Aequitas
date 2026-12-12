@@ -120,6 +120,8 @@ zustand "VERTRAUTER_PROXY=172.18.0.9,fd00::5,::ffff:172.18.0.7"
 fall "nur feste Adressen, ohne Aufloesen" 0 "C1 findet seinen Proxy (3 Eintraege)"; gefragt
 zustand "VERTRAUTER_PROXY=172.018.0.9"
 fall "IPv4 mit fuehrender Null ist ein Name (wie net.ParseIP)" 1 "172.018.0.9 ist im Container aequitas-node nicht aufloesbar"; gefragt 172.018.0.9
+zustand "VERTRAUTER_PROXY=::ffff:01.2.3.4"
+fall "IPv6 mit eingebetteter IPv4 mit fuehrender Null gilt nicht (wie net.ParseIP)" 1 "kein gueltiger Name in VERTRAUTER_PROXY: '::ffff:01.2.3.4'"; gefragt
 zustand "VERTRAUTER_PROXY=300.1.1.1"
 fall "IPv4 ausserhalb des Bereichs ist ein Name" 1 "300.1.1.1 ist im Container aequitas-node nicht aufloesbar"; gefragt 300.1.1.1
 zustand "VERTRAUTER_PROXY=fe80::1%eth0"
@@ -156,8 +158,54 @@ zustand; dns aequitas-caddy; printf '%s\n' "$LOG_ROT" > "$ZUSTAND/log"
 fall "Knoten meldet zuletzt: nicht aufloesbar" 1 "::error::Der Knoten meldet seit seinem Start zuletzt: GRENZE  eigener Proxy nicht aufloesbar (aequitas-caddy: lookup aequitas-caddy on 127.0.0.11:53: no such host)"
 zustand; dns aequitas-caddy; printf '%s\n' "$LOG_OK" > "$ZUSTAND/log"
 fall "Knoten meldete Fehler, dann wieder aufloesbar" 0 "Der Knoten meldet: eigener Proxy wieder aufloesbar"
+# Nur Zeilen, die wie die Meldungen des Knotens beginnen, zaehlen: derselbe
+# Text mitten in einer anderen Zeile macht eine echte Meldung nicht ungueltig.
+zustand; dns aequitas-caddy
+{ printf '%s\n' "$LOG_ROT"; echo '[RPC] Anfrage mit Text: eigener Proxy wieder aufloesbar'; } > "$ZUSTAND/log"
+fall "Text 'wieder aufloesbar' mitten in einer Zeile zaehlt nicht" 1 "::error::Der Knoten meldet seit seinem Start zuletzt: GRENZE  eigener Proxy nicht aufloesbar (aequitas-caddy:"
+zustand; dns aequitas-caddy
+{ printf '%s\n' "$LOG_OK"; echo '[RPC] Anfrage mit Text: [GRENZE] ⚠ eigener Proxy nicht aufloesbar'; } > "$ZUSTAND/log"
+fall "Text 'nicht aufloesbar' mitten in einer Zeile zaehlt nicht" 0 "Der Knoten meldet: eigener Proxy wieder aufloesbar"
+# Als behoben gilt nur die Meldung in der Form, die der Knoten schreibt.
+zustand; dns aequitas-caddy
+{ printf '%s\n' "$LOG_OK"; echo '[GRENZE] ⚠ eigener Proxy wieder aufloesbar'; } > "$ZUSTAND/log"
+fall "Meldung in fremder Form gilt nicht als behoben" 1 "::error::Der Knoten meldet seit seinem Start zuletzt: GRENZE  eigener Proxy wieder aufloesbar"
 zustand; dns aequitas-caddy; rm -f "$ZUSTAND/log"
 fall "Log nicht lesbar" 1 "::error::Log von aequitas-node nicht lesbar"
+
+# Python vor 3.9.5 nimmt IPv4 mit fuehrenden Nullen an (ipaddress), auch am
+# Ende einer IPv6-Adresse. Die Attrappe bildet das nach; das Skript muss den
+# Wert trotzdem wie der Knoten (net.ParseIP) nicht als Adresse nehmen, sonst
+# gaelte er ungeprueft.
+ECHT_PY=$(command -v python3)
+mkdir -p "$T/altpy"
+cat > "$T/altpy/python3" <<SH
+#!/usr/bin/env bash
+[ "\$1" = -I ] && [ "\$2" = -c ] || exit 99
+code="\$3"; shift 3
+exec "$ECHT_PY" -I -c "import ipaddress
+_alt = ipaddress.ip_address
+def _nimmt(s):
+    kopf, sep, v4 = s.rpartition(':')
+    t = v4.split('.')
+    if len(t) == 4 and all(x.isdigit() for x in t):
+        return _alt(kopf + sep + '.'.join(str(int(x)) for x in t))
+    return _alt(s)
+ipaddress.ip_address = _nimmt
+\$code" "\$@"
+SH
+chmod +x "$T/altpy/python3"
+for w in 172.018.0.9 ::ffff:01.2.3.4; do
+  if ! "$T/altpy/python3" -I -c 'import ipaddress, sys; ipaddress.ip_address(sys.argv[1])' "$w" 2>/dev/null; then
+    echo "FEHL Attrappe fuer altes Python nimmt $w nicht an"; FEHLER=1
+  fi
+done
+zustand "VERTRAUTER_PROXY=172.18.0.9"
+PATH="$T/altpy:$PATH" fall "Attrappe fuer altes Python laeuft (feste Adresse)" 0 "feste Adresse 172.18.0.9: gilt ohne Aufloesen"; gefragt
+zustand "VERTRAUTER_PROXY=172.018.0.9"
+PATH="$T/altpy:$PATH" fall "IPv4 mit fuehrender Null bei altem Python ist ein Name" 1 "172.018.0.9 ist im Container aequitas-node nicht aufloesbar"; gefragt 172.018.0.9
+zustand "VERTRAUTER_PROXY=::ffff:01.2.3.4"
+PATH="$T/altpy:$PATH" fall "IPv6 mit eingebetteter IPv4 mit fuehrender Null bei altem Python gilt nicht" 1 "kein gueltiger Name in VERTRAUTER_PROXY: '::ffff:01.2.3.4'"; gefragt
 
 # python3 fehlt: PATH nur mit den Werkzeugen, die fern.sh und das Skript
 # brauchen, ohne python3.
