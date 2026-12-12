@@ -4,10 +4,10 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 11.12.2026, 22:40 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
+Stand: 11.12.2026, 23:30 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
 (`f58eb851`, Kern, Zeile 55), #785 (`5109d4e3`, Kern, Zeilen 53 und 56), #786 (`1e246169`, Kern,
-Zeilen 57 und 105); aus der Quantengeld-Sitzung #775 bis #777 und #782 (`5a8de7fa`); früher:
-Archive. Offen: K5 (#787, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
+Zeilen 57 und 105), #787 (`3e330a36`, Kern, Zeilen 52 und 58); aus der Quantengeld-Sitzung #775
+bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
 `session_013bRLzJ8iMA3n4m8ekjo8Gv` (Zweig `claude/peaceful-brown-pgufic`; frühere: Archiv vom
 11.12.). Prüfsitzung: im PR genannt. Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
@@ -47,18 +47,17 @@ Archive. Offen: K5 (#787, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
 
 ## Fehler beheben: nächste Schritte (Reihenfolge)
 
-Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #786 (Archive). Je ein Kern-PR, in dieser
+Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #787 (Archive). Je ein Kern-PR, in dieser
 Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle
 Konten, kalt erst ab 5 Mio.):
 
-- **K5** (#787 offen; 52 und 58): Prüfung `session_013bRLzHRoV7xw3K3i21GNLA` sagt „Mergen: ja“;
-  B1 bis B3 im PR behoben, Nachprüfung offen. Daraus neu: **Zeile 107** (Transaktion des
-  Schnellpfads wartet ohne Grenze auf Sperren; Fix `lock_timeout`), eigener Kern-PR nach 106.
-- **Zeile 106** (neu beim Bau von K5, Wirkung hoch): Ein Lesefehler bei `chain_config` gilt als
-  „Schlüssel fehlt“; ein Zurückrollen danach löscht `last_ubi_at`. Teil 1 (Sicherungen vor einem
-  Vorgang, `speicherKorbMarkeLesen`) lokal fertig, Commit `adc7f4e`, per Merge `-s ours` im
-  Sitzungszweig gesichert; nach #787 per Cherry-Pick als eigener PR. Teil 2: `StateRoot` und
-  `GetLastUBIAt` lesen mit `getConfigValueDB` (Fehler = leer). Beides vor K6.
+- **Zeile 106** (Wirkung hoch): Ein Lesefehler bei `chain_config` galt als „Schlüssel fehlt“; ein
+  Zurückrollen danach löschte `last_ubi_at`. Teil 1 (#789 offen: Sicherungen vor einem Vorgang,
+  `speicherKorbMarkeLesen`; Cherry-Pick von `adc7f4e`), Prüfung durch eine andere Sitzung offen.
+  Teil 2, eigener Kern-PR: `StateRoot` und `GetLastUBIAt` lesen mit `getConfigValueDB` (Fehler
+  gleich leer); `GetLastUBIAt` steuert auch die Sperre der Verteilung (`TryLockDistribution`).
+- **Zeile 107** (aus der Prüfung von #787, B2): Die Transaktion des Schnellpfads der Registrierung
+  wartet ohne Grenze auf Sperren, unter `cs.mu.RLock`. Fix `SET LOCAL lock_timeout`, nach 106.
 - **K6** (59 und 60): Unternehmen, Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes
   Konto vor der Sperre wie K2. Fix je: `OFFEN.md`. Danach 61 (übrige Leser), 104
   (Nonce-Reservierung der EVM unter der Shard-Sperre), 105 (übrige Aufrufer von `dbExecCtx` ohne

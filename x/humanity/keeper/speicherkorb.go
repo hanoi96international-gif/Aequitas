@@ -338,9 +338,13 @@ func (cs *ChainState) SpeicherKorbStand() map[string]interface{} {
 }
 
 // speicherKorbMarkeLesen liest die Marke aus chain_config. ok=false, wenn es
-// keine gibt (Korb war nie an).
+// keine gibt (Korb war nie an). Ein Lesefehler kommt als Fehler zurueck, nie
+// als "keine Marke".
 func (cs *ChainState) speicherKorbMarkeLesen() (uint64, bool, error) {
-	v, ok := cs.getConfigValueExistsDB(speicherKorbMarke)
+	v, ok, err := cs.getConfigValueExistsDB(speicherKorbMarke)
+	if err != nil {
+		return 0, false, err
+	}
 	if !ok || v == "" {
 		return 0, false, nil
 	}
