@@ -99,6 +99,40 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   Gerätesperre vor dem Seed auch ohne Biometrie; Wallet entfernen löscht Seed und Tresor-Adresse.
   Offen: Jest, Lint, Gegenproben, PR (Grenzen: Trennen von WalletConnect lässt den Tresor, iOS meldet
   Löschfehler nicht), Prüfung.“
+- **#796 gemergt** (12.12., 09:14 UTC, `3a80a9ed`) von `session_01Y8yGdsAsbo21qTn8A6r8c6`: Übergabe
+  und E15. Prüfsitzung `session_01Y8yGdsWnAh7xwPSKpHXfVS`: erste Prüfung am Kopf `0b919134` „Mergen:
+  nein“ (niedrig: ersetzter Text aus Live fehlte im Archiv; drei Hinweise), alles im PR behoben;
+  Nachprüfung am Kopf `5e498407` „Mergen: ja“. CI 16 von 16 grün, Baum gleich dem geprüften Kopf.
+- **App #185 gemergt** (12.12., 09:15 UTC, `09ec91bc`; QA1a3, übernimmt `75757e9`) von
+  `session_01Y8yGdsAsbo21qTn8A6r8c6`. Prüfsitzung `session_01Y8yGdrhLeFkmPeFqhgVDwa`: erste Prüfung
+  am Kopf `54801b3` „Mergen: nein“ (mittel: Reihenfolge „Merker erst nach dem Seed“ ohne
+  Missbrauchstest; vier niedrig, vier Hinweise). Befunde 1 bis 8 im PR behoben (`94868a1`, `3d6c6de`:
+  Einrichten löscht den alten Seed vorher, Nachlesen nach jedem Löschen), Hinweis 9 als App #186;
+  Nachprüfung am Kopf `3d6c6de` „Mergen: ja“. CI grün, Baum gleich dem geprüften Kopf. Aus Live:
+  „1.35.3 (76) gebaut (E15)“. Aus dem Abschnitt Quantengeld: „Stand 12.12., 09:00 UTC:
+  `session_01Y8yGdsAsbo21qTn8A6r8c6`. **App #185** offen (QA1a3, übernimmt `75757e9`; Prüfung
+  `session_01Y8yGdrhLeFkmPeFqhgVDwa`), dann CI und Merge (D5). E15.“, aus dem Punkt danach
+  „Wallet-Schlüssel (`unlockWallet`, mit Umzug)“ und „; Begriff der Phrase je Sprache“, aus dem Satz
+  zu `OFFEN.md` „Folger lehnt ab, obwohl der Leiter gebucht hat (App #182, Hinweis 1)“.
+- **App #186 gemergt** (12.12., 09:32 UTC, `5263d2fb`) von `session_01Y8yGdsAsbo21qTn8A6r8c6`: Die
+  Phrase der Wallet heißt in jeder Sprache überall wie beim Anlegen (Hinweis 9 aus #185); Version
+  1.35.4 (77). Prüfsitzung `session_01Y8yGdrhLeFkmPeFqhgVDwa` am Kopf `6d6427b` „Mergen: ja“, kein
+  Befund (Anmerkung: in pt und fr heißen Phrase und Wiederherstellungscode beide „de recuperação“
+  bzw. „de récupération“). CI 2 von 2 grün, Baum gleich dem geprüften Kopf. Bau 1.35.4 (77): Lauf
+  48958277097. 1.35.3 (76), Lauf 48947579335: um 08:31 UTC vom Betreiber freigegeben und signiert,
+  nicht veröffentlicht (E15).
+- **biometric #141 gemergt** (12.12., 09:39 UTC, `7336e86e`) von `session_01Y8yGdsAsbo21qTn8A6r8c6`
+  (Auftrag „Alles mergen“, 12.12.): Dependabot, `fastapi` 0.165.2. Prüfsitzung
+  `session_014qgGeJJSf2K5GXRECsQwRg` am Kopf `8c77f1d6` „Mergen: ja“ (11.12.); Dependabot setzte den PR
+  danach auf `main` (Kopf `0213dd97`), die geänderten Zeilen sind dieselben, CI am neuen Kopf grün.
+  #139 und #140 hatte die frühere Kern-Sitzung am 11.12. gemergt. #142 wartet auf den Neuaufbau (E16):
+  Den Befehl `@dependabot rebase` dieser Sitzung (Kommentar 7649299605) hat ein Sicherheitsfilter
+  entschärft.
+- **Übergabe für die nächste Sitzung** (Auftrag „Übergabe aktualisieren für die nächste Session“,
+  12.12.): Abschnitt Quantengeld nur mit Offenem; der Entwurf zum Wallet-Schlüssel liegt als `7d420a6`
+  auf `claude/determined-bell-xm2hp7` (App; tsc, Lint und Jest 2233 von 2233 grün). Ersetzt aus dem
+  Punkt „Danach je ein App-PR“: „(expo-secure-store wertet `requireAuthentication` beim Lesen nicht
+  aus)“ und „nach einer Änderung der Biometrie unlesbare Schlüssel“.
 
 ## Kern
 
