@@ -179,6 +179,15 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   Repos. **Offen:** **App #188** (Wallet-Schlüssel, 1.35.5 (78)): Befund der Nachprüfung behoben
   (`c798110`); Nachprüfung, CI, Merge, Bau. Im App-Zweig gesichert: `a141a57` (Quanten-Token, nächster
   PR).“ und aus „Danach je ein App-PR“ das Wort „Quanten-Token,“ (jetzt App #189).
+- **#800 übernommen** (12.12.) von `session_01Y8yGdstEGQkaEyPFoYvXZw` (Auftrag „Weiter mit Quantengeld“):
+  `session_011TNNxDBk2FMDY7yvnNHc9X` nicht mehr erreichbar (`get_session`: nicht gefunden; letzte Änderung
+  an #800 um 12:56 UTC). Ihre zwei Commits als Cherry-Pick mit gleicher `patch-id`, Baum gleich `fbd58d19`;
+  die Nachprüfung von `fbd58d1` (Hinweis zu E15) fehlte noch. App #189 bleibt auf ihrem Zweig; die
+  Prüfung macht `session_01Y8yGdqohMCMuuV31Bo8eTF`.
+- **Übergabe nach der Übernahme** (12.12.): Ersetzt aus dem Abschnitt Quantengeld der Punkt „Stand
+  12.12., 12:48 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in allen
+  Repos. **Offen:** Bau und Signieren von 1.35.5 (78) (App #188, E17). **App #189** (Quanten-Token, 1.35.6
+  (79)): Prüfung, CI, Merge, Bau. Im App-Zweig gesichert: `61ae960` (`identity.ts`, nächster PR).“
 
 ## Kern
 
