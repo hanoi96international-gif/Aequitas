@@ -210,8 +210,6 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   „Danach je ein App-PR“ das Wort „`identity.ts`;“ (jetzt App #191).
 - **App #191 gemergt** (12.12., 14:01 UTC, als `df0a4ab`, Baum gleich dem Kopf `649520a`): Prüfung
   „Mergen: ja“ (Kommentar 7652885434), CI grün. Gerätegeheimnis in `identity.ts`, Version 1.35.7 (80).
-  Ersetzt aus dem Abschnitt Quantengeld: „**App #191** (`identity.ts`, 1.35.7 (80)): Prüfung, Merge,
-  Bau. App #190 ist gemergt (`607a8dc`).“
 
 ## Kern
 
