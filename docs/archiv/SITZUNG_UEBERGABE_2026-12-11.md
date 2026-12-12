@@ -69,6 +69,26 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   N2 (ein Text des Knotens konnte als Meldung der App gelten), zwei Hinweise; behoben in `bc7fad7`.
   Nachprüfung 7642250212 am Kopf `bc7fad7`: „Mergen: ja“, kein neuer Befund. 55 Gegenproben rot,
   CI grün, Baum gleich dem Kopf `bc7fad7`. In der Übergabe ist jetzt QA1a2 dran.
+- **#794 gemergt** (12.12., 07:14 UTC, `872a701a`) von `session_01WHEW6NqJA5Q78apvmVxCB6`: Übergabe
+  nach #793 und App #183, E14 erledigt, E15 neu. Prüfung 7646851299
+  (`session_01WHEW6RRW27mNRDCNFmcj39`) am Kopf `62eb41c3`: „Mergen: ja“, kein Befund. CI 16 von 16
+  grün, Baum gleich dem Kopf.
+- **App #184 gemergt** (12.12., 07:33 UTC, `5be73bd1`; übernimmt `0b821af`) von
+  `session_01WHEW6NqJA5Q78apvmVxCB6`. Prüfung 7646851517 (`session_01WHEW6RRW27mNRDCNFmcj39`) am Kopf
+  `f987397`: zwei Hinweise (Umzug und Aufnahme brauchten den Unterzeichner genau des Tresors ihrer
+  Wallet; das Einrichten nach `kein_tresor` galt nicht je Wallet), behoben in `941a1b7`. Dabei gefunden
+  und behoben: Der Wiederherstellungscode einer Wallet ließ sich seit App #129 nicht hinterlegen.
+  Nachprüfung 7647331212 am Kopf `941a1b7`: „Mergen: ja“, kein neuer Befund. 31 Gegenproben rot, CI
+  grün, Baum gleich dem Kopf `941a1b7`. Bau: Lauf 48947579335 (E15). QA1a3 liegt seitdem gepusht auf
+  dem App-Zweig der Sitzung (`75757e9`). Aus der Übergabe genommen: „Stand 12.12., 06:55 UTC:
+  `session_01WHEW6NqJA5Q78apvmVxCB6`; gemergt #793, **App #183** (QA1a). **App #184** (QA1a2: nur aus
+  dem angezeigten Tresor senden und unterschreiben; Version 1.35.3 (76)): Prüfung, CI, Merge (D5). Dann
+  („App bauen“, Betreiber 12.12.) `build-apk.yml` (release) auf `aequitas-app`; `signieren` wartet auf
+  `app-signatur` (E15), danach Übergabe. E13; E14 erledigt.“ und bei QA1a3 „(nur lokal: …)“.
+- **E13 erledigt** (12.12., Lauf 48909404983, Job `c1` von 06:47 bis 06:49 UTC): C1 läuft mit
+  `96e4f48`. Aus der Übergabe (Live) genommen: „C1 mit `189e9af` seit 12.12., 00:41 UTC, Go 1.27.5;
+  Lauf 48902932416, E13“ und „**App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und
+  Kommentare)“; seit dem 11.12., 23:52 UTC gilt 1.35.2 (75), E14.
 
 ## Kern
 
