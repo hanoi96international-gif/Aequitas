@@ -55,6 +55,20 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   (`96e4f487`; #784, #788 zu); E13, E14. **Zuerst App #182** (QA1a, `3a44b67`): behebt die Prüfung
   7639880227, nicht aber „Offen vor der Nachprüfung“ im PR-Text (späte Bestätigung löscht den Merker
   der Nonce; Plan dort). Dann Gegenproben (Skript im PR-Text), Nachprüfung, CI, Merge.“
+- **#793 gemergt** (12.12., 02:16 UTC, `edd4345f`; übernimmt #792) von
+  `session_01WHEW6NqJA5Q78apvmVxCB6`. Prüfung 7641764091 (`session_01WHEW6RRW27mNRDCNFmcj39`):
+  Hinweis 1 (E13 nennt drei Skripte), behoben in `4444e683`, danach „Mergen: ja“ ohne Nachprüfung;
+  Baum gleich dem Kopf `4444e683`. Aus der Übergabe genommen: „Stand 12.12., 01:36 UTC:
+  `session_01WHEW6NqJA5Q78apvmVxCB6` (Zweig `claude/elegant-mccarthy-eqp3ab`, seit 00:57 UTC;
+  übernimmt App #182 und #792). **App #183** (QA1a): die Commits von #182 und der Fix der Lücke
+  „späte Bestätigung“ (den Merker löscht nur `erledigt()`, wenn die Person das Ergebnis sieht).
+  Offen: Prüfung, CI, Merge (D5). E13, E14.“
+- **App #183 gemergt** (12.12., 02:23 UTC, `9b95781e`; übernimmt #182) von
+  `session_01WHEW6NqJA5Q78apvmVxCB6`. Prüfung 7641763865 (`session_01WHEW6RRW27mNRDCNFmcj39`) am
+  Kopf `ed8cff1`: N1 (ein unlesbarer Merker wurde gelöscht, das nächste Senden zahlte ohne Schutz),
+  N2 (ein Text des Knotens konnte als Meldung der App gelten), zwei Hinweise; behoben in `bc7fad7`.
+  Nachprüfung 7642250212 am Kopf `bc7fad7`: „Mergen: ja“, kein neuer Befund. 55 Gegenproben rot,
+  CI grün, Baum gleich dem Kopf `bc7fad7`. In der Übergabe ist jetzt QA1a2 dran.
 
 ## Kern
 
