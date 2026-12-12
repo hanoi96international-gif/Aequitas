@@ -1,5 +1,9 @@
 # Offene Punkte – Quantengeld (Stand 18.11.2026)
 
+> **Seit dem 12.12.2026 steht alles Offene in `docs/OFFEN.md`** (die eine Liste für alle vier
+> Repos). Diese Datei bleibt als Quelle (Einzelheiten der Forschung); was aus ihr offen ist, steht
+> dort: Nr. 120 bis 127, E10, E11, F1, F2, F5, F8 bis F10 und A15.
+
 **W und S sind seit 17.11.2026 17:00 UTC im Hauptnetz freigeschaltet** (Entscheidung des
 Betreibers, vor Gutachten und Partnerversuch; `docs/QUANTENGELD_PRUEFAUFTRAG.md`,
 Abschnitt „Vorab“). Abschnitt A beschreibt den Stand vom 16.11.; was seitdem dazukam,
@@ -235,7 +239,8 @@ In Abschnitt C ist nur noch C6 offen (Konto des Betreibers).
 
 ## E. Wartet auf dich (Freigaben und Konten)
 
-Steht seit 06.12.2026 nur noch in `docs/BETREIBER_LISTE.md` (AGENTS.md: eine Liste):
+Steht seit 06.12.2026 nur noch in der Betreiberliste, seit 12.12.2026 in `docs/OFFEN.md`,
+Abschnitt 4 (AGENTS.md: eine Liste):
 Konto für eine Ionenfalle (F2), Anschreiben an den BMFTR-Verbund (F8), Gutachten (F9),
 Stufe-0-Schlüssel (A15), eigene Registrierung für PQ Stufe 1 (F5). Erledigt waren der
 IBM-Lauf `wiesner = fern` (HEUTE.md 3.3) und App 1.23.2.

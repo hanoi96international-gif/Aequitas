@@ -1,5 +1,9 @@
 # Fahrplan: Was auf Aequitas aufbaut
 
+> **Seit dem 12.12.2026 steht alles Offene in `docs/OFFEN.md`** (die eine Liste für alle vier
+> Repos). Diese Datei bleibt als Quelle (Themenpapier, die Punkte 2 bis 16 ruhen); was aus ihr
+> offen ist, steht dort: Abschnitt 8 (geparkt).
+
 Stand 29.11.2026. Auftrag des Betreibers: „Alles umsetzen“ (Ideenliste vom 29.11.). Reihenfolge nach Abhängigkeit,
 Nutzen und Risiko. Jeder Punkt ist ein eigener PR; Änderungen an Konsens, Kontoständen, Unterschriften oder
 Netzwerk-Eingängen bekommen vor dem Merge eine eigene Sicherheitsprüfung (AGENTS.md).
