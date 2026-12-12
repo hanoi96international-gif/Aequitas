@@ -103,8 +103,9 @@ Was daraus folgt:
 
 - **Ziel ist Quantengeld** (Abschnitt 5). **Die Fehlerbeseitigung ist darauf ausgelegt**
   (Abschnitt 3): Jeder Fehler ist danach eingeordnet, wie er zum Quantengeld steht, und danach
-  gereiht. Alle Fehler werden behoben, auch die des klassischen Wegs, solange er läuft (Auftrag
-  vom 12.12.: „Bei 1 alle Fehler beheben“).
+  gereiht. Alle Fehler werden behoben, auch die des klassischen Wegs (Auftrag vom 12.12.: „Bei 1
+  alle Fehler beheben“); fällt der Weg mit QK8 und QA4 weg, ist ein dann noch offener Fehler mit
+  dem Entfernen des Codes behoben.
 - **Feature-Stopp im Kern** (AGENTS.md) bis zur externen, menschlichen Prüfung
   (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`). **Ausnahme: der ganze Umbau auf Quantengeld**
   (F12), auch der Tresor für alle (F5), ohne „ein Kern-PR pro Tag“ und ohne Abkühlzeit. Jeder
@@ -134,7 +135,7 @@ Was daraus folgt:
   Kern-Sitzung (`session_013bRLzJ8iMA3n4m8ekjo8Gv`) und die Quantengeld-Sitzung
   (`session_01Y8yGdstEGQkaEyPFoYvXZw`) fortführte; alle drei sind am Nutzungslimit stehen
   geblieben und nicht mehr erreichbar. Prüfsitzung: im PR genannt.
-- **Offene PRs:** #805 (Kern, Nr. 106 Teil 2, in Prüfung); danach der Doku-PR mit dieser Datei; App #192, biometric #143, proof-server #39 (AGENTS.md).
+- **Offene PRs:** #805 (Kern, Nr. 106 Teil 2, in Prüfung); danach der Doku-PR mit dieser Datei; App #193, biometric #144, proof-server #40 (AGENTS.md; übernehmen #192, #143, #39).
 - **Fällig:** E19 (Deploy nach #805 freigeben), E9 (der Knoten muss seinen Proxy per Name finden,
   vor dem nächsten Deploy, also jetzt) und E7 (Umzug von C1 am 23.12.; der Ziel-PR ändert
   Kern-Dateien, spätestens am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR
@@ -151,9 +152,10 @@ ausgelegt werden“. Die Sitzung setzt das so um (F14):
   - **trägt**: Kern, auf dem das Quantengeld läuft und der bleibt (Blöcke, StateRoot, Datenbank,
     Nachspielen, Sperren, Registrierung, Grundeinkommen, Netz).
   - **klassisch**: nur der klassische Weg (Überweisung mit secp256k1, EVM-RPC, WalletConnect),
-    der mit QK8 und QA4 wegfällt. Bis dahin ist er live und wird behoben, wenn es um Sicherheit
-    oder Verfügbarkeit geht; sonst fällt der Fehler mit dem Weg weg (die Nummer bleibt bis
-    dahin offen).
+    der mit QK8 und QA4 wegfällt. Bis dahin ist er live. Auch seine Fehler werden alle behoben
+    („Bei 1 alle Fehler beheben“): geht es um Sicherheit oder Verfügbarkeit, mit dem tragenden
+    Kern (Schritt 3), sonst in Schritt 4. Fällt der Weg vorher weg, ist der Fehler mit dem
+    Entfernen des Codes behoben.
   - **Umfeld**: Tests, CI, Lieferkette, Bau der App, Biometrie.
 - **Ein Fix in Code, den ein Schritt des Umbaus ohnehin neu baut, kommt in diesen Schritt**,
   nicht vorher als eigener PR: 65 in QK1 und QK2, 121 in QK1, 88 in QK7, 68 in QA4.
@@ -310,7 +312,7 @@ gelten.
 | F11 | **Wichtig:** Den Text des Releases `quanten-s-nachweis-a5acd868…` von Hand berichtigen, etwa eine Minute. Dein Ja vom 08.12.2026: „Ja, mit Vermerk“. Eine Sitzung darf Releases nicht ändern (GitHub antwortet 403, „not permitted for this session type“). So geht es: [Formular „Edit release“](https://github.com/hanoi96international-gif/Aequitas/releases/edit/quanten-s-nachweis-a5acd86829f9b42e88e1f53c537e20f364bdc498f9e62919fc7fdfd5b161ab0f) öffnen; „an der gewählten Stelle 0 0 bei 283.“ durch „an der gewählten Annahmestelle 0: 0 Fehler bei 283 Treffern.“ ersetzen; am Ende nach einer Leerzeile „Text berichtigt am TT.MM.JJJJ; Tag und Dateien unverändert.“ mit dem Datum des Tages anfügen; sonst nichts ändern, kein Haken bei „latest“ oder „pre-release“; „Update release“. Danach prüft eine Sitzung Text, Tag, Dateien, dass das Release keine Vorabversion ist und dass `latest` weiter `app-v1.3.3` ist. Die Zahlen im Release stimmen; das Skript ist seit #760 berichtigt. Das Release ist nicht unveränderlich (`immutable: false`). Dem Archiv muss trotzdem niemand glauben, `pruefen` rechnet gegen Wurzel und Proben auf der Kette nach | 08.12.2026 | **offen**, du; am 12.12.2026 gegen 17:00 UTC stand dort noch der alte Text (nachgesehen von der Sitzung) |
 | F12 | Bestätigen, mit eigenen Worten: die Ausnahme vom Feature-Stopp im Kern für die Umstellung auf Quantengeld (Text der Option „Ja, Ausnahme“ in Abschnitt 1). Die Prüfung von #788 hielt eine eigene Bestätigung für eindeutiger als eine gewählte Option. Dazu: Gilt sie auch für den Tresor-Teil („Alles im Tresor“, damit auch PQ Stufe 1, F5)? | 11.12.2026 | erledigt 11.12.2026. Deine Worte: „1 Kern Änderungen pro Tag vorerst aufheben bis der Umbau erledigt ist“. Gewählt: „Ja, ganzer Umbau“ (auch der Tresor für alle, F5) und „Auch aufheben“ (keine Abkühlzeit). Jeder Kern-PR des Umbaus zitiert das, je Thema einer, etwa 400 Zeilen, CI grün und fertig, getrennte Prüfung. |
 | F13 | Entscheiden: Was gilt, wenn beim Senden kein frischer Token da ist? Vorschlag der Sitzung: Token bleiben im Umlauf (wer mit einem Token bezahlt wird, bekommt wieder einen; das Netz hält einen Vorrat, den Sammelläufe auf dem Quantenrechner auffüllen). Ist der Vorrat leer, geht die Zahlung quantensicher aus dem Tresor, damit Senden immer geht. Vorher analysiert die Sitzung die Grenze von 16 lebenden Token, wie du es verlangt hast (Plan `forschung/quantengeld/UMSTELLUNG.md`). | 11.12.2026 | offen |
-| F14 | Entscheiden: Wie werden die Behebung der Fehler (Abschnitt 3, Schritte 2 und 3) und der Umbau auf Quantengeld (Schritt 4) verzahnt? Vorschlag der Sitzung: erst 106 Teil 3 bis 108 (Wirkung hoch oder aus offenen Prüfungen), dann abwechselnd je ein PR aus den Fehlern und aus dem Umbau. Andere Wege: erst alle Fehler, dann der Umbau; oder der Umbau zuerst und die Fehler danach (auch dann werden alle behoben, auch die des klassischen Wegs, Auftrag vom 12.12.). | 12.12.2026 | beantwortet 12.12.2026, Lesart der Sitzung. Deine Worte: „Die Fehlerbeseitigung muss komplett auf das Quantengeld ausgelegt werden“. Die Sitzung liest das so: Jeder Fehler wird danach eingeordnet, wie er zum Quantengeld steht (Spalte Bezug), zuerst kommt, was das Quantengeld heute angreifbar macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden Kern, Fehler des klassischen Wegs werden behoben, solange er läuft und es um Sicherheit geht (Abschnitt 3). Meinst du es anders, sag es; dann ändert die Sitzung Abschnitt 3. |
+| F14 | Entscheiden: Wie werden die Behebung der Fehler und der Umbau auf Quantengeld verzahnt? Vorschlag der Sitzung vor deiner Antwort: erst 106 Teil 3 bis 108 (Wirkung hoch oder aus offenen Prüfungen), dann abwechselnd je ein PR aus den Fehlern und aus dem Umbau. Andere Wege: erst alle Fehler, dann der Umbau; oder der Umbau zuerst und die Fehler danach (auch dann werden alle behoben, auch die des klassischen Wegs, Auftrag vom 12.12.). | 12.12.2026 | beantwortet 12.12.2026, Lesart der Sitzung. Deine Worte: „Die Fehlerbeseitigung muss komplett auf das Quantengeld ausgelegt werden“. Die Sitzung liest das so: Jeder Fehler wird danach eingeordnet, wie er zum Quantengeld steht (Spalte Bezug), zuerst kommt, was das Quantengeld heute angreifbar macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden Kern. Behoben werden alle Fehler, auch die des klassischen Wegs (dein Auftrag vom 12.12.: „Bei 1 alle Fehler beheben“): geht es um Sicherheit oder Verfügbarkeit, mit dem tragenden Kern, sonst danach; fällt der Weg vorher weg, mit dem Entfernen des Codes (Abschnitt 3). Meinst du es anders, sag es; dann ändert die Sitzung Abschnitt 3. |
 
 ## 5. Umbau auf Quantengeld
 

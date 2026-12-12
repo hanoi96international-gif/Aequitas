@@ -73,8 +73,9 @@ Was daraus folgt:
 
 - **Ziel ist Quantengeld** (Abschnitt 5). **Die Fehlerbeseitigung ist darauf ausgelegt**
   (Abschnitt 3): Jeder Fehler ist danach eingeordnet, wie er zum Quantengeld steht, und danach
-  gereiht. Alle Fehler werden behoben, auch die des klassischen Wegs, solange er läuft (Auftrag
-  vom 12.12.: „Bei 1 alle Fehler beheben“).
+  gereiht. Alle Fehler werden behoben, auch die des klassischen Wegs (Auftrag vom 12.12.: „Bei 1
+  alle Fehler beheben“); fällt der Weg mit QK8 und QA4 weg, ist ein dann noch offener Fehler mit
+  dem Entfernen des Codes behoben.
 - **Feature-Stopp im Kern** (AGENTS.md) bis zur externen, menschlichen Prüfung
   (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`). **Ausnahme: der ganze Umbau auf Quantengeld**
   (F12), auch der Tresor für alle (F5), ohne „ein Kern-PR pro Tag“ und ohne Abkühlzeit. Jeder
@@ -125,9 +126,10 @@ ausgelegt werden“. Die Sitzung setzt das so um (F14):
   - **trägt**: Kern, auf dem das Quantengeld läuft und der bleibt (Blöcke, StateRoot, Datenbank,
     Nachspielen, Sperren, Registrierung, Grundeinkommen, Netz).
   - **klassisch**: nur der klassische Weg (Überweisung mit secp256k1, EVM-RPC, WalletConnect),
-    der mit QK8 und QA4 wegfällt. Bis dahin ist er live und wird behoben, wenn es um Sicherheit
-    oder Verfügbarkeit geht; sonst fällt der Fehler mit dem Weg weg (die Nummer bleibt bis
-    dahin offen).
+    der mit QK8 und QA4 wegfällt. Bis dahin ist er live. Auch seine Fehler werden alle behoben
+    („Bei 1 alle Fehler beheben“): geht es um Sicherheit oder Verfügbarkeit, mit dem tragenden
+    Kern (Schritt 3), sonst in Schritt 4. Fällt der Weg vorher weg, ist der Fehler mit dem
+    Entfernen des Codes behoben.
   - **Umfeld**: Tests, CI, Lieferkette, Bau der App, Biometrie.
 - **Ein Fix in Code, den ein Schritt des Umbaus ohnehin neu baut, kommt in diesen Schritt**,
   nicht vorher als eigener PR: 65 in QK1 und QK2, 121 in QK1, 88 in QK7, 68 in QA4.
@@ -226,6 +228,9 @@ A4 = ersetze(A4, "\n\n### F. Quantengeld und Geparktes", f"""
 # E11: Lage seit dem Umbau
 A4 = ersetze(A4, "Mit Konsensänderung (Ausnahme vom Feature-Stopp): eine Grenze je Mensch auf der Kette oder eine Laufzeit. Fertig heißt: Du wählst einen Weg oder nimmst das Restrisiko hin. |",
 "Mit Konsensänderung (Ausnahme vom Feature-Stopp): eine Grenze je Mensch auf der Kette oder eine Laufzeit. Fertig heißt: Du wählst einen Weg oder nimmst das Restrisiko hin. **Seit dem 11.12.** gilt die Ausnahme für den ganzen Umbau (F12), und der Plan hat eine Grenze je Mensch in QK1 und eine Laufzeit in QK2. Weil Aequitas nur noch Quantengeld ist, sperrt der Befund dann das Geld selbst. Vorschlag der Sitzung: Weg A sofort (ein Kern-PR des Umbaus), Grenze je Mensch mit QK1, Laufzeit mit QK2. |")
+# F14: Frage ohne die Schrittnummern des ersten Entwurfs (Abschnitt 3 ist neu gezählt)
+A4 = ersetze(A4, "| F14 | Entscheiden: Wie werden die Behebung der Fehler (Abschnitt 3, Schritte 2 und 3) und der Umbau auf Quantengeld (Schritt 4) verzahnt? Vorschlag der Sitzung: erst",
+"| F14 | Entscheiden: Wie werden die Behebung der Fehler und der Umbau auf Quantengeld verzahnt? Vorschlag der Sitzung vor deiner Antwort: erst")
 # E9: Deploys seit dem 11.12. (gh api, 12.12.)
 A4 = ersetze(A4, "Am 11.12. liefen vier Deploys (`5cdb9b6`, `f58eb85` und zweimal `68ca8fe`; E12, E13); steht hier kein Ergebnis, ist die Prüfung weiter fällig. |",
 "Seitdem liefen weitere Deploys, zuletzt `96e4f48` am 12.12. (Lauf 48909404983, auf C1 seit 06:49 UTC); steht hier kein Ergebnis, ist die Prüfung weiter fällig. |")
@@ -234,7 +239,7 @@ A4 = ersetze(A4, "am 09.12.2026 um 21:10 UTC stand dort noch der alte Text, Erin
 "am 12.12.2026 gegen 17:00 UTC stand dort noch der alte Text (nachgesehen von der Sitzung) |")
 # F14: Antwort
 A4 = ersetze(A4, "| 12.12.2026 | offen; bis zur Antwort gilt der Vorschlag |",
-"| 12.12.2026 | beantwortet 12.12.2026, Lesart der Sitzung. Deine Worte: „Die Fehlerbeseitigung muss komplett auf das Quantengeld ausgelegt werden“. Die Sitzung liest das so: Jeder Fehler wird danach eingeordnet, wie er zum Quantengeld steht (Spalte Bezug), zuerst kommt, was das Quantengeld heute angreifbar macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden Kern, Fehler des klassischen Wegs werden behoben, solange er läuft und es um Sicherheit geht (Abschnitt 3). Meinst du es anders, sag es; dann ändert die Sitzung Abschnitt 3. |")
+"| 12.12.2026 | beantwortet 12.12.2026, Lesart der Sitzung. Deine Worte: „Die Fehlerbeseitigung muss komplett auf das Quantengeld ausgelegt werden“. Die Sitzung liest das so: Jeder Fehler wird danach eingeordnet, wie er zum Quantengeld steht (Spalte Bezug), zuerst kommt, was das Quantengeld heute angreifbar macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden Kern. Behoben werden alle Fehler, auch die des klassischen Wegs (dein Auftrag vom 12.12.: „Bei 1 alle Fehler beheben“): geht es um Sicherheit oder Verfügbarkeit, mit dem tragenden Kern, sonst danach; fällt der Weg vorher weg, mit dem Entfernen des Codes (Abschnitt 3). Meinst du es anders, sag es; dann ändert die Sitzung Abschnitt 3. |")
 
 # ------------------------------------------------------ 5. Umbau
 A5 = "\n".join(abschnitt("## 5. Umbau auf Quantengeld", "## 6. Fehler im Code"))
