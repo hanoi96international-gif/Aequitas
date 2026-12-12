@@ -133,6 +133,21 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   auf `claude/determined-bell-xm2hp7` (App; tsc, Lint und Jest 2233 von 2233 grün). Ersetzt aus dem
   Punkt „Danach je ein App-PR“: „(expo-secure-store wertet `requireAuthentication` beim Lesen nicht
   aus)“ und „nach einer Änderung der Biometrie unlesbare Schlüssel“.
+- **#797 gemergt** (12.12., 10:07 UTC, `e667fc13`): Übergabe nach #796, App #185, App #186 und
+  biometric #141; E15 (Bau 1.35.4 (77)) und E16 (Neuaufbau von biometric #142). Geschrieben von
+  `session_01Y8yGdsAsbo21qTn8A6r8c6`, übernommen und gemergt von `session_01LRJ6s7DsnPd9WUVU9QBAA7`
+  (Auftrag „Weiter Mit dem Quantengeld“, 12.12.), denn die frühere Sitzung ist nicht mehr erreichbar.
+  Prüfsitzung `session_01Y8yGdsWnAh7xwPSKpHXfVS` an den Köpfen `3fb5b994` und `77bb4bb8` „Mergen: nein“
+  (zwei niedrig in E15: Begründung der Empfehlung, Bedingung der Freigabe; ein Hinweis: Ort des
+  Entwurfs), behoben in `a8c21df6`. Nachprüfung durch `session_01LRJ6s6Gqbq5GyyLG1uoq4Z` am Kopf
+  `a8c21df6` „Mergen: ja“ (Kommentar 7649531479) mit zwei Hinweisen: E15 und Live nachziehen, sobald
+  der Bau fertig ist (erledigt im Übergabe-PR danach); der Befehl im PR-Text war verstümmelt (dort
+  durch einen Verweis auf E16 ersetzt). CI 16 von 16 grün, Baum gleich dem geprüften Kopf.
+- **Übergabe nach #797** (12.12.): Ersetzt aus Live „1.35.4 (77) im Bau (E15)“ und aus dem Abschnitt
+  Quantengeld der Punkt „Stand 12.12., 09:50 UTC: `session_01Y8yGdsAsbo21qTn8A6r8c6`. **Offen:** Bau
+  1.35.4 (77) (E15); biometric #142 (Neuaufbau E16, dann wie im PR); Wallet-Schlüssel: Entwurf im Repo
+  `Aequitas-App` auf `claude/determined-bell-xm2hp7` (Commit `7d420a6`), noch kein PR; Offenes im
+  Commit-Text.“
 
 ## Kern
 
