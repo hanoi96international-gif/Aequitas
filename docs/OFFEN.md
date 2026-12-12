@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 135.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 136.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -164,7 +164,8 @@ Was daraus folgt:
   spätestens am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen;
   `docs/UMZUG_C1_2026-12-23.md`).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): App #196
-  prüfen lassen und mergen; dann 134 (App; E21 entschieden; liegt lokal in Arbeit); dann 106
+  prüfen lassen und mergen; dann 134 (App; E21 entschieden; liegt lokal fertig, PR nach #196); dann
+  135; dann 106
   Teil 3, 107, 108, 71.
 - **Wartet:** QK4 auf die Messung Nr. 112.
 
@@ -212,9 +213,12 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
    - **111 (App):** Nach einem Wechsel der Biometrie sind Schlüssel in `expo-secure-store` nicht
      mehr lesbar; das trifft den Tresor und die Token. Vor QA1b. Teil 1 (Wallet): App #194; danach
      die Übersetzung der Meldung, dann Teil 2 (Gerätegeheimnis). Teil 1 **gemergt 12.12.2026** (App
-     #194, `ebf9a3a0`); die Übersetzung: App #195.
+     #194, `ebf9a3a0`); die Übersetzung: App #195, **gemergt 12.12.2026** (`79007b63`); Teil 2:
+     App #196.
    - **134 (App, E21, entschieden 12.12.):** Schlüssel der Quanten-Token ohne Biometrie-Bindung,
      Gerätesperre vor jedem Lesen. Mit oder direkt nach 111, vor QA1c.
+   - **135 (App, aus 134):** Ein schon ungültig gewordener Schlüssel der Annahmestelle wird still
+     ersetzt; klar melden, erst nach Rückfrage neu anlegen. Direkt nach 134.
    - **106, Teil 3:** `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung des
      Grundeinkommens, das mit QK6 aus dem Tresor kommt.
    - **107:** Schnellpfad der Registrierung wartet ohne Grenze auf Sperren (`SET LOCAL
@@ -488,6 +492,7 @@ Lücken“.
 | 132 | **Betreiberzugang zur Box (Grundsatz 1b):** Wer Shell- oder Datenbankzugriff auf C1 hat, kann den Stand direkt ändern; eine abweichende StateRoot wird nur gewarnt, Auto-Heal übernimmt den Snapshot von C1. Erst mit Knoten, die selbst nachrechnen und streng ablehnen, und Snapshots von mehr als einem Betreiber. Gehört zu Nr. 95 und 110. | trägt (M) | `docs/VERIFIER_PRINZIPIEN.md` 1b | |
 | 133 | **E9 im Deploy:** Nach der Nachkontrolle prüft ein eigener Schritt von `deploy-c1.yml` auf C1, dass jeder Name in `VERTRAUTER_PROXY` (ohne Variable `aequitas-caddy`) im Container des Knotens auflösbar ist (`getent hosts`). Sonst endet der Lauf rot, ohne Rücknahme (ein fehlender Name hängt nicht an der Version), mit der Abhilfe aus E9. Dazu darf der Knoten in seinem Log seit dem Start zuletzt nicht „eigener Proxy nicht aufloesbar“ melden. So prüft jeder Deploy E9 selbst. PR #809 (übernimmt #808; `deploy/proxy-aufloesbar.sh`, Workflow und Tests, kein Kern), der Code geprüft ohne offenen Befund (Kommentare 7658235377, 7658283236, 7658702135 auf #808); sein Merge startet einen Deploy-Lauf, der E9 zum ersten Mal prüft (E20). **Erledigt 12.12.2026:** #809 gemergt (`97b37b3b`), #808 mit Verweis geschlossen. | trägt | E9; Freigabe des Betreibers 12.12. abends („E9 und e11“) | `session_01LRJ6s9W7eAdiibTPtkTASC` (übernommen von `session_01TjisVz2t86yrc1RBBoKeAR`) |
 | 134 | **App (E21, entschieden 12.12.2026):** Die Schlüssel der Inhaberin und der Annahmestelle (`lib/quantenSInhaberin.ts` mit `sicherSpeicher` und den Namen in `GEHEIM`; den Schlüssel der Annahmestelle liest und schreibt `stelleSchluesselHolen` in `lib/quantenSStelle.ts`, der PR ändert beide Dateien) werden ohne Biometrie-Pflicht abgelegt: nur dieses Gerät, nur entsperrt (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`). Vor jedem Lesen fragt die App die Gerätesperre ab (`ensureDeviceAuthentication`, Biometrie oder Code). So übersteht der Schlüssel einen Wechsel der Biometrie, und die Token gehen nicht verloren. Vorhandene Schlüssel mit Pflicht ziehen beim nächsten gelungenen Lesen **unter einen neuen Namen** um (oder einen eigenen `keychainService`). Unter demselben Namen geht es mit expo-secure-store 15.0.8 nicht: Android hält je Name nur einen Eintrag (Ablegen ohne Pflicht überschreibt den alten, `deleteItemAsync` löscht dann den neuen), und iOS löscht mit `deleteItemAsync` die Einträge mit und ohne Pflicht zusammen; auch `sicherSpeicher().schreiben` löscht heute vor dem Ablegen (Nachprüfung von #808, H1). Ablauf: unter dem neuen Namen ohne Pflicht ablegen und nachlesen, erst dann den alten Namen und seinen Merker löschen; scheitert ein Schritt, bleibt der alte Schlüssel lesbar. Gelesen wird zuerst unter dem neuen Namen. Wallet und Tresor behalten die Biometrie-Pflicht, weil die Phrase sie wiederherstellt (Nr. 111). Missbrauchstests: ohne bestätigte Gerätesperre wird nichts gelesen; eine abgebrochene Abfrage liest nicht; ein gescheiterter Umzug verliert keinen Schlüssel; ein Abbruch zwischen dem Ablegen und dem Löschen verliert keinen; das Löschen des alten Namens lässt den neuen Eintrag stehen (beide Plattformen nachgebildet). | Quantengeld | E21; Betreiber 12.12. abends: „Das soll so umgesetzt werden und als Punkt aufgenommen werden“ | `session_011TNNxCYnWp1qozbbU5sCdJ` (lokal in Arbeit, PR nach App #196) |
+| 135 | **App (aus Nr. 134, niedrig):** Hat das Gerät einen alten Schlüssel der Annahmestelle mit Biometrie-Pflicht schon ungültig gemacht, bevor die App ihn mit Nr. 134 umziehen konnte (Änderung der Biometrie vor dem Update), gibt das Lesen `null`, und `stelleSchluesselHolen` (`lib/quantenSStelle.ts`) legt wie bei der ersten Nutzung still einen neuen an. Token an den alten Schlüssel sind dann ohnehin verloren; die Person erfährt es aber nicht und gibt eine neue Kennung weiter. Erkennbar am Merker `…bio` gleich 1 ohne lesbaren Eintrag (wie Nr. 111). Fix: dann klar melden und erst nach Rückfrage neu anlegen (wie Nr. 111, Teil 2). Der Schlüssel der Inhaberin ist nicht betroffen: `schluesselLesen` wirft dann „kein Schluessel der Inhaberin im Geraet“, und `neuMit` legt nur ohne Zustand an. | Quantengeld | Sitzung `session_011TNNxCYnWp1qozbbU5sCdJ` beim Bau von Nr. 134, 12.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
