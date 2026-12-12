@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 12.12.2026, 17:34 UTC.
+**Zuerst lesen.** Stand: 12.12.2026, 17:56 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -16,6 +16,10 @@ alle älteren Listen (Abschnitt 10).
   abgearbeitet werden und immer aktuell bleiben“). Die Reihe steht in Abschnitt 3. Nach jedem
   Merge, jedem größeren Schritt und vor dem Ende der Sitzung ändern, committen und pushen, damit
   ein Abbruch am Nutzungslimit nichts verliert. Die Zeile „Stand“ oben trägt Datum und Uhrzeit.
+- **Kurz halten:** Abschnitt 2 (Lage) hält nur den aktuellen Stand, höchstens etwa 40 Zeilen.
+  Erledigtes steht nur bis zum nächsten Aufräumen in seiner Zeile und wandert dann ins Archiv. Die
+  frühere Grenze der Übergabe (etwa 150 Zeilen) gilt nicht mehr: Übergabe, Betreiberliste und alte
+  `OFFEN.md` gehen hier auf, und die Länge dieser Datei folgt aus dem, was offen ist.
 - **Jeder offene Punkt steht genau einmal hier** und nirgends sonst als Liste. Andere Dateien
   dürfen Einzelheiten tragen und auf die Nummer verweisen. Eine neue Liste offener Punkte legt
   niemand an, auch nicht in `forschung/` oder in den anderen Repos.
@@ -145,10 +149,10 @@ Was daraus folgt:
 - **Offene PRs:** #806 (dieses Dokument, Schritt 0); danach Nr. 119: App #193, biometric #144,
   proof-server #40 (übernehmen #192, #143 und #39, die nach dem Merge mit Verweis geschlossen
   werden).
-- **Fällig:** E19 (Deploy nach #805 freigeben), E9 (der Knoten muss seinen Proxy per Name finden,
-  vor dem nächsten Deploy, also jetzt) und E7 (Umzug von C1 am 23.12.; der Ziel-PR ändert
-  Kern-Dateien, spätestens am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR
-  mergen; `docs/UMZUG_C1_2026-12-23.md`).
+- **Fällig:** E19 (Deploy nach #805 freigeben; Lauf 49004446703 wartet auf dich), E9 (der Knoten
+  muss seinen Proxy per Name finden, vor dem nächsten Deploy, also jetzt) und E7 (Umzug von C1 am
+  23.12.; der Ziel-PR ändert Kern-Dateien, spätestens am 22.12. öffnen und prüfen lassen, am
+  23.12. keinen anderen Kern-PR mergen; `docs/UMZUG_C1_2026-12-23.md`).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): Schritt 0 fertig machen (dieses Dokument, dann
   Nr. 119), dann Schritt 1.
 - **Wartet:** Nr. 65 auf E11 (deine Wahl des Wegs; Vorschlag der Sitzung: Weg A sofort, Grenze je

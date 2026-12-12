@@ -35,6 +35,9 @@ Nutzungslimit nichts verliert (offene PRs, lokale Arbeit, naechste Schritte).
 
 Jeder offene Punkt steht dort genau einmal, mit einer festen Nummer. Was erledigt
 ist, wandert nach `docs/archiv/`. Keine weiteren Listen offener Punkte anlegen.
+Abschnitt 2 (Lage) haelt nur den aktuellen Stand, hoechstens etwa 40 Zeilen. Die
+fruehere Grenze der Uebergabe (etwa 150 Zeilen) entfaellt, weil die eine Liste
+alles Offene traegt.
 `docs/SITZUNG_UEBERGABE.md` und `docs/BETREIBER_LISTE.md` verweisen nur noch dorthin.
 
 ## Pruefbarkeit — Feature-Stopp im Kern (seit 02.12.2026)
