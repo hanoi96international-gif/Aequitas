@@ -153,6 +153,14 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   `session_014qgGeJJSf2K5GXRECsQwRg` am Kopf `466ef1d4` „Mergen: ja“ nach dem Neuaufbau (11.12.). Neuaufbau
   ohne Bot-Befehl über „Update branch“ (Kopf `fe9be76c`, Merge mit `main` `7336e86e`); Version und
   Hash-Menge gleich dem geprüften Kopf (Kommentar 7649851508). CI 3 von 3 grün, Baum gleich dem Kopf.
+- **1.35.4 (77) veröffentlicht** (12.12., 11:22 UTC, E15): Release v1.35.4, Lauf 48968206374 von
+  `release-apk.yml` aus dem Bau 48958277097 (`5263d2f`, App #186); „Lauf pruefen“ grün. 1.35.3 (76) bleibt
+  unveröffentlicht.
+- **App #187 übernommen als App #188** (12.12.) von `session_011TNNxDBk2FMDY7yvnNHc9X` (Auftrag „Weiter mit
+  Übergabe Quantengeld“): `session_01LRJ6s7DsnPd9WUVU9QBAA7` nicht mehr erreichbar; ihre Korrekturen zur
+  Prüfung (Kommentar 7649898149) standen im Zweig, PR-Text und Nachprüfung fehlten. Sechs Commits als
+  Cherry-Pick mit gleicher `patch-id`, Baum gleich `61eeff5`; neuer PR-Text mit 15 Gegenproben am neuen Kopf.
+  App #187 mit Verweis geschlossen (Kommentar 7651119500).
 
 ## Kern
 
