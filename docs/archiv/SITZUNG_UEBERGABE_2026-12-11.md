@@ -188,6 +188,16 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   12.12., 12:48 UTC: `session_011TNNxDBk2FMDY7yvnNHc9X`, Zweig `claude/friendly-cerf-x3d40q` in allen
   Repos. **Offen:** Bau und Signieren von 1.35.5 (78) (App #188, E17). **App #189** (Quanten-Token, 1.35.6
   (79)): Prüfung, CI, Merge, Bau. Im App-Zweig gesichert: `61ae960` (`identity.ts`, nächster PR).“
+- **App #189 übernommen** (12.12.): Die Prüfung von `fb6fbadb` ergab „Mergen: nein“ (zwei niedrige
+  Befunde an Kommentaren, ein Hinweis zum PR-Text). `session_01Y8yGdstEGQkaEyPFoYvXZw` hat die drei
+  Commits als Cherry-Pick mit gleicher `patch-id` übernommen, die Befunde in `496b917` behoben und App #190
+  geöffnet; App #189 ist mit Verweis darauf geschlossen. `61ae960` (`identity.ts`) liegt jetzt als
+  `fd925a8` vor, dazu `560ad06` (Aufrufe nacheinander), beide in `011e815` auf dem Zweig der App gesichert.
+- **Übergabe danach** (12.12.): Ersetzt aus dem Abschnitt Quantengeld der Punkt „Stand 12.12., 13:15
+  UTC: `session_01Y8yGdstEGQkaEyPFoYvXZw`, Zweig `claude/affectionate-keller-2fhyc0` in allen Repos.
+  **Offen:** Bau und Signieren von 1.35.5 (78) (E17). **App #189** (Quanten-Token): Prüfung, Merge, Bau
+  1.35.6 (79). Nächster PR: `identity.ts` (`61ae960` auf `claude/friendly-cerf-x3d40q`).“ Die Zeit
+  13:15 UTC lag nach dem Commit `566987ee` (13:11 UTC); Hinweis der Prüfung von #801.
 
 ## Kern
 
