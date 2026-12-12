@@ -31,6 +31,12 @@ erreichbar; ihre Arbeit führt die Quantengeld-Sitzung fort (Freigabe des Betrei
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
+
+> 12.12.: „Aufräumen und die Liste offen nach dem anpassen der Reihe nach abarbeiten mit dem
+> Wissen das alles für Quantengeld gebaut wird“; „1-3 auch umsetzen“ (B1–B3 im Umbau, #791
+> übernehmen); „Bei 1 alle Fehler beheben“ (auch die des klassischen Wegs); „Es muss eine List
+> geben die immer aktuell ist und wo alle offenen Punkt und Fehler aufgelistet sind“; „Ja, alles in
+> eine (Empf.)“; „Wirklich alle Listen zusammenfassen in eine“
 ## Live
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `96e4f48`
@@ -94,14 +100,26 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 14:16 UTC: `session_01Y8yGdstEGQkaEyPFoYvXZw`, Zweig `claude/affectionate-keller-2fhyc0`
-  in allen Repos. App #190 und #191 sind gemergt (`607a8dc`, `df0a4ab`). **Offen:** Bau und Signieren
-  von 1.35.7 (80) (E18); Veröffentlichen von 1.35.5 oder 1.35.7 nur auf das Wort des Betreibers (E17, E18).
-- **Danach ein App-PR** (Lese-Lücke in expo-secure-store, #796): nach einem Wechsel der
-  Biometrie unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
-  `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
-  **QA1d**, Kern **QK1**. Nach #803 ans Ende von `OFFEN.md`: diese Lücken; je Sprache Anrede, Wort
-  für Wallet, pt/fr Name des Codes (App #186); Folger lehnt trotz Buchung des Leiters ab (App #182).
+- Stand 12.12., 14:56 UTC (am Nutzungslimit gesichert): `session_01Y8yGdstEGQkaEyPFoYvXZw` (Zweig
+  `claude/affectionate-keller-2fhyc0` in allen Repos) führt auch die Arbeit der Kern-Sitzung fort.
+  **App 1.35.7 (80) veröffentlicht** (14:50 UTC, `v1.35.7`, Lauf 48987709812); 1.35.5 nicht.
+  **#803 offen** (übernimmt #791): Prüfauftrag an `session_01Y8yGdqohMCMuuV31Bo8eTF`, Antwort per
+  `send_message`, Text zwischen `=====PRUEFTEXT ANFANG=====` und `=====PRUEFTEXT ENDE=====`. Die
+  Prüfung muss auch diesen Übergabe-Commit nach `633f6d14` abdecken. Dann mergen, #791 schließen.
+- **Danach die eine Liste** (Doku-PR, Aufträge 12.12.): `docs/OFFEN.md` wird die einzige Liste
+  aller offenen Punkte und Fehler aller vier Repos; `BETREIBER_LISTE.md` zieht unverändert ein und
+  wird Verweis. Aufbau: Regeln (jeder Punkt einmal, feste Nummer, Spalte „Wer“ mit Sitzung und PR,
+  jeder PR ändert die Liste); 1. Reihenfolge; 2. Betreiberliste; 3. Fehler im Code (Spalte Nr. =
+  alte Zeilennummer, Erledigtes ins Archiv); 4. weitere Punkte ab Nr. 109; 5. ältere Einzelheiten
+  unverändert (Code verweist darauf). Gesichtet, aufzunehmen: Listen dieser Übergabe,
+  `UMSTELLUNG.md` (QA/QK, 5), `forschung/quantengeld/OFFEN.md`, `OPEN_TASKS.md`,
+  `AUFBAU_FAHRPLAN.md`, `STICHTAGE_VOR_GENESIS.md`, offene Abschnitte in `CHAIN_ID_WECHSEL`,
+  `ENTSCHEIDUNG_EINMALIGKEIT`, `KREDIT_STUFE1_ZAHLUNGSZIEL`, `UNTERNEHMEN_KONZEPT`,
+  `SKALIERUNG_DEZENTRAL`, `KONSENS_UND_AUSFUEHRUNG_2026`, `CHECKPOINT_FAHRPLAN`, `VERIFIER_PRINZIPIEN`
+  1b, `PILOT_WEG_B`, Mitbestimmung, alte Audits, Launch- und Migrationsreste (prüfen), Forschung
+  (Iris, Quantengeld), biometric #73 und `DATENSCHUTZ_PHASE2` 6, proof-server
+  `BIO_MODUS_UMSTELLUNG`; neu: App unlesbare Schlüssel nach Biometrie-Wechsel (#796), App #186
+  Sprachpunkte, App #182 Folger. Danach AGENTS.md in allen vier Repos, dann der Reihe nach.
 
 ## Angehalten (nicht weiterbauen)
 
