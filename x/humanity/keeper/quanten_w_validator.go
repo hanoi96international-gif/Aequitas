@@ -84,11 +84,17 @@ import (
 
 const (
 	quantenWTresorHoechstens = 64
-	// Noch nicht gepraegte Bestaetigungen: hoechstens so viele insgesamt und
-	// je Praeger (sonst belegt ein Fremder den Tresor -- Sicherheitspruefung W2d).
+	// Noch nicht gepraegte Bestaetigungen: hoechstens so viele insgesamt
+	// (sonst belegt ein Fremder den Tresor -- Sicherheitspruefung W2d).
 	quantenWOffeneHoechstens = 32
-	quantenWOffeneJePraeger  = 4
-	quantenWDomAuftrag       = "aequitas-quanten-w-auftrag-v2"
+	// Je Praeger hoechstens so viele Eintraege, die einen Platz belegen:
+	// noch nicht gepraegt, oder als Note bzw. Token lebend (belegtLocked).
+	// Zaehlte die Grenze nur die noch nicht gepraegten, belegte ein Mensch
+	// mit 16 AEQ Deckung nach und nach alle Plaetze einer Art im Register
+	// (quantenWNotenHoechstens, quantenWTokenHoechstens) und sperrte jede
+	// weitere Ausgabe (OFFEN Nr. 65, Weg A).
+	quantenWJePraegerHoechstens = 4
+	quantenWDomAuftrag          = "aequitas-quanten-w-auftrag-v2"
 	// Bestaetigen: n bis 16384 Anteile (~34 Zeichen) und Blaetter (~66 Zeichen).
 	quantenWTresorKoerperMax = 2 << 20
 	quantenWDienstTakt       = 5 * time.Second
@@ -716,17 +722,12 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	if len(d.eintraege) >= quantenWTresorHoechstens {
 		return "", "", quantenWFehler("Tresor voll")
 	}
-	offen, jePraeger := 0, 0
-	for k, x := range d.eintraege {
-		if reg.Noten[k] == nil && reg.Token[k] == nil {
-			offen++
-			if x.Praeger == q.Praeger {
-				jePraeger++
-			}
-		}
-	}
-	if offen >= quantenWOffeneHoechstens || jePraeger >= quantenWOffeneJePraeger {
+	offen, jePraeger := d.belegtLocked(reg, q.Praeger)
+	if offen >= quantenWOffeneHoechstens {
 		return "", "", quantenWFehler("zu viele noch nicht gepraegte Bestaetigungen")
+	}
+	if jePraeger >= quantenWJePraegerHoechstens {
+		return "", "", quantenWFehler("zu viele Plaetze dieses Praegers (offen oder lebend)")
 	}
 	roh, err := d.versiegeln(e)
 	if err != nil {
@@ -776,6 +777,29 @@ func (d *quantenWDienst) bestaetigungUnterschreiben(q QuantenWBestaetigenAnfrage
 	return hex.EncodeToString(a[:]), "0x" + hex.EncodeToString(s), nil
 }
 
+// belegtLocked: offen = Eintraege im Tresor, deren Note bzw. Token nicht
+// lebt (fuer die Gesamtgrenze quantenWOffeneHoechstens, wie bisher; dazu
+// zaehlen auch tote, bis takt sie vergisst). jePraeger = Eintraege des
+// Praegers praeger, deren Note bzw. Token lebt oder nicht tot ist (reg.Tote),
+// also lebend oder noch nicht gepraegt (fuer quantenWJePraegerHoechstens).
+// Nur ein toter Eintrag belegt keinen Platz im Register mehr und zaehlt je
+// Praeger nicht. Caller haelt d.mu.
+func (d *quantenWDienst) belegtLocked(reg *quantenWRegister, praeger string) (offen, jePraeger int) {
+	for k, x := range d.eintraege {
+		lebt := reg.Noten[k] != nil || reg.Token[k] != nil
+		if !lebt {
+			offen++
+		}
+		if x.Praeger != praeger {
+			continue
+		}
+		if _, tot := reg.Tote[k]; lebt || !tot {
+			jePraeger++
+		}
+	}
+	return offen, jePraeger
+}
+
 // eintragVon: der Tresor-Eintrag zu K (unter der Sperre, mit defer).
 func (d *quantenWDienst) eintragVon(k string) (*quantenWTresorEintrag, bool) {
 	d.mu.Lock()
@@ -796,8 +820,8 @@ func quantenWGleicherAuftrag(e *quantenWTresorEintrag, q QuantenWBestaetigenAnfr
 // Mensch oder die Signieradresse eines Validators, die im Validator-Register
 // an einen Menschen gebunden ist (so gibt C1 mit dem eigenen Schluessel aus,
 // quanten_s_ausgabe.go). Das Register erlaubt je Mensch EINE Signieradresse:
-// ein Mensch belegt damit hoechstens doppelt so viele offene Plaetze
-// (quantenWOffeneJePraeger), die Gesamtgrenze quantenWOffeneHoechstens bleibt.
+// ein Mensch belegt damit hoechstens doppelt so viele Plaetze
+// (quantenWJePraegerHoechstens), die Gesamtgrenze quantenWOffeneHoechstens bleibt.
 // Der Dienst ruft es ohne cs.mu. Die Konten liest praegerKontoAnsicht, das
 // Register quantenWBetreiberVorLesen: ohne cs.mu nur ueber den Pool und mit
 // Frist; eingesetzt wird kein Konto. Konto oder Register nicht lesbar =

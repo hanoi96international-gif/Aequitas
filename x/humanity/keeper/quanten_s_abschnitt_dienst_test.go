@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"math/rand"
 	"os"
@@ -415,12 +416,12 @@ func TestQuantenSAbschnittDienst_BestaetigenMissbrauch(t *testing.T) {
 	}
 }
 
-// Grenze je Ausgeber: mehr offene Auftraege als quantenWOffeneJePraeger werden
-// abgewiesen, ohne die Messquelle zu benutzen.
+// Grenze je Ausgeber: mehr offene Auftraege als quantenWJePraegerHoechstens
+// werden abgewiesen, ohne die Messquelle zu benutzen.
 func TestQuantenSAbschnittDienst_GrenzeJeAusgeber(t *testing.T) {
 	a := neueQsaWelt(t, 140)
 	d := a.d[0]
-	for j := 0; j < quantenWOffeneJePraeger; j++ {
+	for j := 0; j < quantenWJePraegerHoechstens; j++ {
 		a.K = strings.Repeat(string("abcdef0123"[j]), 64)
 		if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err != nil {
 			t.Fatalf("Auftrag %d: %v", j+1, err)
@@ -433,6 +434,81 @@ func TestQuantenSAbschnittDienst_GrenzeJeAusgeber(t *testing.T) {
 	}
 	if a.mess[0].aufruf.Load() != vorher {
 		t.Fatal("Auftrag ueber der Grenze hat gemessen")
+	}
+}
+
+// Missbrauch (OFFEN Nr. 65, Weg A): Ein Ausgeber belegt mit ausgegebenen
+// Token nach und nach die Plaetze im Register. Die Grenze je Ausgeber zaehlt
+// darum auch seine lebenden Token, vor der Messung und beim Ablegen; erst der
+// Tod eines Tokens gibt seinen Platz frei.
+func TestQuantenSAbschnittDienst_GrenzeJeAusgeberZaehltLebende(t *testing.T) {
+	a := neueQsaWelt(t, 140)
+	w, d := a.w, a.d[0]
+	a.ausgebenAbschnitte(t)
+	lebend := a.K
+	if w.cs.quantenWJetzt().Token[lebend] == nil {
+		t.Fatal("Token nicht ausgegeben")
+	}
+	for j := 1; j < quantenWJePraegerHoechstens; j++ {
+		a.K = strings.Repeat(string("abcdef0123"[j]), 64)
+		if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err != nil {
+			t.Fatalf("Auftrag %d neben dem lebenden Token: %v", j, err)
+		}
+	}
+	vorher, eintraege := a.mess[0].aufruf.Load(), len(d.eintraege)
+	a.K = strings.Repeat("9", 64)
+	if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err == nil || !strings.Contains(err.Error(), "lebende Token") {
+		t.Fatalf("Auftrag ueber der Grenze (der lebende Token zaehlt mit): %v", err)
+	}
+	if a.mess[0].aufruf.Load() != vorher || len(d.eintraege) != eintraege {
+		t.Fatal("Auftrag ueber der Grenze hat gemessen oder abgelegt")
+	}
+	// Auch beim Ablegen (zwei Auftraege zugleich): dieselbe Grenze.
+	e := &quantenWTresorEintrag{K: strings.Repeat("8", 64), Praeger: w.praeger, Art: "s", Wartend: true}
+	if err := d.abschnittAblegen(e, []byte("x")); err == nil || !strings.Contains(err.Error(), "lebende Token") {
+		t.Fatalf("Ablegen ueber der Grenze: %v", err)
+	}
+	// Ein anderer Ausgeber ist frei.
+	if err := d.abschnittGrenzen(w.bert); err != nil {
+		t.Fatalf("anderer Ausgeber abgewiesen: %v", err)
+	}
+	// Der Token stirbt: sein Platz ist frei.
+	qwStirbt(t, w.cs, lebend, a.zeit)
+	if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err != nil {
+		t.Fatalf("Platz nach dem Tod des Tokens nicht frei: %v", err)
+	}
+	a.K = strings.Repeat("7", 64)
+	if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err == nil {
+		t.Fatal("Auftrag ueber der Grenze nach dem Tod des Tokens")
+	}
+}
+
+// Die Gesamtgrenze quantenWOffeneHoechstens gilt auch fuer Abschnitte, gleich
+// von welchem Ausgeber, vor der Messung; ein lebender Token zaehlt dort nicht.
+func TestQuantenSAbschnittDienst_Gesamtgrenze(t *testing.T) {
+	a := neueQsaWelt(t, 140)
+	d := a.d[0]
+	a.ausgebenAbschnitte(t) // lebt, zaehlt nicht zur Gesamtgrenze
+	if a.w.cs.quantenWJetzt().Token[a.K] == nil {
+		t.Fatal("Token nicht ausgegeben")
+	}
+	d.mu.Lock()
+	for i := 0; i < quantenWOffeneHoechstens-1; i++ {
+		d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorEintrag{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
+	}
+	d.mu.Unlock()
+	a.K = strings.Repeat("9", 64)
+	if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err != nil {
+		t.Fatalf("letzter freier Platz der Gesamtgrenze: %v", err)
+	}
+	vorher := a.mess[0].aufruf.Load()
+	a.K = strings.Repeat("8", 64)
+	if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err == nil || !strings.Contains(err.Error(), "zu viele offene Auftraege") ||
+		strings.Contains(err.Error(), "Ausgebers") {
+		t.Fatalf("Gesamtgrenze: %v", err)
+	}
+	if a.mess[0].aufruf.Load() != vorher {
+		t.Fatal("Auftrag ueber der Gesamtgrenze hat gemessen")
 	}
 }
 

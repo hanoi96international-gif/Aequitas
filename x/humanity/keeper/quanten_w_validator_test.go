@@ -293,8 +293,8 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 		t.Fatal("Praeger ohne Deckung bestaetigt")
 	}
 	quantenWPraegerTauglich = alt
-	// Je Praeger hoechstens quantenWOffeneJePraeger nicht gepraegte Bestaetigungen.
-	for i := 1; i < quantenWOffeneJePraeger; i++ {
+	// Je Praeger hoechstens quantenWJePraegerHoechstens belegte Plaetze.
+	for i := 1; i < quantenWJePraegerHoechstens; i++ {
 		ri := q.anfrageBestaetigen(1)
 		ri.K = fmt.Sprintf("%064x", 1000+i)
 		if _, _, err := d.bestaetigen(q.auftrag(ri, q.w.praeger)); err != nil {
@@ -304,7 +304,7 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 	rz := q.anfrageBestaetigen(1)
 	rz.K = fmt.Sprintf("%064x", 2000)
 	if _, _, err := d.bestaetigen(q.auftrag(rz, q.w.praeger)); err == nil {
-		t.Fatal("mehr als quantenWOffeneJePraeger offene Bestaetigungen eines Praegers")
+		t.Fatal("mehr als quantenWJePraegerHoechstens offene Bestaetigungen eines Praegers")
 	}
 	if _, _, err := d.bestaetigen(q.auftrag(rz, q.w.anna)); err != nil {
 		t.Fatalf("anderer Praeger abgewiesen: %v", err)
@@ -316,6 +316,114 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 	}
 	if _, _, err := d.bestaetigen(gut); err == nil {
 		t.Fatal("Tresor ueber der Grenze")
+	}
+}
+
+// qwStirbt: K stirbt im Register des Knotens cs (wie nach dem Einloesen oder
+// dem Tod der Note bzw. des Tokens), ohne den Weg dorthin. Der Dienst liest
+// nur das Register.
+func qwStirbt(t *testing.T, cs *ChainState, K string, zeit int64) {
+	t.Helper()
+	reg := cs.quantenWJetzt().kopie()
+	if reg.Noten[K] == nil && reg.Token[K] == nil {
+		t.Fatalf("%s lebt nicht", K[:12])
+	}
+	delete(reg.Noten, K)
+	delete(reg.Token, K)
+	reg.Tote[K] = zeit
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if err := cs.quantenWSetzenLocked(context.Background(), reg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Missbrauch (OFFEN Nr. 65, Weg A): Ein Praeger belegt mit gepraegten Noten
+// nach und nach die Plaetze im Register. Die Grenze je Praeger zaehlt darum
+// auch seine lebenden Noten; erst der Tod einer Note gibt ihren Platz frei.
+func TestQuantenWDienst_GrenzeJePraegerZaehltLebende(t *testing.T) {
+	q := neueQwDienste(t, 200)
+	w, d := q.w, q.d[0]
+	q.praegen(t)
+	if w.cs.quantenWJetzt().Noten[w.p.K] == nil {
+		t.Fatal("Note nicht gepraegt")
+	}
+	for i := 1; i < quantenWJePraegerHoechstens; i++ {
+		ri := q.anfrageBestaetigen(1)
+		ri.K = fmt.Sprintf("%064x", 3000+i)
+		if _, _, err := d.bestaetigen(q.auftrag(ri, w.praeger)); err != nil {
+			t.Fatalf("Bestaetigung %d neben der lebenden Note: %v", i, err)
+		}
+	}
+	vorher := len(d.eintraege)
+	rz := q.anfrageBestaetigen(1)
+	rz.K = fmt.Sprintf("%064x", 4000)
+	if _, _, err := d.bestaetigen(q.auftrag(rz, w.praeger)); err == nil || !strings.Contains(err.Error(), "Plaetze dieses Praegers") {
+		t.Fatalf("Platz ueber der Grenze (die lebende Note zaehlt mit): %v", err)
+	}
+	if len(d.eintraege) != vorher {
+		t.Fatal("abgewiesene Bestaetigung abgelegt")
+	}
+	// Ein anderer Praeger ist frei.
+	if _, _, err := d.bestaetigen(q.auftrag(rz, w.anna)); err != nil {
+		t.Fatalf("anderer Praeger abgewiesen: %v", err)
+	}
+	// Die Note stirbt: ihr Platz ist frei, auch solange der Dienst den
+	// Eintrag noch nicht vergessen hat.
+	qwStirbt(t, w.cs, w.p.K, q.zeit)
+	if d.eintrag(w.p.K) == nil {
+		t.Fatal("Eintrag der toten Note schon vergessen (der Test braucht ihn)")
+	}
+	r5 := q.anfrageBestaetigen(1)
+	r5.K = fmt.Sprintf("%064x", 5000)
+	if _, _, err := d.bestaetigen(q.auftrag(r5, w.praeger)); err != nil {
+		t.Fatalf("Platz nach dem Tod der Note nicht frei: %v", err)
+	}
+	// Jetzt wieder voll: drei offene und die neue.
+	r6 := q.anfrageBestaetigen(1)
+	r6.K = fmt.Sprintf("%064x", 6000)
+	if _, _, err := d.bestaetigen(q.auftrag(r6, w.praeger)); err == nil {
+		t.Fatal("Platz ueber der Grenze nach dem Tod der Note")
+	}
+}
+
+// Ein Mensch hat hoechstens zwei Praeger-Adressen: sich selbst und die eine
+// Signieradresse, die das Validator-Register an ihn bindet (praegerTauglich).
+// Auch mit beiden belegt er nicht alle Plaetze einer Art im Register.
+func TestQuantenWDienst_GrenzeJePraegerUnterRegister(t *testing.T) {
+	if 2*quantenWJePraegerHoechstens >= quantenWNotenHoechstens || 2*quantenWJePraegerHoechstens >= quantenWTokenHoechstens {
+		t.Fatalf("ein Mensch belegt mit zwei Adressen %d Plaetze, das Register hat %d Noten und %d Token",
+			2*quantenWJePraegerHoechstens, quantenWNotenHoechstens, quantenWTokenHoechstens)
+	}
+}
+
+// Die Gesamtgrenze quantenWOffeneHoechstens zaehlt nur noch nicht gepraegte
+// Eintraege (wie bisher), gleich von welchem Praeger; eine lebende Note
+// zaehlt dort nicht.
+func TestQuantenWDienst_GesamtgrenzeOffene(t *testing.T) {
+	q := neueQwDienste(t, 200)
+	w, d := q.w, q.d[0]
+	q.praegen(t) // lebt, zaehlt nicht zur Gesamtgrenze
+	fremde := func(von, bis int) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		for i := von; i < bis; i++ {
+			d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorEintrag{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
+		}
+	}
+	fremde(0, quantenWOffeneHoechstens-1)
+	r := q.anfrageBestaetigen(1)
+	r.K = fmt.Sprintf("%064x", 8000)
+	if _, _, err := d.bestaetigen(q.auftrag(r, w.praeger)); err != nil {
+		t.Fatalf("letzter freier Platz der Gesamtgrenze: %v", err)
+	}
+	vorher := len(d.eintraege)
+	r.K = fmt.Sprintf("%064x", 8001)
+	if _, _, err := d.bestaetigen(q.auftrag(r, w.anna)); err == nil || !strings.Contains(err.Error(), "noch nicht gepraegte") {
+		t.Fatalf("Gesamtgrenze: %v", err)
+	}
+	if len(d.eintraege) != vorher {
+		t.Fatal("abgewiesene Bestaetigung abgelegt")
 	}
 }
 
