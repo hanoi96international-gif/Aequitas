@@ -121,6 +121,18 @@ Betreiberliste: Deploy wartet seit 08.12., E12). Einzelheiten in ihren PRs.
   bzw. „de récupération“). CI 2 von 2 grün, Baum gleich dem geprüften Kopf. Bau 1.35.4 (77): Lauf
   48958277097. 1.35.3 (76), Lauf 48947579335: um 08:31 UTC vom Betreiber freigegeben und signiert,
   nicht veröffentlicht (E15).
+- **biometric #141 gemergt** (12.12., 09:39 UTC, `7336e86e`) von `session_01Y8yGdsAsbo21qTn8A6r8c6`
+  (Auftrag „Alles mergen“, 12.12.): Dependabot, `fastapi` 0.165.2. Prüfsitzung
+  `session_014qgGeJJSf2K5GXRECsQwRg` am Kopf `8c77f1d6` „Mergen: ja“ (11.12.); Dependabot setzte den PR
+  danach auf `main` (Kopf `0213dd97`), die geänderten Zeilen sind dieselben, CI am neuen Kopf grün.
+  #139 und #140 hatte die frühere Kern-Sitzung am 11.12. gemergt. #142 wartet auf den Neuaufbau (E16):
+  Den Befehl `@dependabot rebase` dieser Sitzung (Kommentar 7649299605) hat ein Sicherheitsfilter
+  entschärft.
+- **Übergabe für die nächste Sitzung** (Auftrag „Übergabe aktualisieren für die nächste Session“,
+  12.12.): Abschnitt Quantengeld nur mit Offenem; der Entwurf zum Wallet-Schlüssel liegt als `7d420a6`
+  auf `claude/determined-bell-xm2hp7` (App; tsc, Lint und Jest 2233 von 2233 grün). Ersetzt aus dem
+  Punkt „Danach je ein App-PR“: „(expo-secure-store wertet `requireAuthentication` beim Lesen nicht
+  aus)“ und „nach einer Änderung der Biometrie unlesbare Schlüssel“.
 
 ## Kern
 
