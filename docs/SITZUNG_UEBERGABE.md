@@ -4,7 +4,7 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 12.12.2026, 17:06 UTC. Zuletzt gemergt: #789 (`189e9af7`, Kern, Zeile 106, Teil 1) und
+Stand: 12.12.2026, 17:10 UTC. Zuletzt gemergt: #789 (`189e9af7`, Kern, Zeile 106, Teil 1) und
 Übergaben bis #802; davor: Archiv vom 11.12. Offen: #805 (Kern, unten). Nicht erreichbar
 (Nutzungslimit am 12.12.): die Kern-Sitzung `session_013bRLzJ8iMA3n4m8ekjo8Gv`, die
 Quantengeld-Sitzung `session_01Y8yGdstEGQkaEyPFoYvXZw` und `session_01LRJ6s6DHY3xpheQtsmKL3Y` (Zweig
@@ -48,8 +48,7 @@ Quantengeld-Sitzung `session_01Y8yGdstEGQkaEyPFoYvXZw` und `session_01LRJ6s6DHY3
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `96e4f48`
   seit 12.12., 06:49 UTC, Go 1.27.5; Lauf 48909404983, E13), ein Vergleichsdienst, Coordinator allein.
   **App 1.35.7 (80)** seit 12.12., 14:50 UTC (`v1.35.7`, E17, E18); 1.35.5 wird nicht veröffentlicht.
-- Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
-  biometric und proof-server erst mit einem bezahlten Plan (A2).
+- Geschützt: `main` und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`); die anderen erst ab bezahltem Plan (A2).
 - **Schon fällig** (E9; #723 läuft seit dem Deploy vom 07.12.): Der Knoten muss seinen Proxy per Name
   finden (`VERTRAUTER_PROXY`, sonst `aequitas-caddy`), sonst zählen alle Nutzer unter einer Adresse.
 - **23.12.: Umzug von C1** (E7, `docs/UMZUG_C1_2026-12-23.md`). Der Ziel-PR ändert Kern-Dateien
@@ -92,19 +91,20 @@ Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`). Einzelheiten zu allem: `O
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- **#805** übernimmt #804 unverändert (Cherry-Pick, Baum gleich `396c0b60`), behebt B1 bis B3 der
-  Prüfung von #804 und N1 bis N6 der Prüfungen von #805 (alle im PR). Nach dem Merge #804, #803
-  und #791 mit Verweis schließen.
+- **#805** übernimmt #804 unverändert (Baum gleich `396c0b60`), behebt B1 bis B3 (Prüfung von #804)
+  und N1 bis N7 (Prüfungen von #805); nach dem Merge #804, #803 und #791 mit Verweis schließen.
 - **Die eine Liste:** Erster Entwurf `3bf00e0`, `3f49b3d` (nur auf `claude/zen-curie-tpcen5`, Kopf
-  `396c0b60`, und `refs/pull/804/head`; Zweig nicht löschen); angepasst am 12.12. (F14, Bezug,
-  Abschnitt 3, `cancel-in-progress`) in `7b949de2`, per `-s ours` im Sitzungszweig gesichert, mit
-  Werkzeug (`entwurf_eine_liste/`, nicht für `main`). Nach dem Merge von #805 daraus neu bauen
-  (Archivkopien aus `main`), Doku-PR, Prüfung; dann App #192, biometric #143, proof-server #39.
+  `396c0b60`, und `refs/pull/804/head`; Zweig nicht löschen); angepasst am 12.12. in `7b949de2` und
+  `0fbd7d55` (F14, Bezug, Abschnitt 3, `cancel-in-progress`), per `-s ours` im Sitzungszweig
+  gesichert, mit Werkzeug (`entwurf_eine_liste/`, nicht für `main`). Nach dem Merge von #805 daraus
+  neu bauen (Archiv aus `main`), Doku-PR, Prüfung; dann App #193, biometric #144, proof-server #40.
 - **F14** (Verzahnung von Fehlerbehebung und Umbau): Die Sitzung liest die Worte vom 12.12. abends
   als Antwort: jeder Fehler nach seinem Bezug zum Quantengeld eingeordnet; zuerst, was es angreifbar
-  macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden Kern; Fehler des
-  klassischen Wegs werden behoben, solange er läuft. So steht F14 im Entwurf `7b949de2`; sagt der
-  Betreiber etwas anderes, ändert die Sitzung die Reihenfolge.
+  macht oder dem Umbau den Boden nimmt, dann der Umbau im Wechsel mit dem tragenden Kern. Behoben
+  werden alle Fehler, auch die des klassischen Wegs („Bei 1 alle Fehler beheben“): bei Sicherheit
+  oder Verfügbarkeit mit dem tragenden Kern, sonst danach; fällt der Weg vorher weg, mit dem
+  Entfernen des Codes. So steht F14 im Entwurf `0fbd7d55`; sagt der Betreiber etwas anderes, ändert
+  die Sitzung die Reihenfolge.
 
 ## Angehalten (nicht weiterbauen)
 
