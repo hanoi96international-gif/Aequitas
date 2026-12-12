@@ -96,7 +96,7 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
 - Stand 12.12., 10:40 UTC: `session_01LRJ6s7DsnPd9WUVU9QBAA7`, Zweig `claude/nifty-einstein-w0zeyx` in
   allen Repos. **Offen:** **App #187** (Wallet-Schlüssel, übernimmt `7d420a6`; 1.35.5 (78)): Prüfung, CI,
-  Merge, Bau; Signieren von 1.35.4 (77) (E15); biometric #142 (Neuaufbau E16, dann wie im PR).
+  Merge, Bau; Signieren von 1.35.4 (77) (E15).
 - **Danach je ein App-PR** (Lese-Lücke in expo-secure-store, #796): Quanten-Token, `identity.ts`;
   nach Biometrie-Wechsel unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
