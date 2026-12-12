@@ -23,8 +23,7 @@ bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789
 
 - **Zuerst Fehler beheben und aufräumen.** Neue Funktionen ruhen; im Kern gilt der **Feature-Stopp**
   aus AGENTS.md bis zur externen, menschlichen Prüfung (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`).
-  **Danach Quantengeld und Quantensicherheit, außerhalb des Kerns** (`forschung/`): „ja ist mir
-  recht“ (04.12.). PQ Stufe 1 braucht weiter eine Ausnahme.
+  **Ausnahme seit 11.12. abends: der ganze Umbau auf Quantengeld** (unten, F12), auch PQ Stufe 1.
 - **Die Sitzung mergt, was fertig ist** (D5): CI grün und fertig, Prüfkommentar einer anderen
   Sitzung, jeder Befund (auch Hinweis) im selben PR behoben und nachgeprüft, Squash mit voller SHA.
   Ausnahme von Regel 3 (04.12. abends): „Alle offenen Punkte fixen und du darfst bis wirklich alles
@@ -35,8 +34,8 @@ bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789
 
 ## Live
 
-- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `f58eb85` (#778) seit 11.12., 17:15 UTC, Go 1.27.5; Lauf 48775531467, E12), ein Vergleichsdienst,
+- Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `3e330a3`
+  seit 11.12., 23:41 UTC, Go 1.27.5; Lauf 48896413735, E13), ein Vergleichsdienst,
   Coordinator allein. **App 1.35.1 (74)** seit 04.12. (#165 bis #171: nur Tests und Kommentare).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
@@ -92,21 +91,22 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
 ## Quantengeld (eigene Sitzung, parallel seit 06.12.)
 
-> „Bitte Bau beim Quantengeld weiter und versuche umsetzbare Lösungen für die Hauptprobleme
-> zu finden damit das Quantengeld auch bald gelauncht werden kann“ (06.12. abends)
-
-- Stand 11.12., 18:10 UTC: `session_01Y8yGdqgKbUgMwgSkJuK2xw`, Zweig `claude/determined-volta-m2t2pw`
-  (übernahm von `session_01WHEW6Rz6LZr1fvJ2i8Wc9y`, am Limit abgebrochen). **Offen:** App #180
-  (übernimmt #179, Befund 09.12.; geprüft, Hinweis behoben). Danach App-PR Testbefund 11.12.
-  (`95fa578`, gesichert) mit Version 1.35.2 (75), dann Bau; im Haupt-Repo der Deploy-Fix (lokal
-  fertig; Plan in `OFFEN.md`, neu 11.12.). Gemergt: #775 bis #777, App #175, #177, #178. Plan:
-  `UEBERGANG.md` 10. **F11 offen** (A3). Nur mit dem Betreiber: F1, F2, F8–F11, E10, E11.
+- **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
+  ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
+  Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
+- Stand 12.12., 00:00 UTC (`session_01LRJ6s9g1xGHWdysWtig7rq`, Zweig `claude/vibrant-knuth-tgmt5e`;
+  übernahm am 11.12., 23:48 UTC, von `session_01Y8yGdug9HLZygnhupyzewi`, am Limit beendet): **#790**
+  übernimmt #788 (dieselben Commits, dazu die Befunde der vierten Nachprüfung), Prüfsitzung
+  `session_01LRJ6s68kRbW9pLunA7ZTDJ`. Dann CI, Merge (D5), #784 und #788 schließen; E13. App: E14.
+- **App QA1** (Plan, 4): **QA1a** (`aa542cd`, Tresor-Senden) mit Fix für `importMeldung.test.tsx`
+  auf dem App-Zweig der Sitzung, PR als Nächstes. **QA1b/QA1c**: `03fec03` (nur auf
+  `claude/sharp-hamilton-u5hlfu`) aufteilen, Render-Test, Lint-Warnung. Dann **QA1d**, Kern **QK1**.
 
 ## Angehalten (nicht weiterbauen)
 
 - **Stichtag Mitbestimmung (15.12.2026):** `9220d3ab` nur auf
   `origin/claude/trusting-johnson-ixavz5`; Feature-Stopp, auf `main` schlafend.
-- Iris-Station, PQ Stufe 1: Betreiberliste F. Quantengeld: eigener Abschnitt oben.
+- Iris-Station: Betreiberliste F. Quantengeld und PQ Stufe 1 (Teil des Umbaus): Abschnitt oben.
 
 ## Arbeitsweise (vom Betreiber festgelegt)
 

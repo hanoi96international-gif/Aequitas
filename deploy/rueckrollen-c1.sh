@@ -2,7 +2,10 @@
 # C1 zurueck auf das Image, das vor dem letzten Deploy lief
 # (aequitas-node:vorher, gesetzt von deploy/deploy-c1.sh).
 # Laeuft ueber .github/workflows/deploy-c1.yml, wenn das Ausrollen
-# scheitert oder die Hoehe danach nicht steigt.
+# scheitert, die Hoehe danach nicht steigt oder der Knoten einen anderen
+# Stand als den Commit des Laufs meldet. Nach "ABBRUCH vor dem Bau" in
+# deploy-c1.sh ist :vorher das Image, das schon lief; lief kein Knoten,
+# fehlt :vorher, und dieses Skript bricht ab.
 #
 # Daten bleiben, wie sie sind: Postgres und WAL liegen in Volumes, und das
 # vorige Image startet auf dem Schema, das das neue angelegt hat. Das traegt,

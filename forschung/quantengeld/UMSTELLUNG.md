@@ -1,0 +1,143 @@
+# Umstellung: Aequitas ist nur noch Quantengeld
+
+Plan vom 11.12.2026. Auftrag und Wahl des Betreibers stehen wörtlich in
+`docs/BETREIBER_LISTE.md`, Abschnitt F (F12, F13). Daraus:
+
+> „Aequitas ist nur noch Quantengeld“; „Für alles wo es heute noch keine Lösung gibt Umwege
+> bauen“; „Die Lücken müssen alle geschlossen werden. Das muss alles Alltagstauglich sein“;
+> „Senden muss auch möglich sein“; „Wieso nur 16 zeitgleich ? Es sollen ja 1000 für die
+> Registrierung vergeben werden. Das muss optimiert werden und analysiert werden“ (11.12. abends)
+
+Die Ausnahme vom Feature-Stopp im Kern gilt für den ganzen Umbau, auch für den Tresor für alle,
+ohne „ein Kern-PR pro Tag“ und ohne Abkühlzeit (F12). Jeder Kern-PR des Umbaus zitiert das und
+bleibt ein PR je Thema mit etwa 400 Zeilen, grüner, fertiger CI und getrennter Prüfung.
+
+## 1. Zielbild
+
+- **Eine Wallet, ein Kontostand, zwei Fächer.**
+  - **Konto (Tresor):** die quantensichere Adresse (ML-DSA-65, `pq_ueberweisung.go`, auf der
+    Kette seit dem 14.11.2026 aktiv). Von hier kommt die Deckung neuer Token. Hierher geht der
+    Wert zurück, wenn eine Zahlung nicht klappt.
+  - **Token:** die Quanten-Token, die man gerade hält.
+- **Senden geht immer.** Die klassische Überweisung (secp256k1) fällt weg. Gesendet wird aus dem
+  Konto, quantensicher unterschrieben. Ob Senden zuerst einen Token nimmt und was ohne frischen
+  Token gilt, entscheidet der Betreiber (F13).
+- **Bezahlen mit Token in Sekunden**, aus einem Vorrat, der sich im Hintergrund auffüllt.
+- **Startguthaben als Token:** Jeder neue Mensch bekommt seine 1000 AEQ (`registrationGrant`) als
+  Token.
+- **Website:** Startseite, Explorer mit dem Lebenslauf jedes Tokens, dApp ohne klassische
+  Überweisung.
+
+**Was gesagt werden darf**, steht in `UEBERGANG.md`, Abschnitt 6, und gilt weiter. Heute werden
+die Token auf echter Quanten-Hardware vorbereitet und gemessen. Vor doppeltem Ausgeben schützt
+aber die Kette, nicht die Physik. App und Website sagen deshalb nicht „unkopierbar“, „durch
+Physik geschützt“ oder „Quanten-Bargeld“, solange die Stufe das nicht trägt (Weg C, `WEG_C.md`).
+
+## 2. Lücken und Umwege
+
+| Lücke heute | Umweg |
+|---|---|
+| Schlüssel der Inhaberin zufällig, nur auf dem Gerät (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`); Handy weg, Token weg | Schlüssel und Basen aus der Seed-Phrase ableiten; die verschlüsselten Abschnitte halten die Validatoren bis zum Ende des Tokens; nach dem Wiederherstellen findet die App ihre Token selbst |
+| Token ohne Laufzeit; ein verlorener Token blockiert seinen Platz für immer | Laufzeit: nach Ablauf geht der Wert an die Ausgeber-Wallet zurück, der Platz wird frei |
+| Eine App hält höchstens einen Token (`lib/quantenSInhaberin.ts`) | viele Token je App, ein Vorrat |
+| Ausgabe dauert Minuten bis Stunden; Bezahlen wartet darauf | Bezahlen aus dem Vorrat; der Vorrat füllt sich im Hintergrund bis zu einer Grenze, die die Person einmal festlegt |
+| Annahmestellen stehen bei der Ausgabe fest; für unbekannte Empfänger gibt es keinen Vorrat | Die Vorlage nennt den Empfänger und den Betrag, die Inhaberin unterschreibt sie; die Kette zahlt dorthin und den Rest als Wechselgeld ans eigene Konto. Wer die Vorlage kopiert, kann nur an denselben Empfänger zahlen |
+| Höchstens 16 lebende Token im ganzen Netz | Abschnitt 3 |
+| Rechenzeit: 10 Minuten je IBM-Konto in 28 Tagen | Sammelläufe, mehr Konten und Anbieter (Abschnitt 3) |
+| WalletConnect-Wallets können keinen ML-DSA-Schlüssel halten | Umzug in die Wallet der App, in einem Schritt |
+| Der Tresor braucht einmal die Seed-Phrase; ohne sie (verloren, Import per Schlüssel) gibt es keinen | beim Anlegen und beim Import gleich einrichten; ohne alte Phrase eine eigene Tresor-Phrase, einmal gezeigt (QA1d) |
+| Bis das Menschsein umzieht, hält der Tresor höchstens 250 AEQ | Die Wallet zeigt den Umzug; bis dahin gehen Zahlungen an die alte Adresse |
+| Grundeinkommen, Prüfer, Wächter usw. laufen über die klassische Adresse | Tresor für alle (PQ Stufe 1, F5): diese Wege gehen vom Tresor aus |
+
+## 3. Kapazität: warum 16, und wie es mehr werden
+
+### 3.1 Die Grenzen heute (Code auf `main`, `3e330a3`; die Quanten-Dateien seit `68ca8fe` unverändert)
+
+| Grenze | Wert | Ort |
+|---|---|---|
+| lebende S-Token im ganzen Netz | 16 | `quantenWTokenHoechstens`, `quanten_w_s_kette.go` |
+| je Token: Bindung, Anmeldung | bis ~4 KB, bis ~100 KB | Kommentar dort |
+| Stellen je Token | bis 16.384 | `quantenWNMax`, `quanten_w.go` |
+| offene Bestellungen | 32, eine je Ausgeber, 2 Tage gültig | `quantenSBestellHoechstens`, `quanten_s_bestellung.go` |
+| Messen beim Validator | Standard 8 Abschnitte am Tag (höchstens 64) | `QS_JE_TAG`, `deploy/validator/quanten-einrichten.sh` |
+| Token je App | 1 | `neuMit` (aus `neu` und `neuWegB`) in `lib/quantenSInhaberin.ts` (App) |
+| Rechenzeit | 10 Minuten je IBM-Konto in 28 Tagen, geschätzt ~10 s je Auftrag (nicht gemessen) | `UEBERGANG.md`, `DEZENTRAL.md` |
+
+### 3.2 Warum gerade 16
+
+Das Register (Noten, Token, Tote, Bestellungen, Präparatoren, Lose, Pfänder) ist **ein**
+Zustand. Bei jeder Änderung kodiert der Knoten es **ganz** neu als JSON und hasht es
+(`quantenWSetzenLocked` kodiert, `neuerQuantenWStand` hasht; der Hash ist der Teil `|quantenw:`
+der StateRoot). Beim Start, aus einem Snapshot und beim Resync prüft `quantenWRegisterLesen` es
+ganz. Seit dem 16.11. stehen die Einträge zwar je Zeile in der Datenbank
+(`quanten_w_tabelle.go`). Das spart aber nur das Schreiben, nicht das Kodieren und Hashen.
+
+Die Kosten jeder Token-Transaktion wachsen also mit der Größe des ganzen Registers. 16 Token zu
+je bis ~104 KB sind bis ~1,7 MB je Transaktion, dazu die Noten. 1000 Token wären bis ~100 MB je
+Transaktion. Das kann kein Block tragen. Die 16 sind eine Schutzgrenze dieses Aufbaus, keine
+Grenze der Physik.
+
+### 3.3 Was es für 1000 und mehr braucht
+
+1. **Wurzel je Eintrag** (Kern, mit Stichtag): Jeder Eintrag wird für sich kodiert und gehasht.
+   Der Teil der StateRoot wird ein Hash über die sortierte Liste der Paare (K, Hash des
+   Eintrags) oder ein Merkle-Baum darüber. Eine Transaktion kodiert nur den geänderten Eintrag
+   neu. Bei 10.000 Token sind das je Transaktion ~640 KB Hash-Eingabe (Liste, 64 Byte je Paar:
+   K und Hash je 32 Byte), mit Merkle-Baum nur log₂(10.000) ≈ 14 Hashes. Bis zum Stichtag gilt
+   die alte Wurzel, ab ihm die neue, auf allen Knoten bei derselben Höhe.
+2. **Kleine Einträge** (Kern): Auf der Kette bleibt nur, was später gebraucht wird: K, Inhaberin,
+   Stellen, Wert, Stand, Merkle-Wurzeln der Abschnitte. Die offengelegten Stellen einer Anmeldung
+   prüft der Knoten, wenn sie kommen. Danach behält er nur das Ergebnis. Ziel: höchstens ~1 KB
+   je lebendem Token.
+3. **Weniger Stellen je Token:** n aus der Sicherheitsrechnung (`DEZENTRAL.md`, Tabelle der
+   Fälschungswahrscheinlichkeit), nicht 16.384. Ziel: n ≤ 1024, vorher nachrechnen.
+4. **Neue, feste Grenzen:** etwa 100.000 lebende Token, eine Grenze je Mensch (E11), Bestellungen
+   je Tag. Jede mit Missbrauchstest.
+5. **Laufzeit** (Abschnitt 2): Verlorene Token geben ihren Platz frei.
+6. **Sammelläufe:** Ein IBM-Lauf mit vielen Parametersätzen (je Abschnitt einer, je ein Schuss)
+   misst viele Token zugleich. Rechnung, vor jeder Zusage zu messen: 133 Qubits × 10.000
+   Parametersätze sind 1,33 Mio. Stellen, bei n = 1024 also etwa 1.300 Token je Lauf. Wie viel
+   Rechenzeit so ein Lauf kostet, ist nicht gemessen; das ist die erste Messung.
+7. **Mehr Konten und Anbieter:** Präparatorinnen mit eigenem Konto (Weg B, F2), IQM (F10), AQT.
+
+**Was 1000 Registrierungen brauchen:** je Registrierung ein Token mit 1000 AEQ. Mit 1. bis 4.
+passt das in die Kette. Mit Sammelläufen reicht nach der Rechnung oben ein Lauf für rund 1000
+Registrierungen. Ob das stimmt, zeigt die Messung in 6.
+
+## 4. Schritte
+
+Die Schritte heißen QA (App) und QK (Kern), damit sie nicht mit A1 bis A3 der Betreiberliste,
+den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die App-Commits vom
+11.12. (`aa542cd`, `03fec03`) nennen QA1a bis QA1c noch A1a bis A1c.
+
+**App** (`Aequitas-App`, nicht Kern):
+
+- **QA1:** Wallet mit zwei Fächern. Senden aus dem Tresor, Empfangen an den Tresor, das
+  klassische Senden fällt weg (Wallet in der App). WalletConnect behält es vorerst, mit dem
+  Hinweis zum Umzug. In Schritten: **QA1a** Senden aus dem Tresor sicher (Frist, „unklar“ statt
+  „nicht gesendet“, Prüfung vor dem Senden); **QA1b** Fach Konto im Wallet-Tab; **QA1c** Fach Token
+  und ein Kontostand; **QA1d** Tresor für jede Wallet der App, danach kein klassisches Senden mehr.
+- **QA2:** viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen.
+- **QA3:** Bezahlen und Empfangen mit Token (braucht QK3).
+- **QA4:** Umzug von WalletConnect in die Wallet der App.
+
+**Kern** (Ausnahme F12):
+
+- **QK1:** Wurzel je Eintrag und kleine Einträge (Stichtag), neue Grenzen (3.3, Punkte 1 bis 4).
+- **QK2:** Laufzeit; nach Ablauf geht der Wert an die Ausgeber-Wallet.
+- **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die
+  Stichprobe kommt aus einem Zufall, der erst nach der Vorlage feststeht.
+- **QK4:** Sammelläufe: Werkzeug der Validatoren und Kette (ein Lauf für viele Bestellungen).
+- **QK5:** Startguthaben als Token.
+- **QK6:** Tresor für alle (F5): Grundeinkommen, Prüfer, Wächter, Treuhand, Unternehmen.
+- **QK7:** Website.
+- **QK8:** Stichtag: Zwischen Menschen geht nur noch Quantengeld. Das Datum setzt der Betreiber.
+
+Reihenfolge: QA1 sofort. QK1 zuerst im Kern, denn ohne Platz für viele Token trägt nichts
+Weiteres. Dann QK2 und QK3 mit QA2 und QA3, dann QK4 und QK5, dann QK6 und QK7, zuletzt QK8.
+
+## 5. Offen
+
+- **F13:** was gilt, wenn beim Senden kein frischer Token da ist (Betreiber).
+- **Messung der Sammelläufe:** braucht ein IBM-Konto (eine Präparatorin oder der Betreiber).
+  Der Schlüssel kommt nur als Secret in die Umgebung, nie in den Chat.

@@ -173,6 +173,12 @@ jobs:
       # eigene Eingabe, und fern.sh wertet ein verschlucktes Skript als rot.
       - run: python3 scripts/lint_neustart_eingabe.py
       - run: bash scripts/test_neustart_fern.sh
+      # Ein Deploy baut genau den Commit seines Laufs (SOLL auf main, kein
+      # Rueckschritt, Ausnahme nur von Hand) und prueft danach den Stand.
+      # Kopf von scripts/test_deploy_c1.sh und test_deploy_c1_workflow.py.
+      - run: bash scripts/test_deploy_c1.sh
+      - run: bash scripts/test_pruefe_knoten.sh
+      - run: python3 scripts/test_deploy_c1_workflow.py
       # Angaben fuer Impressum/Datenschutz: kein zweiter .env-Schluessel, keine
       # Variable, kein Kommentar (Kopf von deploy/rechtstexte-angaben.sh).
       - run: bash scripts/test_rechtstexte_angaben.sh

@@ -4,7 +4,7 @@
 set -euo pipefail
 feld() { printf '%s' "$1" | grep -oE "\"$2\": ?(\"[^\"]*\"|[0-9]+|true|false)" | head -1 | sed -E 's/^"[^"]*": ?//; s/"//g'; }
 
-echo "=== $NODE pruefen (vorher vom Deploy-Skript mit dem Stand von main gebaut) ==="
+echo "=== $NODE pruefen (vorher von deploy-c1.sh mit dem Commit dieses Laufs gebaut) ==="
 laeuft "$NODE" || docker start "$NODE" >/dev/null
 docker exec "$NODE" cat genesis.json
 S=""
