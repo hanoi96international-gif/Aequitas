@@ -178,6 +178,9 @@ jobs:
       # Kopf von scripts/test_deploy_c1.sh und test_deploy_c1_workflow.py.
       - run: bash scripts/test_deploy_c1.sh
       - run: bash scripts/test_pruefe_knoten.sh
+      # Nach dem Deploy: findet der Knoten seinen Proxy (docs/OFFEN.md Nr. 133,
+      # E9)? Kopf von scripts/test_proxy_aufloesbar.sh.
+      - run: bash scripts/test_proxy_aufloesbar.sh
       - run: python3 scripts/test_deploy_c1_workflow.py
       # Angaben fuer Impressum/Datenschutz: kein zweiter .env-Schluessel, keine
       # Variable, kein Kommentar (Kopf von deploy/rechtstexte-angaben.sh).

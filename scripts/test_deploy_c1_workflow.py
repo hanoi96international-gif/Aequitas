@@ -10,7 +10,12 @@ Deploy, 11.12.2026):
   - die Ausnahme ohne Schutz gegen Rueckschritt ist eine Eingabe nur fuer den
     Start von Hand (ja/nein, Vorgabe nein), kommt als Umgebung in den Schritt
     und steht im Namen des Laufs;
-  - nach dem Deploy prueft pruefe-knoten.sh den Stand mit $GITHUB_SHA.
+  - nach dem Deploy prueft pruefe-knoten.sh den Stand mit $GITHUB_SHA;
+  - danach prueft proxy-aufloesbar.sh ueber fern.sh, dass der Knoten seinen
+    Proxy findet (docs/OFFEN.md Nr. 133, E9), ohne Ruecknahme: der Schritt
+    steht nach der Nachkontrolle und vor der Ruecknahme, laeuft nur nach
+    Erfolg, macht den Lauf bei einem Fehler rot (kein continue-on-error, weder
+    am Schritt noch am Job), und die Ruecknahme haengt nicht an ihm.
 """
 import pathlib
 import sys
@@ -59,6 +64,17 @@ pruefe('if [ "$AUSNAHME" = ja ]; then A=ja; else A=nein; fi' in aus.get("run", "
 pruefe((st.get("hoehe") or {}).get("run", "").strip() == 'bash deploy/pruefe-knoten.sh http://$C1:8080 "$GITHUB_SHA"',
        "deploy-c1.yml: die Nachkontrolle prueft den Stand nicht mit $GITHUB_SHA")
 pruefe("fern.sh" in (st.get("zurueck") or {}).get("run", ""), "deploy-c1.yml: Ruecknahme nicht ueber fern.sh")
+proxy = st.get("proxy") or {}
+pruefe(proxy.get("run", "").strip() == 'bash .github/neustart/fern.sh "$C1" "" deploy/proxy-aufloesbar.sh',
+       "deploy-c1.yml: kein Schritt proxy, der deploy/proxy-aufloesbar.sh ueber fern.sh ausfuehrt")
+pruefe("if" not in proxy, "deploy-c1.yml: der Schritt proxy laeuft nicht nur nach Erfolg (eigene Bedingung)")
+pruefe("continue-on-error" not in proxy and "continue-on-error" not in c1,
+       "deploy-c1.yml: ein Fehler im Schritt proxy macht den Lauf nicht rot (continue-on-error)")
+pruefe("proxy" not in str((st.get("zurueck") or {}).get("if", "")),
+       "deploy-c1.yml: die Ruecknahme haengt am Schritt proxy (ein fehlender Name haengt nicht an der Version)")
+ids = [s.get("id") for s in c1.get("steps") or []]
+pruefe(all(i in ids for i in ("hoehe", "proxy", "zurueck")) and ids.index("hoehe") < ids.index("proxy") < ids.index("zurueck"),
+       "deploy-c1.yml: der Schritt proxy steht nicht zwischen Nachkontrolle (hoehe) und Ruecknahme (zurueck)")
 
 n = laden("neustart-bei-null.yml")
 start = [s.get("run", "") for s in n["jobs"]["starten-c1"]["steps"]]
@@ -70,11 +86,11 @@ pruefe(i_deploy >= 0 and 'fern.sh 188.172.229.121 "SOLL=$GITHUB_SHA" deploy/depl
 pruefe(i_pruefen > i_starten >= 0 and start[i_pruefen].strip().endswith('"$GITHUB_SHA"'),
        "neustart-bei-null.yml: keine Nachkontrolle mit $GITHUB_SHA nach starten.sh")
 
-# Kein Workflow ruft die beiden Skripte anders auf.
+# Kein Workflow ruft die drei Skripte anders auf.
 for p in sorted(WF.glob("*.yml")):
     for job, s in schritte(yaml.safe_load(p.read_text()) or {}):
         for z in s.get("run", "").splitlines():
-            for skript in ("deploy/deploy-c1.sh", "deploy/rueckrollen-c1.sh"):
+            for skript in ("deploy/deploy-c1.sh", "deploy/rueckrollen-c1.sh", "deploy/proxy-aufloesbar.sh"):
                 if skript in z and "fern.sh" not in z:
                     fehler.append(f"{p.name} ({job}): {skript} nicht ueber fern.sh: {z.strip()}")
             if "deploy/deploy-c1.sh" in z and "fern.sh" in z and '"SOLL=$GITHUB_SHA' not in z:
@@ -83,5 +99,5 @@ for p in sorted(WF.glob("*.yml")):
 for f in fehler:
     print("FEHLER:", f)
 if not fehler:
-    print("Deploy-Workflows: SOLL des Laufs, nur main, Ausnahme nur von Hand, Nachkontrolle mit dem Commit")
+    print("Deploy-Workflows: SOLL des Laufs, nur main, Ausnahme nur von Hand, Nachkontrolle mit dem Commit, Proxy ohne Ruecknahme")
 sys.exit(1 if fehler else 0)

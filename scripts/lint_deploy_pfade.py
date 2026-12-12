@@ -38,6 +38,7 @@ MUSS = [
     "deploy/deploy-c1.sh",
     "deploy/pruefe-knoten.sh",
     "deploy/rueckrollen-c1.sh",
+    "deploy/proxy-aufloesbar.sh",
 ]
 
 NIE = [
@@ -144,7 +145,8 @@ def pruefe(muster, embeds, kopien):
 def selbsttest():
     gut = ["**.go", "!**_test.go", "x/a/assets/**", "genesis.json", "downloads/**",
            "go.mod", "go.sum", "Dockerfile", ".dockerignore", "deploy/validator/**",
-           "deploy/deploy-c1.sh", "deploy/pruefe-knoten.sh", "deploy/rueckrollen-c1.sh"]
+           "deploy/deploy-c1.sh", "deploy/pruefe-knoten.sh", "deploy/rueckrollen-c1.sh",
+           "deploy/proxy-aufloesbar.sh"]
     embeds = [("x/a/b.go", "assets/s.md", "x/a/assets/s.md")]
     kopien = ["genesis.json", "downloads"]
     faelle = [
