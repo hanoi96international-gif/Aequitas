@@ -587,23 +587,18 @@ func (d *quantenWDienst) abschnittVollenden(alt, neu *quantenWTresorEintrag, roh
 }
 
 // abschnittGrenzenLocked: Tresor nicht voll, nicht zu viele offene Auftraege
-// insgesamt und je Ausgeber (wie bestaetigen). Caller haelt d.mu.
+// insgesamt, und je Ausgeber nicht zu viele offene Auftraege und lebende
+// Token zusammen (belegtLocked, wie bestaetigen). Caller haelt d.mu.
 func (d *quantenWDienst) abschnittGrenzenLocked(praeger string) error {
 	if len(d.eintraege) >= quantenWTresorHoechstens {
 		return quantenWFehler("Tresor voll")
 	}
-	reg := d.cs.quantenWJetzt()
-	offen, jePraeger := 0, 0
-	for k, x := range d.eintraege {
-		if reg.Noten[k] == nil && reg.Token[k] == nil {
-			offen++
-			if x.Praeger == praeger {
-				jePraeger++
-			}
-		}
-	}
-	if offen >= quantenWOffeneHoechstens || jePraeger >= quantenWOffeneJePraeger {
+	offen, jePraeger := d.belegtLocked(d.cs.quantenWJetzt(), praeger)
+	if offen >= quantenWOffeneHoechstens {
 		return quantenWFehler("zu viele offene Auftraege")
+	}
+	if jePraeger >= quantenWJePraegerHoechstens {
+		return quantenWFehler("zu viele offene Auftraege und lebende Token dieses Ausgebers")
 	}
 	return nil
 }
