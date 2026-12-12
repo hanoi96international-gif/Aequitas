@@ -4,10 +4,9 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 11.12.2026, 23:30 UTC. Gemergt am 11.12.: #774 (`c4f46601`, Kern, Zeile 51), #778
-(`f58eb851`, Kern, Zeile 55), #785 (`5109d4e3`, Kern, Zeilen 53 und 56), #786 (`1e246169`, Kern,
-Zeilen 57 und 105), #787 (`3e330a36`, Kern, Zeilen 52 und 58); aus der Quantengeld-Sitzung #775
-bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
+Stand: 12.12.2026, 00:15 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
+Quantengeld-Sitzung #775 bis #777 und #782; am 12.12.: #789 (`189e9af7`, Kern, Zeile 106, Teil 1).
+Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#791, Kern, unten). Kern-Sitzung seit 11.12., 21:51 UTC:
 `session_013bRLzJ8iMA3n4m8ekjo8Gv` (Zweig `claude/peaceful-brown-pgufic`; frühere: Archiv vom
 11.12.). Prüfsitzung: im PR genannt. Offenes der Quantengeld-Sitzung: nur ihr Abschnitt.
 
@@ -52,11 +51,12 @@ Erledigt aus „1-9 erstmal fixen“ und danach: #735 bis #787 (Archive). Je ein
 Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten alle
 Konten, kalt erst ab 5 Mio.):
 
-- **Zeile 106** (Wirkung hoch): Ein Lesefehler bei `chain_config` galt als „Schlüssel fehlt“; ein
-  Zurückrollen danach löschte `last_ubi_at`. Teil 1 (#789 offen: Sicherungen vor einem Vorgang,
-  `speicherKorbMarkeLesen`; Cherry-Pick von `adc7f4e`), Prüfung durch eine andere Sitzung offen.
-  Teil 2, eigener Kern-PR: `StateRoot` und `GetLastUBIAt` lesen mit `getConfigValueDB` (Fehler
-  gleich leer); `GetLastUBIAt` steuert auch die Sperre der Verteilung (`TryLockDistribution`).
+- **Zeile 106** (Wirkung hoch): Ein Lesefehler bei `chain_config` galt als „Schlüssel fehlt“ oder
+  als leerer Wert. Teil 1 gemergt (#789). Teil 2 (#791 offen: `StateRoot`,
+  `stateRootMitCheckpoint`, `StateRootComponentBreakdown`, Vergleich beim Nachspielen;
+  Cherry-Pick von `7dcb08b`), Prüfung durch eine andere Sitzung offen. Teil 3, eigener Kern-PR:
+  `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung (`TryLockDistribution`),
+  `LetzteVerteilungsrunde`, `VerteilungsSperreAb` und `DistributionHealth`.
 - **Zeile 107** (aus der Prüfung von #787, B2): Die Transaktion des Schnellpfads der Registrierung
   wartet ohne Grenze auf Sperren, unter `cs.mu.RLock`. Fix `SET LOCAL lock_timeout`, nach 106.
 - **K6** (59 und 60): Unternehmen, Staffelstand und Vorprüfung der Erneuerung lesen ein kaltes
