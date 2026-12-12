@@ -77,7 +77,10 @@ zustand() {
   echo '[RPC] 12 tx/s' > "$ZUSTAND/log"
   : > "$ZUSTAND/getent"
 }
-dns() { for n in "$@"; do printf '172.18.0.%s     %s  %s\n' "$((RANDOM % 200 + 2))" "$n" "$n" > "$ZUSTAND/dns/$n"; done; }
+# dns NAME...: diese Namen sind im Container aufloesbar, jeder mit eigener
+# fester Adresse (fortlaufend, kein Zufall).
+DNS_NR=1
+dns() { for n in "$@"; do DNS_NR=$((DNS_NR % 200 + 1)); printf '172.18.0.%s     %s  %s\n' "$DNS_NR" "$n" "$n" > "$ZUSTAND/dns/$n"; done; }
 # fall NAME ERWARTET(0|1) TEXT [UMGEBUNG]: Lauf ueber fern.sh; Ergebnis, der
 # Grund (TEXT steht im Protokoll, damit kein Fall aus einem anderen Grund
 # rot ist) und kein Geheimnis im Protokoll.
