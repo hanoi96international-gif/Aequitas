@@ -1,9 +1,9 @@
 # Was du noch tun musst
 
 > **Archiv seit dem 02.12.2026.** Diese Liste wird nicht mehr gepflegt und passt
-> teils nicht mehr zum heutigen Stand. Was nur der Betreiber tun kann, steht in
-> `docs/BETREIBER_LISTE.md`, der aktuelle Stand der Arbeit in
-> `docs/SITZUNG_UEBERGABE.md`.
+> teils nicht mehr zum heutigen Stand. Alles, was offen ist, auch was nur der
+> Betreiber tun kann, steht seit dem 12.12.2026 in **`docs/OFFEN.md`** (Abschnitt 10
+> dort sagt, wo das Offene aus dieser Datei steht).
 
 > **Ab 12.09.2026 abends gilt `docs/LAUNCH_CHECKLISTE.md`** — jeder Punkt mit „fertig heißt", Stand und Wer. Diese Datei bleibt als Geschichte.
 
