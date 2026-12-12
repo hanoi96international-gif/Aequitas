@@ -1,5 +1,9 @@
 # Stichtage vor der Genesis – erreichbar oder tot?
 
+> **Seit dem 12.12.2026 steht alles Offene in `docs/OFFEN.md`** (die eine Liste für alle vier
+> Repos). Diese Datei bleibt als Quelle (Befund und Einzelheiten); was aus ihr offen ist, steht
+> dort: Nr. 116.
+
 Stand 02.12.2026. Gehört zu `docs/ANALYSE_UEBERBLICK_2026-12-02.md`, Befund M2.
 
 Die laufende Kette beginnt am **15.11.2026, 16:00 UTC** (`genesis.json`,

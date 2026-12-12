@@ -2,7 +2,7 @@
 
 Stand 06.12.2026. **Forschung und Plan, kein neuer Code im Kern.** Rechnung:
 `uebergang.py` (Selbsttest in der CI). Was nur du tun kannst, steht in
-`docs/BETREIBER_LISTE.md` (Abschnitt F).
+`docs/OFFEN.md` (Abschnitt 4 F).
 
 Deine Frage vom 06.12.2026:
 
@@ -192,7 +192,7 @@ viel wert, aber es ist etwas anderes.
 
 ## 9. Was du entscheiden oder besorgen musst
 
-Diese Punkte stehen in `docs/BETREIBER_LISTE.md`, Abschnitt F, mit Datum und Status.
+Diese Punkte stehen in `docs/OFFEN.md`, Abschnitt 4 F, mit Datum und Status.
 Kurz:
 
 1. **Preprint einreichen** (F1): IACR ePrint, dann Vorlage 4 verschicken. Davon hängen

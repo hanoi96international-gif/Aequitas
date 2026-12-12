@@ -91,7 +91,7 @@ stehen Registrierungen still (fail-closed, gewollt).
 6. **Als Blockproduzent aufnehmen** (getrennt, kann später kommen): `docs/VALIDATOREN_HINZUFUEGEN.md`
    — Liste und Hash auf beiden Validatoren gleichzeitig setzen. Mit zwei Produzenten gibt es noch
    keine Checkpoints (erst ab vier), aber die Kette hängt nicht mehr an einem Server.
-7. **Diese Übergabe nachziehen** (`docs/SITZUNG_UEBERGABE.md`): wer, seit wann, Signieradresse,
+7. **Die eine Liste nachziehen** (`docs/OFFEN.md`, Abschnitt 2 und E1): wer, seit wann, Signieradresse,
    Verifier-Adresse.
 
 **Wo du Leute findest (Vorschläge):** Menschen, die schon in der App registriert sind und einen

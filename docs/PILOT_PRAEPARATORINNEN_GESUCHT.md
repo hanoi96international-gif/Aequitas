@@ -75,7 +75,7 @@ your IBM key and CRN. It is a pilot: tested, but never run with many people on r
    braucht App 1.32.0 oder neuer (Pfand der Bindung).
 5. **Ablauf** nach `docs/PILOT_WEG_B.md`, Abschnitt „Ablauf“. Hängt etwas: Abschnitt „Wenn etwas
    hängt“.
-6. **Danach festhalten** (`docs/SITZUNG_UEBERGABE.md`): Zahl der Gemeldeten, Dauer der Runde,
+6. **Danach festhalten** (`docs/OFFEN.md`, Nr. 124): Zahl der Gemeldeten, Dauer der Runde,
    IBM-Rechenzeit je Messung, Fehler je Treffer, ob eingelöst wurde. Das sind die ersten echten
    Zahlen für Weg B.
 
