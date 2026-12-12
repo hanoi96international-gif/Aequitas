@@ -19,7 +19,10 @@
 #      Container mit "getent hosts" aufloesbar, je Name in hoechstens
 #      PROXY_FRIST Sekunden (Vorgabe 15).
 #   2. Der Knoten selbst meldet in seinem Log seit dem Start zuletzt nicht
-#      "eigener Proxy nicht aufloesbar". Er loest erst auf, wenn eine Anfrage
+#      "eigener Proxy nicht aufloesbar". Es zaehlen nur Zeilen, die wie seine
+#      Meldungen beginnen ("[GRENZE] ⚠ eigener Proxy nicht aufloesbar" bzw.
+#      "[GRENZE] ✓ eigener Proxy wieder aufloesbar"), nicht derselbe Text
+#      mitten in einer anderen Zeile. Er loest erst auf, wenn eine Anfrage
 #      ueber den Proxy kommt; fehlt die Meldung, zaehlt nur Punkt 1.
 # Rot (Ende 1) ist es auch, wenn der Container nicht laeuft, seine Umgebung
 # oder sein Log nicht lesbar ist, kein Eintrag bleibt oder python3 fehlt.
@@ -51,11 +54,16 @@ trimmen() {
 
 command -v python3 >/dev/null 2>&1 || rot "python3 fehlt auf C1, die Eintraege in VERTRAUTER_PROXY sind nicht pruefbar"
 # ist_ip WERT: wie net.ParseIP im Knoten, also IPv4 ohne fuehrende Nullen
-# oder IPv6 ohne Zone.
+# (auch am Ende einer IPv6-Adresse) oder IPv6 ohne Zone. Fuehrende Nullen
+# lehnt die Funktion selbst ab: ipaddress nimmt sie vor Python 3.9.5 an, und
+# dann gaelte hier als feste Adresse, was der Knoten als Namen aufloesen will.
 ist_ip() {
   python3 -I -c '
 import ipaddress, sys
 s = sys.argv[1]
+v4 = s.rsplit(":", 1)[-1]
+if "." in v4 and any(len(t) > 1 and t.startswith("0") for t in v4.split(".")):
+    sys.exit(1)
 try:
     ipaddress.ip_address(s)
 except ValueError:
@@ -117,13 +125,13 @@ LOG=$(mktemp)
 trap 'rm -f "$LOG"' EXIT
 timeout 60 docker logs --since "$START" "$KNOTEN" >"$LOG" 2>&1 </dev/null \
   || rot "Log von $KNOTEN nicht lesbar"
-LETZTE=$(grep -aE 'eigener Proxy (nicht|wieder) aufloesbar' "$LOG" | tail -n 1 || true)
+LETZTE=$(grep -aE '^\[GRENZE\] (⚠|✓) eigener Proxy (nicht|wieder) aufloesbar' "$LOG" | tail -n 1 || true)
 case "$LETZTE" in
-  *"nicht aufloesbar"*)
+  "") echo "Der Knoten meldet seit seinem Start keinen Fehler beim Aufloesen seines Proxys";;
+  "[GRENZE] ✓ eigener Proxy wieder aufloesbar"*) echo "Der Knoten meldet: eigener Proxy wieder aufloesbar";;
+  *)
     echo "::error::Der Knoten meldet seit seinem Start zuletzt: $(printf '%s' "$LETZTE" | tr -cd '0-9A-Za-z ._:()/,-' | cut -c1-300)"
     FEHLT=1;;
-  *"wieder aufloesbar"*) echo "Der Knoten meldet: eigener Proxy wieder aufloesbar";;
-  *) echo "Der Knoten meldet seit seinem Start keinen Fehler beim Aufloesen seines Proxys";;
 esac
 
 if [ "$FEHLT" != 0 ]; then
