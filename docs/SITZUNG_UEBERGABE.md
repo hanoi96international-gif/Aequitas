@@ -4,11 +4,13 @@
 und größeren Schritt aktualisieren und pushen. Erledigtes steht in `docs/archiv/`. Was nur der
 Betreiber tun kann, steht nur in **`docs/BETREIBER_LISTE.md`**.
 
-Stand: 12.12.2026, 14:48 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
+Stand: 12.12.2026, 16:15 UTC. Gemergt am 11.12.: #774, #778, #785, #786 und #787 (Kern), aus der
 Quantengeld-Sitzung #775 bis #777 und #782; am 12.12.: #789 (`189e9af7`, Kern, Zeile 106, Teil 1)
-und Übergaben bis #802. Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#803, Kern,
-übernimmt #791, unten). Die Kern-Sitzung `session_013bRLzJ8iMA3n4m8ekjo8Gv` ist seit 12.12. nicht
-erreichbar; ihre Arbeit führt die Quantengeld-Sitzung fort (Freigabe des Betreibers). Prüfer: im PR.
+und Übergaben bis #802. Einzelheiten: Archiv vom 11.12. Offen: Zeile 106, Teil 2 (#804, Kern,
+übernimmt #803 und #791, unten). Nicht erreichbar: die Kern-Sitzung `session_013bRLzJ8iMA3n4m8ekjo8Gv`
+und die Quantengeld-Sitzung `session_01Y8yGdstEGQkaEyPFoYvXZw` (Nutzungslimit, 12.12., 14:56 UTC).
+Beider Arbeit führt `session_01LRJ6s6DHY3xpheQtsmKL3Y` fort (Zweig `claude/zen-curie-tpcen5` in
+allen Repos; „Weitermachen“, 12.12.). Prüfer: im PR.
 
 ## Aufträge des Betreibers
 
@@ -31,17 +33,17 @@ erreichbar; ihre Arbeit führt die Quantengeld-Sitzung fort (Freigabe des Betrei
 - **App bauen:** `build-apk.yml` (`release`) von Hand. Das Signieren gibt der
   Betreiber frei (`app-signatur`), veröffentlicht wird nur auf sein Wort.
 
-
 > 12.12.: „Aufräumen und die Liste offen nach dem anpassen der Reihe nach abarbeiten mit dem
 > Wissen das alles für Quantengeld gebaut wird“; „1-3 auch umsetzen“ (B1–B3 im Umbau, #791
 > übernehmen); „Bei 1 alle Fehler beheben“ (auch die des klassischen Wegs); „Es muss eine List
 > geben die immer aktuell ist und wo alle offenen Punkt und Fehler aufgelistet sind“; „Ja, alles in
 > eine (Empf.)“; „Wirklich alle Listen zusammenfassen in eine“
+
 ## Live
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `96e4f48`
   seit 12.12., 06:49 UTC, Go 1.27.5; Lauf 48909404983, E13), ein Vergleichsdienst, Coordinator allein.
-  **App 1.35.4 (77)** seit 12.12., 11:22 UTC (E15). 1.35.5 (78) signiert (E17), 1.35.7 (80) im Bau (E18).
+  **App 1.35.7 (80)** seit 12.12., 14:50 UTC (`v1.35.7`, E17, E18); 1.35.5 wird nicht veröffentlicht.
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Schon fällig** (E9; #723 läuft seit dem Deploy vom 07.12.): Der Knoten muss seinen Proxy per Name
@@ -57,9 +59,9 @@ Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heut
 Konten, kalt erst ab 5 Mio.):
 
 - **Zeile 106** (Wirkung hoch): Ein Lesefehler bei `chain_config` galt als „Schlüssel fehlt“ oder
-  als leerer Wert. Teil 1 gemergt (#789). Teil 2 (#803 offen, übernimmt #791 unverändert:
-  `StateRoot`, `stateRootMitCheckpoint`, `StateRootComponentBreakdown`, Vergleich beim
-  Nachspielen); #791 war geprüft („Mergen: ja“), die Prüfung der Übernahme ist offen. Teil 3,
+  als leerer Wert. Teil 1 gemergt (#789). Teil 2 (#804 offen, übernimmt #803 und #791 unverändert:
+  `StateRoot`, `stateRootMitCheckpoint`, `StateRootComponentBreakdown`, Vergleich beim Nachspielen;
+  dazu Tests zu B1 der Prüfung von #803); #791 „Mergen: ja“, #803 „Mergen: nein“ nur wegen B1. Teil 3,
   eigener Kern-PR: `GetLastUBIAt` (Lesefehler gleich 0) steuert die Sperre der Verteilung
   (`TryLockDistribution`), `LetzteVerteilungsrunde`, `VerteilungsSperreAb` und `DistributionHealth`.
 - **Zeile 107** (aus der Prüfung von #787, B2): Die Transaktion des Schnellpfads der Registrierung
@@ -95,31 +97,17 @@ der Genesis entfernen (`docs/STICHTAGE_VOR_GENESIS.md`, je Stichtag ein Kern-PR)
 **Nicht in einer Sitzung lösbar:** Grundursache H3 (Annahmeweg neu, externe
 Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 
-## Quantengeld (eigene Sitzung, parallel seit 06.12.)
+## Quantengeld (seit 06.12.; bis 12.12. eine eigene, parallele Sitzung)
 
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 14:56 UTC (am Nutzungslimit gesichert): `session_01Y8yGdstEGQkaEyPFoYvXZw` (Zweig
-  `claude/affectionate-keller-2fhyc0` in allen Repos) führt auch die Arbeit der Kern-Sitzung fort.
-  **App 1.35.7 (80) veröffentlicht** (14:50 UTC, `v1.35.7`, Lauf 48987709812); 1.35.5 nicht.
-  **#803 offen** (übernimmt #791): Prüfauftrag an `session_01Y8yGdqohMCMuuV31Bo8eTF`, Antwort per
-  `send_message`, Text zwischen `=====PRUEFTEXT ANFANG=====` und `=====PRUEFTEXT ENDE=====`. Die
-  Prüfung muss auch diesen Übergabe-Commit nach `633f6d14` abdecken. Dann mergen, #791 schließen.
-- **Danach die eine Liste** (Doku-PR, Aufträge 12.12.): `docs/OFFEN.md` wird die einzige Liste
-  aller offenen Punkte und Fehler aller vier Repos; `BETREIBER_LISTE.md` zieht unverändert ein und
-  wird Verweis. Aufbau: Regeln (jeder Punkt einmal, feste Nummer, Spalte „Wer“ mit Sitzung und PR,
-  jeder PR ändert die Liste); 1. Reihenfolge; 2. Betreiberliste; 3. Fehler im Code (Spalte Nr. =
-  alte Zeilennummer, Erledigtes ins Archiv); 4. weitere Punkte ab Nr. 109; 5. ältere Einzelheiten
-  unverändert (Code verweist darauf). Gesichtet, aufzunehmen: Listen dieser Übergabe,
-  `UMSTELLUNG.md` (QA/QK, 5), `forschung/quantengeld/OFFEN.md`, `OPEN_TASKS.md`,
-  `AUFBAU_FAHRPLAN.md`, `STICHTAGE_VOR_GENESIS.md`, offene Abschnitte in `CHAIN_ID_WECHSEL`,
-  `ENTSCHEIDUNG_EINMALIGKEIT`, `KREDIT_STUFE1_ZAHLUNGSZIEL`, `UNTERNEHMEN_KONZEPT`,
-  `SKALIERUNG_DEZENTRAL`, `KONSENS_UND_AUSFUEHRUNG_2026`, `CHECKPOINT_FAHRPLAN`, `VERIFIER_PRINZIPIEN`
-  1b, `PILOT_WEG_B`, Mitbestimmung, alte Audits, Launch- und Migrationsreste (prüfen), Forschung
-  (Iris, Quantengeld), biometric #73 und `DATENSCHUTZ_PHASE2` 6, proof-server
-  `BIO_MODUS_UMSTELLUNG`; neu: App unlesbare Schlüssel nach Biometrie-Wechsel (#796), App #186
-  Sprachpunkte, App #182 Folger. Danach AGENTS.md in allen vier Repos, dann der Reihe nach.
+- Stand 12.12., 16:15 UTC: `session_01LRJ6s6DHY3xpheQtsmKL3Y` (oben) führt die Arbeit fort. **App
+  1.35.7 (80) veröffentlicht** (14:50 UTC, Lauf 48987709812). **#804 offen** (übernimmt #803 und
+  #791): Prüfauftrag an eine neue Prüfsitzung (im PR), Antwort per `send_message`, Text zwischen
+  `=====PRUEFTEXT ANFANG=====` und `=====PRUEFTEXT ENDE=====`. Dann mergen, #803 und #791 schließen.
+- **Danach die eine Liste** (Doku-PR, Aufträge 12.12.; Plan am Ende von `docs/OFFEN.md`), dann
+  AGENTS.md in allen vier Repos, dann der Reihe nach.
 
 ## Angehalten (nicht weiterbauen)
 
@@ -148,11 +136,8 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
-- Toten Code und Umbauten nachweisen: Syntaxbaum ohne Kommentare vergleichen (`go/parser` mit
-  Modus 0, `go/printer`), staticcheck mit `GOTOOLCHAIN=go1.27.5`.
-- **Vor jedem Push** die Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`,
-  `go vet ./...`, `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`). Mit Datenbank,
-  `-race`, Gruppen wie `db-tests`, übersprungene Tests: `docs/GO_TESTS.md`.
+- **Vor jedem Push** die Schritte des CI-Jobs `test` lokal, auch bei Kommentaren. Wie, mit Datenbank
+  und `-race`, und wie toter Code und Umbauten nachgewiesen werden: `docs/GO_TESTS.md`.
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets, Inhalte von Artefakten und
   `aequitas.digital` sind nicht erreichbar (Live-Werte: `wache.yml`, `pruefstand-live.yml`).
 - **Nur ein PR zur Zeit** über den Sitzungszweig. Fehlt einem fremden PR `main` oder braucht er
