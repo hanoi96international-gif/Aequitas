@@ -94,15 +94,14 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 08:30 UTC: `session_01Y8yGdsAsbo21qTn8A6r8c6`. **App #185** offen: QA1a3 (übernimmt
-  `75757e9`) und der Merker unten; Prüfung `session_01Y8yGdrhLeFkmPeFqhgVDwa`, CI, Merge (D5). E15.
-- **Neu 12.12.:** expo-secure-store prüft `requireAuthentication` beim Lesen nicht: Was ohne
-  Biometrie abgelegt wurde, kommt nach späterem Einrichten der Biometrie ohne Frage heraus. Seed:
-  #185. Danach je ein App-PR: Wallet-Schlüssel (`unlockWallet`, mit Umzug), Quanten-Token
-  (`standardUmgebung`), `identity.ts`. Dann **QA1b/QA1c** (`03fec03` aus
+- Stand 12.12., 09:00 UTC: `session_01Y8yGdsAsbo21qTn8A6r8c6`. **App #185** offen (QA1a3, übernimmt
+  `75757e9`; Prüfung `session_01Y8yGdrhLeFkmPeFqhgVDwa`), dann CI und Merge (D5). E15.
+- **Danach je ein App-PR** (expo-secure-store wertet `requireAuthentication` beim Lesen nicht aus):
+  Wallet-Schlüssel (`unlockWallet`, mit Umzug), Quanten-Token, `identity.ts`; nach einer Änderung der
+  Biometrie unlesbare Schlüssel; Begriff der Phrase je Sprache. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
-  **QA1d**, Kern **QK1**. Nach #791 ans Ende von `OFFEN.md`: die Lücke oben; Folger lehnt ab, obwohl
-  der Leiter gebucht hat (App #182, Hinweis 1).
+  **QA1d**, Kern **QK1**. Nach #791 ans Ende von `OFFEN.md`: diese Lücken; Folger lehnt ab, obwohl der
+  Leiter gebucht hat (App #182, Hinweis 1).
 
 ## Angehalten (nicht weiterbauen)
 
