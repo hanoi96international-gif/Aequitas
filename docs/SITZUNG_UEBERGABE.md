@@ -36,7 +36,7 @@ bis #777 und #782 (`5a8de7fa`); früher: Archive. Offen: Zeile 106, Teil 1 (#789
 
 - Kette ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit `96e4f48`
   seit 12.12., 06:49 UTC, Go 1.27.5; Lauf 48909404983, E13), ein Vergleichsdienst,
-  Coordinator allein. **App 1.35.2 (75)** seit 11.12., 23:52 UTC (E14); 1.35.3 (76) gebaut (E15).
+  Coordinator allein. **App 1.35.2 (75)** seit 11.12., 23:52 UTC (E14); 1.35.4 (77) folgt (E15).
 - Geschützt: `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`);
   biometric und proof-server erst mit einem bezahlten Plan (A2).
 - **Schon fällig** (E9; #723 läuft seit dem Deploy vom 07.12.): Der Knoten muss seinen Proxy per Name
@@ -94,14 +94,14 @@ Prüfung), Pflicht vor einem zweiten Erzeuger (`annahme_tor.go`).
 - **Ausnahme vom Feature-Stopp** für den ganzen Umbau auf Quantengeld, auch den Tresor für alle,
   ohne „ein Kern-PR pro Tag“ und Abkühlzeit (F12; Wortlaut: Betreiberliste F, jeder Kern-PR des
   Umbaus zitiert ihn). Plan: `forschung/quantengeld/UMSTELLUNG.md`; **F13** wartet (Plan, 3).
-- Stand 12.12., 09:00 UTC: `session_01Y8yGdsAsbo21qTn8A6r8c6`. **App #185** offen (QA1a3, übernimmt
-  `75757e9`; Prüfung `session_01Y8yGdrhLeFkmPeFqhgVDwa`), dann CI und Merge (D5). E15.
+- Stand 12.12., 09:30 UTC: `session_01Y8yGdsAsbo21qTn8A6r8c6`. Gemergt #796, **App #185** (`09ec91bc`,
+  QA1a3). **App #186** offen (Begriff der Phrase je Sprache, 1.35.4 (77); Prüfung wie #185), dann Bau.
 - **Danach je ein App-PR** (expo-secure-store wertet `requireAuthentication` beim Lesen nicht aus):
-  Wallet-Schlüssel (`unlockWallet`, mit Umzug), Quanten-Token, `identity.ts`; nach einer Änderung der
-  Biometrie unlesbare Schlüssel; Begriff der Phrase je Sprache. Dann **QA1b/QA1c** (`03fec03` aus
+  Wallet-Schlüssel (`unlockWallet`: zweiter Name nur mit Pflicht, Umzug), Quanten-Token, `identity.ts`;
+  nach einer Änderung der Biometrie unlesbare Schlüssel. Dann **QA1b/QA1c** (`03fec03` aus
   `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung),
-  **QA1d**, Kern **QK1**. Nach #791 ans Ende von `OFFEN.md`: diese Lücken; Folger lehnt ab, obwohl der
-  Leiter gebucht hat (App #182, Hinweis 1).
+  **QA1d**, Kern **QK1**. Nach #791 ans Ende von `OFFEN.md`: diese Lücken; je Sprache Anrede, Wort
+  für Wallet, pt/fr Name des Codes (App #186); Folger lehnt trotz Buchung des Leiters ab (App #182).
 
 ## Angehalten (nicht weiterbauen)
 
