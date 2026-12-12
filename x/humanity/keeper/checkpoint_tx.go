@@ -558,9 +558,15 @@ func (dag *BlockDAG) checkpointVorschau(txs []Transaction, eltern []string, zeit
 	return v
 }
 
-// stateRootMitCheckpoint: die StateRoot mit diesem letzten Checkpoint.
+// stateRootMitCheckpoint: die StateRoot mit diesem letzten Checkpoint. Wie
+// StateRoot gibt es "" zurueck, wenn es last_ubi_at nicht lesen kann (anders
+// als ein fehlender Schluessel), nie eine Wurzel aus einem geratenen Wert.
 func (cs *ChainState) stateRootMitCheckpoint(letzterCP string) string {
-	lastUBIAt := cs.getConfigValueDB("last_ubi_at")
+	lastUBIAt, _, err := cs.getConfigValueExistsDB("last_ubi_at")
+	if err != nil {
+		fmt.Printf("[STATEROOT] ✗ %v -- keine StateRoot\n", err)
+		return ""
+	}
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 	return cs.stateRootLocked(lastUBIAt, letzterCP)

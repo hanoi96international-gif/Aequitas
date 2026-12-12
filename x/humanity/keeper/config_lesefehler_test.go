@@ -34,6 +34,16 @@ func schnappschuss(t *testing.T, cs *ChainState, addrs []string, full bool) *blo
 	return snap
 }
 
+// bestandteile ist StateRootComponentBreakdown; ein Fehler beendet den Test.
+func bestandteile(t *testing.T, cs *ChainState) StateRootComponents {
+	t.Helper()
+	b, err := cs.StateRootComponentBreakdown()
+	if err != nil {
+		t.Fatalf("StateRootComponentBreakdown: %v", err)
+	}
+	return b
+}
+
 // chainConfigWeg benennt chain_config um. Jedes Lesen der Tabelle scheitert
 // dann mit einem Fehler, der kein sql.ErrNoRows ist. zurueck benennt sie
 // zurueck (einmal; der Test tut es auch am Ende). Die Sperrfrist laesst den
