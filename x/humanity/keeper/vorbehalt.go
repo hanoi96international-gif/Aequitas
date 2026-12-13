@@ -353,9 +353,12 @@ func (cs *ChainState) rueckbuchenLocked(ctx context.Context, x, v string, aeq, t
 	return acc, vAcc, nil
 }
 
-// VorbehaltAusfuehren: der Leiter fuehrt einen offenen Vorbehalt aus.
+// VorbehaltAusfuehren: der Leiter fuehrt einen offenen Vorbehalt aus. Die
+// Vorpruefung laeuft ohne cs.mu und liest ueber den Pool, hoechstens
+// vorbehaltLeseFrist lang (offenerVorbehaltVorLesen); unter der Sperre und in
+// der Transaktion liest es den Eintrag noch einmal.
 func (cs *ChainState) VorbehaltAusfuehren(v string) error {
-	eintrag, ok, err := cs.offenerVorbehaltCtx(context.Background(), v)
+	eintrag, ok, err := cs.offenerVorbehaltVorLesen(v)
 	if err != nil {
 		return err
 	}
@@ -507,16 +510,43 @@ func (cs *ChainState) VorbehalteEinlesen() int {
 const vorbehaltAbarbeitenGrenze = 1000
 
 // offenerVorbehaltCtx: ein offener Vorbehalt -- aus der Tabelle (in der
-// Transaktion von ctx, wenn es eine gibt), ohne Datenbank aus der Karte.
+// Transaktion von ctx, wenn es eine gibt), ohne Datenbank aus der Karte. Der
+// Aufrufer haelt cs.mu. Ohne cs.mu: offenerVorbehaltVorLesen.
 func (cs *ChainState) offenerVorbehaltCtx(ctx context.Context, konto string) (offenerVorbehalt, bool, error) {
 	if cs.db == nil {
 		o, ok := cs.vorbehaltAusKarte(konto)
 		return o, ok, nil
 	}
+	return offenerVorbehaltAusZeile(cs.dbExecCtx(ctx).QueryRow(offenerVorbehaltSQL, konto))
+}
+
+// offenerVorbehaltVorLesen: wie offenerVorbehaltCtx, fuer Aufrufer ohne cs.mu
+// (die Vorpruefung in VorbehaltAusfuehren). Mit Datenbank liest es nur ueber
+// den Pool (cs.db), nie ueber dbExecCtx, und haengt so nicht von cs.activeTx
+// ab. Warten auf eine Verbindung und Abfrage zusammen hoechstens
+// vorbehaltLeseFrist lang (OFFEN Nr. 105); danach kommt der Fehler zurueck.
+func (cs *ChainState) offenerVorbehaltVorLesen(konto string) (offenerVorbehalt, bool, error) {
+	if cs.db == nil {
+		o, ok := cs.vorbehaltAusKarte(konto)
+		return o, ok, nil
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), vorbehaltLeseFrist)
+	defer abbruch()
+	return offenerVorbehaltAusZeile(cs.db.QueryRowContext(ctx, offenerVorbehaltSQL, konto))
+}
+
+// vorbehaltLeseFrist begrenzt offenerVorbehaltVorLesen und
+// offeneVorbehaltKonten: Warten auf eine Verbindung des Pools und die
+// Abfrage zusammen, beim Lesen aller Konten auch das Durchgehen der Zeilen.
+const vorbehaltLeseFrist = 5 * time.Second
+
+const offenerVorbehaltSQL = `SELECT wallet, art, betrag, betrag2, min_out FROM vorbehalte_offen WHERE konto = $1`
+
+// offenerVorbehaltAusZeile liest eine Zeile von offenerVorbehaltSQL: keine
+// Zeile = kein offener Vorbehalt, ein anderer Fehler = nicht lesbar.
+func offenerVorbehaltAusZeile(zeile *sql.Row) (offenerVorbehalt, bool, error) {
 	var o offenerVorbehalt
-	err := cs.dbExecCtx(ctx).QueryRow(
-		`SELECT wallet, art, betrag, betrag2, min_out FROM vorbehalte_offen WHERE konto = $1`, konto,
-	).Scan(&o.wallet, &o.art, &o.betrag, &o.betrag2, &o.minOut)
+	err := zeile.Scan(&o.wallet, &o.art, &o.betrag, &o.betrag2, &o.minOut)
 	if err == sql.ErrNoRows {
 		return o, false, nil
 	}
@@ -527,6 +557,8 @@ func (cs *ChainState) offenerVorbehaltCtx(ctx context.Context, konto string) (of
 }
 
 // offeneVorbehaltKonten: die offenen Vorbehaltskonten, sortiert, begrenzt.
+// Der Leiter ruft es ohne cs.mu (VorbehalteAbarbeiten); mit Datenbank liest
+// es ueber den Pool, hoechstens vorbehaltLeseFrist lang.
 func (cs *ChainState) offeneVorbehaltKonten() ([]string, error) {
 	if cs.db == nil {
 		var konten []string
@@ -541,7 +573,9 @@ func (cs *ChainState) offeneVorbehaltKonten() ([]string, error) {
 		}
 		return konten, nil
 	}
-	rows, err := cs.db.Query(`SELECT konto FROM vorbehalte_offen ORDER BY konto LIMIT $1`, vorbehaltAbarbeitenGrenze)
+	ctx, abbruch := context.WithTimeout(context.Background(), vorbehaltLeseFrist)
+	defer abbruch()
+	rows, err := cs.db.QueryContext(ctx, `SELECT konto FROM vorbehalte_offen ORDER BY konto LIMIT $1`, vorbehaltAbarbeitenGrenze)
 	if err != nil {
 		return nil, err
 	}
