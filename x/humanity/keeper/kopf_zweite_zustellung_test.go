@@ -229,6 +229,118 @@ func TestNachspielen_KopfFehltRolltZurueck_RealDB(t *testing.T) {
 	}
 }
 
+// Missbrauch wie im Test davor, mit einer Registrierung im Block (Pruefung
+// von #821): Der Block beansprucht einen Nullifier, mit einem echten Beweis,
+// den der BioVerifier der Kette prueft. Dann fehlt sein Kopf beim Markieren,
+// und der Block rollt zurueck. Der Rueckweg gibt den Nullifier frei: Danach
+// ist er weder im Speicher noch in der Tabelle belegt, die Summe
+// nullifierSetXOR steht wie vorher, und die Wallet ist kein Mensch. Ohne die
+// Freigabe bliebe er im Speicher belegt, und die erneute Zustellung
+// uebersprange die Registrierung als schon vergeben. Dass der Block den
+// Nullifier vor dem Markieren beansprucht hat, zeigt die erneute Zustellung:
+// Sie registriert die Wallet mit ihm.
+func TestNachspielen_KopfFehltGibtNullifierFrei_RealDB(t *testing.T) {
+	// V7: Unter V8 verlangte das Nachspielen zusaetzlich die Unterschrift der
+	// Wallet (pruefeRegistrierungV8); um die geht es hier nicht.
+	zurueck := _setVertragForTest(&vertragKonfig{version: vertragVersionV7})
+	defer zurueck()
+	truncateDistTestTables(t)
+	cs := testKnoten(t, "unused-kopf-fehlt-nullifier-test.json")
+	if !cs.useDB {
+		t.Fatal("keine Datenbank")
+	}
+	evm, err := NewEVMEngine(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	EnsureContractsDeployed(evm, cs, "0x00000000000000000000000000000000000d0e01")
+	dag := nachspielDAG(cs)
+	dag.evm = evm
+
+	wallet := distTestAddr(348)
+	tx := Transaction{Type: "register_human", Wallet: wallet}
+	nullifier := bioBeweisFuerTx(t, &tx)
+	tx.Nullifier = nullifier
+	if nullifierBelegt(t, cs, nullifier) {
+		t.Fatal("Testaufbau: der Nullifier ist schon vor dem Block belegt")
+	}
+	cs.mu.RLock()
+	summeVorher := cs.nullifierSetXOR
+	cs.mu.RUnlock()
+	block := &Block{Height: 1, Hash: "kopf-fehlt-nullifier-" + time.Now().Format("150405.000000000"),
+		Transactions: []Transaction{tx}}
+	kopfWegNachTest(t, cs, block.Hash)
+	code, _ := neustartMerken(t, cs)
+
+	if err := cs.SaveBlockToDB(block, false); err != nil {
+		t.Fatal(err)
+	}
+	block.kopfGespeichert = true
+	// Die erste Zustellung ist gescheitert und loescht den Kopf.
+	if err := cs.DeleteBlockFromDB(block.Hash); err != nil {
+		t.Fatal(err)
+	}
+
+	if dag.replayTransactions(block, false) {
+		t.Fatal("Block ohne Kopf als nachgespielt gemeldet")
+	}
+	if *code != -1 {
+		t.Fatalf("Neustart (Code %d), obwohl nichts festgeschrieben ist", *code)
+	}
+	sperreFrei(t, cs)
+	if n := dag.replayMauer.abweisungen.Load(); n != 0 {
+		t.Fatalf("Replay-Mauer zaehlt %d Abweisungen -- der Block scheiterte nicht am fehlenden Kopf", n)
+	}
+	if nullifierBelegt(t, cs, nullifier) {
+		t.Fatal("Nullifier nach dem zurueckgerollten Block belegt: eine Registrierung damit gaelte als schon vergeben")
+	}
+	cs.nullifiersMu.Lock()
+	_, imSpeicher := cs.nullifiers[nullifier]
+	cs.nullifiersMu.Unlock()
+	if imSpeicher {
+		t.Fatal("Nullifier steht nach dem zurueckgerollten Block im Zwischenspeicher")
+	}
+	var zeilen int
+	if err := cs.db.QueryRow(`SELECT count(*) FROM nullifiers WHERE nullifier = $1`, nullifier).Scan(&zeilen); err != nil {
+		t.Fatal(err)
+	}
+	if zeilen != 0 {
+		t.Fatalf("%d Zeilen in nullifiers, obwohl der Block zurueckgerollt ist", zeilen)
+	}
+	cs.mu.RLock()
+	summeNachher := cs.nullifierSetXOR
+	cs.mu.RUnlock()
+	if summeNachher != summeVorher {
+		t.Fatal("nullifierSetXOR steht nach dem zurueckgerollten Block anders als vorher")
+	}
+	if cs.IsHuman(wallet) {
+		t.Fatal("Wallet ist ein Mensch, obwohl der Block zurueckgerollt ist")
+	}
+
+	// Erneut zugestellt: Kopf wieder angelegt, die Wartezeit nach dem
+	// Fehlschlag abgelaufen. Die Registrierung kommt mit demselben Nullifier
+	// zustande.
+	if err := cs.SaveBlockToDB(block, false); err != nil {
+		t.Fatal(err)
+	}
+	dag.replayFailures = make(map[string]replayFailureState)
+	if !dag.replayTransactions(block, false) {
+		t.Fatal("mit Kopf nicht nachgespielt")
+	}
+	if !cs.IsHuman(wallet) {
+		t.Fatal("die Registrierung kam bei der erneuten Zustellung nicht zustande")
+	}
+	if !nullifierBelegt(t, cs, nullifier) {
+		t.Fatal("Nullifier nach der Registrierung nicht belegt")
+	}
+	if da, nachgespielt := kopfZeile(t, cs, block.Hash); !da || !nachgespielt {
+		t.Fatalf("nach dem Nachspielen: da %v, nachgespielt %v", da, nachgespielt)
+	}
+	if *code != -1 {
+		t.Fatalf("Neustart (Code %d)", *code)
+	}
+}
+
 // Gegenstueck: Ein Block ohne gespeicherten Kopf (etwa ein Vorfahre aus dem
 // Speicher-DAG, darunter Platzhalter ohne Zeile in chain_blocks) spielt nach
 // wie bisher; dass das Markieren keine Zeile trifft, bricht ihn nicht ab.
