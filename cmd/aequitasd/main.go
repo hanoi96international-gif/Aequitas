@@ -223,7 +223,8 @@ func nextDaily20(after time.Time, berlin *time.Location) time.Time {
 }
 
 // computeFirstUBITarget picks when the distribution goroutine should first
-// fire on startup, given lastAt (chainState.GetLastUBIAt(), 0 if never run).
+// fire on startup, given lastAt (chainState.LetzteVerteilungsrunde(), 0 if
+// never run or not readable).
 // Extracted as a pure function (no goroutine, no chainState) specifically so
 // the startup-time-of-day edge cases are directly unit testable — see
 // main_ubi_schedule_test.go.
@@ -953,7 +954,14 @@ func main() {
 		// Die letzte AUSGEFUEHRTE Runde, nicht last_ubi_at: das rueckt nur bei
 		// einer Auszahlung vor, und mit leeren Toepfen galt sonst jede Runde
 		// nach jedem Neustart als ueberfaellig (verteilung_zeitplan.go).
-		lastAt := chainState.LetzteVerteilungsrunde()
+		// Laesst sie sich nicht lesen (Fehler der eigenen Datenbank), plant
+		// der Planer wie ein neuer Knoten: der naechste 20:00-Termin, der
+		// mindestens eine Stunde hin ist, nie "ueberfaellig, sofort".
+		lastAt, lesefehler := chainState.LetzteVerteilungsrunde()
+		if lesefehler != nil {
+			fmt.Printf("[POOLS] Letzte Runde nicht lesbar, plane den naechsten Termin: %v\n", lesefehler)
+			lastAt = 0
+		}
 		firstTarget := computeFirstUBITarget(lastAt, time.Now(), berlin)
 
 		firstDelay := time.Until(firstTarget)
@@ -1086,7 +1094,15 @@ func main() {
 					if nachweiseOffen && chainState.LebensnachweisAnnahmeHalten(time.Now().Unix()) {
 						lnZiel = time.Now().Add(keeper.LebensnachweisHaltWiederholung)
 					}
-				} else if chainState.TryLockDistribution() {
+				} else if gewonnen, sperreFehler := chainState.TryLockDistribution(); sperreFehler != nil {
+					// Die Sperre liess sich nicht pruefen oder nicht setzen
+					// (Fehler der eigenen Datenbank): keine Runde und keine
+					// Meldung "lief anderswo". Bald erneut pruefen; dann
+					// entscheidet die Sperre.
+					fmt.Printf("[POOLS] Verteilung jetzt nicht: %v\n", sperreFehler)
+					keeper.RecordDistributionOutcome("skipped", "distribution lock could not be checked (database error)")
+					retrySoon = true
+				} else if gewonnen {
 					// FIX (audit3, P0 #3): the entire distribution round — UBI, validator
 					// pool, LP pool, escrow move/release, AND every resulting outbox TX —
 					// now runs as ONE all-or-nothing DB transaction via
@@ -1142,7 +1158,16 @@ func main() {
 					// die Sperre bis kurz nach dem Termin frei wird -- sonst lag
 					// die letzte Runde weit neben 20:00, und Nachholen hielte sie
 					// dort fest (verteilung_zeitplan.go).
-					if keeper.VerteilungBaldNachholen(chainState.LetzteVerteilungsrunde(), chainState.VerteilungsSperreAb(), time.Now(), berlin) {
+					//
+					// Laesst sich eine der beiden Marken nicht lesen, bald
+					// erneut pruefen: Die Sperre entscheidet dann selbst und
+					// schliesst bei einem Lesefehler ab.
+					letzteRunde, fehlerRunde := chainState.LetzteVerteilungsrunde()
+					sperreAb, fehlerSperre := chainState.VerteilungsSperreAb()
+					if fehler := errors.Join(fehlerRunde, fehlerSperre); fehler != nil {
+						fmt.Printf("[POOLS] Zeitplan nicht lesbar, pruefe bald erneut: %v\n", fehler)
+						retrySoon = true
+					} else if keeper.VerteilungBaldNachholen(letzteRunde, sperreAb, time.Now(), berlin) {
 						retrySoon = true
 					}
 				}

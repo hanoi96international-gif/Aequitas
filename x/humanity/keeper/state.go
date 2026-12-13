@@ -2291,19 +2291,31 @@ ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value); err != nil
 	return nil
 }
 
-// GetLastUBIAt returns the Unix timestamp of the most recent UBI distribution,
-// or 0 if it has never run.
-func (cs *ChainState) GetLastUBIAt() int64 {
+// GetLastUBIAt returns the Unix timestamp of the most recent UBI distribution
+// (last_ubi_at), or 0 if it has never run. Fehlt der Schluessel oder ist er
+// leer, gibt es 0 ohne Fehler; einen anderen Wert liest es mit fmt.Sscan
+// (keine Zahl ergibt 0). Jeder Lesefehler der Datenbank kommt als Fehler
+// zurueck, nie als 0 ("nie gelaufen"): Sonst liesse TryLockDistribution eine
+// Runde zu, die ein anderer Knoten schon ausgefuehrt hat.
+func (cs *ChainState) GetLastUBIAt() (int64, error) {
 	// FIX (audit 2026-06-28 recheck 4, P0-1): no cs.mu held here — must use
 	// the plain DB-only read, never cs.dbExec()/cs.activeTx.
-	v := cs.getConfigValueDB("last_ubi_at")
+	v, _, err := cs.getConfigValueExistsDB("last_ubi_at")
+	if err != nil {
+		return 0, err
+	}
 	if v == "" {
-		return 0
+		return 0, nil
 	}
 	var t int64
 	fmt.Sscan(v, &t)
-	return t
+	return t, nil
 }
+
+// lastUBIAtLesen liest last_ubi_at fuer TryLockDistribution (GetLastUBIAt).
+// Eine Variable, damit ein Test einen Lesefehler nachbilden kann, waehrend
+// das Setzen der Sperre gelingt.
+var lastUBIAtLesen = func(cs *ChainState) (int64, error) { return cs.GetLastUBIAt() }
 
 // SecondsUntilNextUBI returns integer seconds until next UBI for the /api/status endpoint.
 // P3-3: uses last_ubi_at from DB, not server uptime, so restarts don't give wrong countdowns.
@@ -2326,14 +2338,18 @@ func (cs *ChainState) GetWealthCapInfo() (capAEQ float64, mult float64, avg floa
 	return
 }
 
-// TryLockDistribution attempts to atomically claim the distribution slot.
-// It uses a PostgreSQL compare-and-swap: updates last_ubi_at to now only if
-// the current value is > 23 hours old (or missing). Returns true if this node
-// won the lock — only then should it actually run the distribution.
-// This replaces the IS_PRIMARY_NODE env-var, which any operator could set.
 // TryLockDistribution claims the right to run THIS process's daily
-// distribution attempt, returning false if this node already claimed it
-// within the last ~24h (e.g. the goroutine somehow fired twice).
+// distribution attempt. It returns (true, nil) only if this node won the lock
+// -- only then should it actually run the distribution -- and (false, nil) if
+// the last round (last_ubi_at, replayed from any node) or this node's own
+// lock (distribution_lock_at) is less than verteilSperreFrist old. The lock
+// is a PostgreSQL compare-and-swap on distribution_lock_at. This replaces the
+// IS_PRIMARY_NODE env-var, which any operator could set.
+//
+// Laesst sich last_ubi_at nicht lesen oder die Sperre nicht setzen (Fehler
+// der eigenen Datenbank), gibt es (false, Fehler) und setzt keine Sperre: Ein
+// Lesefehler ist nicht "nie gelaufen", und der Planer meldet keinen Fehler
+// als "lief anderswo".
 //
 // FIX (audit recheck 2, P0 #3): this used to claim the lock by writing
 // directly to chain_config's "last_ubi_at" key — the SAME key that feeds
@@ -2346,16 +2362,19 @@ func (cs *ChainState) GetWealthCapInfo() (capAEQ float64, mult float64, avg floa
 // TX history behind it. Lock bookkeeping now lives in its own key,
 // "distribution_lock_at", entirely separate from the value StateRoot
 // reads.
-func (cs *ChainState) TryLockDistribution() bool {
+func (cs *ChainState) TryLockDistribution() (bool, error) {
 	if cs.db == nil {
-		return true // no DB → single-node mode, always proceed
+		return true, nil // no DB → single-node mode, always proceed
 	}
 	// Cross-node guard: if another node already distributed this round and
 	// we've replayed that block (which sets last_ubi_at via
 	// applyUBIFinalizeDeltaLocked), there's nothing left to do.
-	if lastUBIAt := cs.GetLastUBIAt(); lastUBIAt > 0 &&
-		time.Since(time.Unix(lastUBIAt, 0)) < verteilSperreFrist {
-		return false
+	lastUBIAt, err := lastUBIAtLesen(cs)
+	if err != nil {
+		return false, fmt.Errorf("Verteilungssperre nicht pruefbar: %w", err)
+	}
+	if lastUBIAt > 0 && time.Since(time.Unix(lastUBIAt, 0)) < verteilSperreFrist {
+		return false, nil
 	}
 	threshold := fmt.Sprintf("%d", time.Now().Add(-verteilSperreFrist).Unix()) // F5-FIX: grace period, still < 24h
 	now := fmt.Sprintf("%d", time.Now().Unix())
@@ -2367,14 +2386,13 @@ WHERE chain_config.value = '' OR COALESCE(NULLIF(regexp_replace(chain_config.val
 		now, threshold,
 	)
 	if err != nil {
-		fmt.Printf("[POOLS] TryLockDistribution error: %v\n", err)
-		return false
+		return false, fmt.Errorf("Verteilungssperre nicht gesetzt: %w", err)
 	}
 	rows, _ := result.RowsAffected()
 	if rows > 0 {
 		cs.verteilSperreWert.Store(&now)
 	}
-	return rows > 0
+	return rows > 0, nil
 }
 
 // SetNextUBIAt stores when the scheduler will next trigger pool distributions.
@@ -2403,21 +2421,6 @@ func (cs *ChainState) SecondsUntilNextUBI() int64 {
 		return 0
 	}
 	return secs
-}
-
-// TimeUntilNextUBI returns how long until the next UBI distribution is due.
-// Returns 0 if overdue.
-func (cs *ChainState) TimeUntilNextUBI() time.Duration {
-	last := cs.GetLastUBIAt()
-	if last == 0 {
-		return 5 * time.Second
-	}
-	next := time.Unix(last, 0).Add(24 * time.Hour)
-	d := time.Until(next)
-	if d < 0 {
-		return 0
-	}
-	return d
 }
 
 // maxInMemAccounts caps how many chain_accounts rows are preloaded into memory

@@ -57,30 +57,44 @@ const verteilNachholFrist = time.Hour
 
 // LetzteVerteilungsrunde: der Zeitpunkt der letzten AUSGEFUEHRTEN Runde --
 // die spaetere von last_distribution_round_at (jede Runde) und last_ubi_at
-// (nur Runden mit Auszahlung; aeltere Ketten ohne Marke). 0 = nie.
-func (cs *ChainState) LetzteVerteilungsrunde() int64 {
-	letzte := cs.GetLastUBIAt()
-	if v := cs.getConfigValueDB("last_distribution_round_at"); v != "" {
-		var t int64
-		if _, err := fmt.Sscan(v, &t); err == nil && t > letzte {
-			letzte = t
-		}
+// (nur Runden mit Auszahlung; aeltere Ketten ohne Marke). 0 = nie. Jeder
+// Lesefehler der Datenbank kommt als Fehler zurueck, nie als 0 (spaetereMarke).
+func (cs *ChainState) LetzteVerteilungsrunde() (int64, error) {
+	letzte, err := cs.GetLastUBIAt()
+	if err != nil {
+		return 0, err
 	}
-	return letzte
+	return cs.spaetereMarke(letzte, "last_distribution_round_at")
 }
 
 // VerteilungsSperreAb: ab wann TryLockDistribution zuletzt gesperrt hat --
 // die spaetere von distribution_lock_at und last_ubi_at (die Sperre prueft
-// beide). 0 = keine Sperre.
-func (cs *ChainState) VerteilungsSperreAb() int64 {
-	ab := cs.GetLastUBIAt()
-	if v := cs.getConfigValueDB("distribution_lock_at"); v != "" {
+// beide). 0 = keine Sperre. Jeder Lesefehler der Datenbank kommt als Fehler
+// zurueck, nie als 0 (spaetereMarke).
+func (cs *ChainState) VerteilungsSperreAb() (int64, error) {
+	ab, err := cs.GetLastUBIAt()
+	if err != nil {
+		return 0, err
+	}
+	return cs.spaetereMarke(ab, "distribution_lock_at")
+}
+
+// spaetereMarke: die spaetere von basis und dem Zeitpunkt unter key
+// (chain_config, ueber cs.db, ohne cs.mu). Fehlt key, ist er leer oder keine
+// Zahl, bleibt basis. Ein Lesefehler der Datenbank kommt als Fehler zurueck:
+// Nur der Zeitplan schaetzt hiermit, aber ein Fehler ist keine fehlende Marke.
+func (cs *ChainState) spaetereMarke(basis int64, key string) (int64, error) {
+	v, _, err := cs.getConfigValueExistsDB(key)
+	if err != nil {
+		return 0, err
+	}
+	if v != "" {
 		var t int64
-		if _, err := fmt.Sscan(v, &t); err == nil && t > ab {
-			ab = t
+		if _, err := fmt.Sscan(v, &t); err == nil && t > basis {
+			return t, nil
 		}
 	}
-	return ab
+	return basis, nil
 }
 
 // NaechsteVerteilungAt: was der Planer zuletzt als naechsten Versuch

@@ -70,13 +70,28 @@ func RecordDistributionOutcome(outcome, reason string) {
 const distributionStaleAfter = 25 * time.Hour
 
 // DistributionHealth reports whether the daily round is running — as distinct
-// from whether it had anything to pay.
+// from whether it had anything to pay. Laesst sich last_ubi_at oder die
+// Rundenmarke nicht lesen (Fehler der eigenen Datenbank), stehen
+// last_payout_at bzw. last_round_at auf null, nie auf 0 ("nie"), und der
+// Bericht ist nicht gesund (healthy false, problem mit festem Text ohne die
+// Meldung der Datenbank).
 func (cs *ChainState) DistributionHealth() map[string]interface{} {
 	out := map[string]interface{}{}
+	lesefehler := false
+	fertig := func() map[string]interface{} {
+		if lesefehler {
+			out["healthy"] = false
+			out["problem"] = "chain_config not readable (last_ubi_at or last_distribution_round_at)"
+		}
+		return out
+	}
 
 	// Payout history. Reported as fact, NOT as a fault: an empty pool is the
 	// normal state of a chain with little activity.
-	if lastUBI := cs.GetLastUBIAt(); lastUBI > 0 {
+	if lastUBI, err := cs.GetLastUBIAt(); err != nil {
+		lesefehler = true
+		out["last_payout_at"] = nil
+	} else if lastUBI > 0 {
 		out["last_payout_at"] = lastUBI
 		out["last_payout_age_hours"] = fmt.Sprintf("%.1f", time.Since(time.Unix(lastUBI, 0)).Hours())
 	} else {
@@ -89,7 +104,12 @@ func (cs *ChainState) DistributionHealth() map[string]interface{} {
 	// round, paid or not, and replayed by every node -- unlike last_attempt
 	// below it survives a restart. And when is the next attempt planned?
 	// (verteilung_zeitplan.go)
-	out["last_round_at"] = cs.LetzteVerteilungsrunde()
+	if runde, err := cs.LetzteVerteilungsrunde(); err != nil {
+		lesefehler = true
+		out["last_round_at"] = nil
+	} else {
+		out["last_round_at"] = runde
+	}
 	out["last_round_note"] = "last executed round (paid or not); compare with last_payout_at"
 	out["next_attempt_at"] = cs.NaechsteVerteilungAt()
 	if e := LetztesUBIErgebnis(); e != "" {
@@ -104,7 +124,7 @@ func (cs *ChainState) DistributionHealth() map[string]interface{} {
 		out["last_attempt"] = nil
 		out["healthy"] = true // nothing has gone wrong; this node simply has not reached a slot yet
 		out["note"] = "this node has not reached a scheduled round since it started"
-		return out
+		return fertig()
 	}
 
 	out["last_attempt"] = map[string]interface{}{
@@ -129,5 +149,5 @@ func (cs *ChainState) DistributionHealth() map[string]interface{} {
 		out["problem"] = fmt.Sprintf("every round since startup was declined (%d attempt(s)) — last outcome %q: %s",
 			lastDistribution.attempts, lastDistribution.outcome, lastDistribution.reason)
 	}
-	return out
+	return fertig()
 }
