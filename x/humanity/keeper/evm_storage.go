@@ -4163,9 +4163,8 @@ func (cs *ChainState) kopfAlsNachgespieltMarkieren(ctx context.Context, hash str
 
 // IsBlockReplayedInDB reports whether hash's effects are already durably
 // applied, per the SAME column kopfAlsNachgespieltMarkieren sets — the
-// fallback for
-// exactly the case dag.replayedBlocks (the in-memory dedup cache) cannot
-// cover.
+// fallback for exactly the case dag.replayedBlocks (the in-memory dedup
+// cache) cannot cover.
 //
 // FIX (audit 2026-08-16, proven double-credit/double-spend): dag.replayedBlocks
 // was the ONLY dedup check before a block's entire transaction list — every
