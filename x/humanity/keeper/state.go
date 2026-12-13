@@ -490,30 +490,31 @@ type ChainState struct {
 	// exclusivity, so this extra mutex is uncontended and free for them.
 	humanCountMu sync.Mutex
 	humanCount   int64
-	// activeTx, when non-nil, is the transaction every DB write inside the
-	// CURRENT cs.mu-locked operation must use instead of cs.db directly —
-	// see dbExec() and runAtomicWithOutbox. Only ever set/cleared while
-	// cs.mu is held (write-locked), so reading it without separate
-	// synchronization is safe: at most one goroutine can be inside a
-	// cs.mu-locked region at a time, and that goroutine is the only one
-	// that could have set it.
-	activeTx *sql.Tx
-	// activeTxOwnerGID pins activeTx to the goroutine that opened it. The
-	// comment above ("only one goroutine can be inside a cs.mu-locked region")
-	// stopped being the whole story once the 50k-TPS work added code paths
-	// that write WITHOUT holding cs.mu (sharded accounts, concurrent
-	// transfer/registration, background flushers): any of those calling a
-	// not-yet-migrated helper (plain dbExec(), ctx without a tx) while a
-	// replay/atomic op has activeTx set would silently join THAT goroutine's
-	// *sql.Tx — two goroutines on one Postgres connection, which desyncs the
-	// wire protocol (`pq: unexpected Parse response "(D) DataRow"` / `driver:
-	// bad connection`, confirmed live on Contabo2 twice on 2026-07-25, each
-	// time poisoning a consensus block). dbExecCtx now only returns activeTx
-	// to its owner goroutine; every other goroutine falls back to the cs.db
-	// pool (its own connection, no corruption) and logs loudly so the
-	// offending call path can be found and migrated. Set/cleared exclusively
-	// via setActiveTx.
-	activeTxOwnerGID atomic.Int64
+	// activeTx: die Transaktion des Vorgangs, der gerade unter cs.mu
+	// (geschrieben) laeuft, zusammen mit der Goroutine, die sie geoeffnet
+	// hat, in EINEM Wert (aktiveTransaktion). Jeder Schreibvorgang dieses
+	// Vorgangs ohne Transaktion im ctx nimmt sie statt cs.db, siehe dbExec()
+	// und runAtomicWithOutbox. Gesetzt und geloescht nur ueber setActiveTx,
+	// unter cs.mu; gelesen atomar, auch ohne cs.mu.
+	//
+	// dbExecCtx gibt sie nur ihrer Goroutine. Seit der 50k-TPS-Arbeit laufen
+	// Wege OHNE cs.mu (sharded accounts, nebenlaeufige Ueberweisungen und
+	// Registrierungen, Flusher im Hintergrund, Vorpruefungen). Ein noch nicht
+	// umgestellter Helfer (dbExec(), ctx ohne Transaktion) bekaeme dort sonst
+	// die *sql.Tx einer anderen Goroutine: zwei Goroutinen auf einer
+	// Postgres-Verbindung bringen das Protokoll aus dem Takt (`pq: unexpected
+	// Parse response "(D) DataRow"` / `driver: bad connection`, auf Contabo2
+	// am 2026-07-25 zweimal live, je mit vergiftetem Konsens-Block). Jede
+	// andere Goroutine bekommt den Pool (eigene Verbindung) und meldet sich
+	// laut, damit ihr Weg umgestellt wird.
+	//
+	// Ein Wert statt zweier Felder: Frueher standen Transaktion und Besitzer
+	// getrennt. setActiveTx(nil) setzte erst den Besitzer auf 0 und dann die
+	// Transaktion auf nil, und Besitzer 0 galt fuer jede Goroutine. In diesem
+	// Fenster bekam eine fremde Goroutine die Transaktion des Blocks, und das
+	// Feld wurde ohne cs.mu ohne Synchronisation gelesen (OFFEN Nr. 105). Ein
+	// atomar gelesener Wert hat kein solches Fenster.
+	activeTx atomic.Pointer[aktiveTransaktion]
 	// activeTxMisuseLogAt rate-limits the cross-goroutine warning above.
 	activeTxMisuseLogAt atomic.Int64
 
@@ -786,6 +787,20 @@ type sqlExecutor interface {
 	Query(query string, args ...interface{}) (*sql.Rows, error)
 }
 
+// aktiveTransaktion: die Transaktion eines Vorgangs unter cs.mu und die
+// Goroutine, die sie geoeffnet hat (cs.activeTx, setActiveTx).
+type aktiveTransaktion struct {
+	tx       *sql.Tx
+	besitzer int64
+}
+
+// gehoert sagt, ob die Transaktion der Goroutine gid gehoert. Ein nicht
+// lesbarer Goroutinen-Name (curGoroutineID -1) und Besitzer 0 passen nie,
+// auch nicht zueinander.
+func (a *aktiveTransaktion) gehoert(gid int64) bool {
+	return gid > 0 && a.besitzer == gid
+}
+
 // dbExec returns the executor in-progress writes should use: the active
 // transaction if runAtomicWithOutbox started one for the current
 // operation, otherwise cs.db directly (today's existing behavior,
@@ -875,7 +890,7 @@ func (cs *ChainState) dbExecCtx(ctx context.Context) sqlExecutor {
 	if tx := txFromContext(ctx); tx != nil {
 		return tx
 	}
-	// Guard (P0, 2026-07-25 night — see activeTxOwnerGID's field comment):
+	// Guard (P0, 2026-07-25 night — see cs.activeTx's field comment):
 	// the activeTx fallback is only ever correct for the goroutine that
 	// opened the transaction. Any OTHER goroutine landing here used to be
 	// silently handed a *sql.Tx someone else is actively using — two
@@ -885,10 +900,13 @@ func (cs *ChainState) dbExecCtx(ctx context.Context) sqlExecutor {
 	// goroutines the pool instead: their write commits standalone — exactly
 	// what it would have done before anyone happened to have a transaction
 	// open — and the loud, stack-carrying log below identifies the call
-	// path that still needs migrating to an explicit ctx/tx.
-	if cs.activeTx != nil {
+	// path that still needs migrating to an explicit ctx/tx. Transaktion und
+	// Besitzer kommen aus einem atomar gelesenen Wert: Es gibt keinen Moment,
+	// in dem eine fremde Goroutine die Transaktion ohne ihren Besitzer saehe.
+	// Ein nicht lesbarer Goroutinen-Name passt zu keinem Besitzer (gehoert).
+	if a := cs.activeTx.Load(); a != nil {
 		gid := curGoroutineID()
-		if owner := cs.activeTxOwnerGID.Load(); owner == 0 || owner == gid {
+		if a.gehoert(gid) {
 			// Mitzaehlen: dieser Aufruf haette die Transaktion aus dem ctx
 			// bekommen sollen und bekam sie aus dem gemeinsamen Feld. Siehe
 			// activetx_rueckfall.go.
@@ -902,28 +920,38 @@ func (cs *ChainState) dbExecCtx(ctx context.Context) sqlExecutor {
 				meldeStriktenRueckfall()
 				return cs.db
 			}
-			return cs.activeTx
+			return a.tx
 		}
 		nowNano := time.Now().UnixNano()
 		last := cs.activeTxMisuseLogAt.Load()
 		if nowNano-last > int64(5*time.Second) && cs.activeTxMisuseLogAt.CompareAndSwap(last, nowNano) {
 			fmt.Printf("[DB-GUARD] ✗ dbExec from goroutine %d while goroutine %d holds the active transaction — routing this write to the pool instead, to prevent Postgres wire-protocol corruption. Migrate this call path to an explicit ctx/tx. (rate-limited) Stack:\n%s\n",
-				gid, cs.activeTxOwnerGID.Load(), debug.Stack())
+				gid, a.besitzer, debug.Stack())
 		}
 	}
 	return cs.db
 }
 
 // setActiveTx is the ONLY way activeTx may be set or cleared — it records
-// the owning goroutine alongside the transaction so dbExecCtx can refuse to
-// hand the tx to any other goroutine (see activeTxOwnerGID's field comment).
+// the owning goroutine together with the transaction in one value, stored
+// atomically, so dbExecCtx can refuse to hand the tx to any other goroutine
+// (see cs.activeTx's field comment).
 func (cs *ChainState) setActiveTx(tx *sql.Tx) {
-	if tx != nil {
-		cs.activeTxOwnerGID.Store(curGoroutineID())
-	} else {
-		cs.activeTxOwnerGID.Store(0)
+	if tx == nil {
+		cs.activeTx.Store(nil)
+		return
 	}
-	cs.activeTx = tx // the one exempt assignment — every other site must call setActiveTx
+	cs.activeTx.Store(&aktiveTransaktion{tx: tx, besitzer: curGoroutineID()})
+}
+
+// aktiveTxRoh: die Transaktion in cs.activeTx, gleich welcher Goroutine sie
+// gehoert, oder nil. Nur fuer activeTxCtx und Tests; Schreibvorgaenge nehmen
+// dbExecCtx.
+func (cs *ChainState) aktiveTxRoh() *sql.Tx {
+	if a := cs.activeTx.Load(); a != nil {
+		return a.tx
+	}
+	return nil
 }
 
 // curGoroutineID parses this goroutine's id from the runtime stack header
@@ -963,10 +991,15 @@ func (cs *ChainState) activeTxCtx(ctx context.Context) *sql.Tx {
 	// Deshalb wird auch dieser Fall gezaehlt. Solange die Zahl unter Last
 	// nicht null ist, darf cs.activeTx nicht entfernt werden -- und wenn sie
 	// null ist, ist es der letzte Grund, der noch dagegen stand.
-	if cs.activeTx != nil {
+	//
+	// Anders als dbExecCtx gibt activeTxCtx die Transaktion jeder Goroutine,
+	// wie bisher; nur das Lesen ist jetzt atomar (OFFEN Nr. 105, Teil 2:
+	// einordnen, ob ein fremder Aufrufer savePoolToDBCtx erreicht).
+	tx := cs.aktiveTxRoh()
+	if tx != nil {
 		notiereActiveTxRueckfall()
 	}
-	return cs.activeTx
+	return tx
 }
 
 // DB returns the underlying *sql.DB for admin operations that need raw queries.

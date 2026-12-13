@@ -519,11 +519,17 @@ jobs:
       # /api/wirtschaft/konto fuer kalte Konten (konto_ansicht_test.go,
       # TestWirtschaftKonto_Kalt...) und die Konten, die quantenWAnnehmen
       # vor der Sperre liest, neben laufenden Bloecken (vorab_lesen_test.go,
-      # TestQuantenWVorabKonten_...; den alten Fehler zeigt
-      # TestQuantenWVorabKonten_NebenBloecken_RealDB sicher nur hier, unter
-      # -race, ohne -race nur zufaellig), ebenso die Pruefung des Praegers im
-      # Dienst der Validatoren (praeger_tauglich_test.go,
-      # TestQuantenWPraegerTauglich_...). Rot, wenn go test rot ist (auch bei
+      # TestQuantenWVorabKonten_...; diese Leser lesen nur ueber den Pool, und
+      # cs.activeTx ist ein atomarer Wert, also meldet -race hier keinen
+      # Wettlauf mehr; dass dbExecCtx die Transaktion des Blocks nur der
+      # Goroutine ihres Besitzers gibt, zeigen
+      # TestQuantenWVorabKonten_BeendeteBlockTransaktion_RealDB und, ohne
+      # Datenbank, activetx_fenster_test.go im Schritt davor), ebenso die
+      # Pruefung des Praegers im Dienst der Validatoren
+      # (praeger_tauglich_test.go, TestQuantenWPraegerTauglich_...). Die
+      # Tests laufen trotzdem hier unter -race neben laufenden Bloecken, damit
+      # ein neuer Leser, der doch an die Transaktion des Blocks kommt, auffaellt.
+      # Rot, wenn go test rot ist (auch bei
       # einem gemeldeten Wettlauf), wenn das Ergebnis aus dem Test-Cache kam,
       # wenn kein Test lief oder wenn sich einer uebersprang.
       - name: Schnellpfade unter -race mit Datenbank

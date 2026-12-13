@@ -137,20 +137,20 @@ func TestQuantenWPraegerTauglich_VollerPool_RealDB(t *testing.T) {
 	}
 }
 
-// Im Fenster von setActiveTx(nil) (fensterOeffnen) bekaeme ein Leser ueber
-// dbExecCtx die beendete Transaktion: Das Lesen des Registers scheiterte, und
-// ein gebundener Praeger galte als nicht tauglich. Gelesen wird ueber den
-// Pool, er ist tauglich.
-func TestQuantenWPraegerTauglich_FensterVonSetActiveTx_RealDB(t *testing.T) {
+// Liegt auf der lesenden Goroutine eine beendete Transaktion des Blocks
+// (beendeteBlockTransaktion), bekaeme ein Leser ueber dbExecCtx diese: Das
+// Lesen des Registers scheiterte, und ein gebundener Praeger galte als nicht
+// tauglich. Gelesen wird ueber den Pool, er ist tauglich.
+func TestQuantenWPraegerTauglich_BeendeteBlockTransaktion_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	mensch, gebunden := distTestAddr(0x5731), distTestAddr(0x5732)
 	praegerImSpeicher(cs, mensch, 5, true)
 	praegerImSpeicher(cs, gebunden, 5, false)
 	praegerBinden(t, cs, gebunden, mensch)
 
-	fensterOeffnen(t, cs)
+	beendeteBlockTransaktion(t, cs)
 	if !quantenWPraegerTauglich(cs, gebunden) {
-		t.Fatal("im Fenster von setActiveTx nicht tauglich: das Register ist nicht ueber den Pool gelesen")
+		t.Fatal("neben einer beendeten Transaktion des Blocks nicht tauglich: das Register ist nicht ueber den Pool gelesen")
 	}
 }
 

@@ -53,7 +53,7 @@ func pruefeNachPanik(t *testing.T, cs *ChainState) {
 	if !cs.mu.TryLock() {
 		t.Fatal("cs.mu bleibt nach der Panik gesperrt -- der Knoten stuende")
 	}
-	offen := cs.activeTx
+	offen := cs.aktiveTxRoh()
 	cs.mu.Unlock()
 	if offen != nil {
 		t.Fatal("activeTx bleibt gesetzt")

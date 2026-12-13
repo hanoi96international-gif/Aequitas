@@ -73,7 +73,7 @@ func nachCommitFehler(t *testing.T, cs *ChainState, code *int, unterSperre *bool
 	if !cs.mu.TryLock() {
 		t.Fatal("cs.mu bleibt gesperrt")
 	}
-	offen := cs.activeTx
+	offen := cs.aktiveTxRoh()
 	cs.mu.Unlock()
 	if offen != nil {
 		t.Fatal("activeTx bleibt gesetzt")
