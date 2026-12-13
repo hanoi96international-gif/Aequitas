@@ -4051,10 +4051,10 @@ func (cs *ChainState) ensureGHOSTDAGColumns() {
 // DEFAULT TRUE on the ALTER TABLE (existing rows are presumed already
 // correctly applied — true for the overwhelming majority of chain
 // history); SaveBlockToDB explicitly inserts NEW rows as false, only
-// flipped to true by MarkBlockReplayed once a replay actually commits. The
-// startup loader (NewBlockchain) now checks this per-block instead of
-// blindly trusting chain_blocks membership, and re-drives replay for any
-// block still marked false — see its own comment.
+// flipped to true by kopfAlsNachgespieltMarkieren once a replay actually
+// commits. The startup loader (NewBlockchain) now checks this per-block
+// instead of blindly trusting chain_blocks membership, and re-drives replay
+// for any block still marked false — see its own comment.
 func (cs *ChainState) ensureReplayedColumn() {
 	if cs.db == nil {
 		return
@@ -4132,26 +4132,18 @@ func (cs *ChainState) nurNachgespieltSQL(nur bool) string {
 	return " AND replayed"
 }
 
-// MarkBlockReplayed flips chain_blocks.replayed to true for hash. Called via
-// cs.dbExecCtx(ctx) so it joins the SAME dbTx as the account mutations replay
-// just made (replayTransactions calls this right before
-// commitOrRollback(true), passing context.Background() — dag.state.activeTx
-// is still set to dbTx at that point, and dbExecCtx falls back to it, see
-// registerHumanLocked's comment) — atomic with the actual state effects, so
-// a crash before commit leaves BOTH the account changes and this flag
-// rolled back together, and a crash after commit leaves BOTH durable
-// together. Never true without the corresponding account effects also
-// being true.
-func (cs *ChainState) MarkBlockReplayed(ctx context.Context, hash string) error {
-	_, err := cs.kopfAlsNachgespieltMarkieren(ctx, hash)
-	return err
-}
-
-// kopfAlsNachgespieltMarkieren macht dasselbe wie MarkBlockReplayed und
-// meldet dazu, ob das UPDATE eine Zeile getroffen hat, der Kopf also in
-// chain_blocks liegt. Ohne Datenbank gilt er als gefunden. replayTransactions
-// rollt einen Block zurueck, dessen Kopf vor dem Nachspielen gespeichert war
-// und hier fehlt (Block.kopfGespeichert, OFFEN Nr. 141).
+// kopfAlsNachgespieltMarkieren flips chain_blocks.replayed to true for hash
+// and reports whether the UPDATE hit a row, i.e. whether the header is in
+// chain_blocks. Without a database it counts as found. It writes through
+// cs.dbExecCtx(ctx), so with withTx(ctx, dbTx) it joins the SAME dbTx as the
+// account mutations replay just made (replayTransactions calls it before
+// commitOrRollback(true)) — atomic with the actual state effects, so a crash
+// before commit leaves BOTH the account changes and this flag rolled back
+// together, and a crash after commit leaves BOTH durable together. Never
+// true without the corresponding account effects also being true.
+// replayTransactions rollt einen Block zurueck, dessen Kopf vor dem
+// Nachspielen gespeichert war und hier fehlt (Block.kopfGespeichert, OFFEN
+// Nr. 141).
 func (cs *ChainState) kopfAlsNachgespieltMarkieren(ctx context.Context, hash string) (bool, error) {
 	if cs.db == nil {
 		return true, nil
@@ -4170,7 +4162,8 @@ func (cs *ChainState) kopfAlsNachgespieltMarkieren(ctx context.Context, hash str
 }
 
 // IsBlockReplayedInDB reports whether hash's effects are already durably
-// applied, per the SAME column MarkBlockReplayed sets — the fallback for
+// applied, per the SAME column kopfAlsNachgespieltMarkieren sets — the
+// fallback for
 // exactly the case dag.replayedBlocks (the in-memory dedup cache) cannot
 // cover.
 //
@@ -4205,7 +4198,8 @@ func (cs *ChainState) IsBlockReplayedInDB(hash string) bool {
 // transactions' effects are already known-durable in chain_accounts:
 //   - AddPeerBlock (block.go) passes false — the header is saved BEFORE
 //     replayTransactions runs (P2-05's deliberate ordering), so it isn't
-//     true yet; MarkBlockReplayed flips it once replay actually commits.
+//     true yet; kopfAlsNachgespieltMarkieren flips it once replay actually
+//     commits.
 //   - The checkpoint/resync seeding call sites (snapshot.go) pass true —
 //     a checkpoint's account state is imported wholesale as a trusted
 //     snapshot, never individually replayed transaction-by-transaction, so
@@ -4290,8 +4284,9 @@ func (cs *ChainState) SaveBlockToDB(block *Block, replayed bool) error {
 // Geloescht wird nur ein Kopf mit replayed = false. Alle Zustellungen
 // desselben Blocks teilen eine Zeile: Hat eine zweite den Block inzwischen
 // nachgespielt und festgeschrieben, bleibt ihr Kopf stehen. Haelt sie die
-// Zeile gerade in ihrer Transaktion (MarkBlockReplayed), wartet das Loeschen
-// darauf und prueft die Bedingung danach am neuen Stand (OFFEN Nr. 141).
+// Zeile gerade in ihrer Transaktion (kopfAlsNachgespieltMarkieren), wartet
+// das Loeschen darauf und prueft die Bedingung danach am neuen Stand (OFFEN
+// Nr. 141).
 //
 // AddPeerBlock ruft es ohne cs.mu und nachdem das Nachspielen seine
 // Transaktion zurueckgerollt hat. Darum loescht es ueber den Pool (cs.db),

@@ -202,8 +202,8 @@ func TestPQStempel_DatenbankBehaeltIhn_RealDB(t *testing.T) {
 	if err := cs.SaveBlockToDB(b, false); err != nil {
 		t.Fatalf("SaveBlockToDB: %v", err)
 	}
-	if err := cs.MarkBlockReplayed(context.Background(), b.Hash); err != nil {
-		t.Fatal(err)
+	if da, err := cs.kopfAlsNachgespieltMarkieren(context.Background(), b.Hash); err != nil || !da {
+		t.Fatalf("Markieren: Kopf gefunden %v, Fehler %v", da, err)
 	}
 	wege := map[string]*Block{
 		"LoadBlockFromDBByHash":   cs.LoadBlockFromDBByHash(b.Hash),
