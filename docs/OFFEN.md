@@ -139,16 +139,10 @@ Was daraus folgt:
 - **Geschützt:** `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`); biometric
   und proof-server erst mit einem bezahlten Plan (A2).
 - **Sitzung:** `session_011TNNxCYnWp1qozbbU5sCdJ`, Zweig `claude/exciting-ramanujan-ug8rd0` in allen
-  Repos, seit 12.12., 22:39 UTC („Weiter mit offen“). Sie hat die Arbeit von
-  `session_01LRJ6s9W7eAdiibTPtkTASC` (Zweig `claude/tender-feynman-l8vcfp`) übernommen, die um
-  22:40 UTC nicht mehr erreichbar war (`get_session`: nicht gefunden); deren letzter Schritt war der
-  Merge von #810 um 22:31 UTC. Ihr Zweig in Aequitas hat keinen Unterschied zu `main`; in der App
-  trägt er nur App #194. Der Teil 2 von Nr. 111 lag nur lokal bei ihr und ist verloren (neu bauen).
-  Davor: `session_01TjisVz2t86yrc1RBBoKeAR`, `session_011TNNxEtbwdQdwVc6fxGZVM`,
-  `session_01LRJ6s6DHY3xpheQtsmKL3Y`, die Kern-Sitzung (`session_013bRLzJ8iMA3n4m8ekjo8Gv`) und die
-  Quantengeld-Sitzung (`session_01Y8yGdstEGQkaEyPFoYvXZw`), alle nicht mehr erreichbar.
-  Prüfsitzung: `session_011TNNxD5opTH4TmKyE8ZE12` (getrennt, seit 22:44 UTC, für alle PRs dieser
-  Sitzung); die frühere `session_01LRJ6s5AJv8jMwpDaXkzo4V` ist nicht mehr erreichbar.
+  Repos, seit 12.12., 22:39 UTC („Weiter mit offen“). Sie hat `session_01LRJ6s9W7eAdiibTPtkTASC`
+  (Zweig `claude/tender-feynman-l8vcfp`, ab 22:40 UTC nicht mehr erreichbar) übernommen; alle
+  früheren Sitzungen sind nicht mehr erreichbar. Prüfsitzung: `session_011TNNxD5opTH4TmKyE8ZE12`
+  (getrennt, seit 22:44 UTC, für alle PRs dieser Sitzung).
 - **Zuletzt gemergt** (13.12.): #811 (`c0e403bf`, dieses Dokument, 00:17 UTC; Befund D1 und
   Hinweise D2, D3 behoben, Nachprüfung ohne Befund, Kommentar 7662472423), App #196 (`5858134e`,
   Nr. 111 Teil 2, 00:17 UTC). Am 12.12.: App #195 (`79007b63`, Nr. 111 N1, 23:11 UTC; Prüfung ohne
@@ -156,10 +150,12 @@ Was daraus folgt:
   ohne Befund, Kommentar 7661513665), #810 (`b0cc3313`, Nr. 65 mit Weg A, Kern, Umbau nach F12), davor
   #809 (`97b37b3b`, Nr. 133, übernimmt #808), #807 (`506fc614`, dieses Dokument) und Nr. 119 (App
   #193, biometric #144, proof-server #40).
-- **Offene PRs:** App #197 (Nr. 134, Schlüssel der Quanten-Token ohne Biometrie-Pflicht), bei der
-  Prüfsitzung; der Kern-PR für Nr. 106 Teil 3 mit diesem Stand.
-- **Lokal:** Nr. 135 (App, Commit auf Nr. 134, alle Prüfungen grün, PR nach App #197); Nr. 107
-  (Kern, im Bau in einem eigenen Arbeitsbaum, PR nach Nr. 106 Teil 3).
+- **Offene PRs:** #812 (Kern, Nr. 106 Teil 3, mit diesem Stand; Prüfung ohne Befund, Kommentar
+  7663173921; der Vermerk H1 in Nr. 135 kam danach dazu); App #197 (Nr. 134, Schlüssel der
+  Quanten-Token ohne Biometrie-Pflicht; Befund B1 behoben, Nachprüfung ohne Befund, Kommentar
+  7663174092; mergen erst nach #812, weil der Vermerk H1 in Nr. 135 vorher auf `main` stehen soll).
+- **Lokal:** Nr. 135 (App, auf dem Stand von App #197 mit B1, alle Prüfungen grün, PR nach App
+  #197); Nr. 107 (Kern, fertig in einem eigenen Arbeitsbaum, PR nach #812).
 - **Auf C1** (Deploy, E20 erledigt): seit 23:14 UTC `b0cc331` (#810, also Weg A von Nr. 65 und
   #809); E9 in beiden Läufen bestanden.
 - **Fällig:** F11
@@ -167,9 +163,8 @@ Was daraus folgt:
   Sitzung über deinen PC) und E7 (Umzug von C1 am 23.12.; der Ziel-PR ändert Kern-Dateien,
   spätestens am 22.12. öffnen und prüfen lassen, am 23.12. keinen anderen Kern-PR mergen;
   `docs/UMZUG_C1_2026-12-23.md`).
-- **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): App #197
-  (134) nach der Prüfung mergen; dann 135 (App); den Kern-PR für 106 Teil 3 nach der Prüfung
-  mergen; dann 107, 108, 71.
+- **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): #812 nach
+  grüner CI mergen, dann App #197 (134); dann 135 (App), 107, 108, 71.
 - **Wartet:** QK4 auf die Messung Nr. 112.
 
 ## 3. Reihenfolge der Arbeit (auf Quantengeld ausgelegt)
@@ -497,7 +492,7 @@ Lücken“.
 | 132 | **Betreiberzugang zur Box (Grundsatz 1b):** Wer Shell- oder Datenbankzugriff auf C1 hat, kann den Stand direkt ändern; eine abweichende StateRoot wird nur gewarnt, Auto-Heal übernimmt den Snapshot von C1. Erst mit Knoten, die selbst nachrechnen und streng ablehnen, und Snapshots von mehr als einem Betreiber. Gehört zu Nr. 95 und 110. | trägt (M) | `docs/VERIFIER_PRINZIPIEN.md` 1b | |
 | 133 | **E9 im Deploy:** Nach der Nachkontrolle prüft ein eigener Schritt von `deploy-c1.yml` auf C1, dass jeder Name in `VERTRAUTER_PROXY` (ohne Variable `aequitas-caddy`) im Container des Knotens auflösbar ist (`getent hosts`). Sonst endet der Lauf rot, ohne Rücknahme (ein fehlender Name hängt nicht an der Version), mit der Abhilfe aus E9. Dazu darf der Knoten in seinem Log seit dem Start zuletzt nicht „eigener Proxy nicht aufloesbar“ melden. So prüft jeder Deploy E9 selbst. PR #809 (übernimmt #808; `deploy/proxy-aufloesbar.sh`, Workflow und Tests, kein Kern), der Code geprüft ohne offenen Befund (Kommentare 7658235377, 7658283236, 7658702135 auf #808); sein Merge startet einen Deploy-Lauf, der E9 zum ersten Mal prüft (E20). **Erledigt 12.12.2026:** #809 gemergt (`97b37b3b`), #808 mit Verweis geschlossen. | trägt | E9; Freigabe des Betreibers 12.12. abends („E9 und e11“) | `session_01LRJ6s9W7eAdiibTPtkTASC` (übernommen von `session_01TjisVz2t86yrc1RBBoKeAR`) |
 | 134 | **App (E21, entschieden 12.12.2026):** Die Schlüssel der Inhaberin und der Annahmestelle (`lib/quantenSInhaberin.ts` mit `sicherSpeicher` und den Namen in `GEHEIM`; den Schlüssel der Annahmestelle liest und schreibt `stelleSchluesselHolen` in `lib/quantenSStelle.ts`, der PR ändert beide Dateien) werden ohne Biometrie-Pflicht abgelegt: nur dieses Gerät, nur entsperrt (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`). Vor jedem Lesen fragt die App die Gerätesperre ab (`ensureDeviceAuthentication`, Biometrie oder Code). So übersteht der Schlüssel einen Wechsel der Biometrie, und die Token gehen nicht verloren. Vorhandene Schlüssel mit Pflicht ziehen beim nächsten gelungenen Lesen **unter einen neuen Namen** um (oder einen eigenen `keychainService`). Unter demselben Namen geht es mit expo-secure-store 15.0.8 nicht: Android hält je Name nur einen Eintrag (Ablegen ohne Pflicht überschreibt den alten, `deleteItemAsync` löscht dann den neuen), und iOS löscht mit `deleteItemAsync` die Einträge mit und ohne Pflicht zusammen; auch `sicherSpeicher().schreiben` löscht heute vor dem Ablegen (Nachprüfung von #808, H1). Ablauf: unter dem neuen Namen ohne Pflicht ablegen und nachlesen, erst dann den alten Namen und seinen Merker löschen; scheitert ein Schritt, bleibt der alte Schlüssel lesbar. Gelesen wird zuerst unter dem neuen Namen. Wallet und Tresor behalten die Biometrie-Pflicht, weil die Phrase sie wiederherstellt (Nr. 111). Missbrauchstests: ohne bestätigte Gerätesperre wird nichts gelesen; eine abgebrochene Abfrage liest nicht; ein gescheiterter Umzug verliert keinen Schlüssel; ein Abbruch zwischen dem Ablegen und dem Löschen verliert keinen; das Löschen des alten Namens lässt den neuen Eintrag stehen (beide Plattformen nachgebildet). | Quantengeld | E21; Betreiber 12.12. abends: „Das soll so umgesetzt werden und als Punkt aufgenommen werden“ | `session_011TNNxCYnWp1qozbbU5sCdJ` (App #197, bei der Prüfung) |
-| 135 | **App (aus Nr. 134, niedrig):** Hat das Gerät einen alten Schlüssel der Annahmestelle mit Biometrie-Pflicht schon ungültig gemacht, bevor die App ihn mit Nr. 134 umziehen konnte (Änderung der Biometrie vor dem Update), gibt das Lesen `null`, und `stelleSchluesselHolen` (`lib/quantenSStelle.ts`) legt wie bei der ersten Nutzung still einen neuen an. Token an den alten Schlüssel sind dann ohnehin verloren; die Person erfährt es aber nicht und gibt eine neue Kennung weiter. Erkennbar am Merker `…bio` gleich 1 ohne lesbaren Eintrag (wie Nr. 111). Fix: dann klar melden und erst nach Rückfrage neu anlegen (wie Nr. 111, Teil 2). Der Schlüssel der Inhaberin ist nicht betroffen: `schluesselLesen` wirft dann „kein Schluessel der Inhaberin im Geraet“, und `neuMit` legt nur ohne Zustand an. | Quantengeld | Sitzung `session_011TNNxCYnWp1qozbbU5sCdJ` beim Bau von Nr. 134, 12.12.2026 | `session_011TNNxCYnWp1qozbbU5sCdJ` (lokal fertig, PR nach App #197) |
+| 135 | **App (aus Nr. 134, niedrig):** Hat das Gerät einen alten Schlüssel der Annahmestelle mit Biometrie-Pflicht schon ungültig gemacht, bevor die App ihn mit Nr. 134 umziehen konnte (Änderung der Biometrie vor dem Update), gibt das Lesen `null`, und `stelleSchluesselHolen` (`lib/quantenSStelle.ts`) legt wie bei der ersten Nutzung still einen neuen an. Token an den alten Schlüssel sind dann ohnehin verloren; die Person erfährt es aber nicht und gibt eine neue Kennung weiter. Erkennbar am Merker `…bio` gleich 1 ohne lesbaren Eintrag (wie Nr. 111). Fix: dann klar melden und erst nach Rückfrage neu anlegen (wie Nr. 111, Teil 2). **iOS ungeprüft (Hinweis H1 der Prüfung von App #197, 13.12.):** In expo-secure-store 15.0.8 gibt das Lesen unter iOS nur bei `errSecItemNotFound` `null`, jeder andere Status wirft. Ob ein ungültig gewordener alter Eintrag (`.biometryCurrentSet` nach einer Änderung der Biometrie) `null` gibt oder wirft, ist auf keinem Gerät belegt; der Testersatz bildet `null` nach. Wirft es, bricht `stelleSchluesselHolen` mit einem Fehler ab, statt still einen neuen Schlüssel anzulegen. Das ist sicher, aber die Person kommt dann ohne Löschen nicht mehr zu einer Annahmestelle, und für die Stelle bietet die App kein Löschen an. Der Fix oben hilft dann nicht, denn die Rückfrage erscheint nur, wenn das Lesen `null` gibt. Beim iPhone-Test mit N4 und H1 (Nr. 111) nachsehen. Der Schlüssel der Inhaberin ist nicht betroffen: `schluesselLesen` wirft dann „kein Schluessel der Inhaberin im Geraet“, und `neuMit` legt nur ohne Zustand an. | Quantengeld | Sitzung `session_011TNNxCYnWp1qozbbU5sCdJ` beim Bau von Nr. 134, 12.12.2026 | `session_011TNNxCYnWp1qozbbU5sCdJ` (lokal fertig auf dem Stand von App #197, PR nach dessen Merge) |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
