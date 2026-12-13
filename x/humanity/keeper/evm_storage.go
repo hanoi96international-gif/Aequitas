@@ -4143,13 +4143,30 @@ func (cs *ChainState) nurNachgespieltSQL(nur bool) string {
 // together. Never true without the corresponding account effects also
 // being true.
 func (cs *ChainState) MarkBlockReplayed(ctx context.Context, hash string) error {
+	_, err := cs.kopfAlsNachgespieltMarkieren(ctx, hash)
+	return err
+}
+
+// kopfAlsNachgespieltMarkieren macht dasselbe wie MarkBlockReplayed und
+// meldet dazu, ob das UPDATE eine Zeile getroffen hat, der Kopf also in
+// chain_blocks liegt. Ohne Datenbank gilt er als gefunden. replayTransactions
+// rollt einen Block zurueck, dessen Kopf vor dem Nachspielen gespeichert war
+// und hier fehlt (Block.kopfGespeichert, OFFEN Nr. 141).
+func (cs *ChainState) kopfAlsNachgespieltMarkieren(ctx context.Context, hash string) (bool, error) {
 	if cs.db == nil {
-		return nil
+		return true, nil
 	}
 	cs.ensureReplayedColumn()
 	cs.ensureTxRootColumn()
-	_, err := cs.dbExecCtx(ctx).Exec(`UPDATE chain_blocks SET replayed = true WHERE hash = $1`, hash)
-	return err
+	res, err := cs.dbExecCtx(ctx).Exec(`UPDATE chain_blocks SET replayed = true WHERE hash = $1`, hash)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 // IsBlockReplayedInDB reports whether hash's effects are already durably
@@ -4270,6 +4287,12 @@ func (cs *ChainState) SaveBlockToDB(block *Block, replayed bool) error {
 // Called when AddPeerBlock's replay fails after the header was pre-saved,
 // so a restart never marks an unapplied block as replayed (P0-02).
 //
+// Geloescht wird nur ein Kopf mit replayed = false. Alle Zustellungen
+// desselben Blocks teilen eine Zeile: Hat eine zweite den Block inzwischen
+// nachgespielt und festgeschrieben, bleibt ihr Kopf stehen. Haelt sie die
+// Zeile gerade in ihrer Transaktion (MarkBlockReplayed), wartet das Loeschen
+// darauf und prueft die Bedingung danach am neuen Stand (OFFEN Nr. 141).
+//
 // AddPeerBlock ruft es ohne cs.mu und nachdem das Nachspielen seine
 // Transaktion zurueckgerollt hat. Darum loescht es ueber den Pool (cs.db),
 // nie ueber dbExecCtx, eigenstaendig festgeschrieben: Es haengt nicht von
@@ -4284,7 +4307,9 @@ func (cs *ChainState) DeleteBlockFromDB(hash string) error {
 	}
 	ctx, abbruch := context.WithTimeout(context.Background(), blockLoeschenFrist)
 	defer abbruch()
-	_, err := cs.db.ExecContext(ctx, `DELETE FROM chain_blocks WHERE hash=$1`, hash)
+	// Die Spalte replayed legt SaveBlockToDB an (ensureReplayedColumn), das
+	// vor jedem Loeschen den Kopf gespeichert hat.
+	_, err := cs.db.ExecContext(ctx, `DELETE FROM chain_blocks WHERE hash=$1 AND replayed = false`, hash)
 	return err
 }
 

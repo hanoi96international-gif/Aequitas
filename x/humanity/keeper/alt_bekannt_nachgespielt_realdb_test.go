@@ -39,7 +39,7 @@ func TestAltBekannt_NurNachgespielt_RealDB(t *testing.T) {
 	if !dag.unterSpeicherfenster(b.Height) {
 		t.Fatal("Testblock liegt nicht unter dem Speicherfenster")
 	}
-	t.Cleanup(func() { _ = cs.DeleteBlockFromDB(b.Hash) })
+	kopfWegNachTest(t, cs, b.Hash) // auch nachgespielt (DeleteBlockFromDB laesst den stehen)
 
 	pruefe := func(wann string, wantBekannt, wantInArbeit bool) {
 		t.Helper()
