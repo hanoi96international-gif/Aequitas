@@ -8917,7 +8917,8 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// Buendelschreibvorgang zuvor: der Speicher ist bereits mutiert, also
 	// muss der Block als Ganzes zurueck -- dieselbe Behandlung wie jeder
 	// andere hardFailure, ueber denselben rollbackSnap. Nur in der
-	// Replay-Mauer zaehlt eine Stoerung der eigenen Datenbank nicht
+	// Replay-Mauer zaehlt eine Stoerung der eigenen Datenbank erst ab
+	// replayMauerEigeneSchwelle Stoerungen desselben Blocks
 	// (merkeAbweisungNachFehler, replay_mauer.go).
 	if kontenSammlung.anzahl() > 0 {
 		phMarkSammler := time.Now()
@@ -8974,8 +8975,10 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		// Block ab wie ein Fehler beim Kontenschreiben oben: Mit einem
 		// geratenen Wert zaehlte der Vergleich eine Abweichung, die es nicht
 		// gibt, und der Zaehler kann eine Heilung ausloesen. In der
-		// Replay-Mauer zaehlt der Lesefehler wie dort nur, wenn er keine
-		// Stoerung der eigenen Datenbank ist (merkeAbweisungNachFehler).
+		// Replay-Mauer zaehlt der Lesefehler wie dort sofort, wenn er keine
+		// Stoerung der eigenen Datenbank ist, sonst erst ab
+		// replayMauerEigeneSchwelle Stoerungen desselben Blocks
+		// (merkeAbweisungNachFehler).
 		phMarkRoot := time.Now()
 		ctxTx := withTx(context.Background(), dbTx)
 		lastUBIAt, _, errRoot := dag.state.getConfigValueExistsCtx(ctxTx, "last_ubi_at")

@@ -75,18 +75,22 @@ func heilungMerken(t *testing.T) <-chan string {
 	return geheilt
 }
 
-// Missbrauch (OFFEN Nr. 108): Derselbe Block scheitert immer wieder an einer
-// Stoerung der eigenen Datenbank, und das Netz fuehrt ihn (vom Seed). Er
-// zaehlt nicht in die Mauer, es gibt keine Heilung. Scheitert derselbe Block
-// danach an einem Fehler, der am Block liegen kann, zaehlt er wie bisher, und
-// an der Schwelle heilt der Knoten.
+// Missbrauch (OFFEN Nr. 108): Derselbe Block scheitert wiederholt an einer
+// Stoerung der eigenen Datenbank, und das Netz fuehrt ihn (vom Seed). Unter
+// replayMauerEigeneSchwelle zaehlt er nicht in die Mauer, es gibt keine
+// Heilung. Scheitert derselbe Block danach an einem Fehler, der am Block
+// liegen kann, zaehlt er wie bisher, und an der Schwelle heilt der Knoten.
 func TestReplayMauer_EigeneStoerungHeiltNicht(t *testing.T) {
 	geheilt := heilungMerken(t)
 	dag := newOrphanTestDAG()
 	b := &Block{Hash: "seed-eigene-0123456789", Height: 30, Proposer: "0xe4c11", FromSync: true}
 	eigen := fmt.Errorf("batch save failed: %w", &pq.Error{Code: "57014"})
 
-	for i := 0; i < 3*replayMauerSchwelle; i++ {
+	const unter = replayMauerEigeneSchwelle - 1
+	if unter < 3*replayMauerSchwelle {
+		t.Fatalf("replayMauerEigeneSchwelle %d: unter ihr muessen mehr als %d Stoerungen liegen", replayMauerEigeneSchwelle, 3*replayMauerSchwelle)
+	}
+	for i := 0; i < unter; i++ {
 		dag.merkeAbweisungNachFehler(b, eigen)
 	}
 	select {
@@ -101,8 +105,11 @@ func TestReplayMauer_EigeneStoerungHeiltNicht(t *testing.T) {
 		t.Errorf("folgen = %d nach Stoerungen der eigenen Datenbank, erwartet 0", folgen)
 	}
 	stand := dag.ReplayMauerStand()
-	if stand["eigene"] != int64(3*replayMauerSchwelle) || stand["abweisungen"] != int64(3*replayMauerSchwelle) {
-		t.Errorf("Stand: eigene %v, abweisungen %v; erwartet je %d", stand["eigene"], stand["abweisungen"], 3*replayMauerSchwelle)
+	if stand["eigene"] != int64(unter) || stand["abweisungen"] != int64(unter) {
+		t.Errorf("Stand: eigene %v, abweisungen %v; erwartet je %d", stand["eigene"], stand["abweisungen"], unter)
+	}
+	if stand["eigene_folgen"] != unter || stand["eigene_hoehe"] != int64(30) || stand["folgen"] != 0 {
+		t.Errorf("Stand: eigene_folgen %v, eigene_hoehe %v, folgen %v; erwartet %d, 30, 0", stand["eigene_folgen"], stand["eigene_hoehe"], stand["folgen"], unter)
 	}
 
 	amBlock := fmt.Errorf("batch save failed: %w", &pq.Error{Code: "22003"})
@@ -117,8 +124,130 @@ func TestReplayMauer_EigeneStoerungHeiltNicht(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Block, der am Block-Fehler festsitzt und vom Seed kommt, hat keine Heilung ausgeloest")
 	}
-	if e := dag.ReplayMauerStand()["eigene"]; e != int64(3*replayMauerSchwelle) {
-		t.Errorf("eigene = %v nach Fehlern am Block, erwartet unveraendert %d", e, 3*replayMauerSchwelle)
+	if e := dag.ReplayMauerStand()["eigene"]; e != int64(unter) {
+		t.Errorf("eigene = %v nach Fehlern am Block, erwartet unveraendert %d", e, unter)
+	}
+}
+
+// Missbrauch (B1 der Pruefung von #814): Derselbe Block loest bei jedem
+// Versuch dieselbe Stoerung der eigenen Datenbank aus (etwa 57014 beim
+// Schreiben sehr vieler Konten), und das Netz fuehrt ihn. Ab der
+// replayMauerEigeneSchwelle-ten Stoerung zaehlt jede weitere als Abweisung,
+// und nach replayMauerSchwelle davon heilt der Knoten. Ohne Grenze heilte er
+// nie. Der Stand zeigt das Feststecken an der eigenen Datenbank.
+func TestReplayMauer_EigeneStoerungZaehltAbEigenerSchwelle(t *testing.T) {
+	geheilt := heilungMerken(t)
+	dag := newOrphanTestDAG()
+	b := &Block{Hash: "seed-gross-0123456789", Height: 40, Proposer: "0xe4c11", FromSync: true}
+	eigen := fmt.Errorf("batch save failed: %w", &pq.Error{Code: "57014"})
+
+	for i := 1; i < replayMauerEigeneSchwelle; i++ {
+		dag.merkeAbweisungNachFehler(b, eigen)
+	}
+	if s := dag.ReplayMauerStand(); s["folgen"] != 0 || s["eigene_folgen"] != replayMauerEigeneSchwelle-1 {
+		t.Fatalf("vor der Schwelle: folgen %v, eigene_folgen %v; erwartet 0, %d", s["folgen"], s["eigene_folgen"], replayMauerEigeneSchwelle-1)
+	}
+	for i := 0; i < replayMauerSchwelle-1; i++ {
+		dag.merkeAbweisungNachFehler(b, eigen)
+	}
+	select {
+	case g := <-geheilt:
+		t.Fatalf("Heilung vor der Schwelle der Mauer: %s", g)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if s := dag.ReplayMauerStand(); s["folgen"] != replayMauerSchwelle-1 {
+		t.Fatalf("folgen = %v, erwartet %d", s["folgen"], replayMauerSchwelle-1)
+	}
+	dag.merkeAbweisungNachFehler(b, eigen)
+	select {
+	case g := <-geheilt:
+		if !strings.Contains(g, "#40") {
+			t.Fatalf("falscher Grund: %s", g)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Block, der jedes Mal an derselben Stoerung der eigenen Datenbank scheitert und vom Seed kommt, hat nie eine Heilung ausgeloest")
+	}
+	gesamt := int64(replayMauerEigeneSchwelle + replayMauerSchwelle - 1)
+	s := dag.ReplayMauerStand()
+	if s["abweisungen"] != gesamt || s["eigene"] != gesamt {
+		t.Errorf("abweisungen %v, eigene %v; erwartet je %d (keine doppelte Zaehlung)", s["abweisungen"], s["eigene"], gesamt)
+	}
+}
+
+// Ohne Beleg, dass das Netz den Block fuehrt, heilt auch eine wiederkehrende
+// eigene Stoerung nicht: Der Block bleibt abgewiesen, abgewehrt steigt.
+func TestReplayMauer_EigeneStoerungOhneBelegHeiltNicht(t *testing.T) {
+	geheilt := heilungMerken(t)
+	dag := newOrphanTestDAG()
+	b := &Block{Hash: "fremd-gross-0123456789", Height: 41, Proposer: "0xbad"}
+	eigen := fmt.Errorf("batch save failed: %w", &pq.Error{Code: "53200"})
+	for i := 0; i < replayMauerEigeneSchwelle+replayMauerSchwelle-1; i++ {
+		dag.merkeAbweisungNachFehler(b, eigen)
+	}
+	frist := time.Now().Add(5 * time.Second)
+	for dag.replayMauer.abgewehrt.Load() == 0 && time.Now().Before(frist) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a := dag.replayMauer.abgewehrt.Load(); a != 1 {
+		t.Fatalf("abgewehrt = %d, erwartet 1", a)
+	}
+	select {
+	case g := <-geheilt:
+		t.Fatalf("Heilung ohne Beleg: %s", g)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// Die eigenen Stoerungen zaehlen je Block und seit dem letzten Erfolg:
+// Stoerungen verschiedener Bloecke summieren sich nicht, ein Erfolg setzt
+// zurueck, und die Zaehlung bleibt auf replayMauerMaxBloecke Eintraege
+// begrenzt, ohne einen Block nahe der Schwelle zu verdraengen.
+func TestReplayMauer_EigeneStoerungJeBlockUndBegrenzt(t *testing.T) {
+	heilungMerken(t)
+	dag := newOrphanTestDAG()
+	eigen := fmt.Errorf("x: %w", driver.ErrBadConn)
+	a := &Block{Hash: "a-0123456789", Height: 50, FromSync: true}
+	b := &Block{Hash: "b-0123456789", Height: 51, FromSync: true}
+	for i := 1; i < replayMauerEigeneSchwelle; i++ {
+		dag.merkeAbweisungNachFehler(a, eigen)
+		dag.merkeAbweisungNachFehler(b, eigen)
+	}
+	dag.replayMauer.mu.Lock()
+	n := len(dag.replayMauer.folgen)
+	dag.replayMauer.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("Stoerungen zweier Bloecke haben sich summiert: %d Bloecke in folgen", n)
+	}
+
+	dag.replayMauer.merkeBlockErfolg()
+	if s := dag.ReplayMauerStand(); s["eigene_folgen"] != 0 || s["eigene_hoehe"] != int64(0) {
+		t.Fatalf("nach einem Erfolg: eigene_folgen %v, eigene_hoehe %v; erwartet 0", s["eigene_folgen"], s["eigene_hoehe"])
+	}
+	for i := 1; i < replayMauerEigeneSchwelle; i++ {
+		dag.merkeAbweisungNachFehler(a, eigen)
+	}
+	for i := 0; i < 2*replayMauerMaxBloecke; i++ {
+		dag.merkeAbweisungNachFehler(&Block{Hash: fmt.Sprintf("neu-%04d", i), Height: int64(100 + i)}, eigen)
+	}
+	dag.replayMauer.mu.Lock()
+	n, nahe := len(dag.replayMauer.eigeneFolgen), dag.replayMauer.eigeneFolgen[a.Hash]
+	f := len(dag.replayMauer.folgen)
+	dag.replayMauer.mu.Unlock()
+	if n > replayMauerMaxBloecke {
+		t.Errorf("eigeneFolgen hat %d Eintraege, Grenze %d", n, replayMauerMaxBloecke)
+	}
+	if nahe != replayMauerEigeneSchwelle-1 {
+		t.Errorf("Block nahe der Schwelle verdraengt oder zurueckgesetzt: %d, erwartet %d", nahe, replayMauerEigeneSchwelle-1)
+	}
+	if f != 0 {
+		t.Errorf("folgen hat %d Eintraege nach einzelnen Stoerungen, erwartet 0", f)
+	}
+	dag.merkeAbweisungNachFehler(a, eigen)
+	dag.replayMauer.mu.Lock()
+	fa := dag.replayMauer.folgen[a.Hash]
+	dag.replayMauer.mu.Unlock()
+	if fa != 1 {
+		t.Errorf("die %d. Stoerung des Blocks nahe der Schwelle zaehlt nicht: folgen %d", replayMauerEigeneSchwelle, fa)
 	}
 }
 

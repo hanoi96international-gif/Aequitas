@@ -86,16 +86,31 @@ import (
 // Die Zaehlung wird bei jedem erfolgreichen Nachspielen zurueckgesetzt -- sie
 // misst ausschliesslich das Feststecken.
 //
-// # STOERUNGEN DER EIGENEN DATENBANK ZAEHLEN NICHT
+// # STOERUNGEN DER EIGENEN DATENBANK ZAEHLEN ERST SPAET
 //
 // Scheitert das Nachspielen am Schreiben der gesammelten Konten oder am Lesen
 // der Schluessel der Wurzel, weil die eigene Datenbank gestoert ist
 // (eigeneDBStoerung: Verbindung weg, Platte voll, Frist abgelaufen, ...), war
-// der Block nicht falsch, und eine Heilung hilft nicht: Sie schreibt in
-// dieselbe Datenbank. Solche Abweisungen zaehlen nur in abweisungen und
-// eigeneStoerungen, nie in folgen (merkeAbweisungNachFehler). Fehler, die am
-// Block liegen koennen, zaehlen weiter wie jede andere Abweisung.
+// der Block meist nicht falsch, und eine Heilung hilft gegen eine voruebergehende
+// Stoerung nicht: Sie schreibt in dieselbe Datenbank. Solche Abweisungen
+// zaehlen darum zuerst nur in abweisungen, eigeneStoerungen und eigeneFolgen
+// (je Block seit dem letzten Erfolg), nicht in folgen (merkeAbweisungNachFehler).
+//
+// Manche dieser Stoerungen kann aber derselbe Block bei jedem Versuch gleich
+// ausloesen, etwa eine abgelaufene Frist (57014) beim Schreiben sehr vieler
+// Konten auf einem langsamen Knoten. Ohne Grenze kaeme der Knoten dann nie
+// an ihm vorbei und heilte nie, obwohl die Heilung hier hilft (der Import des
+// Snapshots hebt die Frist auf und setzt hinter dem Block wieder auf). Darum
+// zaehlt ab der replayMauerEigeneSchwelle-ten Stoerung desselben Blocks seit
+// dem letzten Erfolg jede weitere wie eine Abweisung in folgen, mit Schwelle
+// und Beleg wie oben (B1 der Pruefung von #814). Mit der Wartezeit zwischen
+// den Versuchen (replayBackoffFor) sind das mehrere Minuten. Fehler, die am
+// Block liegen koennen, zaehlen immer sofort wie jede andere Abweisung.
 const replayMauerSchwelle = 3
+
+// replayMauerEigeneSchwelle: ab der wievielten Stoerung der eigenen Datenbank
+// beim selben Block (seit dem letzten Erfolg) sie wie eine Abweisung zaehlt.
+const replayMauerEigeneSchwelle = 10
 
 // replayMauerMaxBloecke begrenzt die Zaehlung je Knoten. Ist sie voll, faellt
 // der Eintrag mit der kleinsten Zahl heraus -- ein festsitzender Block, der
@@ -105,9 +120,15 @@ const replayMauerMaxBloecke = 64
 type replayMauer struct {
 	mu     sync.Mutex
 	folgen map[string]int // Block-Hash -> Abweisungen seit dem letzten Erfolg
-	// Fuer die Anzeige: der zuletzt abgewiesene Block.
-	letzteHoehe  int64
-	letzteFolgen int
+	// eigeneFolgen: Block-Hash -> Stoerungen der eigenen Datenbank seit dem
+	// letzten Erfolg (merkeEigeneStoerung), begrenzt wie folgen.
+	eigeneFolgen map[string]int
+	// Fuer die Anzeige: der zuletzt abgewiesene Block, und der zuletzt an
+	// einer Stoerung der eigenen Datenbank gescheiterte.
+	letzteHoehe        int64
+	letzteFolgen       int
+	letzteEigeneHoehe  int64
+	letzteEigeneFolgen int
 	// abgewehrt: Schwelle erreicht, aber ohne Beleg -- keine Heilung. Bleibt
 	// ueber Erfolge hinweg stehen; steigt er, schiebt jemand Bloecke, die
 	// nur dieser Knoten nicht annimmt.
@@ -115,8 +136,25 @@ type replayMauer struct {
 	// abweisungen: alle Abweisungen seit dem Start, nie zurueckgesetzt.
 	abweisungen atomic.Int64
 	// eigeneStoerungen: die Abweisungen darunter, die eine Stoerung der
-	// eigenen Datenbank ausloeste (merkeEigeneStoerung). Nie zurueckgesetzt.
+	// eigenen Datenbank ausloeste (merkeEigeneStoerung), auch die ab
+	// replayMauerEigeneSchwelle mitgezaehlten. Nie zurueckgesetzt.
 	eigeneStoerungen atomic.Int64
+}
+
+// platzFuer haelt z bei hoechstens replayMauerMaxBloecke Eintraegen: Ist hash
+// neu und z voll, faellt der Eintrag mit der kleinsten Zahl heraus (bei
+// gleicher Zahl der kleinste Hash). Der Aufrufer haelt m.mu.
+func platzFuer(z map[string]int, hash string) {
+	if _, bekannt := z[hash]; bekannt || len(z) < replayMauerMaxBloecke {
+		return
+	}
+	kleinster, kleinsteZahl := "", int(^uint(0)>>1)
+	for h, f := range z {
+		if f < kleinsteZahl || (f == kleinsteZahl && h < kleinster) {
+			kleinster, kleinsteZahl = h, f
+		}
+	}
+	delete(z, kleinster)
 }
 
 // merkeBlockAbweisung zaehlt eine Abweisung dieses Blocks und meldet, ob er
@@ -130,27 +168,36 @@ func (m *replayMauer) merkeBlockAbweisung(hash string, hoehe int64) (mauer bool,
 	if m.folgen == nil {
 		m.folgen = make(map[string]int)
 	}
-	if _, bekannt := m.folgen[hash]; !bekannt && len(m.folgen) >= replayMauerMaxBloecke {
-		kleinster, kleinsteZahl := "", int(^uint(0)>>1)
-		for h, f := range m.folgen {
-			if f < kleinsteZahl || (f == kleinsteZahl && h < kleinster) {
-				kleinster, kleinsteZahl = h, f
-			}
-		}
-		delete(m.folgen, kleinster)
-	}
+	platzFuer(m.folgen, hash)
 	m.folgen[hash]++
 	folgen = m.folgen[hash]
 	m.letzteHoehe, m.letzteFolgen = hoehe, folgen
 	return folgen >= replayMauerSchwelle, folgen
 }
 
-// merkeEigeneStoerung zaehlt eine Abweisung wegen einer Stoerung der eigenen
-// Datenbank (eigeneDBStoerung) in abweisungen und eigeneStoerungen, nicht in
-// folgen: Sie fuehrt nie zur Schwelle und loescht keine Zaehlung.
-func (m *replayMauer) merkeEigeneStoerung() {
-	m.abweisungen.Add(1)
+// merkeEigeneStoerung zaehlt eine Abweisung dieses Blocks wegen einer
+// Stoerung der eigenen Datenbank (eigeneDBStoerung) in eigeneStoerungen und
+// eigeneFolgen und gibt deren Stand fuer diesen Block zurueck. Unter
+// replayMauerEigeneSchwelle zaehlt sie auch in abweisungen, nicht in folgen,
+// und loescht keine Zaehlung (zaehlt = false). Ab der Schwelle gibt sie
+// zaehlt = true; der Aufrufer zaehlt die Abweisung dann mit
+// merkeBlockAbweisung (auch in abweisungen).
+func (m *replayMauer) merkeEigeneStoerung(hash string, hoehe int64) (zaehlt bool, eigene int) {
 	m.eigeneStoerungen.Add(1)
+	m.mu.Lock()
+	if m.eigeneFolgen == nil {
+		m.eigeneFolgen = make(map[string]int)
+	}
+	platzFuer(m.eigeneFolgen, hash)
+	m.eigeneFolgen[hash]++
+	eigene = m.eigeneFolgen[hash]
+	m.letzteEigeneHoehe, m.letzteEigeneFolgen = hoehe, eigene
+	m.mu.Unlock()
+	if eigene >= replayMauerEigeneSchwelle {
+		return true, eigene
+	}
+	m.abweisungen.Add(1)
+	return false, eigene
 }
 
 // eigeneDBStoerung meldet, ob err eine Stoerung der eigenen Datenbank ist, die
@@ -199,14 +246,19 @@ func eigeneDBStoerung(err error) bool {
 // merkeAbweisungNachFehler zaehlt einen Block, den beim Nachspielen ein Fehler
 // beim Schreiben der gesammelten Konten oder beim Lesen der Schluessel der
 // Wurzel abwies. Eine Stoerung der eigenen Datenbank (eigeneDBStoerung) zaehlt
-// nicht in die Mauer (merkeEigeneStoerung); jeder andere Fehler zaehlt wie jede
-// andere Abweisung (merkeBlockAbweisung, an der Schwelle loeseHeilungAus). Der
-// Aufrufer haelt die globale Zustandssperre; hier passiert nichts Schweres.
+// erst ab der replayMauerEigeneSchwelle-ten beim selben Block seit dem letzten
+// Erfolg in die Mauer (merkeEigeneStoerung); jeder andere Fehler zaehlt sofort
+// wie jede andere Abweisung (merkeBlockAbweisung, an der Schwelle
+// loeseHeilungAus). Der Aufrufer haelt die globale Zustandssperre; hier
+// passiert nichts Schweres.
 func (dag *BlockDAG) merkeAbweisungNachFehler(block *Block, err error) {
 	if eigeneDBStoerung(err) {
-		dag.replayMauer.merkeEigeneStoerung()
-		fmt.Printf("[REPLAY] Block #%d: Stoerung der eigenen Datenbank -- zaehlt nicht in die Replay-Mauer\n", block.Height)
-		return
+		zaehlt, eigene := dag.replayMauer.merkeEigeneStoerung(block.Hash, block.Height)
+		if !zaehlt {
+			fmt.Printf("[REPLAY] Block #%d: Stoerung der eigenen Datenbank (%d von %d) -- zaehlt noch nicht in die Replay-Mauer\n", block.Height, eigene, replayMauerEigeneSchwelle)
+			return
+		}
+		fmt.Printf("[REPLAY] Block #%d: %d. Stoerung der eigenen Datenbank bei diesem Block seit dem letzten Erfolg -- zaehlt als Abweisung\n", block.Height, eigene)
 	}
 	if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
 		dag.loeseHeilungAus(block, folgen)
@@ -220,19 +272,24 @@ func (m *replayMauer) merkeBlockErfolg() {
 		m.folgen = nil
 		m.letzteHoehe, m.letzteFolgen = 0, 0
 	}
+	if len(m.eigeneFolgen) != 0 || m.letzteEigeneFolgen != 0 {
+		m.eigeneFolgen = nil
+		m.letzteEigeneHoehe, m.letzteEigeneFolgen = 0, 0
+	}
 	m.mu.Unlock()
 }
 
 // ReplayMauerStand zeigt den Zaehler in /api/health/combined.
 func (dag *BlockDAG) ReplayMauerStand() map[string]interface{} {
-	var h, abgewehrt, abweisungen, eigene int64
-	var f, n int
+	var h, eh, abgewehrt, abweisungen, eigene int64
+	var f, ef, n int
 	if dag != nil {
 		abgewehrt = dag.replayMauer.abgewehrt.Load()
 		abweisungen = dag.replayMauer.abweisungen.Load()
 		eigene = dag.replayMauer.eigeneStoerungen.Load()
 		dag.replayMauer.mu.Lock()
 		h, f, n = dag.replayMauer.letzteHoehe, dag.replayMauer.letzteFolgen, len(dag.replayMauer.folgen)
+		eh, ef = dag.replayMauer.letzteEigeneHoehe, dag.replayMauer.letzteEigeneFolgen
 		dag.replayMauer.mu.Unlock()
 	}
 	return map[string]interface{}{
@@ -243,13 +300,20 @@ func (dag *BlockDAG) ReplayMauerStand() map[string]interface{} {
 		"abgewehrt":   abgewehrt,
 		"abweisungen": abweisungen,
 		"eigene":      eigene,
+		// Der zuletzt an einer Stoerung der eigenen Datenbank gescheiterte
+		// Block und wie oft seit dem letzten Erfolg.
+		"eigene_hoehe":    eh,
+		"eigene_folgen":   ef,
+		"eigene_schwelle": replayMauerEigeneSchwelle,
 		"bedeutung": "Wie oft derselbe Block (hoehe = zuletzt abgewiesener) seit dem letzten Erfolg " +
 			"beim Nachspielen abgewiesen wurde. Ab der Schwelle -- und nur mit Beleg, dass der Block " +
 			"kanonisch ist (vom Seed oder von einem anderen Erzeuger bebaut) -- loest der Knoten die " +
 			"Heilung selbst aus. folgen>0 heisst: er kommt gerade nicht weiter. abgewehrt zaehlt " +
 			"Bloecke an der Schwelle ohne diesen Beleg (keine Heilung) -- steigt er, schiebt ein Erzeuger " +
 			"Bloecke, die das Netz nicht fuehrt. eigene zaehlt Abweisungen wegen einer Stoerung der eigenen " +
-			"Datenbank; sie zaehlen nicht in folgen",
+			"Datenbank. eigene_folgen zaehlt sie fuer den zuletzt so gescheiterten Block (eigene_hoehe) seit " +
+			"dem letzten Erfolg; erst ab eigene_schwelle zaehlt jede weitere auch in folgen. folgen=0 und " +
+			"eigene_folgen>0 heisst: er kommt an der eigenen Datenbank nicht weiter",
 	}
 }
 
