@@ -7,19 +7,40 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // schnellpfadVerbindungFrist: so lange wartet registerHumanConcurrent unter
 // cs.mu.RLock auf eine Verbindung aus dem Pool, und so lange wartet ein Block
 // vor cs.mu.Lock() hoechstens auf dieses Holen. Die Transaktion danach hat
-// keine Frist (siehe registerHumanConcurrent); solange sie laeuft, haelt der
-// Weg cs.mu.RLock, und ein Block wartet auch darauf. Ist der Pool voll, nimmt
+// keine Frist ueber das Ganze (siehe registerHumanConcurrent); jede ihrer
+// Anweisungen wartet hoechstens schnellpfadSperrFrist auf eine Sperre.
+// Solange sie laeuft, haelt der Weg cs.mu.RLock, und ein Block wartet auch
+// darauf. Ist der Pool voll, nimmt
 // der Weg danach nicht teil, ohne etwas geaendert zu haben; der gesperrte Weg
 // (RegisterHumanAtomic) holt seine Verbindung vor cs.mu.Lock(), nach einem
 // Platz mit Frist (atomar_plaetze.go). Eine Sekunde ist ein Takt der
 // Blockproduktion (BLOCK_TIME_VORGABE); eine freie Verbindung kommt sofort,
 // eine neue zur eigenen Datenbank in Millisekunden.
 const schnellpfadVerbindungFrist = time.Second
+
+// schnellpfadSperrFrist: so lange wartet jede Anweisung der Transaktion von
+// registerHumanConcurrent hoechstens auf eine Sperre der Datenbank (SET LOCAL
+// lock_timeout), etwa auf die Zeile einer Adresse oder eines Nullifiers, die
+// eine fremde, offene Transaktion haelt. Sonst begrenzte nur statement_timeout
+// (fuenf Sekunden je Anweisung, NewChainState) dieses Warten unter
+// cs.mu.RLock, je Anweisung neu. Zwei Sekunden wie die anderen Fristen fuer
+// Sperren (checkpointMitSpeichern) und laenger als schnellpfadVerbindungFrist.
+// Der COMMIT wartet auf keine Zeilensperre; die Frist trifft ihn nicht.
+const schnellpfadSperrFrist = 2 * time.Second
+
+// sperreAbgelaufen: err meldet, dass eine Anweisung laenger als lock_timeout
+// auf eine Sperre wartete (SQLSTATE 55P03, lock_not_available).
+func sperreAbgelaufen(err error) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == "55P03"
+}
 
 // registerHumanConcurrent is SCALING_ARCHITECTURE.md Phase 8's first slice:
 // the same shard-locked, non-blocking-lock treatment transferConcurrent
@@ -69,8 +90,11 @@ const schnellpfadVerbindungFrist = time.Second
 //     changed.
 //   - applied=true, err!=nil: the fast path genuinely ran and genuinely
 //     failed (already registered, nullifier reused by a different wallet,
-//     a real DB error before the commit) -- a real error for the caller to
-//     surface. "Already registered" is always errSchonRegistriert, as on
+//     a real DB error before the commit, a lock it waited on longer than
+//     schnellpfadSperrFrist) -- a real error for the caller to surface.
+//     Nothing was changed. Nach einer abgelaufenen Sperre nimmt auch der
+//     gesperrte Weg nicht teil: Er wartete sonst unter cs.mu.Lock() noch
+//     einmal auf dieselbe Sperre. "Already registered" is always errSchonRegistriert, as on
 //     the slow path; callers tell it apart with errors.Is, never by its
 //     text. If the commit itself reports an error, the node restarts
 //     instead (commitOderNeustart); that error comes back only in tests.
@@ -211,6 +235,15 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		w.schliessen()
 	}
 
+	// Jede Anweisung danach wartet hoechstens schnellpfadSperrFrist auf eine
+	// Sperre; laeuft die Frist ab, meldet sie einen Fehler, und der Weg nimmt
+	// alles zurueck (abortWithRollback). SET LOCAL gilt nur in dieser
+	// Transaktion; die Verbindung geht ohne die Frist in den Pool zurueck.
+	if _, err := tx.Exec(fmt.Sprintf(`SET LOCAL lock_timeout = '%dms'`, schnellpfadSperrFrist.Milliseconds())); err != nil {
+		abortWithRollback()
+		return true, fmt.Errorf("could not bound lock waits of concurrent registration: %w", err)
+	}
+
 	// Kaltes Konto: Gibt es seine Zeile? Gelesen in der Transaktion, auf
 	// ihrer Verbindung, unter cs.mu.RLock und der Shard-Sperre: Kein Block
 	// und kein anderer Schnellpfad aendert die Zeile bis zum Commit. Ein
@@ -225,7 +258,9 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	// Schreiber ohne diese Sperren (etwa ein anderer Prozess an derselben
 	// Datenbank) die Zeile seit dem SELECT festgeschrieben, legt es nichts an,
 	// und der gesperrte Weg uebernimmt. Ist dessen Zeile noch nicht
-	// festgeschrieben, wartet das INSERT auf das Ende seiner Transaktion.
+	// festgeschrieben, wartet das INSERT auf das Ende seiner Transaktion,
+	// hoechstens schnellpfadSperrFrist lang; danach ist es ein Fehler, und der
+	// gesperrte Weg uebernimmt nicht.
 	if !existed {
 		var mensch bool
 		err := tx.QueryRow(`SELECT is_human FROM chain_accounts WHERE lower(address) = $1`, address).Scan(&mensch)
@@ -242,6 +277,10 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 		var angelegt int64
 		if err == nil {
 			angelegt, err = res.RowsAffected()
+		}
+		if sperreAbgelaufen(err) {
+			abortWithRollback()
+			return true, fmt.Errorf("address is locked by another transaction: %w", err)
 		}
 		if err != nil || angelegt != 1 {
 			abortWithRollback()
