@@ -62,22 +62,46 @@ var ErrLebensnachweiseOffen = errors.New("Grundeinkommensrunde wartet: angewandt
 // erzeugten Block stehen, die die Pause-Entscheidung der Runde aendern
 // (siehe oben) -- alle, und davon die Lebensnachweise (nur fuer die hilft
 // der Halt). Ohne Datenbank (Tests, Einzelknoten ohne Ausgang) gibt es
-// keinen Ausgang, also nichts Offenes.
+// keinen Ausgang, also nichts Offenes. Der Aufrufer haelt cs.mu; gelesen
+// wird ueber dbExecCtx, in der Transaktion des Vorgangs, wenn es eine gibt.
+// Ohne cs.mu: offenePauseAuftraegeVorLesen.
 func (cs *ChainState) offenePauseAuftraege(ctx context.Context) (alle, nachweise int64, err error) {
 	if cs.db == nil {
 		return 0, 0, nil
 	}
-	if err := cs.dbExecCtx(ctx).QueryRow(
-		`SELECT count(*), count(*) FILTER (WHERE (tx_json::json ->> 'type') = $1)
-		   FROM pending_txs WHERE included_at = 0 AND (
-			(tx_json::json ->> 'type') IN ($1, 'grant_release', 'validator_bindung', 'umzug_ankuendigen', 'umzug_widerruf')
-			OR ((tx_json::json ->> 'type') = 'register_human'
-			    AND lower(tx_json::json ->> 'wallet') IN (SELECT lower(operator_wallet) FROM validator_verlauf)))`,
-		lebensnachweisTxArt).Scan(&alle, &nachweise); err != nil {
+	if err := cs.dbExecCtx(ctx).QueryRow(offenePauseAuftraegeSQL, lebensnachweisTxArt).Scan(&alle, &nachweise); err != nil {
 		return 0, 0, fmt.Errorf("offene Lebensnachweise nicht lesbar: %w", err)
 	}
 	return alle, nachweise, nil
 }
+
+// offenePauseAuftraegeVorLesen: wie offenePauseAuftraege, fuer Aufrufer ohne
+// cs.mu (LebensnachweiseOffenGrund). Es liest nur ueber den Pool (cs.db),
+// nie ueber dbExecCtx, und haengt so nicht von cs.activeTx ab. Warten auf
+// eine Verbindung und Abfrage zusammen hoechstens lebensnachweiseOffenFrist
+// lang (OFFEN Nr. 105); danach ist der Stand nicht lesbar (Fehler).
+func (cs *ChainState) offenePauseAuftraegeVorLesen() (alle, nachweise int64, err error) {
+	if cs.db == nil {
+		return 0, 0, nil
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), lebensnachweiseOffenFrist)
+	defer abbruch()
+	if err := cs.db.QueryRowContext(ctx, offenePauseAuftraegeSQL, lebensnachweisTxArt).Scan(&alle, &nachweise); err != nil {
+		return 0, 0, fmt.Errorf("offene Lebensnachweise nicht lesbar: %w", err)
+	}
+	return alle, nachweise, nil
+}
+
+// lebensnachweiseOffenFrist begrenzt offenePauseAuftraegeVorLesen.
+const lebensnachweiseOffenFrist = 5 * time.Second
+
+// offenePauseAuftraegeSQL: die offenen Auftraege, die die Pause-Entscheidung
+// aendern ($1 = lebensnachweisTxArt) -- alle, und davon die Lebensnachweise.
+const offenePauseAuftraegeSQL = `SELECT count(*), count(*) FILTER (WHERE (tx_json::json ->> 'type') = $1)
+		   FROM pending_txs WHERE included_at = 0 AND (
+			(tx_json::json ->> 'type') IN ($1, 'grant_release', 'validator_bindung', 'umzug_ankuendigen', 'umzug_widerruf')
+			OR ((tx_json::json ->> 'type') = 'register_human'
+			    AND lower(tx_json::json ->> 'wallet') IN (SELECT lower(operator_wallet) FROM validator_verlauf)))`
 
 // lebensnachweisRundeBereitLocked: darf die Runde zur Rundenzeit t ueber
 // Pausen entscheiden? nil = ja. Nicht lesbar = nein (fail-closed: die Runde
@@ -104,15 +128,17 @@ func (cs *ChainState) lebensnachweisRundeBereitLocked(ctx context.Context, t int
 // LebensnachweiseOffenGrund: Vorpruefung in main.go VOR der Tagessperre
 // (TryLockDistribution) -- sonst hielte eine abgebrochene Runde die Sperre
 // fast 24 Stunden, und der Tag fiele aus. Leer = die Runde darf starten.
-// Ohne cs.mu, sonst wie lebensnachweisRundeBereitLocked. nachweiseOffen:
-// unter den offenen Auftraegen sind Lebensnachweise -- nur dann hilft es,
-// ihre Annahme kurz anzuhalten (nie bei einem Lesefehler oder nur
-// Betreiber-Aenderungen; Sicherheitspruefung von a9744132, NIEDRIG-2).
+// Ohne cs.mu, sonst wie lebensnachweisRundeBereitLocked; gelesen wird ueber
+// den Pool, hoechstens lebensnachweiseOffenFrist lang
+// (offenePauseAuftraegeVorLesen). Nicht lesbar = die Runde startet nicht.
+// nachweiseOffen: unter den offenen Auftraegen sind Lebensnachweise -- nur
+// dann hilft es, ihre Annahme kurz anzuhalten (nie bei einem Lesefehler oder
+// nur Betreiber-Aenderungen; Sicherheitspruefung von a9744132, NIEDRIG-2).
 func (cs *ChainState) LebensnachweiseOffenGrund(jetzt int64) (grund string, nachweiseOffen bool) {
 	if (!lebensnachweisAktiv(jetzt) && !umzugAktiv(jetzt)) || cs.db == nil {
 		return "", false
 	}
-	n, nachweise, err := cs.offenePauseAuftraege(context.Background())
+	n, nachweise, err := cs.offenePauseAuftraegeVorLesen()
 	if err != nil {
 		fmt.Printf("[POOLS] %v\n", err)
 		return "offene Lebensnachweise nicht lesbar -- Runde wird wiederholt (Details im Knotenlog)", false

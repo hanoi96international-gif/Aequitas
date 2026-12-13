@@ -4269,21 +4269,28 @@ func (cs *ChainState) SaveBlockToDB(block *Block, replayed bool) error {
 // DeleteBlockFromDB removes a block header from chain_blocks.
 // Called when AddPeerBlock's replay fails after the header was pre-saved,
 // so a restart never marks an unapplied block as replayed (P0-02).
+//
+// AddPeerBlock ruft es ohne cs.mu und nachdem das Nachspielen seine
+// Transaktion zurueckgerollt hat. Darum loescht es ueber den Pool (cs.db),
+// nie ueber dbExecCtx, eigenstaendig festgeschrieben: Es haengt nicht von
+// cs.activeTx ab, das ein anderer Vorgang unter cs.mu gerade halten kann.
+// Warten auf eine Verbindung und Loeschen zusammen hoechstens
+// blockLoeschenFrist lang (OFFEN Nr. 105); danach kommt der Fehler zurueck,
+// und AddPeerBlock versucht es noch zweimal und meldet den Knoten dann als
+// beeintraechtigt.
 func (cs *ChainState) DeleteBlockFromDB(hash string) error {
-	return cs.DeleteBlockFromDBCtx(context.Background(), hash)
-}
-
-// DeleteBlockFromDBCtx ist die ctx-gefuehrte Fassung. Das Loeschen gehoert in
-// dieselbe Transaktion wie das gescheiterte Nachspielen: sonst kann der Kopf
-// verschwinden, waehrend die Zustandsaenderungen bestehen bleiben -- oder
-// umgekehrt.
-func (cs *ChainState) DeleteBlockFromDBCtx(ctx context.Context, hash string) error {
 	if cs.db == nil {
 		return nil
 	}
-	_, err := cs.dbExecCtx(ctx).Exec(`DELETE FROM chain_blocks WHERE hash=$1`, hash)
+	ctx, abbruch := context.WithTimeout(context.Background(), blockLoeschenFrist)
+	defer abbruch()
+	_, err := cs.db.ExecContext(ctx, `DELETE FROM chain_blocks WHERE hash=$1`, hash)
 	return err
 }
+
+// blockLoeschenFrist begrenzt DeleteBlockFromDB: Warten auf eine Verbindung
+// des Pools und das Loeschen zusammen.
+const blockLoeschenFrist = 5 * time.Second
 
 // SaveGHOSTDAGState updates only the GHOSTDAG columns for an existing block.
 // Used by the startup migration and after local GHOSTDAG compute in AddPeerBlock (P1-03).
