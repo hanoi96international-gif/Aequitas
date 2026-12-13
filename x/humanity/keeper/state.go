@@ -7136,12 +7136,20 @@ func (cs *ChainState) savePoolToDBCtx(ctx context.Context) error {
 // (im ctx oder als Besitzerin von cs.activeTx, activeTxCtx), liest es ueber
 // sie und sieht damit, was der Vorgang selbst schon in liquidity_pool
 // geschrieben hat; savePoolToDBCtx schreibt jede Aenderung des Pools sofort
-// in dieselbe Transaktion. Frueher las es immer ueber den Pool (cs.db), also
-// ueber eine andere Verbindung: Die sah nur den festgeschriebenen Stand von
-// vor der Transaktion. Beim Nachspielen eines Blocks mit zwei Vorgaengen am
-// Pool (etwa zwei add_liquidity, oder ein Tausch und danach add_liquidity)
-// setzte der zweite den Pool damit auf den Stand vor dem Block zurueck, und
-// die Wirkung des ersten auf den Pool ging verloren, waehrend seine Konten
+// in dieselbe Transaktion. Dort liest es mit dem ctx des Vorgangs: Ist er
+// abgebrochen oder abgelaufen, kommt der Fehler zurueck, und der Aufrufer
+// rechnet nicht weiter. Eine eigene Frist braucht es dort nicht, denn die
+// Verbindung ist schon gehalten, und ein SELECT wartet nicht auf
+// Zeilensperren. Das Nachspielen eines Blocks ruft die Vorgaenge am Pool mit
+// context.Background() (die Transaktion kommt dabei aus dem ctx oder aus
+// cs.activeTx); fuer es aendert der ctx nichts.
+//
+// Frueher las es immer ueber den Pool (cs.db), also ueber eine andere
+// Verbindung: Die sah nur den festgeschriebenen Stand von vor der
+// Transaktion. Beim Nachspielen eines Blocks mit zwei Vorgaengen am Pool
+// (etwa zwei add_liquidity, oder ein Tausch und danach add_liquidity) setzte
+// der zweite den Pool damit auf den Stand vor dem Block zurueck, und die
+// Wirkung des ersten auf den Pool ging verloren, waehrend seine Konten
 // belastet blieben (OFFEN Nr. 143). Der annehmende Knoten schreibt jeden
 // Vorgang in einer eigenen Transaktion fest und war nicht betroffen.
 //
@@ -7171,7 +7179,7 @@ func (cs *ChainState) reloadPoolFromDBCtx(ctx context.Context) error {
 	}
 	var zeile *sql.Row
 	if tx != nil {
-		zeile = tx.QueryRow(poolLesenSQL)
+		zeile = tx.QueryRowContext(ctx, poolLesenSQL)
 	} else {
 		fristCtx, abbruch := context.WithTimeout(ctx, poolLeseFrist)
 		defer abbruch()

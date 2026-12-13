@@ -241,6 +241,51 @@ func TestReloadPoolFromDBCtx_GescheiterteTransaktionMeldetFehler_RealDB(t *testi
 	}
 }
 
+// MISSBRAUCH (fail-closed, H1 der Pruefung von #823): Ist der ctx des
+// Vorgangs abgebrochen, liest reloadPoolFromDBCtx auch in der Transaktion
+// nicht, sondern gibt context.Canceled zurueck; der Speicher bleibt, wie er
+// ist, und die Einzahlung bricht ab. Die Transaktion selbst bleibt dabei
+// brauchbar: Mit einem ctx, der nicht abgebrochen ist, liest es danach ihren
+// Stand.
+func TestReloadPoolFromDBCtx_AbbruchImCtxInDerTransaktion_RealDB(t *testing.T) {
+	cs, k := poolTestKnoten(t, "unused-pool-tx-abbruch-test.json")
+	tx, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE liquidity_pool SET reserve_aeq = 777, reserve_tusd = 888, total_lp_shares = 999 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	abgebrochen, abbrechen := context.WithCancel(context.Background())
+	abbrechen()
+	ctx := withTx(abgebrochen, tx)
+	unterSperre := func(f func()) {
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		f()
+	}
+	unterSperre(func() {
+		if err := cs.reloadPoolFromDBCtx(ctx); !errors.Is(err, context.Canceled) {
+			t.Errorf("Lesen mit abgebrochenem ctx: Fehler %v, erwartet context.Canceled", err)
+		}
+		if err := cs.addLiquidityDeltaLocked(ctx, k[0], 10, 10, 10, 0, time.Now().Unix()); err == nil {
+			t.Error("Einzahlung mit abgebrochenem ctx ohne Fehler")
+		}
+	})
+	if p := poolImSpeicher(cs); p != (poolStand{1000, 1000, 1000}) {
+		t.Fatalf("Pool im Speicher %+v: veraendert trotz abgebrochenem ctx", p)
+	}
+	unterSperre(func() {
+		if err := cs.reloadPoolFromDBCtx(withTx(context.Background(), tx)); err != nil {
+			t.Errorf("Transaktion nach dem Abbruch nicht mehr lesbar: %v", err)
+		}
+	})
+	if p := poolImSpeicher(cs); p != (poolStand{777, 888, 999}) {
+		t.Fatalf("Pool im Speicher %+v: nicht der Stand der Transaktion", p)
+	}
+}
+
 // MISSBRAUCH: Eine Goroutine haelt eine offene Transaktion in cs.activeTx,
 // eine andere liest den Pool ohne Transaktion im ctx. Sie bekommt
 // errFremdeTransaktion und liest weder ueber die fremde Transaktion noch ueber
