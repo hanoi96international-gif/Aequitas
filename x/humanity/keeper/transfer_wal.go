@@ -1236,10 +1236,13 @@ func (cs *ChainState) flushWALBatch(batch []walFlushItem) error {
 	// Verschoben wird nur Arbeit, die mit Konten nichts zu tun hat, und sie
 	// bleibt in derselben Transaktion -- ein Ruecklauf macht sie mit
 	// rueckgaengig.
-	tx, err := cs.db.Begin()
+	// Hoechstens walFlushVerbindungFrist auf eine Verbindung warten, denn
+	// cs.mu.RLock ist schon gehalten (OFFEN Nr. 105, Teil 3).
+	tx, fertig, err := cs.transaktionMitVerbindungsfrist(walFlushVerbindungFrist)
 	if err != nil {
 		return fmt.Errorf("could not begin WAL flush transaction: %w", err)
 	}
+	defer fertig()
 	dbStart = time.Now()
 	phMark = dbStart
 	ctx := withTx(context.Background(), tx)
