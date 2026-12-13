@@ -94,16 +94,16 @@ func TestLebensnachweisRunde_SperreFreigeben_RealDB(t *testing.T) {
 	if !cs.useDB {
 		t.Fatal("erwartet eine echte PostgreSQL-Verbindung")
 	}
-	if !cs.TryLockDistribution() {
+	if !sperreVersuchen(t, cs) {
 		t.Fatal("Sperre nicht erhalten")
 	}
-	if cs.TryLockDistribution() {
+	if sperreVersuchen(t, cs) {
 		t.Fatal("Sperre doppelt erhalten")
 	}
 	if err := cs.VerteilungsSperreLoesen(); err != nil {
 		t.Fatal(err)
 	}
-	if !cs.TryLockDistribution() {
+	if !sperreVersuchen(t, cs) {
 		t.Fatal("nach dem Freigeben keine Sperre -- der Tag fiele aus")
 	}
 }
@@ -121,7 +121,7 @@ func TestLebensnachweisRunde_NurEigeneSperreFrei_RealDB(t *testing.T) {
 	if err := cs.VerteilungsSperreLoesen(); err == nil {
 		t.Fatal("ohne eigene Sperre freigegeben")
 	}
-	if !cs.TryLockDistribution() {
+	if !sperreVersuchen(t, cs) {
 		t.Fatal("Sperre nicht erhalten")
 	}
 	// Ein anderer Knoten derselben Datenbank nimmt die Sperre neu.
@@ -138,7 +138,7 @@ func TestLebensnachweisRunde_NurEigeneSperreFrei_RealDB(t *testing.T) {
 	if wert != "9999999999" {
 		t.Fatalf("fremde Sperre veraendert: %q", wert)
 	}
-	if cs.TryLockDistribution() {
+	if sperreVersuchen(t, cs) {
 		t.Fatal("Sperre trotz fremder Sperre erhalten")
 	}
 }

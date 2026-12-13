@@ -120,7 +120,7 @@ func TestVerteilungZeitplan_LeererTopf_RealDB(t *testing.T) {
 	if !wirtschaftAktiv(runde.Unix()) {
 		t.Fatal("Voraussetzung: Umlaufsicherung aktiv, die Marke wird auch ohne Auszahlung geschrieben")
 	}
-	if !cs.TryLockDistribution() {
+	if !sperreVersuchen(t, cs) {
 		t.Fatal("die erste Sperre muss gelingen")
 	}
 	if err := cs.setConfigValueDB("distribution_lock_at", fmt.Sprint(runde.Unix())); err != nil {
@@ -130,10 +130,10 @@ func TestVerteilungZeitplan_LeererTopf_RealDB(t *testing.T) {
 		t.Fatalf("RunDailyDistributionAtomic: %v", err)
 	}
 
-	if got := cs.GetLastUBIAt(); got != letzteAuszahlung {
+	if got := auszahlungZuletzt(t, cs); got != letzteAuszahlung {
 		t.Fatalf("last_ubi_at = %d, want unveraendert %d (leerer Topf zahlt nichts)", got, letzteAuszahlung)
 	}
-	if got := cs.LetzteVerteilungsrunde(); got != runde.Unix() {
+	if got := rundeZuletzt(t, cs); got != runde.Unix() {
 		t.Fatalf("LetzteVerteilungsrunde = %d, want %d (die Rundenmarke)", got, runde.Unix())
 	}
 	if got := LetztesUBIErgebnis(); got != ubiErgebnisTopfLeer {
@@ -147,17 +147,17 @@ func TestVerteilungZeitplan_LeererTopf_RealDB(t *testing.T) {
 	jetzt := time.Date(2026, 10, 16, 20, 0, 0, 0, loc)
 	// Gegenprobe: mit last_ubi_at als "letzte Runde" (vorher) bleibt der
 	// Termin ewig offen -- das war der 15-Minuten-Takt.
-	if !VerteilungHeuteOffen(cs.GetLastUBIAt(), jetzt.Add(30*24*time.Hour), loc) {
+	if !VerteilungHeuteOffen(auszahlungZuletzt(t, cs), jetzt.Add(30*24*time.Hour), loc) {
 		t.Fatal("Gegenprobe: last_ubi_at haelt jeden Termin offen")
 	}
-	if VerteilungBaldNachholen(cs.LetzteVerteilungsrunde(), cs.VerteilungsSperreAb(), jetzt, loc) {
+	if VerteilungBaldNachholen(rundeZuletzt(t, cs), sperreSeit(t, cs), jetzt, loc) {
 		t.Fatal("13:40-Runde: um 20:00 nicht im 15-Minuten-Takt nachholen, sondern morgen 20:00")
 	}
 	// Die Sperre selbst bleibt die einzige Pruefung und ist unveraendert.
 	if err := cs.setConfigValueDB("distribution_lock_at", fmt.Sprint(time.Now().Unix())); err != nil {
 		t.Fatal(err)
 	}
-	if cs.TryLockDistribution() {
+	if sperreVersuchen(t, cs) {
 		t.Fatal("eine frische Sperre muss jede weitere Runde abweisen")
 	}
 
@@ -165,7 +165,7 @@ func TestVerteilungZeitplan_LeererTopf_RealDB(t *testing.T) {
 	if err := cs.setConfigValueDB("last_distribution_round_at", "kaputt"); err != nil {
 		t.Fatal(err)
 	}
-	if got := cs.LetzteVerteilungsrunde(); got != letzteAuszahlung {
+	if got := rundeZuletzt(t, cs); got != letzteAuszahlung {
 		t.Fatalf("kaputte Marke: LetzteVerteilungsrunde = %d, want last_ubi_at %d", got, letzteAuszahlung)
 	}
 }
