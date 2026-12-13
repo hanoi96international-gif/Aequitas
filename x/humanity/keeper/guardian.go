@@ -234,12 +234,15 @@ func (cs *ChainState) checkAndMoveToEscrowLocked(ctx context.Context) ([]Distrib
 	// addLiquidityDeltaLocked, removeLiquidityDeltaLocked) reloads cs.pool
 	// from the DB before computing AMM math, specifically to avoid the
 	// stale-in-memory-pool class of bug the P2-7 audit fixed for swaps (see
-	// reloadPoolFromDB's own comment). liquidateLPSharesForEscrowLocked/
+	// reloadPoolFromDBCtx's own comment). liquidateLPSharesForEscrowLocked/
 	// convertTUsdForEscrowLocked below use cs.pool directly the same way
 	// those do, but this loop never reloaded it first — the one pool-mutating
 	// path in the codebase that didn't. Harmless if cs.pool was already
-	// current, closes the gap if it wasn't.
-	cs.reloadPoolFromDB()
+	// current, closes the gap if it wasn't. Ist der Pool nicht lesbar, faellt
+	// die ganze Runde (Fehler an den Aufrufer).
+	if err := cs.reloadPoolFromDBCtx(ctx); err != nil {
+		return nil, fmt.Errorf("escrow: %w", err)
+	}
 	threshold := time.Now().Unix() - inactivityEscrowSeconds
 	now := time.Now().Unix()
 
