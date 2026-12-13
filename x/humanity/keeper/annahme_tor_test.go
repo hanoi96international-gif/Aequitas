@@ -104,7 +104,7 @@ func TestAnnahmeTor_VerbrenntKeineNonce_RealDB(t *testing.T) {
 	cs.SetzeNurLesend(true)
 
 	wallet := distTestAddr(950)
-	vorher := cs.LoadNonce(wallet)
+	vorher := nonceGelesen(t, cs, wallet)
 
 	_, _, err := cs.TransferAtomic(wallet, distTestAddr(951), 1,
 		Transaction{Type: "transfer", Wallet: wallet, To: distTestAddr(951), Amount: 1, TxHash: "0xnonce-tor"})
@@ -112,7 +112,7 @@ func TestAnnahmeTor_VerbrenntKeineNonce_RealDB(t *testing.T) {
 		t.Fatal("ein nur lesender Knoten hat angenommen")
 	}
 
-	if nachher := cs.LoadNonce(wallet); nachher != vorher {
+	if nachher := nonceGelesen(t, cs, wallet); nachher != vorher {
 		t.Fatalf("die Nonce ist von %d auf %d gewandert -- die Wallet bekaeme fortan eine Nonce, "+
 			"die der annehmende Knoten als \"nonce too high\" abweist, und zwar dauerhaft",
 			vorher, nachher)

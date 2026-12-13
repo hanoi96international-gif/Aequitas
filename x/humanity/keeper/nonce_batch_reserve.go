@@ -55,11 +55,22 @@ import (
 // second sender — is left to the per-item path untouched, and answers exactly
 // what it answers today.
 
+// nonceVorlaufFrist begrenzt den Vorlauf eines Buendels: Er liest und
+// reserviert die Absender nacheinander und beginnt nach dieser Frist keinen
+// weiteren (nachVorlaufFrist). Ein Absender, den er noch beginnt, braucht
+// hoechstens nonceDBFrist und kontoAnsichtFrist zum Lesen und nonceDBFrist zum
+// Reservieren; der ganze Vorlauf dauert also hoechstens etwa 14 s, wie viele
+// Absender das Buendel auch traegt (OFFEN Nr. 104). Vorher waren es bis zu
+// 5 s je Absender mit mindestens zwei Posten, bei 50 Absendern etwa 250 s.
+const nonceVorlaufFrist = kontoAnsichtFrist
+
 // preReserveBatchNonces reserves each sender's consecutive nonce run in one
 // database round trip, and marks the items it covered so sendRawTransaction
 // skips its own reservation for them. Kann es die Untergrenze eines Absenders
 // nicht lesen, markiert es dessen Posten als unbekannt
 // (untergrenzeUnbekannt): Sie antworten wiederholbar, ohne erneut zu lesen.
+// Nach nonceVorlaufFrist liest und reserviert es fuer keinen weiteren
+// Absender (nachVorlaufFrist).
 //
 // Called from handleRPC's batch path after the parallel decode, so tx and
 // sender are already available for every item.
@@ -118,6 +129,7 @@ func (s *EVMRPCServer) preReserveBatchNonces(precomputed []*precomputedSendTx, p
 		bySender[p.sender] = append(bySender[p.sender], p)
 	}
 
+	bis := time.Now().Add(nonceVorlaufFrist)
 	for _, sender := range order {
 		items := bySender[sender]
 		if len(items) < 2 {
@@ -125,41 +137,61 @@ func (s *EVMRPCServer) preReserveBatchNonces(precomputed []*precomputedSendTx, p
 			// it is the same one round trip either way.
 			continue
 		}
+		if time.Now().After(bis) {
+			s.nachVorlaufFrist(sender, items)
+			continue
+		}
 		s.reserveOneSenderRun(sender, items)
+	}
+}
+
+// nachVorlaufFrist: Fuer einen Absender, den der Vorlauf erst nach
+// nonceVorlaufFrist erreicht, liest und reserviert er nichts mehr. Kennt die
+// Shard den Absender nicht, antworten dessen Posten wiederholbar
+// (untergrenzeUnbekannt), wie bei einer unlesbaren Untergrenze: Sonst laese
+// jeder Posten sie selbst, nacheinander. Kennt sie ihn, bleiben die Posten
+// unmarkiert und gehen den Weg je Posten, der dann nichts liest.
+func (s *EVMRPCServer) nachVorlaufFrist(sender string, items []*precomputedSendTx) {
+	lock := s.nonceShardFor(sender)
+	lock.mu.Lock()
+	bekannt := lock.nonces[sender] != 0
+	lock.mu.Unlock()
+	if bekannt {
+		return
+	}
+	for _, p := range items {
+		p.untergrenzeUnbekannt = true
 	}
 }
 
 // reserveOneSenderRun reserves the longest run of consecutive nonces starting
 // at this sender's stored nonce, in one compare-and-swap.
 //
-// The shard lock is held across the load, the check and the reservation, for
-// the same reason the per-item path holds it: releasing between reading the
-// stored nonce and swapping it is the TOCTOU race that once let two goroutines
-// both reserve the same nonce (see sendRawTransaction's own P0-AUDIT note).
+// The shard lock is held across the check and the reservation, for the same
+// reason the per-item path holds it: releasing between reading the shard's
+// nonce and swapping it is the TOCTOU race that once let two goroutines both
+// reserve the same nonce (see reserveNoncePerItem's own P0-AUDIT note). Die
+// Untergrenze beim ersten Kontakt liest der Lauf vorher, ohne die Sperre
+// (untergrenzeVorLesen, OFFEN Nr. 104), und hebt die Shard unter der Sperre
+// nur an.
 func (s *EVMRPCServer) reserveOneSenderRun(sender string, items []*precomputedSendTx) {
 	start := time.Now()
 
 	lock := s.nonceShardFor(sender)
+	gelesen, ok := s.untergrenzeVorLesen(lock, sender)
+	if !ok {
+		// Untergrenze unbekannt: nichts in die Shard und nichts
+		// reservieren. Jeder Posten dieses Absenders antwortet an der Stelle
+		// seiner Reservierung wiederholbar (untergrenzeUnbekannt), ohne noch
+		// einmal zu lesen.
+		for _, p := range items {
+			p.untergrenzeUnbekannt = true
+		}
+		return
+	}
 	lock.mu.Lock()
 	defer lock.mu.Unlock()
-
-	if lock.nonces[sender] == 0 {
-		n, err := s.state.gespeicherteNonce(sender)
-		if err != nil {
-			// Untergrenze unbekannt: nichts in die Shard und nichts
-			// reservieren. Jeder Posten dieses Absenders antwortet an der
-			// Stelle seiner Reservierung wiederholbar (untergrenzeUnbekannt),
-			// ohne noch einmal bis zu kontoAnsichtFrist unter der
-			// Shard-Sperre zu lesen.
-			for _, p := range items {
-				p.untergrenzeUnbekannt = true
-			}
-			return
-		}
-		if n > 0 {
-			lock.nonces[sender] = n
-		}
-	}
+	uebernimmUntergrenze(lock, sender, gelesen)
 	stored := lock.nonces[sender]
 
 	// How far does the run reach? Stop at the first item that is not exactly
@@ -177,6 +209,7 @@ func (s *EVMRPCServer) reserveOneSenderRun(sender string, items []*precomputedSe
 	}
 
 	next := stored + uint64(run)
+	// Unter der Sperre, hoechstens nonceDBFrist (ReserveNonce).
 	reserved, err := s.state.ReserveNonce(sender, stored, next)
 	if err != nil || !reserved {
 		// Leave every item unmarked. The per-item path then runs exactly as

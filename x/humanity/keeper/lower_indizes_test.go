@@ -71,7 +71,7 @@ func TestLowerIndizes_AbfragenBenutzenIndex_RealDB(t *testing.T) {
 	// Und dasselbe Ergebnis wie vorher: gemischt geschriebene Adresse findet
 	// die klein gespeicherte Zeile.
 	addr := "0x00000000000000000000000000000000000000ff"
-	if got := cs.LoadNonce(strings.ToUpper(addr[:2]) + strings.ToUpper(addr[2:])); got != 255 {
+	if got := nonceGelesen(t, cs, strings.ToUpper(addr[:2])+strings.ToUpper(addr[2:])); got != 255 {
 		t.Fatalf("LoadNonce = %d, erwartet 255", got)
 	}
 }

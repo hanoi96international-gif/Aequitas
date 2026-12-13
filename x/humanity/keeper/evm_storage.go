@@ -137,18 +137,26 @@ func (cs *ChainState) SaveNonce(address string, nonce uint64) error {
 
 // ReserveNonce atomically advances address from expected to next.
 // It returns false when another process/node already reserved the same nonce.
+//
+// Der Aufrufer haelt die Sperre der Nonce-Shard des Absenders (der
+// Compare-and-swap und das Fortschreiben der Shard gehoeren zusammen). Darum
+// dauert alles hier zusammen hoechstens nonceDBFrist: der offene Nachtrag,
+// das Anlegen der Zeile und das Warten auf den Sammler mit seinem Befehl.
+// Danach kommt ein Fehler, und die Shard bleibt, wie sie war.
 func (cs *ChainState) ReserveNonce(address string, expected, next uint64) (bool, error) {
 	if cs.db == nil {
 		return true, nil
 	}
 	address = strings.ToLower(address)
+	ctx, abbruch := context.WithTimeout(context.Background(), nonceDBFrist)
+	defer abbruch()
 	// Offenen Nachtrag dieser Adresse zuerst schreiben -- sonst vergliche der
 	// Compare-and-swap gegen einen veralteten Wert (nonce_nachtrag.go).
-	if err := cs.nonceNachtragJetzt(address); err != nil {
+	if err := cs.nonceNachtragJetzt(ctx, address); err != nil {
 		return false, err
 	}
 	if expected == 0 {
-		res, err := cs.db.Exec(
+		res, err := cs.db.ExecContext(ctx,
 			`INSERT INTO evm_nonces (address, nonce) VALUES ($1, $2)
  ON CONFLICT (address) DO NOTHING`,
 			address, next,
@@ -164,17 +172,30 @@ func (cs *ChainState) ReserveNonce(address string, expected, next uint64) (bool,
 	// Postgres in one statement instead of one round trip each. It was 23.9% of
 	// the CPU profile under load — see nonce_batch.go for the measurements and
 	// for why a batch can never contain the same address twice.
-	return cs.reserveNonceBatched(address, expected, next)
+	return cs.reserveNonceBatched(ctx, address, expected, next)
 }
 
-func (cs *ChainState) LoadNonce(address string) uint64 {
+// LoadNonce: der Wert in evm_nonces fuer address, 0 ohne Zeile. Warten auf
+// eine Verbindung und Abfrage zusammen hoechstens nonceDBFrist. Ein
+// Lesefehler (auch die abgelaufene Frist) kommt als Fehler, nicht als 0: Eine
+// 0 hiesse "noch keine Transaktion" und gaebe einer Wallet eine verbrauchte
+// Nonce.
+func (cs *ChainState) LoadNonce(address string) (uint64, error) {
 	if cs.db == nil {
-		return 0
+		return 0, nil
 	}
 	address = strings.ToLower(address)
+	ctx, abbruch := context.WithTimeout(context.Background(), nonceDBFrist)
+	defer abbruch()
 	var nonce uint64
-	cs.db.QueryRow(`SELECT nonce FROM evm_nonces WHERE lower(address) = $1`, address).Scan(&nonce)
-	return nonce
+	err := cs.db.QueryRowContext(ctx, `SELECT nonce FROM evm_nonces WHERE lower(address) = $1`, address).Scan(&nonce)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("evm_nonces lesen: %w", err)
+	}
+	return nonce, nil
 }
 
 // ─── CONTRACT STORAGE SLOTS ───────────────────────────────────────────────────

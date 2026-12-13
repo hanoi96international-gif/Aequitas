@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"os"
@@ -118,13 +119,13 @@ func TestNonceNachtrag_SynchronNachSchnell_RealDB(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("synchroner Compare-and-swap nach Nachtrag: ok=%v err=%v", ok, err)
 	}
-	if got := cs.LoadNonce(addr); got != 4 {
+	if got := nonceGelesen(t, cs, addr); got != 4 {
 		t.Fatalf("evm_nonces %d statt 4", got)
 	}
 	// Nachtrag schreibt nur steigend.
 	cs.merkeNonceNachtrag(addr, 2)
-	cs.schreibeNonceNachtraege()
-	if got := cs.LoadNonce(addr); got != 4 {
+	cs.schreibeNonceNachtraege(context.Background())
+	if got := nonceGelesen(t, cs, addr); got != 4 {
 		t.Fatalf("Nachtrag hat evm_nonces gesenkt: %d", got)
 	}
 	// Kette vorn (verlorener Nachtrag): gespeicherteNonce nimmt sie und zieht nach.

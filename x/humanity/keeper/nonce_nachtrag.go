@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -54,6 +55,14 @@ import (
 
 const nonceNachtragTakt = 50 * time.Millisecond
 
+// nonceDBFrist begrenzt jeden Zugriff auf evm_nonces: das Warten auf eine
+// Verbindung aus dem Pool und den Befehl zusammen (LoadNonce, ReserveNonce mit
+// Nachtrag und Sammler, der Nachtrag im Hintergrund). Ein Teil davon laeuft
+// unter der Sperre einer Nonce-Shard, die sich ein Absender mit allen anderen
+// Absendern derselben Shard teilt; ohne Frist band ein voller Pool dort die
+// Shard ohne Grenze (OFFEN Nr. 104). Der Befehl selbst dauert Millisekunden.
+const nonceDBFrist = 2 * time.Second
+
 var (
 	nonceNachtragGeschrieben atomic.Int64
 	nonceNachtragFehler      atomic.Int64
@@ -98,7 +107,9 @@ func (cs *ChainState) merkeNonceNachtrag(addr string, next uint64) {
 			defer t.Stop()
 			for range t.C {
 				SafeCall("nonceNachtrag", func() {
-					cs.schreibeNonceNachtraege()
+					ctx, abbruch := context.WithTimeout(context.Background(), nonceDBFrist)
+					defer abbruch()
+					cs.schreibeNonceNachtraege(ctx)
 				})
 			}
 		})
@@ -144,7 +155,7 @@ func (cs *ChainState) gibNachtraegeZurueck(m map[string]uint64) {
 	n.mu.Unlock()
 }
 
-func (cs *ChainState) schreibeNonceNachtraegeMap(m map[string]uint64) error {
+func (cs *ChainState) schreibeNonceNachtraegeMap(ctx context.Context, m map[string]uint64) error {
 	if len(m) == 0 || cs.db == nil {
 		return nil
 	}
@@ -154,7 +165,7 @@ func (cs *ChainState) schreibeNonceNachtraegeMap(m map[string]uint64) error {
 		adr = append(adr, a)
 		wert = append(wert, int64(v))
 	}
-	_, err := cs.db.Exec(`INSERT INTO evm_nonces (address, nonce)
+	_, err := cs.db.ExecContext(ctx, `INSERT INTO evm_nonces (address, nonce)
 		SELECT a, n FROM unnest($1::text[], $2::bigint[]) AS v(a, n)
 		ON CONFLICT (address) DO UPDATE SET nonce = EXCLUDED.nonce WHERE evm_nonces.nonce < EXCLUDED.nonce`,
 		pq.Array(adr), pq.Array(wert))
@@ -166,18 +177,18 @@ func (cs *ChainState) schreibeNonceNachtraegeMap(m map[string]uint64) error {
 	return nil
 }
 
-func (cs *ChainState) schreibeNonceNachtraege() {
+func (cs *ChainState) schreibeNonceNachtraege(ctx context.Context) {
 	m := cs.nimmNachtraege("")
-	if err := cs.schreibeNonceNachtraegeMap(m); err != nil {
+	if err := cs.schreibeNonceNachtraegeMap(ctx, m); err != nil {
 		cs.gibNachtraegeZurueck(m)
 	}
 }
 
 // nonceNachtragJetzt: vor einem synchronen Compare-and-swap den offenen
-// Nachtrag dieser Adresse schreiben.
-func (cs *ChainState) nonceNachtragJetzt(addr string) error {
+// Nachtrag dieser Adresse schreiben, innerhalb der Frist von ctx.
+func (cs *ChainState) nonceNachtragJetzt(ctx context.Context, addr string) error {
 	m := cs.nimmNachtraege(addr)
-	if err := cs.schreibeNonceNachtraegeMap(m); err != nil {
+	if err := cs.schreibeNonceNachtraegeMap(ctx, m); err != nil {
 		cs.gibNachtraegeZurueck(m)
 		return err
 	}
@@ -188,11 +199,16 @@ func (cs *ChainState) nonceNachtragJetzt(addr string) error {
 // nach dem Start -- das Maximum aus evm_nonces und NaechsteNonce der Kette.
 // Liegt die Kette vorn (ein Nachtrag ging bei einem Absturz verloren), wird
 // evm_nonces nachgezogen, bevor ein synchroner Compare-and-swap es liest.
-// Ist die Zeile des Kontos nicht zu lesen (naechsteNonceVonGelesen), kommt
-// ein Fehler und keine Zahl: Die Kette ist die Untergrenze, evm_nonces allein
-// kann zu klein sein, und die Nonce-Shard behielte den Wert.
+// Ist evm_nonces (LoadNonce, hoechstens nonceDBFrist) oder die Zeile des
+// Kontos (naechsteNonceVonGelesen, hoechstens kontoAnsichtFrist) nicht zu
+// lesen, kommt ein Fehler und keine Zahl: Beide Werte sind Untergrenzen, und
+// die Nonce-Shard behielte einen zu kleinen Wert. Die Aufrufer lesen ohne die
+// Sperre der Nonce-Shard (untergrenzeVorLesen).
 func (cs *ChainState) gespeicherteNonce(addr string) (uint64, error) {
-	n := cs.LoadNonce(addr)
+	n, err := cs.LoadNonce(addr)
+	if err != nil {
+		return 0, err
+	}
 	kette, err := cs.naechsteNonceVonGelesen(addr)
 	if err != nil {
 		return 0, err
