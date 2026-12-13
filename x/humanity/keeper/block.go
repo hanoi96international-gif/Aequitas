@@ -3773,9 +3773,11 @@ func (dag *BlockDAG) ProduceBlock() *Block {
 		dag.state.IncrementBlockCount(proposer)
 		// setConfigValueDB, not setConfigValue: this goroutine holds neither
 		// cs.mu nor dag.mu, and setConfigValue's precondition (cs.mu held, so
-		// cs.dbExec() safely reads cs.activeTx) does not hold here — see
-		// setConfigValue's own doc comment. Using it unlocked would race on
-		// cs.activeTx against any concurrently-running cs.mu-holding operation.
+		// cs.dbExec() reads cs.activeTx for this very operation) does not
+		// hold here — see setConfigValue's own doc comment. Unlocked,
+		// dbExec() would only fall to the owner check in dbExecCtx: this
+		// goroutine never owns cs.activeTx, so it would get the pool plus a
+		// loud [DB-GUARD] log. setConfigValueDB writes to the pool directly.
 		dag.state.setConfigValueDB("max_block_height", fmt.Sprintf("%d", heightVal))
 	})
 

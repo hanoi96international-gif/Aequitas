@@ -54,14 +54,16 @@ func vorabRegister(cs *ChainState, konto, n string) []Transaction {
 	}
 }
 
-// fensterOeffnen stellt das Fenster zwischen den beiden Schreibstellen von
-// setActiveTx(nil) her: activeTxOwnerGID ist schon 0, cs.activeTx noch die
-// Transaktion des Blocks, schon beendet. Es prueft, dass dbExecCtx dort jeder
-// Goroutine diese Transaktion gibt. Mit AEQUITAS_ACTIVETX_STRICT=1 gaebe es
-// den Pool, und ein Leser ueber dbExecCtx waere ebenso gruen wie einer ueber
-// den Pool; der Test bricht dann ab, statt nichts zu pruefen. Das Fenster
-// schliesst t.Cleanup.
-func fensterOeffnen(t *testing.T, cs *ChainState) {
+// beendeteBlockTransaktion setzt eine schon beendete Transaktion als die des
+// Blocks, mit der Test-Goroutine als Besitzerin. dbExecCtx gibt sie dann
+// jedem Aufruf auf dieser Goroutine, dessen ctx keine Transaktion traegt: so
+// wie ein Leser, der auf der Goroutine des Blocks nach dem Ende der
+// Transaktion ueber dbExecCtx liest. Es prueft, dass dbExecCtx sie dort
+// wirklich gibt. Mit AEQUITAS_ACTIVETX_STRICT=1 gaebe es den Pool, und ein
+// Leser ueber dbExecCtx waere ebenso gruen wie einer ueber den Pool; der Test
+// bricht dann ab, statt nichts zu pruefen. t.Cleanup nimmt die Transaktion
+// wieder weg.
+func beendeteBlockTransaktion(t *testing.T, cs *ChainState) {
 	t.Helper()
 	beendet, err := cs.db.Begin()
 	if err != nil {
@@ -72,7 +74,6 @@ func fensterOeffnen(t *testing.T, cs *ChainState) {
 	}
 	cs.mu.Lock()
 	cs.setActiveTx(beendet)
-	cs.activeTxOwnerGID.Store(0) // die erste Schreibstelle von setActiveTx(nil)
 	cs.mu.Unlock()
 	t.Cleanup(func() {
 		cs.mu.Lock()
@@ -80,22 +81,22 @@ func fensterOeffnen(t *testing.T, cs *ChainState) {
 		cs.mu.Unlock()
 	})
 	if got := cs.dbExecCtx(context.Background()); got != sqlExecutor(beendet) {
-		t.Fatalf("im Fenster gibt dbExecCtx %T statt der beendeten Transaktion (AEQUITAS_ACTIVETX_STRICT=1?): "+
+		t.Fatalf("dbExecCtx gibt %T statt der beendeten Transaktion (AEQUITAS_ACTIVETX_STRICT=1?): "+
 			"ein Leser ueber dbExecCtx bestuende den Test auch", got)
 	}
 }
 
-// Im Fenster von setActiveTx(nil) (fensterOeffnen) bekommt ein Leser ueber
-// dbExecCtx die beendete Transaktion: Die Abfrage scheitert, die Wallet des
-// Nullifiers fehlt unter den Konten, und die Annahme weist unter der Sperre
-// mit "wiederholen" ab. quantenWVorabKonten liest ueber den Pool und findet
-// sie.
-func TestQuantenWVorabKonten_FensterVonSetActiveTx_RealDB(t *testing.T) {
+// Liegt auf der lesenden Goroutine eine beendete Transaktion des Blocks
+// (beendeteBlockTransaktion), bekaeme ein Leser ueber dbExecCtx diese: Die
+// Abfrage scheiterte, die Wallet des Nullifiers fehlte unter den Konten, und
+// die Annahme wiese unter der Sperre mit "wiederholen" ab. quantenWVorabKonten
+// liest ueber den Pool und findet sie.
+func TestQuantenWVorabKonten_BeendeteBlockTransaktion_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	konto, neu := distTestAddr(0x5311), distTestAddr(0x53a1)
 	txs := vorabRegister(cs, konto, vorabNullifier(t, cs, neu))
 
-	fensterOeffnen(t, cs)
+	beendeteBlockTransaktion(t, cs)
 	for _, tx := range txs {
 		if k := cs.quantenWVorabKonten(&tx); !slices.Contains(k, neu) || !slices.Contains(k, konto) {
 			t.Errorf("%s: Konten %v, erwartet %s (Wallet des Nullifiers) und %s", tx.Type, k, neu, konto)
@@ -174,12 +175,12 @@ func nebenBloecken(t *testing.T, block func() error, lesen func(i int) error, ru
 // mit der Transaktion des Blocks, setActiveTx(nil)) findet
 // quantenWVorabKonten die Wallet jedes Mal. Gelesen wird erst, wenn ein
 // Block lief, und so lange, bis mindestens 20 liefen (nebenBloecken). Unter
-// -race (CI, Job race) meldet sich kein Wettlauf auf cs.activeTx: Gelesen
-// wird ohne cs.mu, also nur ueber den Pool. Einen Leser ueber dbExecCtx
-// zeigt der Test sicher nur unter -race (Wettlauf auf cs.activeTx); ohne
-// -race nur, wenn ein Lesen in das Fenster von setActiveTx faellt (Panik
-// oder fehlende Wallet). Deshalb steht er im Muster des Race-Schritts in
-// ci.yml.
+// -race (CI, Job race) meldet sich kein Wettlauf: Gelesen wird ohne cs.mu,
+// nur ueber den Pool. Deshalb steht der Test im Muster des Race-Schritts in
+// ci.yml. Einen Leser ueber dbExecCtx zeigt er nicht: dbExecCtx gibt einer
+// fremden Goroutine nie die Transaktion des Blocks (OFFEN Nr. 105). Das zeigt
+// TestQuantenWVorabKonten_BeendeteBlockTransaktion_RealDB auf der Goroutine
+// des Besitzers.
 func TestQuantenWVorabKonten_NebenBloecken_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	konto, neu := distTestAddr(0x5321), distTestAddr(0x53b1)
