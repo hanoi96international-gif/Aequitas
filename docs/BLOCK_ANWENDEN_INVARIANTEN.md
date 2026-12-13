@@ -55,7 +55,7 @@ startet der Knoten unter `cs.mu` neu, ohne Speicher, Nullifier oder Datenbank
 zurückzurollen (`commitOderNeustart`): Der Ausgang eines solchen Commits ist
 unbekannt, der Zustand kommt nach dem Start aus der Datenbank. Nur wenn lib/pq
 meldet, dass die Transaktion schon gescheitert war (`pq.ErrInFailedTransaction`,
-etwa weil `MarkBlockReplayed` scheiterte und nur eine Warnung schrieb), ist
+etwa weil `kopfAlsNachgespieltMarkieren` scheiterte und nur eine Warnung schrieb), ist
 sicher nichts festgeschrieben. Dann rollt der Knoten zurück und weist den Block
 ab wie nach einem hardFailure, mit der Replay-Mauer (`errNichtFestgeschrieben`).
 Ebenso startet der Knoten neu, wenn eine Panik oder ein `runtime.Goexit` die
