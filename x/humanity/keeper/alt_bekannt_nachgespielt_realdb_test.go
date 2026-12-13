@@ -70,8 +70,8 @@ func TestAltBekannt_NurNachgespielt_RealDB(t *testing.T) {
 	if err := cs.SaveBlockToDB(b, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := cs.MarkBlockReplayed(context.Background(), b.Hash); err != nil {
-		t.Fatal(err)
+	if da, err := cs.kopfAlsNachgespieltMarkieren(context.Background(), b.Hash); err != nil || !da {
+		t.Fatalf("Markieren: Kopf gefunden %v, Fehler %v", da, err)
 	}
 	pruefe("nachgespielt", true, false)
 

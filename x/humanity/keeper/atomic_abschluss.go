@@ -162,9 +162,10 @@ var errNichtFestgeschrieben = errors.New("commit: nichts festgeschrieben")
 // Transaktion dann schon beim Scheitern der Anweisung verworfen, und nichts
 // ist festgeschrieben. Das geschieht, wenn ein Schreibvorgang in der
 // Transaktion seinen Fehler uebergeht, etwa uebersprungeneSichern oder
-// MarkBlockReplayed beim Nachspielen. Dann startet der Knoten nicht neu:
-// commitOderNeustart gibt errNichtFestgeschrieben zurueck, und der Aufrufer
-// rollt zurueck und weist ab wie bei einem Fehler vor dem Commit.
+// kopfAlsNachgespieltMarkieren beim Nachspielen. Dann startet der Knoten
+// nicht neu: commitOderNeustart gibt errNichtFestgeschrieben zurueck, und
+// der Aufrufer rollt zurueck und weist ab wie bei einem Fehler vor dem
+// Commit.
 //
 // Gibt den Fehler des Commits zurueck. Mit errNichtFestgeschrieben kehrt es
 // ohne Neustart zurueck; mit jedem anderen Fehler nur, wenn atomicNeustart im
