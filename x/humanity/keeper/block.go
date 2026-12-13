@@ -350,8 +350,9 @@ type Block struct {
 	SelfFetched bool `json:"-"`
 	// Replayed mirrors chain_blocks.replayed — true once this block's
 	// transactions have actually been committed to chain_accounts (not just
-	// its header saved). See ChainState.MarkBlockReplayed's comment for the
-	// live incident (self-deadlock killed mid-replay via SIGQUIT) this
+	// its header saved). See the comments of
+	// ChainState.kopfAlsNachgespieltMarkieren and ensureReplayedColumn for
+	// the live incident (self-deadlock killed mid-replay via SIGQUIT) this
 	// closes: a block whose header made it to chain_blocks but whose replay
 	// never completed used to be silently treated as "already applied" on
 	// the next boot (see the startup loader's own old comment), permanently
@@ -9247,8 +9248,8 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// commitOderNeustart restarts the node right there, under cs.mu, without
 	// touching memory, nullifiers or the DB; the state then comes from the DB,
 	// with or without this block. Only when an earlier statement in dbTx had
-	// failed (uebersprungeneSichern and MarkBlockReplayed above only log their
-	// errors) is it certain that nothing was committed: then it returns
+	// failed (uebersprungeneSichern and kopfAlsNachgespieltMarkieren above only
+	// log their errors) is it certain that nothing was committed: then it returns
 	// errNichtFestgeschrieben without a restart, and the branch below rolls
 	// back and rejects the block exactly like after a hardFailure, replay wall
 	// included (before #753 a failed commit was not counted there). With any
@@ -10882,7 +10883,10 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 // resolves the same way replayInCanonicalOrder already guarantees for live
 // blocks. A block that still fails to replay here stays false in
 // chain_blocks and is retried again on the next restart — never silently
-// dropped.
+// dropped. Fehlt sein Kopf beim Markieren, weil eine scheiternde Zustellung
+// desselben Blocks ihn inzwischen geloescht hat (kopfGespeichert, OFFEN
+// Nr. 141), rollt das Nachspielen zurueck; dann steht keine Zeile mehr fuer
+// den naechsten Start, und der Block kommt wieder von den Peers.
 func (dag *BlockDAG) repairUnreplayedBlocks() {
 	// defer reicht: Unter der Sperre stehen nur eine Zuweisung und ein
 	// Leeren, ohne halben Zwischenstand.
