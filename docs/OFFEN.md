@@ -153,7 +153,7 @@ Was daraus folgt:
   #810 (`b0cc3313`, Nr. 65 mit Weg A, Kern), #809 (Nr. 133), #807 und Nr. 119.
 - **Offene PRs:** #814 (Kern, Nr. 108, mit diesem Stand; Befund B1 behoben, Nachprüfung offen).
 - **Lokal:** QA1b, Schritt 1 (App: Senden aus dem Tresor als gemeinsamer Ablauf für Tresor-Seite und
-  Wallet-Tab), PR nach #814.
+  Wallet-Tab). Im App-Repo kommt zuerst der kleine PR zu Nr. 136, dann dieser.
 - **Auf C1** (Deploy, E20 erledigt): seit 12.12., 23:14 UTC `b0cc331` (#810, also Weg A von Nr. 65
   und #809); E9 in beiden Läufen bestanden. Die Deploys von #812 (Lauf 49071038235) und #813
   (Lauf 49074229971) warten auf deine Freigabe (E22).
