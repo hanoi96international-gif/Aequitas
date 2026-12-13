@@ -138,10 +138,14 @@ func (cs *ChainState) flushWALKontenAufgeteilt(batch []walFlushItem, adressen []
 // Buchkonten, Commit; die Sperren bis nach dem Commit (Invariante wie
 // flushWALBatch Schicht 2).
 func (cs *ChainState) flushWALKontenTeil(adressen []string) error {
-	tx, err := cs.db.Begin()
+	// Unter dem cs.mu.RLock von flushWALBatch: hoechstens
+	// walFlushVerbindungFrist auf eine Verbindung warten (OFFEN Nr. 105,
+	// Teil 3).
+	tx, fertig, err := cs.transaktionMitVerbindungsfrist(walFlushVerbindungFrist)
 	if err != nil {
 		return fmt.Errorf("could not begin WAL flush part: %w", err)
 	}
+	defer fertig()
 	ctx := withTx(context.Background(), tx)
 	unlock := cs.accounts.LockAddrs(adressen...)
 	defer unlock()
