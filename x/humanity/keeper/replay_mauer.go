@@ -1,10 +1,17 @@
 package keeper
 
 import (
+	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/lib/pq"
 )
 
 // Wenn derselbe Block immer wieder abgewiesen wird, ist der Knoten zugemauert.
@@ -78,6 +85,16 @@ import (
 //
 // Die Zaehlung wird bei jedem erfolgreichen Nachspielen zurueckgesetzt -- sie
 // misst ausschliesslich das Feststecken.
+//
+// # STOERUNGEN DER EIGENEN DATENBANK ZAEHLEN NICHT
+//
+// Scheitert das Nachspielen am Schreiben der gesammelten Konten oder am Lesen
+// der Schluessel der Wurzel, weil die eigene Datenbank gestoert ist
+// (eigeneDBStoerung: Verbindung weg, Platte voll, Frist abgelaufen, ...), war
+// der Block nicht falsch, und eine Heilung hilft nicht: Sie schreibt in
+// dieselbe Datenbank. Solche Abweisungen zaehlen nur in abweisungen und
+// eigeneStoerungen, nie in folgen (merkeAbweisungNachFehler). Fehler, die am
+// Block liegen koennen, zaehlen weiter wie jede andere Abweisung.
 const replayMauerSchwelle = 3
 
 // replayMauerMaxBloecke begrenzt die Zaehlung je Knoten. Ist sie voll, faellt
@@ -97,6 +114,9 @@ type replayMauer struct {
 	abgewehrt atomic.Int64
 	// abweisungen: alle Abweisungen seit dem Start, nie zurueckgesetzt.
 	abweisungen atomic.Int64
+	// eigeneStoerungen: die Abweisungen darunter, die eine Stoerung der
+	// eigenen Datenbank ausloeste (merkeEigeneStoerung). Nie zurueckgesetzt.
+	eigeneStoerungen atomic.Int64
 }
 
 // merkeBlockAbweisung zaehlt eine Abweisung dieses Blocks und meldet, ob er
@@ -125,6 +145,74 @@ func (m *replayMauer) merkeBlockAbweisung(hash string, hoehe int64) (mauer bool,
 	return folgen >= replayMauerSchwelle, folgen
 }
 
+// merkeEigeneStoerung zaehlt eine Abweisung wegen einer Stoerung der eigenen
+// Datenbank (eigeneDBStoerung) in abweisungen und eigeneStoerungen, nicht in
+// folgen: Sie fuehrt nie zur Schwelle und loescht keine Zaehlung.
+func (m *replayMauer) merkeEigeneStoerung() {
+	m.abweisungen.Add(1)
+	m.eigeneStoerungen.Add(1)
+}
+
+// eigeneDBStoerung meldet, ob err eine Stoerung der eigenen Datenbank ist, die
+// nichts ueber den Block sagt:
+//   - die Verbindung: SQLSTATE-Klasse 08, dazu driver.ErrBadConn,
+//     sql.ErrConnDone, ein abgerissener Datenstrom (io.EOF,
+//     io.ErrUnexpectedEOF) und jeder Netzfehler (net.Error);
+//   - fehlende Ressourcen (53, etwa volle Platte, kein Speicher, zu viele
+//     Verbindungen);
+//   - ein Abbruch durch Frist oder Betreiber (57, darunter statement_timeout
+//     und das Herunterfahren der Datenbank);
+//   - ein Fehler des Systems (58, etwa ein Lesefehler der Platte) und ein
+//     interner Fehler der Datenbank (XX);
+//   - Schema oder Rechte der eigenen Datenbank (42, etwa eine fehlende
+//     Tabelle oder fehlende Rechte): Die Anweisungen sind fester Text, ein
+//     Block setzt nur Parameter;
+//   - ein Abbruch wegen Verklemmung oder Serialisierung (40) und eine
+//     abgelaufene Sperre (55P03).
+//
+// Alles andere gilt als moeglich vom Block verursacht: Datenfehler (22),
+// verletzte Bedingungen (23), eine schon abgebrochene Transaktion (25P02; die
+// Anweisung davor kann am Block gescheitert sein), ein Versionskonflikt
+// zwischen Speicher und Datenbank (errVersionConflict; den behebt eine
+// Heilung) und jeder Fehler, dessen Art sich nicht erkennen laesst.
+func eigeneDBStoerung(err error) bool {
+	if err == nil {
+		return false
+	}
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		switch pqErr.Code.Class() {
+		case "08", "40", "42", "53", "57", "58", "XX":
+			return true
+		}
+		return pqErr.Code == "55P03"
+	}
+	for _, ziel := range []error{driver.ErrBadConn, sql.ErrConnDone, io.EOF, io.ErrUnexpectedEOF} {
+		if errors.Is(err, ziel) {
+			return true
+		}
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr)
+}
+
+// merkeAbweisungNachFehler zaehlt einen Block, den beim Nachspielen ein Fehler
+// beim Schreiben der gesammelten Konten oder beim Lesen der Schluessel der
+// Wurzel abwies. Eine Stoerung der eigenen Datenbank (eigeneDBStoerung) zaehlt
+// nicht in die Mauer (merkeEigeneStoerung); jeder andere Fehler zaehlt wie jede
+// andere Abweisung (merkeBlockAbweisung, an der Schwelle loeseHeilungAus). Der
+// Aufrufer haelt die globale Zustandssperre; hier passiert nichts Schweres.
+func (dag *BlockDAG) merkeAbweisungNachFehler(block *Block, err error) {
+	if eigeneDBStoerung(err) {
+		dag.replayMauer.merkeEigeneStoerung()
+		fmt.Printf("[REPLAY] Block #%d: Stoerung der eigenen Datenbank -- zaehlt nicht in die Replay-Mauer\n", block.Height)
+		return
+	}
+	if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
+		dag.loeseHeilungAus(block, folgen)
+	}
+}
+
 // merkeBlockErfolg loescht die Zaehlung -- der Knoten kommt voran.
 func (m *replayMauer) merkeBlockErfolg() {
 	m.mu.Lock()
@@ -137,11 +225,12 @@ func (m *replayMauer) merkeBlockErfolg() {
 
 // ReplayMauerStand zeigt den Zaehler in /api/health/combined.
 func (dag *BlockDAG) ReplayMauerStand() map[string]interface{} {
-	var h, abgewehrt, abweisungen int64
+	var h, abgewehrt, abweisungen, eigene int64
 	var f, n int
 	if dag != nil {
 		abgewehrt = dag.replayMauer.abgewehrt.Load()
 		abweisungen = dag.replayMauer.abweisungen.Load()
+		eigene = dag.replayMauer.eigeneStoerungen.Load()
 		dag.replayMauer.mu.Lock()
 		h, f, n = dag.replayMauer.letzteHoehe, dag.replayMauer.letzteFolgen, len(dag.replayMauer.folgen)
 		dag.replayMauer.mu.Unlock()
@@ -153,12 +242,14 @@ func (dag *BlockDAG) ReplayMauerStand() map[string]interface{} {
 		"schwelle":    replayMauerSchwelle,
 		"abgewehrt":   abgewehrt,
 		"abweisungen": abweisungen,
+		"eigene":      eigene,
 		"bedeutung": "Wie oft derselbe Block (hoehe = zuletzt abgewiesener) seit dem letzten Erfolg " +
 			"beim Nachspielen abgewiesen wurde. Ab der Schwelle -- und nur mit Beleg, dass der Block " +
 			"kanonisch ist (vom Seed oder von einem anderen Erzeuger bebaut) -- loest der Knoten die " +
 			"Heilung selbst aus. folgen>0 heisst: er kommt gerade nicht weiter. abgewehrt zaehlt " +
 			"Bloecke an der Schwelle ohne diesen Beleg (keine Heilung) -- steigt er, schiebt ein Erzeuger " +
-			"Bloecke, die das Netz nicht fuehrt",
+			"Bloecke, die das Netz nicht fuehrt. eigene zaehlt Abweisungen wegen einer Stoerung der eigenen " +
+			"Datenbank; sie zaehlen nicht in folgen",
 	}
 }
 
