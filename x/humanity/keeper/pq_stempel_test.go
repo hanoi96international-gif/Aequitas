@@ -198,7 +198,7 @@ func TestPQStempel_DatenbankBehaeltIhn_RealDB(t *testing.T) {
 	b := stempelBlock(hoehe, time.Now().Unix(), testPQSchluessel(t))
 	b.Hash = fmt.Sprintf("%064x", time.Now().UnixNano())
 	b.PQStempel = strings.Repeat("cd", pqSignaturHex/2)
-	t.Cleanup(func() { _ = cs.DeleteBlockFromDB(b.Hash) })
+	kopfWegNachTest(t, cs, b.Hash) // auch nachgespielt (DeleteBlockFromDB laesst den stehen)
 	if err := cs.SaveBlockToDB(b, false); err != nil {
 		t.Fatalf("SaveBlockToDB: %v", err)
 	}
