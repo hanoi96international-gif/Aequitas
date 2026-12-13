@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 13.12.2026, 21:35 UTC.
+**Zuerst lesen.** Stand: 13.12.2026, 21:38 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -154,8 +154,12 @@ Was daraus folgt:
     `reloadPoolFromDBCtx` darüber) und **N2** (Missbrauchstest fehlt: `MigrateStrandedPoolTUsdFeesV1`
     übergeht einen Lesefehler, Mutation E2 bleibt grün). Beide im selben PR beheben, dann kurze
     Nachprüfung und CI am neuen Kopf. Der Prüftext steht in der letzten Antwort dieser
-    Prüfsitzung zwischen den Markern und ist **noch nicht gepostet**; mit Herkunft posten. Der
-    Kopf `0686594` (Merge von `main`, diese Datei) ist der Prüfsitzung angekündigt.
+    Prüfsitzung zwischen den Markern und ist **noch nicht gepostet**; mit Herkunft posten.
+    Nachprüfung der Köpfe `0686594` und `f3356b1` (21:34 UTC): Code-Diff gleich `62e8806`, CI an
+    `0686594` grün (16/16), lokal 100 Datenbank-Tests mit `-race` grün; Urteil „Mergen: ja nach
+    N1“ (N2 „kann folgen“). Neu zu dieser Datei: N3 (Abschnitt 2 zu lang, kürzen) und H5 (N2 ist
+    nach der Prüfung keine Bedingung; nach der Regel vom 05.12. trotzdem im selben PR beheben).
+    Auch dieser Text steht in der letzten Antwort der Prüfsitzung.
   - **App #212** (Nr. 140 Teil 1, übernimmt #211): Nachprüfung durch
     `session_013pzrhYvsCshmBW6D8KGFgG`: „Mergen: ja“, CI an `6cc6737` grün (49163775507,
     49163772708), S11, S12, S14 jetzt rot, H1 und H2 in Ordnung. Neu **N1** (niedrig): Der
