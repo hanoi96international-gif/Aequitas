@@ -240,7 +240,14 @@ type Block struct {
 	// diesem Block (checkpointVorschau), in DERSELBEN Datenbank-Transaktion
 	// geschrieben wie der Block (checkpointMitSpeichern). Nicht serialisiert.
 	letzterCheckpointNeu string `json:"-"`
-	Signature            string `json:"signature,omitempty"`
+	// kopfGespeichert: Der Kopf dieses Blocks liegt in chain_blocks, bevor
+	// er nachgespielt wird (AddPeerBlock hat ihn mit SaveBlockToDB angelegt,
+	// oder repairUnreplayedBlocks hat ihn von dort geladen). Dann muss das
+	// Markieren in replayTransactions genau diesen Kopf treffen; fehlt er,
+	// rollt es den Block zurueck, statt seinen Zustand ohne Kopf
+	// festzuschreiben (OFFEN Nr. 141). Nicht serialisiert.
+	kopfGespeichert bool   `json:"-"`
+	Signature       string `json:"signature,omitempty"`
 	// PQStempel: ML-DSA-65-Unterschrift des Erzeugers ueber den Blockhash,
 	// nur auf jeder pqStempelAbstand-ten Hoehe (pq_stempel.go). Wie Signature
 	// NICHT im Hash (calculateBlockHash zaehlt Felder einzeln auf).
@@ -5936,6 +5943,9 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			fmt.Printf("[BLOCK] ✗ Could not save peer block #%d header before replay: %v — skipping\n", block.Height, err)
 			return false
 		}
+		// Der Kopf liegt jetzt in chain_blocks: Fehlt er beim Markieren in
+		// replayTransactions, rollt das Nachspielen zurueck (OFFEN Nr. 141).
+		block.kopfGespeichert = true
 	}
 
 	// FIX (the actual BlockDAG correctness bug, not just a hardening pass):
@@ -6020,6 +6030,12 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 		// transient connection blip) and if it still fails, mark the node
 		// degraded so /api/health surfaces it rather than silently continuing
 		// on a DB that may now disagree with in-memory state after a restart.
+		// Der Kopf ist eine Zeile fuer alle Zustellungen desselben Blocks.
+		// Hat eine zweite Zustellung ihn inzwischen nachgespielt (replayMu ist
+		// hier schon frei), bleibt er stehen: DeleteBlockFromDB loescht nur
+		// einen Kopf mit replayed = false, und loescht es ihn vor ihrem
+		// Markieren, rollt ihr Nachspielen zurueck (kopfGespeichert; OFFEN
+		// Nr. 141).
 		if dag.state != nil {
 			var delErr error
 			for attempt := 0; attempt < 3; attempt++ {
@@ -9195,8 +9211,29 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// Postgres, though: the commit below then writes nothing and reports
 	// pq.ErrInFailedTransaction, and the block is rolled back and rejected
 	// (errNichtFestgeschrieben).
-	if err := dag.state.MarkBlockReplayed(withTx(context.Background(), dbTx), block.Hash); err != nil {
-		fmt.Printf("[REPLAY] Warning: could not mark block #%d replayed: %v\n", block.Height, err)
+	//
+	// Trifft das Markieren keine Zeile, obwohl der Kopf vor dem Nachspielen
+	// gespeichert war (kopfGespeichert), hat ihn inzwischen jemand
+	// geloescht: etwa eine erste Zustellung desselben Blocks, deren
+	// Nachspielen scheiterte (AddPeerBlock, DeleteBlockFromDB). Dann rollt
+	// der Block zurueck wie nach einem hardFailure, damit sein Zustand nie
+	// ohne Kopf festgeschrieben wird (P2-05, OFFEN Nr. 141). AddPeerBlock
+	// stellt ihn zum erneuten Versuch zurueck, der den Kopf wieder anlegt.
+	// Das zaehlt nicht in die Replay-Mauer: Am Block liegt es nicht. Ohne
+	// kopfGespeichert (Vorfahren aus dem Speicher-DAG, etwa Platzhalter
+	// ohne Kopf) bleibt es beim Protokollieren.
+	kopfGefunden, markErr := dag.state.kopfAlsNachgespieltMarkieren(withTx(context.Background(), dbTx), block.Hash)
+	if markErr != nil {
+		fmt.Printf("[REPLAY] Warning: could not mark block #%d replayed: %v\n", block.Height, markErr)
+	} else if !kopfGefunden && block.kopfGespeichert {
+		fmt.Printf("[REPLAY] ✗ Block #%d: sein Kopf fehlt in chain_blocks (inzwischen geloescht) — Block wird zurueckgerollt\n", block.Height)
+		commitOrRollback(false)
+		dag.state.zurueckrollenOderNeustart(rollbackSnap, fmt.Sprintf("Nachspielen Block #%d ohne Kopf in chain_blocks", block.Height))
+		for _, n := range claimedNullifiers {
+			dag.state.releaseNullifierLocked(context.Background(), n)
+		}
+		regulaer = true
+		return false
 	}
 
 	// FIX (audit 2026-06-28 full recheck, P0-4): commit dbTx now that every
@@ -10882,6 +10919,9 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 			nachspiel := &nachspielSperre{dag: dag, wo: fmt.Sprintf("Reparatur Block #%d", b.Height)}
 			dag.replayMu.Lock()
 			defer nachspiel.beiPanikNachspiel()
+			// Der Block kommt aus chain_blocks: Fehlt sein Kopf beim
+			// Markieren, rollt das Nachspielen zurueck (OFFEN Nr. 141).
+			b.kopfGespeichert = true
 			ok := dag.replayTransactions(b, true)
 			nachspiel.entsperren()
 			return ok

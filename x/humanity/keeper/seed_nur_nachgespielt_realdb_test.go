@@ -30,7 +30,7 @@ func TestSeed_LiefertNurNachgespielte_RealDB(t *testing.T) {
 		Proposer:  "0x000000000000000000000000000000000000beef",
 		Timestamp: time.Now().Unix(),
 	}
-	t.Cleanup(func() { _ = cs.DeleteBlockFromDB(b.Hash) })
+	kopfWegNachTest(t, cs, b.Hash) // auch nachgespielt (DeleteBlockFromDB laesst den stehen)
 	if err := cs.SaveBlockToDB(b, false); err != nil {
 		t.Fatalf("SaveBlockToDB: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestSeed_VorabGeladenerKopfBleibtDrinnen_RealDB(t *testing.T) {
 		Proposer:  "0x000000000000000000000000000000000000beef",
 		Timestamp: time.Now().Unix(),
 	}
-	t.Cleanup(func() { _ = cs.DeleteBlockFromDB(x.Hash) })
+	kopfWegNachTest(t, cs, x.Hash) // auch nachgespielt (DeleteBlockFromDB laesst den stehen)
 	if err := cs.SaveBlockToDB(x, false); err != nil {
 		t.Fatalf("SaveBlockToDB: %v", err)
 	}
