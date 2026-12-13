@@ -1,9 +1,12 @@
 package keeper
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,11 +29,22 @@ import (
 // on the payment path — a weaker check here would mean a transaction could be
 // accepted twice.
 //
-// WHY TWO ENTRIES FOR ONE ADDRESS CANNOT COLLIDE IN A BATCH. ReserveNonce is
+// WHY TWO ENTRIES FOR ONE ADDRESS DO NOT COLLIDE IN A BATCH. ReserveNonce is
 // called while holding that sender's nonce shard lock (see sendRawTransaction),
-// so a second request for the same address cannot even reach this code until
-// the first has returned. A batch therefore always holds distinct addresses,
-// which is what makes a single multi-row UPDATE equivalent to N separate ones.
+// so a second request for the same address cannot reach this code until the
+// first has returned. The first returns early only when its deadline
+// (nonceDBFrist) has passed; it then marks its request as abandoned
+// (aufgegeben), and the collector leaves abandoned requests out of the
+// statement. If the mark comes too late, nonceBuendelOrdnen still keeps only
+// the first request per address and answers every further one with an error.
+// The statement therefore always holds distinct addresses, which is what
+// makes a single multi-row UPDATE equivalent to N separate ones.
+//
+// A caller that gave up can still have its compare-and-swap committed (its
+// request was already in a running statement). evm_nonces is then ahead of
+// the shard: the next compare-and-swap of that sender fails, the per-item
+// path reads the stored value again and answers "nonce already reserved"
+// with the new value. A nonce is skipped, none is used twice.
 //
 // FIRST-EVER TRANSACTIONS ARE NOT BATCHED. expected == 0 means the account has
 // no row yet and needs an INSERT ... ON CONFLICT DO NOTHING, which does not
@@ -54,7 +68,14 @@ type nonceReserveRequest struct {
 	expected uint64
 	next     uint64
 	result   chan nonceReserveResult
+	// aufgegeben: the caller stopped waiting (its deadline passed). The
+	// collector no longer puts the request into a statement.
+	aufgegeben atomic.Bool
 }
+
+// errNonceDoppeltImBuendel answers a second request for the same address in
+// one batch (nonceBuendelOrdnen).
+var errNonceDoppeltImBuendel = errors.New("batched nonce reservation: address already in this batch")
 
 type nonceReserveResult struct {
 	reserved bool
@@ -96,18 +117,47 @@ func (cs *ChainState) runNonceBatcher() {
 	}
 }
 
+// nonceBuendelOrdnen splits a collected batch: abandoned requests are dropped,
+// of several requests for the same address only the first stays in the
+// statement, the others are returned as doppelt.
+func nonceBuendelOrdnen(batch []*nonceReserveRequest) (gueltig, doppelt []*nonceReserveRequest) {
+	gueltig = make([]*nonceReserveRequest, 0, len(batch))
+	gesehen := make(map[string]bool, len(batch))
+	for _, req := range batch {
+		if req.aufgegeben.Load() {
+			continue
+		}
+		if gesehen[req.address] {
+			doppelt = append(doppelt, req)
+			continue
+		}
+		gesehen[req.address] = true
+		gueltig = append(gueltig, req)
+	}
+	return gueltig, doppelt
+}
+
 // processNonceBatch runs one multi-row compare-and-swap and answers every
-// caller.
+// caller that still waits.
 //
-// A caller that never hears back would hang forever holding its nonce shard
-// lock, so every path here must reply to every request — including the error
-// paths.
+// A caller waits at most nonceDBFrist (reserveNonceBatched) and then reports
+// an error. Every path here still replies to every request it keeps —
+// including the error paths — and the statement itself has the same deadline,
+// so a full connection pool holds up the collector for at most nonceDBFrist
+// per batch.
 func (cs *ChainState) processNonceBatch(batch []*nonceReserveRequest) {
 	reply := func(req *nonceReserveRequest, reserved bool, err error) {
 		select {
 		case req.result <- nonceReserveResult{reserved: reserved, err: err}:
 		default: // caller gave up; never block the batcher on it
 		}
+	}
+	batch, doppelt := nonceBuendelOrdnen(batch)
+	for _, req := range doppelt {
+		reply(req, false, errNonceDoppeltImBuendel)
+	}
+	if len(batch) == 0 {
+		return
 	}
 	if cs.db == nil {
 		for _, req := range batch {
@@ -132,7 +182,9 @@ func (cs *ChainState) processNonceBatch(batch []*nonceReserveRequest) {
 	// a row moves only if it still holds exactly the nonce the caller expected.
 	sb.WriteString(`) AS v(address, expected, next) WHERE n.address = v.address AND n.nonce = v.expected RETURNING n.address`)
 
-	rows, err := cs.db.Query(sb.String(), args...)
+	ctx, abbruch := context.WithTimeout(context.Background(), nonceDBFrist)
+	defer abbruch()
+	rows, err := cs.db.QueryContext(ctx, sb.String(), args...)
 	if err != nil {
 		// Report the failure rather than guessing: claiming a reservation
 		// succeeded when the database never saw it would let the same nonce be
@@ -164,8 +216,11 @@ func (cs *ChainState) processNonceBatch(batch []*nonceReserveRequest) {
 	}
 }
 
-// reserveNonceBatched queues one reservation and waits for its answer.
-func (cs *ChainState) reserveNonceBatched(address string, expected, next uint64) (bool, error) {
+// reserveNonceBatched queues one reservation and waits for its answer, both
+// at most until ctx ends (ReserveNonce: nonceDBFrist). After that the request
+// is marked abandoned and an error comes back; the caller leaves its shard
+// unchanged. An answer that is already there wins over the deadline.
+func (cs *ChainState) reserveNonceBatched(ctx context.Context, address string, expected, next uint64) (bool, error) {
 	cs.ensureNonceBatcherStarted()
 	req := &nonceReserveRequest{
 		address:  address,
@@ -174,7 +229,21 @@ func (cs *ChainState) reserveNonceBatched(address string, expected, next uint64)
 		// Buffered so processNonceBatch never blocks writing the answer.
 		result: make(chan nonceReserveResult, 1),
 	}
-	cs.nonceBatchCh <- req
-	res := <-req.result
-	return res.reserved, res.err
+	select {
+	case cs.nonceBatchCh <- req:
+	case <-ctx.Done():
+		return false, fmt.Errorf("batched nonce reservation: queue: %w", ctx.Err())
+	}
+	select {
+	case res := <-req.result:
+		return res.reserved, res.err
+	case <-ctx.Done():
+		req.aufgegeben.Store(true)
+		select {
+		case res := <-req.result:
+			return res.reserved, res.err
+		default:
+		}
+		return false, fmt.Errorf("batched nonce reservation: %w", ctx.Err())
+	}
 }

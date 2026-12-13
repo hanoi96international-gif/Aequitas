@@ -904,9 +904,16 @@ func (s *EVMRPCServer) getTransactionCount(params []json.RawMessage) (interface{
 	shard.mu.Unlock()
 	var dbNonce uint64
 	if bekannt == 0 {
-		// Read DB outside the lock (avoids blocking other goroutines on a DB call).
+		// Read DB outside the lock (avoids blocking other goroutines on a DB
+		// call), at most nonceDBFrist. Ist evm_nonces nicht zu lesen, ist die
+		// Nonce unbekannt: Die Kette allein kann hinter den Reservierungen
+		// dieses Knotens liegen.
 		nonceDBAbfragen.Add(1)
-		dbNonce = s.state.LoadNonce(addr)
+		n, err := s.state.LoadNonce(addr)
+		if err != nil {
+			return nil, &RPCError{Code: -32603, Message: nonceUnbekannt}
+		}
+		dbNonce = n
 	}
 	// Stufe 1: die Kette fuehrt NaechsteNonce je Konto. evm_nonces fuehrt nur
 	// der Knoten, der annimmt -- ein nur lesender Knoten (C2) kennt dort die
@@ -1158,41 +1165,71 @@ type precomputedSendTx struct {
 	params  []json.RawMessage
 }
 
-// nonceUnbekannt: die Antwort, wenn die Untergrenze der Nonce (NaechsteNonce
-// der Kette) nicht zu lesen ist (gespeicherteNonce, naechsteNonceVonGelesen).
-// Die Nonce-Shard behaelt dann keinen Wert; die naechste Anfrage liest neu.
+// nonceUnbekannt: die Antwort, wenn die Untergrenze der Nonce (evm_nonces und
+// NaechsteNonce der Kette) nicht zu lesen ist (gespeicherteNonce). Die
+// Nonce-Shard behaelt dann keinen Wert; die naechste Anfrage liest neu.
 const nonceUnbekannt = "nonce unknown: account state not readable, retry later"
+
+// untergrenzeVorLesen: Kennt die Shard addr noch nicht (Wert 0), die
+// Untergrenze lesen (gespeicherteNonce) -- OHNE die Sperre der Shard. Die
+// Sperre teilt sich addr mit allen Absendern derselben Shard; las die
+// Reservierung unter ihr, wartete bei vollem Pool jeder von ihnen mit (OFFEN
+// Nr. 104). Der Aufrufer nimmt danach die Sperre und hebt den Wert der Shard
+// mit uebernimmUntergrenze an, nie ab: Reservierte inzwischen eine andere
+// Anfrage, steht dort schon mehr. Kennt die Shard addr, wird nichts gelesen
+// (n = 0). ok = false: nicht zu lesen.
+func (s *EVMRPCServer) untergrenzeVorLesen(shard *nonceShard, addr string) (n uint64, ok bool) {
+	shard.mu.Lock()
+	bekannt := shard.nonces[addr] != 0
+	shard.mu.Unlock()
+	if bekannt {
+		return 0, true
+	}
+	n, err := s.state.gespeicherteNonce(addr)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+// uebernimmUntergrenze hebt den Wert der Shard fuer addr auf n an, wenn er
+// kleiner ist. shard.mu gehalten.
+func uebernimmUntergrenze(shard *nonceShard, addr string, n uint64) {
+	if n > shard.nonces[addr] {
+		shard.nonces[addr] = n
+	}
+}
 
 // reserveNoncePerItem is the original one-transaction-at-a-time nonce check
 // and reservation, unchanged in behaviour and still the path for anything the
 // batch pre-pass did not cover: single-transaction requests, non-consecutive
 // nonces, a second sender's remainder, or a range reservation that failed.
 //
-// The shard lock is held across the DB load, the comparison and the swap.
+// The shard lock is held across the comparison and the swap.
 // P0-AUDIT: an earlier two-lock version had a TOCTOU race where two goroutines
 // for the same sender could both read nonce=0, both load 0 from the database
-// outside the lock, and both reserve it.
+// outside the lock, and both reserve it. Die Untergrenze beim ersten Kontakt
+// liest die Reservierung heute auch ausserhalb der Sperre
+// (untergrenzeVorLesen, OFFEN Nr. 104), verglichen und reserviert wird aber
+// unter der Sperre gegen den Wert der Shard, nachdem das Gelesene ihn nur
+// angehoben hat. Lasen zwei Anfragen beide 0, reserviert nur die erste die 0;
+// die zweite findet unter der Sperre schon 1 und antwortet "nonce too low".
 func (s *EVMRPCServer) reserveNoncePerItem(tx *types.Transaction, senderAddr string) *RPCError {
 	nonceStart := time.Now()
-	nonceLock := s.nonceShardFor(senderAddr)
-	nonceLock.mu.Lock()
 	defer func() { noteRPCNonce(time.Since(nonceStart)) }()
+	nonceLock := s.nonceShardFor(senderAddr)
 
 	// Populate from DB on first sight to recover correct nonce after restart.
 	// Die Kette ist die Untergrenze: ging ein Nachtrag (nonce_nachtrag.go)
 	// bei einem Absturz verloren, kennt NaechsteNonce den richtigen Wert. Ist
 	// sie nicht zu lesen, bleibt die Shard leer, und die Anfrage scheitert
 	// wiederholbar (nonceUnbekannt).
-	if nonceLock.nonces[senderAddr] == 0 {
-		n, err := s.state.gespeicherteNonce(senderAddr)
-		if err != nil {
-			nonceLock.mu.Unlock()
-			return &RPCError{Code: -32603, Message: nonceUnbekannt}
-		}
-		if n > 0 {
-			nonceLock.nonces[senderAddr] = n
-		}
+	gelesen, ok := s.untergrenzeVorLesen(nonceLock, senderAddr)
+	if !ok {
+		return &RPCError{Code: -32603, Message: nonceUnbekannt}
 	}
+	nonceLock.mu.Lock()
+	uebernimmUntergrenze(nonceLock, senderAddr, gelesen)
 	storedNonce := nonceLock.nonces[senderAddr]
 	txNonce := tx.Nonce()
 	if txNonce < storedNonce {
@@ -1218,21 +1255,32 @@ func (s *EVMRPCServer) reserveNoncePerItem(tx *types.Transaction, senderAddr str
 		nonceLock.mu.Unlock()
 		return nil
 	}
+	// Unter der Sperre, hoechstens nonceDBFrist (ReserveNonce).
 	reserved, err := s.state.ReserveNonce(senderAddr, storedNonce, nextNonce)
 	if err != nil {
 		nonceLock.mu.Unlock()
 		return &RPCError{Code: -32603, Message: "nonce reservation failed: " + err.Error()}
 	}
 	if !reserved {
+		// Der Wert der Shard galt nicht. Neu lesen, ohne die Sperre; danach
+		// gilt das Gelesene nur, wenn die Shard noch den alten Wert haelt --
+		// hat inzwischen eine andere Anfrage reserviert, ist ihr Wert neuer.
+		nonceLock.mu.Unlock()
 		dbNonce, err := s.state.gespeicherteNonce(senderAddr)
+		nonceLock.mu.Lock()
+		unveraendert := nonceLock.nonces[senderAddr] == storedNonce
 		if err != nil {
-			// Der Wert der Shard galt nicht, der richtige ist unbekannt:
-			// vergessen, die naechste Anfrage liest neu.
-			delete(nonceLock.nonces, senderAddr)
+			// Der richtige Wert ist unbekannt: vergessen, die naechste
+			// Anfrage liest neu.
+			if unveraendert {
+				delete(nonceLock.nonces, senderAddr)
+			}
 			nonceLock.mu.Unlock()
 			return &RPCError{Code: -32603, Message: nonceUnbekannt}
 		}
-		nonceLock.nonces[senderAddr] = dbNonce
+		if unveraendert {
+			nonceLock.nonces[senderAddr] = dbNonce
+		}
 		nonceLock.mu.Unlock()
 		return &RPCError{Code: -32603, Message: fmt.Sprintf("nonce already reserved: tx=%d expected=%d", txNonce, dbNonce)}
 	}

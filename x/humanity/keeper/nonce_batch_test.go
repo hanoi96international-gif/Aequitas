@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"testing"
@@ -25,7 +26,7 @@ func TestNonceBatcher_AnswersEveryRequest(t *testing.T) {
 			defer wg.Done()
 			done := make(chan struct{})
 			go func() {
-				cs.reserveNonceBatched(fmt.Sprintf("0x%040x", i), uint64(i), uint64(i+1))
+				cs.reserveNonceBatched(context.Background(), fmt.Sprintf("0x%040x", i), uint64(i), uint64(i+1))
 				close(done)
 			}()
 			select {
@@ -48,7 +49,7 @@ func TestNonceBatcher_AnswersEveryRequest(t *testing.T) {
 // this package would start rejecting transactions.
 func TestNonceBatcher_NoDatabaseReservesOptimistically(t *testing.T) {
 	cs := newTestState()
-	reserved, err := cs.reserveNonceBatched("0xabc", 5, 6)
+	reserved, err := cs.reserveNonceBatched(context.Background(), "0xabc", 5, 6)
 	if err != nil {
 		t.Fatalf("no-DB reservation must not error, got %v", err)
 	}

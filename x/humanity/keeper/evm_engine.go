@@ -361,7 +361,10 @@ func (e *EVMEngine) DeployContract(from common.Address, bytecode []byte, value *
 	// the pre-reservation nonce as an explicit parameter would fix the
 	// offset but touches a rarely-exercised, already-completed code path
 	// for no live consensus or fund-safety benefit.
-	nonce := e.chainState.LoadNonce(strings.ToLower(from.Hex()))
+	nonce, err := e.chainState.LoadNonce(strings.ToLower(from.Hex()))
+	if err != nil {
+		return common.Address{}, nil, fmt.Errorf("deploy: nonce: %w", err)
+	}
 	setzeNonce(sdb, from, nonce)
 
 	evm := neueKnotenEVM(ts, from, sdb)

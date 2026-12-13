@@ -860,7 +860,10 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 	}
 
 	relayerAddrStr := strings.ToLower(relayerAddr.Hex())
-	nonce := a.state.LoadNonce(relayerAddrStr)
+	nonce, err := a.state.LoadNonce(relayerAddrStr)
+	if err != nil {
+		return "", fmt.Errorf("relayer nonce: %w", err)
+	}
 
 	tx := types.NewTx(&types.LegacyTx{
 		Nonce:    nonce,
