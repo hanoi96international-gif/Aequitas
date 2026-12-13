@@ -210,6 +210,13 @@ func TestQuantenWVorabKonten_NebenBloecken_RealDB(t *testing.T) {
 // fertig (sie wartete auf eine Verbindung) und spaetestens 5 s danach.
 func beiVollemPool(t *testing.T, cs *ChainState, frage func()) {
 	t.Helper()
+	beiVollemPoolMitFrist(t, cs, kontoAnsichtFrist, frage)
+}
+
+// beiVollemPoolMitFrist: wie beiVollemPool, fuer einen Leser mit der Frist
+// frist statt kontoAnsichtFrist.
+func beiVollemPoolMitFrist(t *testing.T, cs *ChainState, frist time.Duration, frage func()) {
+	t.Helper()
 	vorher := cs.db.Stats().MaxOpenConnections
 	cs.db.SetMaxOpenConns(1)
 	t.Cleanup(func() { cs.db.SetMaxOpenConns(vorher) })
@@ -226,6 +233,21 @@ func beiVollemPool(t *testing.T, cs *ChainState, frage func()) {
 		defer close(fertig)
 		frage()
 	}()
+	// Nach einem Fehlschlag: die Verbindung freigeben und hoechstens 10 s auf
+	// frage warten. Haengt frage auch dann noch (etwa weil sie danach unter
+	// cs.mu eine zweite Verbindung braucht, die es bei einer Verbindung im Pool
+	// nicht gibt), meldet der Test das, statt bis zum Zeitlimit von go test zu
+	// haengen. Der Cleanup gibt dem Pool danach seine Groesse zurueck.
+	scheitern := func(format string, args ...any) {
+		t.Helper()
+		freigeben()
+		select {
+		case <-fertig:
+		case <-time.After(10 * time.Second):
+			t.Error("frage haengt auch mit freier Verbindung noch")
+		}
+		t.Fatalf(format, args...)
+	}
 	// Nach einer Sekunde wartet frage laengst auf eine Verbindung.
 	time.Sleep(time.Second)
 	gesperrt := make(chan struct{})
@@ -233,19 +255,15 @@ func beiVollemPool(t *testing.T, cs *ChainState, frage func()) {
 	select {
 	case <-gesperrt:
 	case <-time.After(time.Second):
-		freigeben()
-		<-fertig
-		t.Fatal("cs.mu.Lock() wartet auf einen Leser, der auf eine Verbindung wartet")
+		scheitern("cs.mu.Lock() wartet auf einen Leser, der auf eine Verbindung wartet")
 	}
 	select {
 	case <-fertig:
-		if d := time.Since(start); d < kontoAnsichtFrist {
-			t.Fatalf("fertig nach %v, vor der Frist %v: frage wartete nicht auf eine Verbindung", d, kontoAnsichtFrist)
+		if d := time.Since(start); d < frist {
+			t.Fatalf("fertig nach %v, vor der Frist %v: frage wartete nicht auf eine Verbindung", d, frist)
 		}
-	case <-time.After(kontoAnsichtFrist + 5*time.Second):
-		freigeben()
-		<-fertig
-		t.Fatalf("frage wartete laenger als %v auf eine Verbindung", kontoAnsichtFrist+5*time.Second)
+	case <-time.After(frist + 5*time.Second):
+		scheitern("frage wartete laenger als %v auf eine Verbindung", frist+5*time.Second)
 	}
 }
 

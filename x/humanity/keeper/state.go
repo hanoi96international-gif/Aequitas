@@ -945,8 +945,8 @@ func (cs *ChainState) setActiveTx(tx *sql.Tx) {
 }
 
 // aktiveTxRoh: die Transaktion in cs.activeTx, gleich welcher Goroutine sie
-// gehoert, oder nil. Nur fuer activeTxCtx und Tests; Schreibvorgaenge nehmen
-// dbExecCtx.
+// gehoert, oder nil. Nur fuer Tests; Schreibvorgaenge nehmen dbExecCtx oder
+// activeTxCtx.
 func (cs *ChainState) aktiveTxRoh() *sql.Tx {
 	if a := cs.activeTx.Load(); a != nil {
 		return a.tx
@@ -970,14 +970,24 @@ func curGoroutineID() int64 {
 	return -1 // unparseable (should never happen) — never matches a real owner
 }
 
+// errFremdeTransaktion: activeTxCtx wurde ohne Transaktion im ctx von einer
+// Goroutine gerufen, der die offene Transaktion in cs.activeTx nicht gehoert.
+var errFremdeTransaktion = errors.New("die offene Transaktion gehoert einer anderen Goroutine")
+
 // activeTxCtx is dbExecCtx's counterpart for the handful of callers (e.g.
 // savePoolToDB) that need the raw *sql.Tx itself, not just something
 // satisfying sqlExecutor — e.g. to call Commit/Rollback, or to decide
 // whether to start a fresh transaction at all. Same ctx-then-cs.activeTx
-// fallback order as dbExecCtx, for the same reason.
-func (cs *ChainState) activeTxCtx(ctx context.Context) *sql.Tx {
+// fallback order as dbExecCtx, for the same reason: die Transaktion in
+// cs.activeTx bekommt nur die Goroutine, der sie gehoert (gehoert).
+//
+// Ergebnis: die Transaktion; nil ohne Fehler, wenn keine offen ist; nil und
+// errFremdeTransaktion, wenn eine offen ist, die einer anderen Goroutine
+// gehoert. Anders als dbExecCtx faellt es dann nicht auf den Pool zurueck,
+// sondern schliesst ab (fail-closed, siehe unten und OFFEN Nr. 105).
+func (cs *ChainState) activeTxCtx(ctx context.Context) (*sql.Tx, error) {
 	if tx := txFromContext(ctx); tx != nil {
-		return tx
+		return tx, nil
 	}
 	// Der letzte implizite Leser von cs.activeTx -- und der gefaehrlichste.
 	//
@@ -992,14 +1002,23 @@ func (cs *ChainState) activeTxCtx(ctx context.Context) *sql.Tx {
 	// nicht null ist, darf cs.activeTx nicht entfernt werden -- und wenn sie
 	// null ist, ist es der letzte Grund, der noch dagegen stand.
 	//
-	// Anders als dbExecCtx gibt activeTxCtx die Transaktion jeder Goroutine,
-	// wie bisher; nur das Lesen ist jetzt atomar (OFFEN Nr. 105, Teil 2:
-	// einordnen, ob ein fremder Aufrufer savePoolToDBCtx erreicht).
-	tx := cs.aktiveTxRoh()
-	if tx != nil {
-		notiereActiveTxRueckfall()
+	// Eine fremde Goroutine bekommt die Transaktion nie: Sie liefe sonst mit
+	// der Besitzerin auf derselben Postgres-Verbindung (siehe das Feld
+	// cs.activeTx). Den Pool bekommt sie aber auch nicht, denn
+	// savePoolToDBCtx oeffnete dort neben der offenen Transaktion eine
+	// eigene (siehe oben). Darum kommt errFremdeTransaktion zurueck, und der
+	// Aufrufer schreibt nichts. Heute erreicht keine fremde Goroutine diese
+	// Stelle: Jeder Aufrufer von savePoolToDBCtx haelt cs.mu oder traegt die
+	// Transaktion im ctx.
+	a := cs.activeTx.Load()
+	if a == nil {
+		return nil, nil
 	}
-	return tx
+	if !a.gehoert(curGoroutineID()) {
+		return nil, errFremdeTransaktion
+	}
+	notiereActiveTxRueckfall()
+	return a.tx, nil
 }
 
 // DB returns the underlying *sql.DB for admin operations that need raw queries.
@@ -7067,7 +7086,12 @@ func (cs *ChainState) savePoolToDBCtx(ctx context.Context) error {
 	// needed the same row lock concurrently. The outer transaction already
 	// provides the serialization the SELECT FOR UPDATE below exists for, so
 	// skip that dance entirely here.
-	if tx := cs.activeTxCtx(ctx); tx != nil {
+	tx, err := cs.activeTxCtx(ctx)
+	if err != nil {
+		fmt.Printf("[DB] Error saving pool: %v\n", err)
+		return fmt.Errorf("could not save pool: %w", err)
+	}
+	if tx != nil {
 		if _, err := tx.Exec(`UPDATE liquidity_pool SET reserve_aeq = $1, reserve_tusd = $2, total_lp_shares = $3 WHERE id = 1`,
 			cs.pool.ReserveAEQ.Float(), cs.pool.ReserveTUSD.Float(), cs.pool.TotalLPShares.Float()); err != nil {
 			fmt.Printf("[DB] Error saving pool inside active transaction: %v\n", err)
@@ -7078,7 +7102,7 @@ func (cs *ChainState) savePoolToDBCtx(ctx context.Context) error {
 	// Use a transaction so concurrent pool writes are serialized at the DB level.
 	// This prevents two nodes from simultaneously distributing UBI or running swaps
 	// with stale pool reserves. The WHERE id = 1 ensures we update the single pool row.
-	tx, err := cs.db.Begin()
+	tx, err = cs.db.Begin()
 	if err != nil {
 		fmt.Printf("[DB] Error starting pool tx: %v\n", err)
 		return fmt.Errorf("could not start pool tx: %w", err)
