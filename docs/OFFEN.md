@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 136.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 137.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv

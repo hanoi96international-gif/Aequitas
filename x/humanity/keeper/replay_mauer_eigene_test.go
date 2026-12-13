@@ -129,6 +129,28 @@ func TestReplayMauer_EigeneStoerungHeiltNicht(t *testing.T) {
 	}
 }
 
+// Die Schwelle fuer eigene Stoerungen liegt ueber der Schwelle der Mauer
+// (eine kurze Stoerung heilt nicht) und ist klein genug, dass ein Knoten, der
+// an derselben Stoerung desselben Blocks festsitzt, mit der Wartezeit
+// zwischen den Versuchen (replayBackoffFor) nach hoechstens 15 Minuten die
+// Heilung erreicht (H2 der Nachpruefung von #814). Eine sehr grosse Schwelle
+// hoebe die Behebung von B1 auf.
+func TestReplayMauer_EigeneSchwelleIstBegrenzt(t *testing.T) {
+	if replayMauerEigeneSchwelle <= replayMauerSchwelle || replayMauerEigeneSchwelle > 20 {
+		t.Fatalf("replayMauerEigeneSchwelle = %d, erwartet ueber %d und hoechstens 20", replayMauerEigeneSchwelle, replayMauerSchwelle)
+	}
+	var bisHeilung time.Duration
+	for n := 1; n < replayMauerEigeneSchwelle+replayMauerSchwelle-1; n++ {
+		bisHeilung += replayBackoffFor(n)
+	}
+	if bisHeilung > 15*time.Minute {
+		t.Fatalf("Wartezeit bis zur Heilung %v, erwartet hoechstens 15 min", bisHeilung)
+	}
+	if bisHeilung < time.Minute {
+		t.Fatalf("Wartezeit bis zur Heilung %v: eine kurze Stoerung der Datenbank loeste schon eine Heilung aus", bisHeilung)
+	}
+}
+
 // Missbrauch (B1 der Pruefung von #814): Derselbe Block loest bei jedem
 // Versuch dieselbe Stoerung der eigenen Datenbank aus (etwa 57014 beim
 // Schreiben sehr vieler Konten), und das Netz fuehrt ihn. Ab der
