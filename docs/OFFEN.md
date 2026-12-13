@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 13.12.2026, 21:30 UTC.
+**Zuerst lesen.** Stand: 13.12.2026, 21:35 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -131,7 +131,7 @@ Was daraus folgt:
 ## 2. Lage
 
 - **Kette** ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `97c954e9` seit 13.12., 20:18 UTC, Go 1.27.5; #820, Lauf 49134938794), ein Vergleichsdienst,
+  `abbf96ec` seit 13.12., 21:31 UTC, Go 1.27.5; #821, Lauf 49163938215), ein Vergleichsdienst,
   Coordinator allein. Quantengeld W und S seit 17.11.2026 im Hauptnetz freigeschaltet, das Konto
   im Tresor (ML-DSA-65, `pq_ueberweisung.go`) seit 14.11.2026.
 - **App 1.35.8 (81)** veröffentlicht am 13.12., 20:20 UTC (`v1.35.8` auf `1c087c95`, Lauf
@@ -181,10 +181,9 @@ Was daraus folgt:
     `QueueEVMMirrorSyncCtx`, `RemoveBatchFromEVMMirrorSyncQueueCtx` unter `cs.mu.RLock` über den
     Pool ohne Frist) und 3c (toter Code) sind offen. `registerHumanConcurrent` hat die Frist seit
     #813 schon.
-- **Auf C1:** seit 13.12., 20:18 UTC `97c954e9` (#820, E24 erledigt). Der Merge von #821 startete
-  den Deploy-Lauf 49163938215; er wartet nach der CI auf deine Freigabe (E26). Ein Lauf nach
-  #822 ersetzt ihn.
-- **Fällig:** E26 (Deploy nach #821 und #822 freigeben) und E7 (Umzug von C1 am 23.12.; Ziel-PR
+- **Auf C1:** seit 13.12., 21:31 UTC `abbf96ec` (#821, E26 erste Hälfte erledigt). Der Merge von
+  #822 startet den nächsten Deploy-Lauf; er braucht wieder deine Freigabe (E26).
+- **Fällig:** E26 (Deploy nach #822 freigeben, sobald gemergt) und E7 (Umzug von C1 am 23.12.; Ziel-PR
   spätestens am 22.12. öffnen; `docs/UMZUG_C1_2026-12-23.md`). Spielt der neue Server die Kette
   nach, braucht er Nr. 143 (#822).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): Prüftexte
@@ -387,7 +386,7 @@ gelten.
 | E23 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #818 (Nr. 105 Teil 1) freigeben | 13.12.2026 | erledigt 13.12.2026: Du hast den Lauf freigegeben; Job `c1` grün von 16:14 bis 16:16 UTC, Nachkontrolle und „C1 findet seinen Proxy“ (E9) grün. Seitdem läuft `086f7aab` auf C1. | #818 ändert Kern-Code im Image (`x/humanity/keeper`: `block.go`, `state.go`, `umzug.go`). Sein Merge (`086f7aab`, 13.12., 14:47 UTC) startete den Lauf [49123557943](https://github.com/hanoi96international-gif/Aequitas/actions/runs/49123557943); er wartet nach der CI auf deine Freigabe der Umgebung `produktion`. Wird vorher ein weiterer Kern-PR gemergt (als Nächstes Nr. 105 Teil 2, #819), ersetzt dessen Lauf den wartenden (abgebrochen) und enthält beide; die Sitzung trägt ihn dann hier ein. Freigeben der Reihe nach, wie bei E22: wenn die CI des Laufs grün ist und sein Commit auf `main` steht. Im Log des Jobs `c1` muss „Stand: …“ den Commit des Laufs zeigen, die Nachkontrolle passen und der Schritt „C1 findet seinen Proxy“ (E9) grün sein. Bricht ein Lauf ab, bleibt C1 unverändert; schick der Sitzung die Zeile „ABBRUCH …“. Endet ein Schritt rot, schick ihr die Zeilen mit `::error::`. |
 | E24 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #820 (Nr. 105 Teil 2) freigeben | 13.12.2026 | erledigt 13.12.2026: Du hast den Lauf freigegeben; Job `c1` grün von 20:15 bis 20:18 UTC, „C1 ausrollen“, Stand, „C1 findet seinen Proxy“ (E9) grün, keine Rücknahme. Seitdem läuft `97c954e9` auf C1. | #820 ändert Kern-Code im Image (`x/humanity/keeper`: `evm_storage.go`, `lebensnachweis_runde.go`, `state.go`, `vorbehalt.go`). Sein Merge (`97c954e9`, 13.12., 16:34 UTC) startete den Lauf [49134938794](https://github.com/hanoi96international-gif/Aequitas/actions/runs/49134938794); er wartet nach der CI auf deine Freigabe der Umgebung `produktion`. Wird vorher ein weiterer Kern-PR gemergt (als Nächstes Nr. 141, #821), ersetzt dessen Lauf den wartenden (abgebrochen) und enthält beide; die Sitzung trägt ihn dann hier ein. Freigeben wie bei E23: wenn die CI des Laufs grün ist und sein Commit auf `main` steht. Im Log des Jobs `c1` muss „Stand: …“ den Commit des Laufs zeigen, die Nachkontrolle passen und der Schritt „C1 findet seinen Proxy“ (E9) grün sein. Bricht ein Lauf ab, bleibt C1 unverändert; schick der Sitzung die Zeile „ABBRUCH …“. Endet ein Schritt rot, schick ihr die Zeilen mit `::error::`. Stand 13.12., 17:25 UTC: Der Job `c1` wartet auf die Freigabe (`produktion`); dein Wort „mach du das … du hast alle rechte“ reichte nicht, Claude Code hielt die Freigabe durch die Sitzung an. |
 | E25 | Entscheiden: das Signieren der App 1.35.8 (81) freigeben (Umgebung `app-signatur`) | 13.12.2026 | erledigt 13.12.2026: Du hast das Signieren freigegeben (Job `signieren` grün um 20:07 UTC). Die Sitzung hat den Lauf mit `release-apk.yml` als `v1.35.8` veröffentlicht (Lauf 49158910017, 20:20 UTC; Tag auf `1c087c95`; signiert mit dem eigenen Release-Schlüssel, SHA-256 `473e9de3…`, wie 1.35.7). | Dein Wort vom 13.12.: „App bauen“, „Also updaten“. Der Bau läuft seit 17:12 UTC: [Lauf 49138950986](https://github.com/hanoi96international-gif/aequitas-app/actions/runs/49138950986) von `build-apk.yml` (`release`) auf `aequitas-app` bei `1c087c95` (App #210). Nach Gradle (etwa 40 bis 75 Minuten) wartet der Job `signieren` auf deine Freigabe: „Review deployments“, `app-signatur`, „Approve and deploy“. Danach veröffentlicht die Sitzung den Lauf mit `release-apk.yml` als `v1.35.8` (prüft Herkunft, Signatur und Tag selbst). Keinen anderen Lauf von `build-apk.yml` auf `aequitas-app` starten, solange dieser wartet (er würde abgebrochen). |
-| E26 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #821 (Nr. 141) freigeben, und danach den nach #822 (Nr. 143) | 13.12.2026 | offen | #821 ändert Kern-Code im Image (`x/humanity/keeper`: `block.go`, `evm_storage.go`). Sein Merge (`abbf96ec`, 13.12., 21:07 UTC) startete den Lauf [49163938215](https://github.com/hanoi96international-gif/Aequitas/actions/runs/49163938215); er wartet nach der CI auf deine Freigabe der Umgebung `produktion`. Wird vorher #822 gemergt, ersetzt dessen Lauf den wartenden (abgebrochen) und enthält beide; die Sitzung trägt ihn dann hier ein. Freigeben wie bei E24: wenn die CI des Laufs grün ist und sein Commit auf `main` steht. Im Log des Jobs `c1` muss „Stand: …“ den Commit des Laufs zeigen, die Nachkontrolle passen und der Schritt „C1 findet seinen Proxy“ (E9) grün sein. Bricht ein Lauf ab, bleibt C1 unverändert; schick der Sitzung die Zeile „ABBRUCH …“. Endet ein Schritt rot, schick ihr die Zeilen mit `::error::`. |
+| E26 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #821 (Nr. 141) freigeben, und danach den nach #822 (Nr. 143) | 13.12.2026 | teilweise: Den Lauf 49163938215 (#821) hast du am 13.12. freigegeben; Job `c1` grün von 21:29 bis 21:31 UTC, „C1 ausrollen“, Stand und „C1 findet seinen Proxy“ (E9) grün, keine Rücknahme. Seitdem läuft `abbf96ec` auf C1. Offen: der Lauf nach dem Merge von #822. | #821 ändert Kern-Code im Image (`x/humanity/keeper`: `block.go`, `evm_storage.go`). Sein Merge (`abbf96ec`, 13.12., 21:07 UTC) startete den Lauf [49163938215](https://github.com/hanoi96international-gif/Aequitas/actions/runs/49163938215); er wartet nach der CI auf deine Freigabe der Umgebung `produktion`. Wird vorher #822 gemergt, ersetzt dessen Lauf den wartenden (abgebrochen) und enthält beide; die Sitzung trägt ihn dann hier ein. Freigeben wie bei E24: wenn die CI des Laufs grün ist und sein Commit auf `main` steht. Im Log des Jobs `c1` muss „Stand: …“ den Commit des Laufs zeigen, die Nachkontrolle passen und der Schritt „C1 findet seinen Proxy“ (E9) grün sein. Bricht ein Lauf ab, bleibt C1 unverändert; schick der Sitzung die Zeile „ABBRUCH …“. Endet ein Schritt rot, schick ihr die Zeilen mit `::error::`. |
 
 ### F. Quantengeld und Geparktes
 
