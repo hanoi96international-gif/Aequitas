@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 )
@@ -336,5 +337,85 @@ func TestReloadPoolFromDBCtx_FremdeGoroutineLiestNicht_RealDB(t *testing.T) {
 	}
 	if p := poolImSpeicher(cs); p != (poolStand{1000, 1000, 1000}) {
 		t.Fatalf("Pool im Speicher %+v: ein Vorgang rechnete ohne lesbaren Pool", p)
+	}
+}
+
+// MISSBRAUCH (fail-closed, N2 der Pruefung von #822): Ist der Pool beim Start
+// nicht lesbar, wandelt MigrateStrandedPoolTUsdFeesV1 nichts um und setzt das
+// Merkzeichen nicht, damit der naechste Start es wieder versucht. Uebergeht
+// sie den Lesefehler, scheitert hier zwar das Speichern des Pools, aber das
+// Merkzeichen steht danach, und das liegengebliebene tUSD wird nie mehr
+// umgewandelt. Der Lesefehler kommt hier von einer fremden Goroutine: Die
+// Transaktion in cs.activeTx gehoert dem Test, die Migration laeuft daneben.
+func TestMigrateStrandedPoolTUsdFeesV1_PoolNichtLesbar_RealDB(t *testing.T) {
+	cs, _ := poolTestKnoten(t, "unused-pool-migration-test.json")
+	const merkzeichen = "migrated_stranded_pool_tusd_fees_v1"
+	cs.mu.Lock()
+	topf := &AccountState{Address: validatorsPoolAddr, TUsdBalance: NewDecimal(4)}
+	cs.accounts.Set(validatorsPoolAddr, topf)
+	err := cs.saveAccountToDB(topf)
+	cs.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	topfInDB := func() [2]float64 {
+		t.Helper()
+		var aeq, tusd float64
+		if err := cs.db.QueryRow(`SELECT balance, tusd_balance FROM chain_accounts WHERE address = $1`, validatorsPoolAddr).Scan(&aeq, &tusd); err != nil {
+			t.Fatal(err)
+		}
+		return [2]float64{aeq, tusd}
+	}
+	migration := func(name string) {
+		t.Helper()
+		fertig := make(chan struct{})
+		go func() {
+			defer close(fertig)
+			cs.MigrateStrandedPoolTUsdFeesV1()
+		}()
+		select {
+		case <-fertig:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: die Migration wartet", name)
+		}
+	}
+
+	tx, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs.setActiveTx(tx)
+	migration("Pool nicht lesbar")
+	cs.setActiveTx(nil)
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if v := cs.getConfigValueDB(merkzeichen); v != "" {
+		t.Fatalf("Merkzeichen %q gesetzt, obwohl der Pool nicht lesbar war: kein neuer Versuch beim naechsten Start", v)
+	}
+	if k := topfInDB(); k != [2]float64{0, 4} {
+		t.Fatalf("Topf in der Datenbank %v, erwartet [0 4]: umgewandelt ohne lesbaren Pool", k)
+	}
+	if p := poolInDB(t, cs); p != (poolStand{1000, 1000, 1000}) {
+		t.Fatalf("Pool in der Datenbank %+v: geschrieben ohne lesbaren Pool", p)
+	}
+	if p := poolImSpeicher(cs); p != (poolStand{1000, 1000, 1000}) {
+		t.Fatalf("Pool im Speicher %+v: gerechnet ohne lesbaren Pool", p)
+	}
+
+	// Der naechste Start: Der Pool ist lesbar, die Migration holt die
+	// Umwandlung nach und setzt das Merkzeichen.
+	migration("Pool lesbar")
+	if v := cs.getConfigValueDB(merkzeichen); v != "1" {
+		t.Fatalf("Merkzeichen %q nach der Umwandlung, erwartet \"1\"", v)
+	}
+	k := topfInDB()
+	if k[1] != 0 || k[0] <= 0 {
+		t.Fatalf("Topf in der Datenbank %v: das tUSD wurde beim zweiten Start nicht umgewandelt", k)
+	}
+	// Die Reserve gibt aeqOut ungerundet ab, das Konto bekommt es auf sechs
+	// Stellen gerundet (convertTUsdFeeToAEQLocked).
+	if p := poolInDB(t, cs); p.tusd != 1004 || math.Abs(p.aeq-(1000-k[0])) > 1e-5 || p.lp != 1000 {
+		t.Fatalf("Pool in der Datenbank %+v nach der Umwandlung von 4 tUSD in %v AEQ", p, k[0])
 	}
 }

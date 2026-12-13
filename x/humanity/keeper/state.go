@@ -974,10 +974,10 @@ func curGoroutineID() int64 {
 // Goroutine gerufen, der die offene Transaktion in cs.activeTx nicht gehoert.
 var errFremdeTransaktion = errors.New("die offene Transaktion gehoert einer anderen Goroutine")
 
-// activeTxCtx is dbExecCtx's counterpart for the handful of callers (e.g.
-// savePoolToDB) that need the raw *sql.Tx itself, not just something
-// satisfying sqlExecutor — e.g. to call Commit/Rollback, or to decide
-// whether to start a fresh transaction at all. Same ctx-then-cs.activeTx
+// activeTxCtx is dbExecCtx's counterpart for the two callers
+// (savePoolToDBCtx and reloadPoolFromDBCtx) that need the raw *sql.Tx
+// itself, not just something satisfying sqlExecutor — to decide whether to
+// start a fresh transaction or a read over the pool at all. Same ctx-then-cs.activeTx
 // fallback order as dbExecCtx, for the same reason: die Transaktion in
 // cs.activeTx bekommt nur die Goroutine, der sie gehoert (gehoert).
 //
@@ -993,10 +993,12 @@ func (cs *ChainState) activeTxCtx(ctx context.Context) (*sql.Tx, error) {
 	//
 	// dbExecCtx faellt auf cs.db zurueck: der Schreibvorgang geschieht dann
 	// eigenstaendig, was falsch, aber harmlos aussieht. Hier ist es anders.
-	// savePoolToDBCtx, der einzige Aufrufer, oeffnet ohne Transaktion eine
-	// EIGENE mit SELECT FOR UPDATE -- also nicht "ausserhalb", sondern
-	// "daneben", mit der Selbstverklemmung, vor der sein eigener Kommentar
-	// warnt.
+	// Beide Aufrufer arbeiten ohne Transaktion "daneben", nicht "ausserhalb":
+	// savePoolToDBCtx oeffnet dann eine EIGENE mit SELECT FOR UPDATE, mit der
+	// Selbstverklemmung, vor der sein eigener Kommentar warnt;
+	// reloadPoolFromDBCtx liest dann ueber den Pool, also nur den
+	// festgeschriebenen Stand von vor der offenen Transaktion, nicht das, was
+	// sie schon in liquidity_pool geschrieben hat (OFFEN Nr. 143).
 	//
 	// Deshalb wird auch dieser Fall gezaehlt. Solange die Zahl unter Last
 	// nicht null ist, darf cs.activeTx nicht entfernt werden -- und wenn sie
@@ -1004,12 +1006,12 @@ func (cs *ChainState) activeTxCtx(ctx context.Context) (*sql.Tx, error) {
 	//
 	// Eine fremde Goroutine bekommt die Transaktion nie: Sie liefe sonst mit
 	// der Besitzerin auf derselben Postgres-Verbindung (siehe das Feld
-	// cs.activeTx). Den Pool bekommt sie aber auch nicht, denn
-	// savePoolToDBCtx oeffnete dort neben der offenen Transaktion eine
-	// eigene (siehe oben). Darum kommt errFremdeTransaktion zurueck, und der
-	// Aufrufer schreibt nichts. Heute erreicht keine fremde Goroutine diese
-	// Stelle: Jeder Aufrufer von savePoolToDBCtx haelt cs.mu oder traegt die
-	// Transaktion im ctx.
+	// cs.activeTx). Den Pool bekommt sie aber auch nicht, denn beide
+	// Aufrufer arbeiteten dort neben der offenen Transaktion (siehe oben).
+	// Darum kommt errFremdeTransaktion zurueck, und der Aufrufer liest und
+	// schreibt nichts. Heute erreicht keine fremde Goroutine diese Stelle:
+	// Jeder Aufrufer von savePoolToDBCtx und reloadPoolFromDBCtx haelt cs.mu
+	// oder traegt die Transaktion im ctx.
 	a := cs.activeTx.Load()
 	if a == nil {
 		return nil, nil
