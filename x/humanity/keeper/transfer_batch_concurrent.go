@@ -267,11 +267,16 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		results[i] = transferBatchResult{}
 	}
 
-	tx, err := cs.db.Begin()
+	// Unter cs.mu.RLock und den Shard-Sperren: hoechstens
+	// schnellpfadVerbindungFrist auf eine Verbindung warten (OFFEN Nr. 105,
+	// Teil 3). Ohne Verbindung scheitert der Stapel wie bei jedem anderen
+	// Fehler vor der Transaktion.
+	tx, fertig, err := cs.transaktionMitVerbindungsfrist(schnellpfadVerbindungFrist)
 	if err != nil {
 		failWholeBatch(batch, fmt.Errorf("could not begin concurrent batch transaction: %w", err))
 		return true
 	}
+	defer fertig()
 	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 
