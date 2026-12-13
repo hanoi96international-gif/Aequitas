@@ -225,7 +225,7 @@ func schnappSperreFrei(t *testing.T, cs *ChainState) {
 	if !cs.mu.TryLock() {
 		t.Fatal("cs.mu bleibt gesperrt")
 	}
-	offen := cs.activeTx
+	offen := cs.aktiveTxRoh()
 	cs.mu.Unlock()
 	if offen != nil {
 		t.Fatal("activeTx bleibt gesetzt")

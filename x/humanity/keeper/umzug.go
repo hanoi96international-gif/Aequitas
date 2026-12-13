@@ -650,10 +650,10 @@ func (cs *ChainState) umzugNullifierInhaberLocked(ctx context.Context, n string)
 
 // nullifierInhaberVorLesen: wie umzugNullifierInhaberLocked, fuer Aufrufer
 // ohne cs.mu (quantenWVorabKonten). Mit Datenbank liest es nur ueber den Pool
-// (cs.db), nie ueber dbExecCtx: dbExecCtx liest das Feld cs.activeTx, das ein
-// Block unter cs.mu setzt und leert, und gaebe einem fremden Aufrufer
-// zwischen den beiden Schreibstellen von setActiveTx die Transaktion des
-// Blocks heraus. Warten auf eine Verbindung und Abfrage zusammen hoechstens
+// (cs.db), nie ueber dbExecCtx: So haengt es nicht von cs.activeTx ab, das
+// ein Block unter cs.mu setzt und leert. dbExecCtx gibt die Transaktion des
+// Blocks zwar nur ihrer eigenen Goroutine, aber dort auch eine schon beendete.
+// Warten auf eine Verbindung und Abfrage zusammen hoechstens
 // kontoAnsichtFrist lang. Fehler = nicht lesbar ("" und der Fehler).
 func (cs *ChainState) nullifierInhaberVorLesen(n string) (string, error) {
 	if cs.db == nil {
