@@ -143,17 +143,17 @@ Was daraus folgt:
   (Zweig `claude/tender-feynman-l8vcfp`, ab 22:40 UTC nicht mehr erreichbar) übernommen; alle
   früheren Sitzungen sind nicht mehr erreichbar. Prüfsitzung: `session_011TNNxD5opTH4TmKyE8ZE12`
   (getrennt, seit 22:44 UTC, für alle PRs dieser Sitzung).
-- **Zuletzt gemergt** (13.12.): App #201 (`ea9c3647`, QA1b Schritt 1, 11:00 UTC; H1 und H2
-  behoben, Nachprüfung ohne Befund, Kommentare 7670817660, 7670931682), #815 (`e269d4f9`, Nr. 104,
-  Kern, 10:46 UTC; ohne Befund), #814 (`f8976e10`, Nr. 108, Kern), App #200 (`d94bea68`, Nr. 136),
-  App #199 (Nr. 71), #813 (Nr. 107, Kern), App #198 (Nr. 135), #812 (`f444d153`, Nr. 106 Teil 3,
-  Kern), App #197 (Nr. 134), #811 und App #196 (Nr. 111 Teil 2). Am 12.12.: App #195 und #194
-  (Nr. 111), #810 (`b0cc3313`, Nr. 65 mit Weg A, Kern), #809, #807 und Nr. 119.
-- **Offene PRs:** App #202 (QA1b Schritt 2a: `lib/walletFaecher.ts`, `tresorAdresseGelesen`, Texte;
-  Kopf `466c463`, in der Prüfung).
-- **Lokal:** QA1b Schritt 2b (App: Fach Konto im Wallet-Tab, Senden nur aus dem Tresor über
-  `useTresorSenden`; fertig, 18 Mutationen rot, PR nach #202). Nr. 105 Teil 1 (Kern: `cs.activeTx`
-  als ein atomarer Wert mit Besitzer; Worktree `aeq105`, 7 Mutationen rot, PR folgt).
+- **Zuletzt gemergt** (13.12.): App #202 (`a0413db7`, QA1b Schritt 2a, 11:22 UTC; Hinweis H1
+  behoben, Nachprüfung ohne Befund, Kommentare 7671131825, 7671156983), App #201 (`ea9c3647`,
+  QA1b Schritt 1), #815 (`e269d4f9`, Nr. 104, Kern), #814 (`f8976e10`, Nr. 108, Kern), App #200
+  (Nr. 136), App #199 (Nr. 71), #813 (Nr. 107, Kern), App #198 (Nr. 135), #812 (`f444d153`, Nr. 106
+  Teil 3, Kern), App #197 (Nr. 134), #811 und App #196. Am 12.12.: App #195 und #194 (Nr. 111), #810
+  (`b0cc3313`, Nr. 65 mit Weg A, Kern), #809, #807 und Nr. 119.
+- **Offene PRs:** App #203 (QA1b Schritt 2b: Fach Konto im Wallet-Tab, Senden nur aus dem Tresor
+  über `useTresorSenden`; Kopf `7d9e59d`, 18 Mutationen rot, in der Prüfung).
+- **Lokal/gepusht:** Nr. 105 Teil 1 (Kern: `cs.activeTx` als ein atomarer Wert mit Besitzer;
+  `f7cd0b5` auf dem Arbeitszweig, 7 Mutationen rot, `-race` über `x/humanity/...` grün; PR nach
+  der RealDB-Gruppe).
 - **Auf C1** (Deploy, E20 erledigt): seit 12.12., 23:14 UTC `b0cc331` (#810, also Weg A von Nr. 65
   und #809); E9 in beiden Läufen bestanden. Es warten auf deine Freigabe (E22): Lauf 49071038235
   (#812) und Lauf 49100107153 (#815, enthält #813 und #814; ältere Läufe wurden dadurch ersetzt).
@@ -164,8 +164,8 @@ Was daraus folgt:
   `docs/UMZUG_C1_2026-12-23.md`).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3, alles auf das Quantengeld ausgelegt): Schritt 1
   ist bis auf die iPhone-Punkte von 111 erledigt. Jetzt Schritt 2 im Wechsel mit Schritt 3: App
-  #202 nach der Prüfung mergen, dann QA1b Schritt 2b als App-PR; dazwischen Nr. 105 Teil 1 als
-  Kern-PR; dann QA1c und Nr. 105 Teil 2 (Fristen je Aufrufer).
+  #203 nach der Prüfung mergen; Nr. 105 Teil 1 als Kern-PR; dann QA1c und Nr. 105 Teil 2
+  (Fristen je Aufrufer).
 - **Wartet:** QK4 auf die Messung Nr. 112.
 
 ## 3. Reihenfolge der Arbeit (auf Quantengeld ausgelegt)
@@ -383,7 +383,7 @@ Unterschriften heißen „quantensicher“ (`UEBERGANG.md` 6, `ANALYSE.md` 5d).
 
 | Nr. | Schritt | Stand | Wer |
 |---|---|---|---|
-| QA1 | Wallet mit zwei Fächern (App): Senden aus dem Tresor, Empfangen an den Tresor, das klassische Senden fällt in der Wallet der App weg; WalletConnect behält es vorerst, mit Hinweis zum Umzug. | **QA1a erledigt** (Senden aus dem Tresor sicher: App #183, #184, #185). Offen: **QA1b** Fach Konto im Wallet-Tab (Schritt 1, gemeinsamer Ablauf zum Senden aus dem Tresor: **erledigt** 13.12. mit App #201, `ea9c3647`; Schritt 2a, Rechnung `lib/walletFaecher.ts`, `tresorAdresseGelesen` und Texte: App #202, in der Prüfung; Schritt 2b, das Fach im Tab: lokal fertig, PR nach #202) und **QA1c** Fach Token und ein Kontostand (`03fec03` aus `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung); **QA1d** Tresor für jede Wallet der App, ohne alte Phrase eine eigene Tresor-Phrase, danach kein klassisches Senden mehr. Vorher Nr. 111 und 71. Einzelheiten zu QA1b/QA1c: `03fec03` liegt auf `claude/sharp-hamilton-u5hlfu` und nennt die Schritte noch A1b und A1c. | |
+| QA1 | Wallet mit zwei Fächern (App): Senden aus dem Tresor, Empfangen an den Tresor, das klassische Senden fällt in der Wallet der App weg; WalletConnect behält es vorerst, mit Hinweis zum Umzug. | **QA1a erledigt** (Senden aus dem Tresor sicher: App #183, #184, #185). Offen: **QA1b** Fach Konto im Wallet-Tab (Schritt 1, gemeinsamer Ablauf zum Senden aus dem Tresor: **erledigt** 13.12. mit App #201, `ea9c3647`; Schritt 2a, Rechnung `lib/walletFaecher.ts`, `tresorAdresseGelesen` und Texte: **erledigt** 13.12. mit App #202, `a0413db7`; Schritt 2b, das Fach im Tab: App #203, in der Prüfung) und **QA1c** Fach Token und ein Kontostand (`03fec03` aus `claude/sharp-hamilton-u5hlfu` aufteilen; Fach „unlesbar“: kein Senden; Render-Test, Lint-Warnung); **QA1d** Tresor für jede Wallet der App, ohne alte Phrase eine eigene Tresor-Phrase, danach kein klassisches Senden mehr. Vorher Nr. 111 und 71. Einzelheiten zu QA1b/QA1c: `03fec03` liegt auf `claude/sharp-hamilton-u5hlfu` und nennt die Schritte noch A1b und A1c. | |
 | QA2 | Viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen. | offen | |
 | QA3 | Bezahlen und Empfangen mit Token (braucht QK3). Dabei auch Nr. 124 (Benachrichtigung, Hintergrund). | offen | |
 | QA4 | Umzug von WalletConnect in die Wallet der App. Behebt mit: 68. | offen | |
