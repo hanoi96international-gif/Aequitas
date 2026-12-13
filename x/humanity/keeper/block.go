@@ -8916,7 +8916,10 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// Ein Fehlschlag hier ist genau derselbe Fall wie ein fehlgeschlagener
 	// Buendelschreibvorgang zuvor: der Speicher ist bereits mutiert, also
 	// muss der Block als Ganzes zurueck -- dieselbe Behandlung wie jeder
-	// andere hardFailure, ueber denselben rollbackSnap.
+	// andere hardFailure, ueber denselben rollbackSnap. Nur in der
+	// Replay-Mauer zaehlt eine Stoerung der eigenen Datenbank erst ab
+	// replayMauerEigeneSchwelle Stoerungen desselben Blocks
+	// (merkeAbweisungNachFehler, replay_mauer.go).
 	if kontenSammlung.anzahl() > 0 {
 		phMarkSammler := time.Now()
 		sammlerErr := dag.state.sammlerSchreiben(withTx(context.Background(), dbTx), kontenSammlung)
@@ -8930,9 +8933,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			for _, n := range claimedNullifiers {
 				dag.state.releaseNullifierLocked(context.Background(), n)
 			}
-			if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
-				dag.loeseHeilungAus(block, folgen)
-			}
+			dag.merkeAbweisungNachFehler(block, sammlerErr)
 			regulaer = true
 			return false
 		}
@@ -8973,7 +8974,11 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		// Ein Lesefehler (anders als ein fehlender Schluessel) weist den
 		// Block ab wie ein Fehler beim Kontenschreiben oben: Mit einem
 		// geratenen Wert zaehlte der Vergleich eine Abweichung, die es nicht
-		// gibt, und der Zaehler kann eine Heilung ausloesen.
+		// gibt, und der Zaehler kann eine Heilung ausloesen. In der
+		// Replay-Mauer zaehlt der Lesefehler wie dort sofort, wenn er keine
+		// Stoerung der eigenen Datenbank ist, sonst erst ab
+		// replayMauerEigeneSchwelle Stoerungen desselben Blocks
+		// (merkeAbweisungNachFehler).
 		phMarkRoot := time.Now()
 		ctxTx := withTx(context.Background(), dbTx)
 		lastUBIAt, _, errRoot := dag.state.getConfigValueExistsCtx(ctxTx, "last_ubi_at")
@@ -8988,9 +8993,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			for _, n := range claimedNullifiers {
 				dag.state.releaseNullifierLocked(context.Background(), n)
 			}
-			if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
-				dag.loeseHeilungAus(block, folgen)
-			}
+			dag.merkeAbweisungNachFehler(block, errRoot)
 			regulaer = true
 			return false
 		}

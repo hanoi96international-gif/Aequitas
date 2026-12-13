@@ -204,6 +204,9 @@ func TestNachspielen_LesefehlerBeimWurzelVergleichWeistAb_RealDB(t *testing.T) {
 		t.Errorf("Abweichung gezaehlt (%d Eintraege), obwohl nichts verglichen werden konnte", gezaehlt)
 	}
 	sperreFrei(t, cs)
+	// Die fehlende Tabelle (42P01) ist eine Stoerung der eigenen Datenbank:
+	// Sie zaehlt nicht in die Replay-Mauer (OFFEN Nr. 108).
+	mauerOhneZaehlung(t, dag, block.Hash)
 	kontoInDB(t, cs, sender, 100)
 	kontoNichtInDB(t, cs, empfaenger)
 	if v, ok := configDB(t, cs, "last_ubi_at"); !ok || v != "1234" {
@@ -285,6 +288,21 @@ func blockiertVon(t *testing.T, cs *ChainState, pid int) int {
 // anweisungAbbrechen bricht die laufende Anweisung der Verbindung pid ab
 // (pg_cancel_backend). Die Anweisung scheitert dann mit einem Fehler, die
 // Datenbank bleibt lesbar und beschreibbar.
+// mauerOhneZaehlung: Der Block steht nicht in der Zaehlung der Replay-Mauer,
+// und die eine Abweisung steht als Stoerung der eigenen Datenbank im Stand.
+func mauerOhneZaehlung(t *testing.T, dag *BlockDAG, hash string) {
+	t.Helper()
+	dag.replayMauer.mu.Lock()
+	folgen := dag.replayMauer.folgen[hash]
+	dag.replayMauer.mu.Unlock()
+	if folgen != 0 {
+		t.Errorf("Replay-Mauer: folgen = %d fuer den Block, erwartet 0 (Stoerung der eigenen Datenbank)", folgen)
+	}
+	if e := dag.replayMauer.eigeneStoerungen.Load(); e != 1 {
+		t.Errorf("Replay-Mauer: eigeneStoerungen = %d, erwartet 1", e)
+	}
+}
+
 func anweisungAbbrechen(t *testing.T, cs *ChainState, pid int) {
 	t.Helper()
 	var ok bool
@@ -388,9 +406,9 @@ func nachspielAbbruch(t *testing.T, eingriff func(cs *ChainState, wartend int, f
 		t.Fatalf("Neustart (Code %d), obwohl das Zurueckrollen gelingen kann -- dann prueft der Test die Freigabe nicht", *code)
 	}
 	sperreFrei(t, cs)
-	// Ob der Block in der Replay-Mauer zaehlt, prueft der Test nicht: Eigene
-	// Fehler der Datenbank sollen dort kuenftig nicht mehr zaehlen
-	// (docs/OFFEN.md).
+	// Der Abbruch der Anweisung (57014) ist eine Stoerung der eigenen
+	// Datenbank: Er zaehlt nicht in die Replay-Mauer (OFFEN Nr. 108).
+	mauerOhneZaehlung(t, dag, block.Hash)
 	dag.stateRootMismatchesMu.Lock()
 	gezaehlt := len(dag.stateRootMismatches) + len(dag.stateRootEcht) + len(dag.stateRootGeschwister)
 	dag.stateRootMismatchesMu.Unlock()
