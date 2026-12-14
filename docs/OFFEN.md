@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 14.12.2026, 06:47 UTC.
+**Zuerst lesen.** Stand: 14.12.2026, 06:54 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -151,10 +151,11 @@ Was daraus folgt:
     `726e250..27e1694` durch `session_01LRJ6s5GzFMQhKCrprjHu2P`: „Mergen: ja“, nur Hinweise
     H5 bis H7, CI an `27e1694` 16/16 grün. **Offen:** Text posten, H5 bis H7 im Code beheben
     (Auftrag 14.12.), Nachprüfung; der Kopf ist durch diesen Commit (nur OFFEN.md) weiter.
-  - **App #214** (Nr. 140 Teil 2a-1): Prüfung (Kommentar 7689785123) „Mergen: ja“ mit N1, N2,
-    H1 bis H4; alle behoben in `53699e3` (26 Mutationen rot, jest 2613 grün). Nachprüfung bei
-    `session_01LRJ6s8YgPu93wB7rX5nt86` angefragt, dann CI und mergen. Danach in 2a-2 den Text
-    `qtArtNetz` ohne „abgelehnt“ (12 Sprachen).
+  - **App #214** (Nr. 140 Teil 2a-1): N1, N2, H1 bis H4 behoben (`53699e3`). Nachprüfung
+    (`session_01LRJ6s8YgPu93wB7rX5nt86`) „Mergen: ja“, CI grün, neue Hinweise H5 (Liste 6 des
+    Suchtests übersieht mehrzeiliges `defineProperty`, `Reflect['set']`, Schlüssel in Variable)
+    und H6 (eine Meldung mit zwei Arten). **Offen:** Text posten, H5/H6 beheben, mergen; dann in
+    2a-2 `qtArtNetz` ohne „abgelehnt“ (12 Sprachen).
   - **biometric #145** (Nr. 146 Teil 1, `av` 18.1.1, `.python-version` 3.11): Prüfung durch
     `session_01LRJ6s9GEDn6HvrRtB3B6TZ` „Mergen: ja“ mit Bedingungen; N1 → Nr. 147. **Offen:**
     Text posten, Befunde beheben (PR-Text: über `extract_frames` nicht erreichbar), mergen;
