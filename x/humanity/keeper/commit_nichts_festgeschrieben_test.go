@@ -43,7 +43,7 @@ func commitBeobachten(t *testing.T, vorher func(*sql.Tx)) (*int, *error) {
 
 // anweisungScheitertUebergangen: eine Anweisung in tx scheitert, und ihr
 // Fehler wird uebergangen, wie in uebersprungeneSichern oder
-// MarkBlockReplayed. Postgres verwirft damit die Transaktion.
+// kopfAlsNachgespieltMarkieren. Postgres verwirft damit die Transaktion.
 func anweisungScheitertUebergangen(t *testing.T, ex sqlExecutor) {
 	t.Helper()
 	if _, err := ex.Exec(`SELECT 1/0`); err == nil {
@@ -208,8 +208,8 @@ func TestVerteilung_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
 }
 
 // chainBlocksSperren: ein Trigger verweigert jedes UPDATE auf chain_blocks.
-// MarkBlockReplayed scheitert damit in der Transaktion des Blocks, und
-// replayTransactions uebergeht den Fehler mit einer Warnung.
+// kopfAlsNachgespieltMarkieren scheitert damit in der Transaktion des Blocks,
+// und replayTransactions uebergeht den Fehler mit einer Warnung.
 func chainBlocksSperren(t *testing.T, cs *ChainState) {
 	t.Helper()
 	for _, q := range []string{
@@ -240,9 +240,9 @@ func nachspielDAG(cs *ChainState) *BlockDAG {
 }
 
 // Missbrauch (Nachspielen eines Peer-Blocks), ohne Eingriff in den Commit:
-// MarkBlockReplayed scheitert (ein Trigger verweigert jedes UPDATE auf
-// chain_blocks), und replayTransactions uebergeht den Fehler mit einer
-// Warnung. lib/pq meldet beim Commit ErrInFailedTransaction. Der Block gilt
+// kopfAlsNachgespieltMarkieren scheitert (ein Trigger verweigert jedes
+// UPDATE auf chain_blocks), und replayTransactions uebergeht den Fehler mit
+// einer Warnung. lib/pq meldet beim Commit ErrInFailedTransaction. Der Block gilt
 // als abgewiesen und zaehlt in der Replay-Mauer, Speicher und Datenbank
 // stehen wie vorher, ohne Neustart.
 func TestNachspielen_CommitOhneWirkungRolltZurueck_RealDB(t *testing.T) {
@@ -331,8 +331,8 @@ func bioBeweisFuerTx(t *testing.T, tx *Transaction) string {
 // Missbrauch wie im Test davor, mit einer Registrierung im Block (Pruefung
 // von #753, H6): Der Block beansprucht einen Nullifier, mit einem echten
 // Beweis, den der BioVerifier der Kette prueft. Dann scheitert
-// MarkBlockReplayed, und der Commit schreibt sicher nichts fest. Der Zweig
-// errNichtFestgeschrieben gibt den Nullifier frei. Danach ist er weder im
+// kopfAlsNachgespieltMarkieren, und der Commit schreibt sicher nichts fest.
+// Der Zweig errNichtFestgeschrieben gibt den Nullifier frei. Danach ist er weder im
 // Speicher noch in der Tabelle belegt, die Summe nullifierSetXOR steht wie
 // vorher, und die Wallet ist kein Mensch. Ohne die Freigabe bliebe er im
 // Speicher belegt, und eine Registrierung mit ihm gaelte als schon vergeben.

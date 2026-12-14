@@ -70,8 +70,8 @@ func TestSeed_LiefertNurNachgespielte_RealDB(t *testing.T) {
 	if alle, err := cs.LoadBlocksSinceFromDB(hoehe-1, "", 10); err != nil || len(alle) == 0 {
 		t.Fatalf("interner Bereichs-Lesweg sieht den Kopf nicht mehr (%v)", err)
 	}
-	if err := cs.MarkBlockReplayed(context.Background(), b.Hash); err != nil {
-		t.Fatalf("MarkBlockReplayed: %v", err)
+	if da, err := cs.kopfAlsNachgespieltMarkieren(context.Background(), b.Hash); err != nil || !da {
+		t.Fatalf("Markieren: Kopf gefunden %v, Fehler %v", da, err)
 	}
 	pruefe("nach dem Nachspielen", true)
 }
@@ -128,10 +128,10 @@ func TestSeed_VorabGeladenerKopfBleibtDrinnen_RealDB(t *testing.T) {
 			t.Errorf("vor dem Nachspielen: %s liefert X aus dem Speicher", weg)
 		}
 	}
-	// Das Nachspielen gelingt: MarkBlockReplayed und replayedBlocks (wie
-	// replayTransactions).
-	if err := cs.MarkBlockReplayed(context.Background(), x.Hash); err != nil {
-		t.Fatal(err)
+	// Das Nachspielen gelingt: kopfAlsNachgespieltMarkieren und
+	// replayedBlocks (wie replayTransactions).
+	if da, err := cs.kopfAlsNachgespieltMarkieren(context.Background(), x.Hash); err != nil || !da {
+		t.Fatalf("Markieren: Kopf gefunden %v, Fehler %v", da, err)
 	}
 	dag.replayedMu.Lock()
 	dag.replayedBlocks[x.Hash] = true
