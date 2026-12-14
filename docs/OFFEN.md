@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 14.12.2026, 13:45 UTC.
+**Zuerst lesen.** Stand: 14.12.2026, 14:00 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -150,19 +150,20 @@ Was daraus folgt:
   biometric #145 (`7bcdcf7d`, Nr. 146 Teil 1), App #214 (`3e2648ef`); frühere in den Zeilen.
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten):
-  - **App #216** (Nr. 140 Teil 2b-1, geprüft am Kopf `e14062c`, CI grün): die Nachweise
-    (`quantenSNachweis`, `quantenSStelleNachweis`) nennen die Art jedes Fehlers. Prüfung
-    (Kommentar 7700696394) „Mergen: ja“ nach N1 (Urteil des Knotens ungekürzt) und N2 (falsches
-    `K` als `antwort`), dazu H1 bis H4. Behebung läuft.
-  - **#824** (Kern Nr. 144, wackelnder Test, geprüft am Kopf `b01fd81`, CI grün): Prüfung
-    (7700695873) „Mergen: ja“ nach N1 bis N3. N1, H1 und H2 sind im Test und im Kommentar von
-    `processTransferBatchConcurrent` behoben, N2 hier, N3 im PR-Text. Nachprüfung steht aus.
-  - **biometric #146** (Nr. 146 Teil 2, Prüfung auf zurückgezogene Fassungen): ungeprüft.
+  - **App #216** (Nr. 140 Teil 2b-1): Prüfung 7700696394 „Mergen: ja“ nach N1, N2; N1, N2, H1,
+    H2 behoben, Kopf `7728b8e`, Mutationen A bis J rot. Nachprüfung läuft (Prüfsitzung oben).
+  - **#824** (Nr. 144): Prüfung 7700695873 „Mergen: ja“ nach N1 bis N3; behoben, Kopf mit
+    diesem Stand. Nachprüfung läuft; vorher fand sie, dass Zeile 149 Zellen verloren hatte
+    (behoben in `8e0a700`).
+  - **biometric #146** (Nr. 146 Teil 2, Kopf `b349ffa`): Prüfung fertig, „Mergen: ja“ nach N1
+    (fehlendes oder nicht boolesches `yanked` gilt als nicht zurückgezogen: fail-open) und N2
+    (Zeile, die mit `--hash=` beginnt, wird ganz übersprungen). Prüftext steht in der letzten
+    Antwort der Prüfsitzung, noch nicht gepostet; dann N1 und N2 beheben.
 - **Gesichert, noch ohne PR** (per Merge `-s ours` in der Historie eines Sitzungszweigs, ohne
   Diff): im Kern H2 der Prüfung von #821 (`7737cc2`), Nr. 142 (`e6cdce0`), Nr. 105 Teil 3a
   (`936ac3c`; vorher Mutationen V1 bis V5), alle im alten Zweig `claude/festive-lovelace-472xjw`;
-  in der App Nr. 140 Teil 2b-2 (`b84e83d` und `893f221`) und Teil 2c (`2c65ad9`), im
-  Sitzungszweig; in biometric Nr. 147 (neu gebaut, `cc9dd45`), Nr. 148 bis 150 (`b96583a`), beide
+  in der App Nr. 140 Teil 2b-2 (`b84e83d` und `893f221`), Teil 2c (`2c65ad9`) und Nr. 151
+  (`bee72e1`), im Sitzungszweig; im Kern H2 auf `main` vorbereitet (Zweig `kern-h2` lokal); in biometric Nr. 147 (neu gebaut, `cc9dd45`), Nr. 148 bis 150 (`b96583a`), beide
   im Sitzungszweig, und ein Entwurf zu Nr. 87 (`aeada65`, neu aufsetzen).
 - **Fällig:** E26 (Deploy-Lauf 49287720897 nach dem Merge von #823 freigeben) und E7 (Umzug von
   C1 am 23.12.; Ziel-PR spätestens am 22.12.; `docs/UMZUG_C1_2026-12-23.md`). Spielt der neue
