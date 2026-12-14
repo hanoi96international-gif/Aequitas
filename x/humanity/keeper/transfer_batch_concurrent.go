@@ -204,13 +204,6 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		return false
 	}
 	defer unlock()
-	// Nach unlock() angemeldet, laeuft es davor und vor dem recover am
-	// Anfang: Paniert es vom Beginn der Transaktion an, bis der Speicher
-	// wieder zur Datenbank passt, startet der Knoten unter allen Shard-Sperren
-	// neu (schnellpfadFenster), statt die Panik als Fehler jeder Ueberweisung
-	// zu melden.
-	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
-	defer w.neustartBeiAbbruch()
 
 	// Mutate scratch COPIES, never the live accounts; only after every DB
 	// write and the commit itself have succeeded do the copies replace them
@@ -277,6 +270,13 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		return true
 	}
 	defer fertig()
+	// Nach unlock() und fertig() angemeldet, laeuft es vor beiden und vor dem
+	// recover am Anfang: Paniert es vom Beginn der Transaktion an, bis der
+	// Speicher wieder zur Datenbank passt, startet der Knoten unter allen
+	// Shard-Sperren neu (schnellpfadFenster), statt die Panik als Fehler jeder
+	// Ueberweisung zu melden, und vor dem Zurueckrollen in fertig.
+	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
+	defer w.neustartBeiAbbruch()
 	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 

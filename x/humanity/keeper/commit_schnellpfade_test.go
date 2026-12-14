@@ -33,6 +33,7 @@ type schnellNeustart struct {
 	csGehalten bool               // cs.mu war gesperrt (TryLock scheiterte)
 	shardsFrei []string           // Adressen, deren Shard dabei frei war
 	salden     map[string]float64 // Saldo im Speicher; -1: kein Konto
+	offeneTx   int                // Verbindungen in einer offenen Transaktion; -1: nicht lesbar
 }
 
 // schnellNeustartMerken ersetzt atomicNeustart. Der Aufruf kommt aus der
@@ -62,6 +63,9 @@ func schnellNeustartMerken(t *testing.T, cs *ChainState, addrs ...string) *schne
 				unlock()
 				m.shardsFrei = append(m.shardsFrei, a)
 			}
+		}
+		if err := cs.db.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state LIKE 'idle in transaction%'`).Scan(&m.offeneTx); err != nil {
+			m.offeneTx = -1
 		}
 	}
 	t.Cleanup(func() { atomicNeustart = alt })
@@ -452,6 +456,12 @@ func schnellAbbruchVorDemCommit(t *testing.T, goexit bool) {
 				}
 			}
 			m.pruefen(t, f.vorher)
+			// Der Neustart kam, solange die Transaktion des Schnellpfads offen
+			// war: vor dem Zurueckrollen und vor der Rueckgabe der Verbindung
+			// (fertig, bei der Registrierung conn.Close).
+			if m.offeneTx < 1 {
+				t.Fatalf("beim Neustart %d Verbindungen in einer offenen Transaktion -- der Schnellpfad rollte vor dem Neustart zurueck", m.offeneTx)
+			}
 			schnellSperrenFrei(t, cs, f.addrs...)
 			keineOffeneTransaktion(t, cs)
 			schnellDBWieVorher(t, cs, f)
