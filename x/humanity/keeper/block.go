@@ -8988,7 +8988,9 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// laeuft erst, wenn der Block festgeschrieben ist: Rollt er nach dem
 	// Vergleich noch zurueck (Kopf fehlt beim Markieren, ein Commit, der
 	// nichts festschrieb), bleiben die Zaehler, wie sie waren, und der
-	// naechste Versuch zaehlt denselben Block einmal (OFFEN Nr. 142).
+	// naechste Versuch zaehlt denselben Block einmal (OFFEN Nr. 142). Meldet
+	// der Commit einen Fehler mit unbekanntem Ausgang, zaehlt es auch nicht:
+	// Der Knoten startet dann neu (commitOderNeustart).
 	var stateRootZaehlen func()
 	if block.StateRoot != "" {
 		// Computed BEFORE commit/rollback while dbTx is still open, so it
