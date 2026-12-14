@@ -203,15 +203,13 @@ func commitOderNeustart(tx *sql.Tx, wo string) error {
 // w.neustartBeiAbbruch() nach dem letzten Sperren und nach dem defer, das die
 // Verbindung zurueckgibt (fertig von transaktionMitVerbindungsfrist, bei der
 // Registrierung conn.Close), damit es vor dem Freigeben und vor dem
-// Zurueckrollen laeuft; transferConcurrent beginnt mit cs.db.Begin() und hat
-// kein solches defer. w.oeffnen(tx) direkt nach dem Beginn der Transaktion
-// (transaktionMitVerbindungsfrist, in transferConcurrent cs.db.Begin(), bei
-// der Registrierung conn.BeginTx). w.schliessen(), sobald der Speicher wieder
-// zur Datenbank passt: nach dem Zuruecknehmen vor dem Commit und nach einem
-// Commit, der sicher nichts festschrieb (errNichtFestgeschrieben; Rollback,
-// accountSetXOR und Nullifier zurueck), im Zweig nach jedem anderen Fehler des
-// Commits (der Neustart ist dort schon gerufen) und sobald der Speicher den
-// Vorgang traegt.
+// Zurueckrollen laeuft. w.oeffnen(tx) direkt nach dem Beginn der Transaktion
+// (transaktionMitVerbindungsfrist, bei der Registrierung conn.BeginTx).
+// w.schliessen(), sobald der Speicher wieder zur Datenbank passt: nach dem
+// Zuruecknehmen vor dem Commit und nach einem Commit, der sicher nichts
+// festschrieb (errNichtFestgeschrieben; Rollback, accountSetXOR und Nullifier
+// zurueck), im Zweig nach jedem anderen Fehler des Commits (der Neustart ist
+// dort schon gerufen) und sobald der Speicher den Vorgang traegt.
 type schnellpfadFenster struct {
 	wo string
 	tx *sql.Tx // nil: das Fenster ist zu
@@ -232,10 +230,9 @@ func (w *schnellpfadFenster) neustartBeiAbbruch() {
 	panikNeustart(w.wo, r)
 	// Nur erreicht, wenn atomicNeustart im Test ersetzt ist: Rollback beendet
 	// die Transaktion und gibt ihre Zeilensperren frei, nach einem Commit tut
-	// es nichts. Die Verbindung gibt bei cs.db.Begin() der Rollback zurueck,
-	// sonst danach das defer des Aufrufers (fertig, bei der Registrierung
-	// conn.Close). Im Betrieb endet der Prozess vorher, und Postgres verwirft
-	// die offene Transaktion.
+	// es nichts; die Verbindung gibt danach das defer des Aufrufers zurueck
+	// (fertig, bei der Registrierung conn.Close). Im Betrieb endet der Prozess
+	// vorher, und Postgres verwirft die offene Transaktion.
 	w.tx.Rollback()
 	if r != nil {
 		panic(r)

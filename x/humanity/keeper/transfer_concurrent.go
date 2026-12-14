@@ -47,8 +47,9 @@ import (
 //
 // Returns (fromLost, toLost, applied, err):
 //   - applied=false: this path was not eligible (cold account, would touch
-//     a pool address, no DB, etc.) — the caller MUST fall back to the slow
-//     path. err is always nil in this case; nothing was attempted.
+//     a pool address, no DB, no connection within schnellpfadVerbindungFrist
+//     or no transaction on it, etc.) — the caller MUST fall back to the slow
+//     path. err is always nil in this case; nothing was changed.
 //   - applied=true, err!=nil: the fast path genuinely ran and genuinely
 //     failed (insufficient balance, a real DB error before the commit) — a
 //     real error for the caller to surface, not a "try the slow path"
@@ -146,11 +147,6 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 		return 0, 0, false, nil // one or both shards contended -- let the batcher have it
 	}
 	defer unlock()
-	// Nach unlock() angemeldet, laeuft es davor: Paniert es vom Beginn der
-	// Transaktion an, bis der Speicher wieder zur Datenbank passt, startet der
-	// Knoten unter beiden Shard-Sperren neu (schnellpfadFenster).
-	w := &schnellpfadFenster{wo: "transferConcurrent"}
-	defer w.neustartBeiAbbruch()
 
 	fromAcc, ok := cs.accounts.GetLocked(from)
 	if !ok {
@@ -179,10 +175,22 @@ func (cs *ChainState) transferConcurrent(from, to string, amount float64, pendin
 		return 0, 0, false, nil // would overflow the wealth cap -> touches a pool address
 	}
 
-	tx, err := cs.db.Begin()
+	// Unter cs.mu.RLock und beiden Shard-Sperren: hoechstens
+	// schnellpfadVerbindungFrist auf eine Verbindung warten (OFFEN Nr. 105,
+	// Teil 3). Ohne Verbindung oder ohne Transaktion auf ihr nimmt der Weg
+	// nicht teil, wie bei einem besetzten Shard: Geaendert ist bis hier
+	// nichts, und der Buendler uebernimmt die Ueberweisung.
+	tx, fertig, err := cs.transaktionMitVerbindungsfrist(schnellpfadVerbindungFrist)
 	if err != nil {
-		return 0, 0, true, fmt.Errorf("could not begin concurrent transfer transaction: %w", err)
+		return 0, 0, false, nil
 	}
+	defer fertig()
+	// Nach unlock() und fertig() angemeldet, laeuft es vor beiden: Paniert es
+	// vom Beginn der Transaktion an, bis der Speicher wieder zur Datenbank
+	// passt, startet der Knoten unter beiden Shard-Sperren neu
+	// (schnellpfadFenster), vor dem Zurueckrollen in fertig.
+	w := &schnellpfadFenster{wo: "transferConcurrent"}
+	defer w.neustartBeiAbbruch()
 	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 
