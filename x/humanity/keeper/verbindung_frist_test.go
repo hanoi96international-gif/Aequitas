@@ -208,3 +208,41 @@ func TestProcessTransferBatchConcurrent_VollerPoolMitFrist_RealDB(t *testing.T) 
 	}
 	kontoInDB(t, cs, an, 30)
 }
+
+// MISSBRAUCH (voller Pool): Die einzelne Ueberweisung wartet hoechstens
+// schnellpfadVerbindungFrist auf eine Verbindung, statt unter cs.mu.RLock und
+// beiden Shard-Sperren zu warten, und nimmt dann nicht teil (der Buendler
+// uebernimmt). Kein Konto aendert sich, und die Sperren sind danach frei. Mit
+// freiem Pool gelingt sie.
+func TestTransferConcurrent_VollerPoolMitFrist_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	von, an := distTestAddr(1641), distTestAddr(1642)
+	seedConcurrentTestAccount(t, cs, von, 100, time.Now().Unix())
+	seedConcurrentTestAccount(t, cs, an, 0, time.Now().Unix())
+
+	freigeben := vollerPool(t, cs)
+	start := time.Now()
+	var genommen bool
+	var err error
+	fertigInnerhalb(t, "transferConcurrent bei vollem Pool", schnellpfadVerbindungFrist+10*time.Second, func() {
+		_, _, genommen, err = cs.transferConcurrent(von, an, 30, Transaction{Type: "transfer", Wallet: von, To: an, Amount: 30, TxHash: "0xvfrist-einzeln-1"})
+	})
+	if genommen || err != nil {
+		t.Fatalf("bei vollem Pool: genommen %v, Fehler %v -- erwartet: nicht genommen, ohne Fehler", genommen, err)
+	}
+	if d := time.Since(start); d < schnellpfadVerbindungFrist-200*time.Millisecond {
+		t.Fatalf("nach %v aufgegeben, vor der Frist", d)
+	}
+	schnellSperrenFrei(t, cs, von, an)
+	if b := speicherStand(t, cs, von).Float(); b != 100 {
+		t.Fatalf("Absender im Speicher %v statt 100", b)
+	}
+	freigeben()
+	kontoInDB(t, cs, von, 100)
+
+	_, _, genommen, err = cs.transferConcurrent(von, an, 30, Transaction{Type: "transfer", Wallet: von, To: an, Amount: 30, TxHash: "0xvfrist-einzeln-2"})
+	if !genommen || err != nil {
+		t.Fatalf("mit freiem Pool: genommen %v, Fehler %v", genommen, err)
+	}
+	kontoInDB(t, cs, an, 30)
+}
