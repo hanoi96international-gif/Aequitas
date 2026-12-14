@@ -350,14 +350,14 @@ type Block struct {
 	SelfFetched bool `json:"-"`
 	// Replayed mirrors chain_blocks.replayed — true once this block's
 	// transactions have actually been committed to chain_accounts (not just
-	// its header saved). See the comments of
-	// ChainState.kopfAlsNachgespieltMarkieren and ensureReplayedColumn for
-	// the live incident (self-deadlock killed mid-replay via SIGQUIT) this
-	// closes: a block whose header made it to chain_blocks but whose replay
-	// never completed used to be silently treated as "already applied" on
-	// the next boot (see the startup loader's own old comment), permanently
-	// losing that block's state effects with no error anywhere. Never
-	// serialized; only meaningful as loaded from the DB at startup.
+	// its header saved; ChainState.kopfAlsNachgespieltMarkieren sets the
+	// column in the replay's own transaction). See ensureReplayedColumn's
+	// comment for the live incident (self-deadlock killed mid-replay via
+	// SIGQUIT) this closes: a block whose header made it to chain_blocks but
+	// whose replay never completed used to be silently treated as "already
+	// applied" on the next boot (see the startup loader's own old comment),
+	// permanently losing that block's state effects with no error anywhere.
+	// Never serialized; only meaningful as loaded from the DB at startup.
 	Replayed bool `json:"-"`
 	// NichtNachgespielt: aus einer chain_blocks-Zeile mit replayed = false
 	// geladen (Vorab-Laden der Eltern, GHOSTDAG-Nachschlagen, Start). Ein
@@ -10910,10 +10910,10 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 	// would starve every live AddPeerBlock replay for the whole duration now
 	// that this runs concurrently with normal operation. Acquire per block
 	// instead: each individual replay keeps the exact same mutual exclusion it
-	// always had, and live blocks interleave between repair blocks. MarkBlock-
-	// Replayed commits atomically with each block's own replay transaction, so
-	// progress is durable per block — a restart mid-pass resumes where it left
-	// off instead of starting over.
+	// always had, and live blocks interleave between repair blocks.
+	// kopfAlsNachgespieltMarkieren commits atomically with each block's own
+	// replay transaction, so progress is durable per block — a restart
+	// mid-pass resumes where it left off instead of starting over.
 	//
 	// Verlaesst das Nachspielen replayMu durch eine Panik oder
 	// runtime.Goexit, Neustart unter der Sperre (nachspielSperre), wie in
