@@ -71,7 +71,8 @@ jobs:
       # Kopf von scripts/lint_server_haerten.py.
       - run: python3 scripts/lint_server_haerten.py
       # Die Wache wird rot, wenn ein Tor vor dem Praegen offen steht (Proof-
-      # Server nicht required, /prove-Herkunft aus). Kopf von scripts/lint_wache_pruefung.py.
+      # Server nicht required, /prove-Herkunft aus), die Blockzeit haengt oder
+      # der Pool zuletzt nicht lesbar war. Kopf von scripts/lint_wache_pruefung.py.
       - run: python3 scripts/lint_wache_pruefung.py
       # Deepfake-Test: ein gruener Angriff macht den Lauf rot, nie ein
       # Schwellenvorschlag ohne Trennung. Kopf von scripts/lebendigkeit_auswerten.py.

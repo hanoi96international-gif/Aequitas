@@ -188,9 +188,11 @@ func TestReloadPoolFromDBCtx_LiestUeberDieTransaktion_RealDB(t *testing.T) {
 
 // MISSBRAUCH (voller Pool, keine Transaktion): reloadPoolFromDBCtx gibt nach
 // poolLeseFrist einen Fehler zurueck, statt ohne Grenze zu warten, und laesst
-// den Speicher, wie er ist.
+// den Speicher, wie er ist. Der Fehler durch die eigene Frist zaehlt in
+// pool_lesen (der ctx des Aufrufers ist nicht abgelaufen).
 func TestReloadPoolFromDBCtx_VollerPoolMitFrist_RealDB(t *testing.T) {
 	cs, _ := poolTestKnoten(t, "unused-pool-frist-test.json")
+	poolLesenZuruecksetzen(t)
 	cs.mu.Lock()
 	cs.pool.ReserveAEQ = NewDecimal(555)
 	cs.mu.Unlock()
@@ -211,6 +213,9 @@ func TestReloadPoolFromDBCtx_VollerPoolMitFrist_RealDB(t *testing.T) {
 	}
 	if p := poolImSpeicher(cs); p.aeq != 555 {
 		t.Fatalf("Speicher veraendert (%v), obwohl nichts gelesen wurde", p.aeq)
+	}
+	if f, folge, _ := poolLesenZahlen(t); f != 1 || folge != 1 {
+		t.Fatalf("Fehler durch poolLeseFrist nicht gezaehlt: fehler=%d, fehler_in_folge=%d", f, folge)
 	}
 }
 

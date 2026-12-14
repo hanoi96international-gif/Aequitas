@@ -39,6 +39,21 @@ elif not isinstance(_nb, int) or isinstance(_nb, bool) or _nb <= 0:
 elif _jetzt - _nb > BLOCKZEIT_RUECKSTAND:
     rot.append("neuester Block %d s hinter der Uhr der Wache (Grenze %d s) -- Knoten haengt oder Blockzeit wird zurueckgehalten" % (_jetzt - _nb, BLOCKZEIT_RUECKSTAND))
 if g("receipt_flush", "fehler", default=0) and (g("receipt_flush", "puffer") or 0) > 500000: rot.append("Quittungs-Puffer staut: %s" % g("receipt_flush", "puffer"))
+# Seit 14.12.2026 (H3 der Pruefung von #823, pool_lesen_stand.go): Ist
+# liquidity_pool nicht lesbar, brechen Tausch, Liquiditaet, die Wege ins
+# Fluchtkonto und die Tagesrunde ab. fehler_in_folge > 0 heisst: der letzte
+# Leseversuch schlug fehl, und seitdem gelang keiner. Fehlt das Feld (Knoten
+# vor dem Deploy von #823), nur ein Hinweis.
+_pl = g("pool_lesen", "fehler_in_folge")
+_pool_text = ""
+if _pl is None:
+    print("Hinweis: Knoten meldet pool_lesen.fehler_in_folge noch nicht (vor dem Deploy von #823)")
+elif not isinstance(_pl, int) or isinstance(_pl, bool) or _pl < 0:
+    rot.append("pool_lesen.fehler_in_folge ungueltig: %r" % (_pl,))
+elif _pl > 0:
+    rot.append("liquidity_pool %d Mal in Folge nicht lesbar -- Tausch, Liquiditaet, Fluchtkonto und Tagesrunde brechen ab; Grund im Log des Knotens ([POOL] liquidity_pool nicht lesbar)" % _pl)
+else:
+    _pool_text = ", Pool lesbar"
 for r in rot: print("✗ " + r)
-if not rot: print("✓ Proof-Server erreichbar und required, /prove-Herkunft verlangt, keine Divergenz, nichts uebersprungen, Platte %.0f %%, nicht degraded" % (g("plattenplatz", "belegt_pct") or 0))
+if not rot: print("✓ Proof-Server erreichbar und required, /prove-Herkunft verlangt, keine Divergenz, nichts uebersprungen, Platte %.0f %%, nicht degraded%s" % (g("plattenplatz", "belegt_pct") or 0, _pool_text))
 sys.exit(1 if rot else 0)

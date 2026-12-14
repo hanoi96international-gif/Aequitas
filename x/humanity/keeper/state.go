@@ -7158,7 +7158,10 @@ func (cs *ChainState) savePoolToDBCtx(ctx context.Context) error {
 // neben einer offenen Transaktion liest nichts (errFremdeTransaktion, wie
 // savePoolToDBCtx). Fehlt die Zeile, bleibt der Speicher, wie er ist (noch
 // nie gespeicherter Pool). Jeder andere Fehler kommt zurueck, und der
-// Aufrufer rechnet nicht mit dem Stand im Speicher weiter.
+// Aufrufer rechnet nicht mit dem Stand im Speicher weiter. Das Ergebnis haelt
+// poolLesenNotieren fest: /api/health/combined zeigt unter pool_lesen, ob der
+// Pool zuletzt lesbar war, und das Log nennt den Grund eines Fehlers. Ein
+// Fehler bei schon abgebrochenem ctx des Aufrufers zaehlt dort nicht.
 //
 // FIX (P2-3, beta-launch audit 2026-07-05): this comment used to claim a
 // "SELECT FOR UPDATE" row lock, but the query below has never had one.
@@ -7169,10 +7172,11 @@ func (cs *ChainState) savePoolToDBCtx(ctx context.Context) error {
 // lock. A future change that relaxed cs.mu around a swap without adding a
 // real transactional FOR UPDATE here would silently reopen the exact race
 // this comment used to claim was already closed.
-func (cs *ChainState) reloadPoolFromDBCtx(ctx context.Context) error {
+func (cs *ChainState) reloadPoolFromDBCtx(ctx context.Context) (err error) {
 	if cs.db == nil || cs.pool == nil {
 		return nil
 	}
+	defer func() { poolLesenNotieren(ctx, err) }()
 	tx, err := cs.activeTxCtx(ctx)
 	if err != nil {
 		return fmt.Errorf("liquidity_pool lesen: %w", err)

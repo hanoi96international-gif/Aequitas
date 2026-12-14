@@ -614,6 +614,15 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 		status = "warn"
 		notes = append(notes, "a destructive maintenance flag is set in this node's environment — see destructive_flags_set")
 	}
+	// Ist der Pool nicht lesbar, brechen Tausch, Liquiditaet, die Wege ins
+	// Fluchtkonto und die Tagesrunde ab (fail-closed). Das steht hier, nicht
+	// nur im Log (pool_lesen_stand.go).
+	if n := poolLesenInFolge.Load(); n > 0 {
+		if status == "healthy" {
+			status = "warn"
+		}
+		notes = append(notes, fmt.Sprintf("liquidity_pool could not be read at the last %d attempt(s) — swaps, liquidity, escrow moves and the daily round abort until a read succeeds (fail-closed); the node log names the cause ([POOL] liquidity_pool nicht lesbar), see pool_lesen", n))
+	}
 	// BRUTAL-P1-01: surface pending registration recoveries in health output.
 	registrationRecoveryCount := a.state.CountUnrecoveredRegistrations()
 	if warnen, hinweis := registrationRecoveryHinweis(registrationRecoveryCount); warnen {
@@ -711,6 +720,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 		"signierte_ueberweisungen": SignierteUeberweisungenStand(),
 		"absender_cache":           AbsenderCacheStand(),
 		"kappung_verteilt":         a.state.KappungStand(),
+		"pool_lesen":               PoolLesenStand(),
 		"vorbehalte":               a.state.VorbehaltStand(),
 		"leistungsproben":          ProbenStand(),
 		"leitung":                  a.state.LeitungStand(),
