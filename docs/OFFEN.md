@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 14.12.2026, 06:18 UTC.
+**Zuerst lesen.** Stand: 14.12.2026, 06:47 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -141,30 +141,36 @@ Was daraus folgt:
 - **App 1.35.8 (81)** veröffentlicht am 13.12., 20:20 UTC (`v1.35.8` auf `1c087c95`).
 - **Geschützt:** `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`); biometric
   und proof-server erst mit einem bezahlten Plan (A2).
-- **Sitzung:** `session_01LRJ6s7zEGmcR81vQccq8xh` seit 13.12., 21:58 UTC (Pause am Nutzungslimit
-  von 23:28 bis 14.12., 05:30 UTC), Zweig `claude/festive-lovelace-472xjw` in allen Repos. Die
-  vorige (`session_013pzrhaFiJjvL9hZBxgPsva`) endete am 13.12. um 21:30 UTC am Nutzungslimit; was
-  sie fand, steht in den Zeilen 140 und 143.
+- **Sitzung:** `session_01LRJ6s7zEGmcR81vQccq8xh` seit 13.12., 21:58 UTC, endet am 14.12. gegen
+  06:50 UTC am Nutzungslimit. Zweig `claude/festive-lovelace-472xjw` in allen Repos.
 - **Zuletzt gemergt** (13.12.): App #213 (`ca35c9ad`, Nr. 140 Teil 1), #821 (`abbf96ec`,
   Nr. 141), App #210 (`1c087c95`, Nr. 137); die früheren stehen in den Zeilen.
-- **Offene PRs:**
-  - **#823** (Kern, Nr. 143): Prüfung 7681891944 „Mergen: ja“ mit H1 bis H4. H1 und H2 behoben
-    (`4a15691`), H3 behoben (`8e025d4`, Auftrag vom 14.12.), H4 (Größe, nur durch Tests über
-    400 Zeilen) nur zur Kenntnis. Nachprüfung durch `session_01LRJ6s5GzFMQhKCrprjHu2P`, dann
-    mergen. CI an `4a15691` grün; der Job `race` im Push-Lauf war erst rot (Nr. 144).
-  - **App #214** (Nr. 140 Teil 2a-1): jeder Fehler der Inhaberin nennt seine Art. Prüfung durch
-    `session_01LRJ6s8YgPu93wB7rX5nt86`.
+- **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
+  `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten):
+  - **#823** (Kern, Nr. 143): H1 bis H3 behoben (`4a15691`, `8e025d4`). Nachprüfung
+    `726e250..27e1694` durch `session_01LRJ6s5GzFMQhKCrprjHu2P`: „Mergen: ja“, nur Hinweise
+    H5 bis H7, CI an `27e1694` 16/16 grün. **Offen:** Text posten, H5 bis H7 im Code beheben
+    (Auftrag 14.12.), Nachprüfung; der Kopf ist durch diesen Commit (nur OFFEN.md) weiter.
+  - **App #214** (Nr. 140 Teil 2a-1): Prüfung (Kommentar 7689785123) „Mergen: ja“ mit N1, N2,
+    H1 bis H4; alle behoben in `53699e3` (26 Mutationen rot, jest 2613 grün). Nachprüfung bei
+    `session_01LRJ6s8YgPu93wB7rX5nt86` angefragt, dann CI und mergen. Danach in 2a-2 den Text
+    `qtArtNetz` ohne „abgelehnt“ (12 Sprachen).
+  - **biometric #145** (Nr. 146 Teil 1, `av` 18.1.1, `.python-version` 3.11): Prüfung durch
+    `session_01LRJ6s9GEDn6HvrRtB3B6TZ` „Mergen: ja“ mit Bedingungen; N1 → Nr. 147. **Offen:**
+    Text posten, Befunde beheben (PR-Text: über `extract_frames` nicht erreichbar), mergen;
+    dann Teil 2 (`a6db8f4`, Wache gegen zurückgezogene Fassungen) als eigener PR.
 - **Gesichert, noch ohne PR** (per Merge `-s ours` in der Historie des Sitzungszweigs, ohne
   Diff): im Kern H2 der Prüfung von #821 (`7737cc2`, auf `abbf96ec`), Nr. 142 (`e6cdce0`),
   Nr. 105 Teil 3a (`936ac3c`; vorher Mutationen V1 bis V5) und Nr. 144 (`083ebf5`); in der App
-  Nr. 140 Teil 2a-2 (`1a5fcfc`, Seite und Texte).
+  Nr. 140 Teil 2a-2 (`1a5fcfc`, Seite und Texte); in biometric Nr. 146 Teil 2 (`a6db8f4`) und
+  ein Entwurf zu Nr. 87 (`aeada65`, nach #145 neu aufsetzen).
 - **Fällig:** E26 (Deploy nach dem Merge von #823 freigeben) und E7 (Umzug von C1 am 23.12.;
   Ziel-PR spätestens am 22.12.; `docs/UMZUG_C1_2026-12-23.md`). Spielt der neue Server die Kette
   nach, braucht er Nr. 143.
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): #823 und App #214 mergen; dann im Kern
   Nr. 144, H2, Nr. 142, Nr. 105 Teil 3a, 3b, 3c, dann Nr. 145; in der App Nr. 140 Teil 2a-2,
   dann 2b und folgende (übrige Bibliotheken der Token-Seite), dann QA1d.
-  In biometric zuerst Nr. 146 (`av` zurückgezogen, Dependabot), dann Nr. 87.
+  In biometric zuerst Nr. 146 (#145, dann Teil 2), dann Nr. 147, dann Nr. 87.
 - **Wartet:** QK4 auf die Messung Nr. 112.
 
 ## 3. Reihenfolge der Arbeit (auf Quantengeld ausgelegt)
@@ -235,7 +241,8 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
      mehr, wenn der neue Stand schon gilt. **Erledigt 13.12.2026** (App #200, `d94bea68`).
    - **146 (biometric, neu 14.12.):** Der Vergleichsdienst dekodiert hochgeladene Tonaufnahmen
      mit `av` 18.1.0, das auf PyPI wegen eines Speicherfehlers zurückgezogen ist; Dependabot
-     scheitert dort seit dem 06.11. Eigener PR in biometric, vor 87 (Schritt 5).
+     scheitert dort seit dem 06.11. Eigener PR in biometric, vor 87 (Schritt 5). Dazu **147**
+     (`av` 18.0.0 im Coordinator).
 2. **Umbau auf Quantengeld** (Abschnitt 5, Plan vom 11.12.): QA1b/QA1c (erledigt 13.12.), dann
    die Fehler im Quanten-Teil der App, die bei QA1c und Nr. 138 gefunden wurden (**138**:
    App #207, gemergt 13.12.; **139**: App #208; **137**: App #210, gemergt 13.12.; **140**: Teil 1
@@ -531,6 +538,7 @@ Lücken“.
 | 144 | **Neu 13.12. (Kern-Test, gefunden in der CI von #823):** `TestKontoVeroeffentlichung_LeserNebenStapeln_RealDB` (`x/humanity/keeper/konto_veroeffentlichung_test.go`) versuchte genau sechs Stapel über `processTransferBatchConcurrent` neben zwei Lesern und verlangte, dass mindestens einer lief. Die Leser belegen die Shards ihrer Konten ohne Pause (`cs.accounts.Get` nimmt die Sperre des Shards); trifft `TryLockAddrs` eine belegte, geht der Stapel an den langsamen Weg zurück und ändert nichts. Im Push-Lauf 49176126693 von #823 (Job `race`, Schritt „Schnellpfade unter -race mit Datenbank“) schlugen alle sechs Versuche fehl; der Neustart nur dieses Jobs war grün, der Lauf zum PR ebenso. Lokal nicht nachzustellen (40 Läufe unter `-race`, 80 mit `-cpu 1,2`, 120 unter Last, dreimal der ganze Schritt der CI). Kein Fehler im Code: Der schnelle Weg weicht bei belegtem Shard absichtlich aus. Schwere **H** (niedrig; ein wackelnder Test hält PRs auf). Fix: Der Test versucht es, bis sechs Stapel liefen, höchstens 600 Mal; läuft keiner, nennt die Meldung, was außer einem belegten Shard den schnellen Weg ausschließt (`stapelHindernisse`). **Gebaut 14.12.** (`083ebf5`, gesichert per Merge `-s ours` im Sitzungszweig); eigener kleiner Kern-PR nach #823. | Umfeld | CI von #823 (Lauf 49176126693), 13.12.2026 | `session_01LRJ6s7zEGmcR81vQccq8xh` |
 | 145 | **Neu 14.12. (Kern, gefunden beim Bau von H3 der Prüfung von #823, schon vorher vorhanden):** Öffentliche Handler geben Fehler der Zustandsschicht roh als Meldung an den Aufrufer, etwa Tausch und Liquidität (`swap.go`: `SwapAtomic`, `VorbehaltAtomic`, `AddLiquidityAtomic`, `RemoveLiquidityAtomic`, `ConsumeSwapNonce`). Scheitert dort die Datenbank, bekommt der Aufrufer den Text des Treibers: pq-Codes, Namen von Tabellen und Constraints, bei einem Verbindungsfehler Host und Datenbank. Die Abhilfe gibt es schon: `jsonStateError` mit `isInternalError` (`api.go`, Audit 2026-08-15) antwortet dann mit einer festen Meldung und schreibt den Grund ins Log; sie steht aber erst an fünf Endpunkten (`register-validator-key`, `set-guardian`, `recover-escrow`, `register-coordinator-key`, `validator-bindung`). Insgesamt geben 110 Stellen in 35 Dateien `err.Error()` an den Aufrufer, die meisten davon Prüffehler ohne Interna. Schwere **H** (niedrig; verrät Interna, ändert keinen Zustand). Fix: Stelle für Stelle klären, ob der Fehler aus der Datenbank kommen kann; wenn ja, mit `isInternalError` eine feste Meldung geben und den Grund ins Log schreiben (bei Tausch und Liquidität in der bisherigen Form der Antwort). Missbrauchstest mit einem Fehler des Treibers, der Host und Constraint nennt. In Schritten nach Dateien, zuerst `swap.go`. | trägt | Bau von H3 (#823), 14.12.2026 | `session_01LRJ6s7zEGmcR81vQccq8xh` |
 | 146 | **Neu 14.12. (biometric, gefunden beim Bau von Nr. 87, schon vorher vorhanden):** Der Vergleichsdienst pinnt `av==18.1.0` (`matching-service/requirements.txt`). Diese Fassung ist auf PyPI zurückgezogen: „Memory corruption (double free) when decoding audio with custom channel layouts. Upgrade to 18.1.1“. Der Dienst dekodiert mit `av` die Tonaufnahme, die die App bei der Registrierung hochlädt (`acoustic_liveness.py`: `av.open` auf den hochgeladenen Bytes, im Prozess des Dienstes, ohne Sandbox), also eine Eingabe von außen. Stehen blieb die Fassung, weil Dependabot für `/matching-service` mit Python 3.15 rechnet (das Verzeichnis nennt keine Version) und es dafür kein `onnxruntime` gibt: Jede Aktualisierung dort scheitert seit dem 06.11. („Could not find a version that satisfies the requirement onnxruntime“), die wöchentlichen Läufe brechen nach knapp einer Stunde ab. Die Sicherheitswarnungen von Dependabot sind aus (B3). Der Coordinator pinnt `av==18.0.0`, das nicht zurückgezogen ist. Schwere **M** (Speicherfehler mit einer Eingabe von außen; ob er sich über einen Absturz hinaus nutzen lässt, ist nicht geprüft). Fix: `av` 18.1.1 mit Hashes (`requirements.in` verlangt `>=18.1.1`); `.python-version` mit 3.11 in `matching-service/` und `coordinator/`, damit Dependabot mit der Python-Version der Images rechnet; dazu eine wöchentliche Prüfung in der CI, dass keine gepinnte Fassung zurückgezogen ist. Eigener PR in biometric, vor Nr. 87. | Umfeld | Bau von Nr. 87, 14.12.2026 | `session_01LRJ6s7zEGmcR81vQccq8xh` |
+| 147 | **Neu 14.12. (biometric, N1 der Prüfung von biometric #145, schon vorher vorhanden):** Auch `av` 18.0.0, der Pin des Coordinators (`coordinator/requirements.txt`), stürzt beim Dekodieren von Ton mit der Kanalfolge „FR+FL“ ab (double free, SIGABRT). Über `extract_frames` ist das heute nicht erreichbar: Dort wird nur Video dekodiert, und das in der Sandbox. Schwere **H** (niedrig). Fix: Coordinator auf `av>=18.1.1` heben (Hashes neu, wie Nr. 146 Teil 1) und einen Test, der Ton mit „FR+FL“ nicht dekodiert oder sicher ablehnt. Eigener PR nach Nr. 146 Teil 2. Den vollständigen Prüftext von #145 erst posten. | Biometrie | Prüfsitzung `session_01LRJ6s9GEDn6HvrRtB3B6TZ` (Prüfung von biometric #145), 14.12.2026 | `session_01LRJ6s7zEGmcR81vQccq8xh` |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
