@@ -3,6 +3,7 @@ package keeper
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -303,28 +304,75 @@ func TestKontoVeroeffentlichung_LeserNebenStapeln_RealDB(t *testing.T) {
 		seedConcurrentTestAccount(t, cs, an[i], 0, time.Now().Unix())
 		alle = append(alle, von[i], an[i])
 	}
-	var gestapelt int
+	// Ein Stapel, der einen gerade belegten Shard trifft, geht ganz an den
+	// langsamen Weg zurueck (TryLockAddrs) und aendert nichts; die Leser
+	// belegen ihre Shards ohne Pause. Darum versucht der Test, bis
+	// stapelZiel Stapel ueber den schnellen Weg liefen, hoechstens
+	// stapelVersuche Mal. Laeuft keiner, nennt er, was den schnellen Weg
+	// ausser einem belegten Shard ausschliessen kann (stapelHindernisse).
+	const stapelZiel, stapelVersuche = 6, 600
+	var gestapelt, versuche int
 	leserNeben(t, cs, alle, func() {
-		for r := 0; r < 6; r++ {
+		for ; gestapelt < stapelZiel && versuche < stapelVersuche; versuche++ {
 			batch := make([]*transferBatchRequest, n)
 			for i := range batch {
-				batch[i] = newBatchRequest(von[i], an[i], 10, fmt.Sprintf("0xveroeffstapel%d_%02d", r, i))
+				batch[i] = newBatchRequest(von[i], an[i], 10, fmt.Sprintf("0xveroeffstapel%d_%02d", versuche, i))
 			}
 			if !cs.processTransferBatchConcurrent(batch) {
 				continue
 			}
 			for i, req := range batch {
 				if res := <-req.result; res.err != nil {
-					t.Fatalf("Stapel %d, Glied %d: %v", r, i, res.err)
+					t.Fatalf("Stapel %d, Glied %d: %v", versuche, i, res.err)
 				}
 			}
 			gestapelt++
 		}
 	})
 	if gestapelt == 0 {
-		t.Fatal("Testaufbau: kein Stapel lief ueber processTransferBatchConcurrent")
+		t.Fatalf("Testaufbau: kein Stapel lief ueber processTransferBatchConcurrent (%d Versuche; %s)",
+			versuche, stapelHindernisse(cs, von, an, 10))
 	}
+	t.Logf("%d Stapel liefen neben den Lesern, in %d Versuchen", gestapelt, versuche)
 	summenWieNeuBerechnet(t, cs)
+}
+
+// stapelHindernisse nennt, was processTransferBatchConcurrent fuer die Stapel
+// dieses Tests (von[i] an an[i] ueber betrag, unsigniert, auf einem Knoten mit
+// Datenbank) ausser einem belegten Shard ausschliessen kann: die
+// Wirtschaftsregeln, ein fehlendes Konto, eine anstehende Abrechnung
+// (Demurrage) oder die Obergrenze des Vermoegens beim Empfaenger. Steht nichts
+// davon an, sagt sie das: vermutlich waren es belegte Shards, sonst ein Grund
+// in processTransferBatchConcurrent, den sie nicht kennt. Die Gruende zaehlt
+// sie von Hand nach; der Kommentar von processTransferBatchConcurrent verweist
+// deshalb hierher.
+func stapelHindernisse(cs *ChainState, von, an []string, betrag float64) string {
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	var gruende []string
+	if wirtschaftAktiv(nowUnix()) {
+		gruende = append(gruende, "Wirtschaftsregeln aktiv")
+	}
+	capAmt, hasCap := cs.wealthCapAmountLocked()
+	for i := range von {
+		for _, a := range []string{von[i], an[i]} {
+			acc, ok := cs.accounts.Get(a)
+			if !ok {
+				gruende = append(gruende, a+": fehlt")
+				continue
+			}
+			if effectiveBalance(acc) != acc.Balance {
+				gruende = append(gruende, a+": Demurrage steht an")
+			}
+		}
+		if acc, ok := cs.accounts.Get(an[i]); ok && cs.wuerdeKappenLocked(an[i], acc, acc.Balance.Float()+betrag, capAmt, hasCap) {
+			gruende = append(gruende, an[i]+": Obergrenze")
+		}
+	}
+	if len(gruende) == 0 {
+		return "keiner der bekannten Gruende (vermutlich belegte Shards, sonst ein neuer Grund in processTransferBatchConcurrent)"
+	}
+	return strings.Join(gruende, ", ")
 }
 
 func TestKontoVeroeffentlichung_LeserNebenRegistrierungen_RealDB(t *testing.T) {

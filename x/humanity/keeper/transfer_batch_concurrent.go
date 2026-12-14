@@ -110,6 +110,10 @@ const parallelBatchPoolSize = 4
 // does every member get the commit error. A commit that surely wrote
 // nothing (errNichtFestgeschrieben) is the exception: it is undone like an
 // error before the commit, and every member gets its error.
+//
+// The test helper stapelHindernisse (konto_veroeffentlichung_test.go) lists
+// the reasons for handled=false by hand, to explain a test run in which no
+// batch ran; a new reason here belongs there too.
 func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchRequest) (handled bool) {
 	// Ab der Aktivierung der Unternehmensregeln (wirtschaft.go) laeuft jede
 	// Ueberweisung ueber transferMutateLocked -- die Regeln stehen dort und
