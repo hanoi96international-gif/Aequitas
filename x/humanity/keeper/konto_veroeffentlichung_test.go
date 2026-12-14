@@ -333,6 +333,7 @@ func TestKontoVeroeffentlichung_LeserNebenStapeln_RealDB(t *testing.T) {
 		t.Fatalf("Testaufbau: kein Stapel lief ueber processTransferBatchConcurrent (%d Versuche; %s)",
 			versuche, stapelHindernisse(cs, von, an, 10))
 	}
+	t.Logf("%d Stapel liefen neben den Lesern, in %d Versuchen", gestapelt, versuche)
 	summenWieNeuBerechnet(t, cs)
 }
 
@@ -341,7 +342,10 @@ func TestKontoVeroeffentlichung_LeserNebenStapeln_RealDB(t *testing.T) {
 // Datenbank) ausser einem belegten Shard ausschliessen kann: die
 // Wirtschaftsregeln, ein fehlendes Konto, eine anstehende Abrechnung
 // (Demurrage) oder die Obergrenze des Vermoegens beim Empfaenger. Steht nichts
-// davon an, war es der belegte Shard.
+// davon an, sagt sie das: vermutlich waren es belegte Shards, sonst ein Grund
+// in processTransferBatchConcurrent, den sie nicht kennt. Die Gruende zaehlt
+// sie von Hand nach; der Kommentar von processTransferBatchConcurrent verweist
+// deshalb hierher.
 func stapelHindernisse(cs *ChainState, von, an []string, betrag float64) string {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
@@ -366,7 +370,7 @@ func stapelHindernisse(cs *ChainState, von, an []string, betrag float64) string 
 		}
 	}
 	if len(gruende) == 0 {
-		return "sonst nichts: jeder Versuch traf einen belegten Shard"
+		return "keiner der bekannten Gruende (vermutlich belegte Shards, sonst ein neuer Grund in processTransferBatchConcurrent)"
 	}
 	return strings.Join(gruende, ", ")
 }
