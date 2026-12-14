@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -26,6 +27,21 @@ func fertigInnerhalb(t *testing.T, name string, max time.Duration, fn func()) {
 	case <-time.After(max):
 		t.Fatalf("%s: nach %v nicht zurueck -- wartet es ohne Grenze auf eine Verbindung?", name, max)
 	}
+}
+
+// verbindungFrei: Der Pool gibt innerhalb von fuenf Sekunden eine Verbindung
+// heraus. Nach vollerPool hat er bis zum Ende des Tests hoechstens eine; gab
+// fertig sie nicht zurueck, ist der Test hier rot, statt beim naechsten
+// Zugriff ohne Frist auf sie zu warten.
+func verbindungFrei(t *testing.T, cs *ChainState, wo string) {
+	t.Helper()
+	ctx, abbruch := context.WithTimeout(context.Background(), 5*time.Second)
+	defer abbruch()
+	conn, err := cs.db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("%s: keine Verbindung frei -- fertig gab sie nicht zurueck: %v", wo, err)
+	}
+	conn.Close()
 }
 
 // MISSBRAUCH (voller Pool): transaktionMitVerbindungsfrist gibt nach der
@@ -60,6 +76,7 @@ func TestTransaktionMitVerbindungsfrist_RealDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	fertigInnerhalb(t, "fertig bei offener Transaktion", 10*time.Second, fertig)
+	verbindungFrei(t, cs, "nach fertig bei offener Transaktion")
 	kontoInDB(t, cs, a, 100)
 
 	// Festgeschrieben: fertig laesst es stehen.
@@ -74,6 +91,7 @@ func TestTransaktionMitVerbindungsfrist_RealDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	fertigInnerhalb(t, "fertig nach Commit", 10*time.Second, fertig)
+	verbindungFrei(t, cs, "nach fertig nach Commit")
 	kontoInDB(t, cs, a, 8)
 
 	// Die Verbindungen sind zurueck im Pool: Mit einer einzigen Verbindung
