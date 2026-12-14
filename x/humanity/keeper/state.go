@@ -974,10 +974,10 @@ func curGoroutineID() int64 {
 // Goroutine gerufen, der die offene Transaktion in cs.activeTx nicht gehoert.
 var errFremdeTransaktion = errors.New("die offene Transaktion gehoert einer anderen Goroutine")
 
-// activeTxCtx is dbExecCtx's counterpart for the handful of callers (e.g.
-// savePoolToDB) that need the raw *sql.Tx itself, not just something
-// satisfying sqlExecutor — e.g. to call Commit/Rollback, or to decide
-// whether to start a fresh transaction at all. Same ctx-then-cs.activeTx
+// activeTxCtx is dbExecCtx's counterpart for the two callers
+// (savePoolToDBCtx and reloadPoolFromDBCtx) that need the raw *sql.Tx
+// itself, not just something satisfying sqlExecutor — to decide whether to
+// start a fresh transaction or a read over the pool at all. Same ctx-then-cs.activeTx
 // fallback order as dbExecCtx, for the same reason: die Transaktion in
 // cs.activeTx bekommt nur die Goroutine, der sie gehoert (gehoert).
 //
@@ -993,10 +993,12 @@ func (cs *ChainState) activeTxCtx(ctx context.Context) (*sql.Tx, error) {
 	//
 	// dbExecCtx faellt auf cs.db zurueck: der Schreibvorgang geschieht dann
 	// eigenstaendig, was falsch, aber harmlos aussieht. Hier ist es anders.
-	// savePoolToDBCtx, der einzige Aufrufer, oeffnet ohne Transaktion eine
-	// EIGENE mit SELECT FOR UPDATE -- also nicht "ausserhalb", sondern
-	// "daneben", mit der Selbstverklemmung, vor der sein eigener Kommentar
-	// warnt.
+	// Beide Aufrufer arbeiten ohne Transaktion "daneben", nicht "ausserhalb":
+	// savePoolToDBCtx oeffnet dann eine EIGENE mit SELECT FOR UPDATE, mit der
+	// Selbstverklemmung, vor der sein eigener Kommentar warnt;
+	// reloadPoolFromDBCtx liest dann ueber den Pool, also nur den
+	// festgeschriebenen Stand von vor der offenen Transaktion, nicht das, was
+	// sie schon in liquidity_pool geschrieben hat (OFFEN Nr. 143).
 	//
 	// Deshalb wird auch dieser Fall gezaehlt. Solange die Zahl unter Last
 	// nicht null ist, darf cs.activeTx nicht entfernt werden -- und wenn sie
@@ -1004,12 +1006,12 @@ func (cs *ChainState) activeTxCtx(ctx context.Context) (*sql.Tx, error) {
 	//
 	// Eine fremde Goroutine bekommt die Transaktion nie: Sie liefe sonst mit
 	// der Besitzerin auf derselben Postgres-Verbindung (siehe das Feld
-	// cs.activeTx). Den Pool bekommt sie aber auch nicht, denn
-	// savePoolToDBCtx oeffnete dort neben der offenen Transaktion eine
-	// eigene (siehe oben). Darum kommt errFremdeTransaktion zurueck, und der
-	// Aufrufer schreibt nichts. Heute erreicht keine fremde Goroutine diese
-	// Stelle: Jeder Aufrufer von savePoolToDBCtx haelt cs.mu oder traegt die
-	// Transaktion im ctx.
+	// cs.activeTx). Den Pool bekommt sie aber auch nicht, denn beide
+	// Aufrufer arbeiteten dort neben der offenen Transaktion (siehe oben).
+	// Darum kommt errFremdeTransaktion zurueck, und der Aufrufer liest und
+	// schreibt nichts. Heute erreicht keine fremde Goroutine diese Stelle:
+	// Jeder Aufrufer von savePoolToDBCtx und reloadPoolFromDBCtx haelt cs.mu
+	// oder traegt die Transaktion im ctx.
 	a := cs.activeTx.Load()
 	if a == nil {
 		return nil, nil
@@ -6905,7 +6907,9 @@ var errSwapErgebnisNull = errors.New("swap: Einsatz zu klein, Ergebnis rundet au
 
 func (cs *ChainState) swapLockedMitAbgabe(ctx context.Context, address string, amountIn float64, aeqToTusd bool, minAmountOut float64) (float64, float64, float64, error) {
 	// P2-7: reload pool from DB before swap to avoid stale-memory AMM invariant violation
-	cs.reloadPoolFromDB()
+	if err := cs.reloadPoolFromDBCtx(ctx); err != nil {
+		return 0, 0, 0, fmt.Errorf("swap: %w", err)
+	}
 	address = strings.ToLower(address)
 	if amountIn <= 0 {
 		return 0, 0, 0, fmt.Errorf("amount must be positive")
@@ -7124,13 +7128,43 @@ func (cs *ChainState) savePoolToDBCtx(ctx context.Context) error {
 	return nil
 }
 
-// reloadPoolFromDB loads the current pool state from PostgreSQL so swap
-// operations always start from the authoritative DB state, not stale memory.
+// reloadPoolFromDBCtx loads the current pool state from PostgreSQL so swap
+// and liquidity operations start from the authoritative DB state, not stale
+// memory.
+//
+// Es liest dort, wo der Vorgang schreibt. Haelt der Vorgang eine Transaktion
+// (im ctx oder als Besitzerin von cs.activeTx, activeTxCtx), liest es ueber
+// sie und sieht damit, was der Vorgang selbst schon in liquidity_pool
+// geschrieben hat; savePoolToDBCtx schreibt jede Aenderung des Pools sofort
+// in dieselbe Transaktion. Dort liest es mit dem ctx des Vorgangs: Ist er
+// abgebrochen oder abgelaufen, kommt der Fehler zurueck, und der Aufrufer
+// rechnet nicht weiter. Eine eigene Frist braucht es dort nicht, denn die
+// Verbindung ist schon gehalten, und ein SELECT wartet nicht auf
+// Zeilensperren. Das Nachspielen eines Blocks ruft die Vorgaenge am Pool mit
+// context.Background() (die Transaktion kommt dabei aus dem ctx oder aus
+// cs.activeTx); fuer es aendert der ctx nichts.
+//
+// Frueher las es immer ueber den Pool (cs.db), also ueber eine andere
+// Verbindung: Die sah nur den festgeschriebenen Stand von vor der
+// Transaktion. Beim Nachspielen eines Blocks mit zwei Vorgaengen am Pool
+// (etwa zwei add_liquidity, oder ein Tausch und danach add_liquidity) setzte
+// der zweite den Pool damit auf den Stand vor dem Block zurueck, und die
+// Wirkung des ersten auf den Pool ging verloren, waehrend seine Konten
+// belastet blieben (OFFEN Nr. 143). Der annehmende Knoten schreibt jeden
+// Vorgang in einer eigenen Transaktion fest und war nicht betroffen.
+//
+// Ohne Transaktion liest es ueber den Pool, hoechstens poolLeseFrist lang
+// (Warten auf eine Verbindung und Abfrage zusammen). Eine fremde Goroutine
+// neben einer offenen Transaktion liest nichts (errFremdeTransaktion, wie
+// savePoolToDBCtx). Fehlt die Zeile, bleibt der Speicher, wie er ist (noch
+// nie gespeicherter Pool). Jeder andere Fehler kommt zurueck, und der
+// Aufrufer rechnet nicht mit dem Stand im Speicher weiter. Das Ergebnis haelt
+// poolLesenNotieren fest: /api/health/combined zeigt unter pool_lesen, ob der
+// Pool zuletzt lesbar war, und das Log nennt den Grund eines Fehlers. Ein
+// Fehler bei schon abgebrochenem ctx des Aufrufers zaehlt dort nicht.
 //
 // FIX (P2-3, beta-launch audit 2026-07-05): this comment used to claim a
-// "SELECT FOR UPDATE" row lock, but the query below has never had one — a
-// row lock only holds meaning inside a transaction anyway, and this call
-// goes through cs.db directly, never cs.dbExec()/an active transaction.
+// "SELECT FOR UPDATE" row lock, but the query below has never had one.
 // What actually prevents an AMM invariant violation is cs.mu: each node
 // runs its own separate PostgreSQL instance (no shared DB across nodes —
 // see this repo's architecture notes), so there is exactly one writer
@@ -7138,19 +7172,41 @@ func (cs *ChainState) savePoolToDBCtx(ctx context.Context) error {
 // lock. A future change that relaxed cs.mu around a swap without adding a
 // real transactional FOR UPDATE here would silently reopen the exact race
 // this comment used to claim was already closed.
-func (cs *ChainState) reloadPoolFromDB() {
+func (cs *ChainState) reloadPoolFromDBCtx(ctx context.Context) (err error) {
 	if cs.db == nil || cs.pool == nil {
-		return
+		return nil
+	}
+	defer func() { poolLesenNotieren(ctx, err) }()
+	tx, err := cs.activeTxCtx(ctx)
+	if err != nil {
+		return fmt.Errorf("liquidity_pool lesen: %w", err)
+	}
+	var zeile *sql.Row
+	if tx != nil {
+		zeile = tx.QueryRowContext(ctx, poolLesenSQL)
+	} else {
+		fristCtx, abbruch := context.WithTimeout(ctx, poolLeseFrist)
+		defer abbruch()
+		zeile = cs.db.QueryRowContext(fristCtx, poolLesenSQL)
 	}
 	var aeq, tusd, lp float64
-	err := cs.db.QueryRow(`SELECT reserve_aeq, reserve_tusd, total_lp_shares FROM liquidity_pool WHERE id = 1`).
-		Scan(&aeq, &tusd, &lp)
-	if err == nil {
-		cs.pool.ReserveAEQ = NewDecimal(aeq)
-		cs.pool.ReserveTUSD = NewDecimal(tusd)
-		cs.pool.TotalLPShares = NewDecimal(lp)
+	if err := zeile.Scan(&aeq, &tusd, &lp); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("liquidity_pool lesen: %w", err)
 	}
+	cs.pool.ReserveAEQ = NewDecimal(aeq)
+	cs.pool.ReserveTUSD = NewDecimal(tusd)
+	cs.pool.TotalLPShares = NewDecimal(lp)
+	return nil
 }
+
+const poolLesenSQL = `SELECT reserve_aeq, reserve_tusd, total_lp_shares FROM liquidity_pool WHERE id = 1`
+
+// poolLeseFrist begrenzt reloadPoolFromDBCtx ohne Transaktion: Warten auf eine
+// Verbindung des Pools und die Abfrage zusammen.
+const poolLeseFrist = 5 * time.Second
 
 // convertTUsdFeeToAEQLocked swaps a tUSD-denominated swap fee into AEQ through
 // the liquidity pool, so the four tokenomics pools only ever accumulate the AEQ
@@ -7457,7 +7513,10 @@ func (cs *ChainState) MigrateStrandedPoolTUsdFeesV1() {
 	}
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
-	cs.reloadPoolFromDB()
+	if err := cs.reloadPoolFromDBCtx(context.Background()); err != nil {
+		fmt.Printf("[MIGRATE] ✗ Pool nicht lesbar (%v) — nothing converted, will retry next restart\n", err)
+		return
+	}
 	converted := 0
 	for _, addr := range []string{validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr} {
 		cs.ensureAccountLoaded(addr)
@@ -9919,7 +9978,9 @@ func (cs *ChainState) addLiquidityDeltaLocked(ctx context.Context, wallet string
 	if !ok {
 		return fmt.Errorf("account not found: %s", wallet)
 	}
-	cs.reloadPoolFromDB()
+	if err := cs.reloadPoolFromDBCtx(ctx); err != nil {
+		return fmt.Errorf("add_liquidity: %w", err)
+	}
 	// FIX: same class of bug as ApplyTransferDelta — check against the
 	// post-decay balance before calling applyDemurrageLossLockedCtx (which has
 	// DB-persisted side effects via distributeSwapFee), so a failing
@@ -10011,7 +10072,9 @@ func (cs *ChainState) removeLiquidityDeltaLocked(ctx context.Context, wallet str
 	if !ok {
 		return fmt.Errorf("account not found: %s", wallet)
 	}
-	cs.reloadPoolFromDB()
+	if err := cs.reloadPoolFromDBCtx(ctx); err != nil {
+		return fmt.Errorf("remove_liquidity: %w", err)
+	}
 	// FIX: same class of bug as ApplyTransferDelta — these two checks don't
 	// even depend on AEQ demurrage (they're about LP shares, not Balance),
 	// so there was never a reason for applyDemurrageLossLockedCtx's DB-persisted
@@ -10521,11 +10584,13 @@ func (cs *ChainState) applyEscrowMoveDeltaLocked(ctx context.Context, wallet str
 	}
 	// FIX (2026-07-07): mirror addLiquidityDeltaLocked/removeLiquidityDeltaLocked,
 	// which both reload cs.pool from the DB before using it for AMM math (see
-	// reloadPoolFromDB's own comment on the stale-in-memory-pool class of bug
-	// this guards against) — liquidateLPSharesForEscrowLocked/
+	// reloadPoolFromDBCtx's own comment on the stale-in-memory-pool class of
+	// bug this guards against) — liquidateLPSharesForEscrowLocked/
 	// convertTUsdForEscrowLocked below touch cs.pool the same way those do,
 	// so this replay path should start from the same authoritative state.
-	cs.reloadPoolFromDB()
+	if err := cs.reloadPoolFromDBCtx(ctx); err != nil {
+		return fmt.Errorf("escrow move: %w", err)
+	}
 	if err := cs.applyDemurrageLossLockedCtx(ctx, acc, demurrageLost); err != nil {
 		return fmt.Errorf("escrow move: could not settle %s demurrage: %w", wallet, err)
 	}

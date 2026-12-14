@@ -733,6 +733,11 @@ func main() {
 	// safe to call unconditionally on every startup.
 	chainState.MigrateStrandedPoolTUsdFeesV1()
 
+	// pool_lesen in /api/health/combined: Ein Neustart setzt die Zahlen auf 0.
+	// Einmal lesen (hoechstens poolLeseFrist lang), damit eine rote Wache nicht
+	// allein durch den Neustart gruen wird (H6 der Nachpruefung von #823).
+	chainState.PoolLesenBeimStart()
+
 	// Save price snapshots every 30 seconds so the chart interval buttons
 	// (1m/5m/30m/1h/4h) show meaningful historical data even without swaps.
 	keeper.SafeGoroutine("SavePriceSnapshot-ticker", func() {

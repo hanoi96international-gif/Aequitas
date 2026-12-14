@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Zaehlt, wie oft dbExecCtx noch auf cs.activeTx zurueckfaellt.
+// Zaehlt, wie oft dbExecCtx oder activeTxCtx noch auf cs.activeTx zurueckfaellt.
 //
 // # WARUM DIESE ZAHL DARUEBER ENTSCHEIDET, OB activeTx WEG KANN
 //
@@ -65,12 +65,16 @@ const rueckfallHerkunftMax = 64
 
 var rueckfallHerkunftAnzahl atomic.Int64
 
-// notiereActiveTxRueckfall wird genau dort gerufen, wo dbExecCtx die
-// Transaktion NICHT aus dem ctx bekommt, sondern aus cs.activeTx.
+// notiereActiveTxRueckfall wird an den zwei Stellen gerufen, an denen die
+// Transaktion NICHT aus dem ctx kommt, sondern aus cs.activeTx: in dbExecCtx
+// und in activeTxCtx (dem Gegenstueck fuer savePoolToDBCtx und
+// reloadPoolFromDBCtx, die die *sql.Tx selbst brauchen). Beide zaehlen in
+// denselben Zaehler und dieselbe Karte.
 //
-// runtime.Caller(2) ueberspringt diese Funktion und dbExecCtx selbst und
-// benennt damit den Aufrufer, dem der ctx fehlt -- genau den Pfad, der noch zu
-// migrieren ist.
+// runtime.Callers(3, ...) ueberspringt runtime.Callers, diese Funktion und
+// dbExecCtx bzw. activeTxCtx und haelt die naechsten drei Ebenen fest:
+// den Aufrufer, dem der ctx fehlt, und zwei darueber -- den Pfad, der noch
+// zu migrieren ist.
 func notiereActiveTxRueckfall() {
 	activeTxRueckfaelle.Add(1)
 	// MEHRERE Ebenen, nicht nur eine. Der erste Anlauf zeichnete nur den

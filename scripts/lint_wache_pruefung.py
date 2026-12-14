@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Die Wache wird rot, wenn ein Tor vor dem Praegen offen steht.
+"""Die Wache wird rot, wenn ein Tor vor dem Praegen offen steht, die Blockzeit
+haengt oder der Pool zuletzt nicht lesbar war.
 
 .github/wache_pruefung.py liest /api/health/combined einer Box. Diese Pruefung
 fuehrt es mit erfundenen Antworten aus (Missbrauchstest nach AGENTS.md,
@@ -13,6 +14,9 @@ Frage 5) und haelt fest:
   4. Rot, wenn der neueste Block mehr als 300 s hinter der Uhr der Wache liegt
      (Blockzeit zurueckgehalten oder Knoten haengt) oder das Feld keine
      Ganzzahl ist; fehlt es (Knoten vor dem Deploy), nur ein Hinweis.
+  5. Rot, wenn liquidity_pool zuletzt nicht lesbar war
+     (pool_lesen.fehler_in_folge > 0) oder das Feld keine Ganzzahl ab 0 ist;
+     fehlt es (Knoten vor dem Deploy von #823), nur ein Hinweis.
 """
 import json
 import os
@@ -30,6 +34,7 @@ def box(**ersetzt):
         "prove_herkunft": {"verlangt": True},
         "plattenplatz": {"belegt_pct": 40},
         "chain": {"neuester_block_zeit": JETZT - 2},
+        "pool_lesen": {"fehler": 0, "fehler_in_folge": 0, "letzter_fehler_at": 0},
     }
     for k, v in ersetzt.items():
         if v is None:
@@ -51,6 +56,14 @@ FAELLE = [
     ("Blockzeit als Zeichenkette", box(chain={"neuester_block_zeit": str(JETZT)}), 1),
     ("Blockzeit null", box(chain={"neuester_block_zeit": 0}), 1),
     ("Blockzeit fehlt (alter Knoten)", box(chain={}), 0),
+    ("Pool wieder lesbar nach Fehlern", box(pool_lesen={"fehler": 3, "fehler_in_folge": 0, "letzter_fehler_at": JETZT - 60}), 0),
+    ("Pool einmal nicht lesbar", box(pool_lesen={"fehler": 1, "fehler_in_folge": 1, "letzter_fehler_at": JETZT - 5}), 1),
+    ("Pool dauerhaft nicht lesbar", box(pool_lesen={"fehler": 40, "fehler_in_folge": 40, "letzter_fehler_at": JETZT - 5}), 1),
+    ("Pool-Folge als Zeichenkette", box(pool_lesen={"fehler_in_folge": "0"}), 1),
+    ("Pool-Folge als bool", box(pool_lesen={"fehler_in_folge": False}), 1),
+    ("Pool-Folge negativ", box(pool_lesen={"fehler_in_folge": -1}), 1),
+    ("Pool-Folge als Kommazahl", box(pool_lesen={"fehler_in_folge": 0.0}), 1),
+    ("Pool-Feld fehlt (alter Knoten)", box(pool_lesen=None), 0),
 ]
 
 
@@ -64,7 +77,7 @@ def main():
     for f in fehler:
         print("✗ " + f)
     if not fehler:
-        print(f"✓ wache_pruefung.py: {len(FAELLE)} Faelle, rot genau dann, wenn ein Tor offen ist oder die Blockzeit haengt")
+        print(f"✓ wache_pruefung.py: {len(FAELLE)} Faelle, rot genau dann, wenn ein Tor offen ist, die Blockzeit haengt oder der Pool zuletzt nicht lesbar war")
     sys.exit(1 if fehler else 0)
 
 

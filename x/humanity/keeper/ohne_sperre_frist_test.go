@@ -231,13 +231,20 @@ func TestVorbehalt_VollerPool_RealDB(t *testing.T) {
 	}
 
 	// beiVollemPoolMitFrist laesst den Pool bis zum Ende des Tests bei einer
-	// Verbindung. Damit hinge die Ausfuehrung: swapLockedMitAbgabe liest den
-	// Pool unter cs.mu ueber cs.db (reloadPoolFromDB), waehrend die
-	// Transaktion des Vorgangs die einzige Verbindung haelt (OFFEN Nr. 105,
-	// Teil 3).
-	cs.db.SetMaxOpenConns(poolGroesse)
-	if got := cs.VorbehalteAbarbeiten(); got != 1 {
-		t.Fatalf("mit freiem Pool %d ausgefuehrt statt 1", got)
+	// Verbindung. Die Ausfuehrung kommt trotzdem durch: swapLockedMitAbgabe
+	// liest den Pool ueber die Transaktion des Vorgangs, die diese eine
+	// Verbindung haelt (reloadPoolFromDBCtx, OFFEN Nr. 143). Frueher las es
+	// ueber cs.db und wartete unter cs.mu ohne Grenze auf eine zweite.
+	ausgefuehrt := make(chan int, 1)
+	go func() { ausgefuehrt <- cs.VorbehalteAbarbeiten() }()
+	select {
+	case got := <-ausgefuehrt:
+		if got != 1 {
+			t.Fatalf("mit einer freien Verbindung %d ausgefuehrt statt 1", got)
+		}
+	case <-time.After(30 * time.Second):
+		cs.db.SetMaxOpenConns(poolGroesse)
+		t.Fatal("die Ausfuehrung wartet mit einer Verbindung: liest sie den Pool neben ihrer Transaktion?")
 	}
 	if offen() != 0 {
 		t.Fatal("nach der Ausfuehrung noch offen")
