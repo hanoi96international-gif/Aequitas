@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -205,5 +206,101 @@ func TestPoolLesenStand_MeldetHoechstensEinmalJeAbstand(t *testing.T) {
 		if n := gemeldet.Load(); n != 1 {
 			t.Fatalf("Runde %d, 64 gleichzeitige Fehler: %d Meldungen, erwartet 1", runde, n)
 		}
+	}
+}
+
+// H7 der Nachpruefung von #823: Springt die Uhr zurueck, meldet das Log beim
+// naechsten Fehler wieder, statt zu schweigen, bis die Uhr den alten Stand
+// erreicht. Auch dann meldet von zwei Aufrufern mit demselben gelesenen Wert
+// nur einer.
+func TestPoolLesenStand_MeldetNachZurueckgesprungenerUhr(t *testing.T) {
+	poolLesenZuruecksetzen(t)
+	const start = 1_900_000_000
+	for _, f := range []struct {
+		jetzt    int64
+		erwartet bool
+	}{
+		{start, true},
+		{start - 3600, true},
+		{start - 3600, false},
+		{start - 3600 + poolLesenMeldeAbstand - 1, false},
+		{start - 3600 + poolLesenMeldeAbstand, true},
+		{start - 3600 + poolLesenMeldeAbstand - 1, true},
+	} {
+		if got := poolLesenMeldenJetzt(f.jetzt); got != f.erwartet {
+			t.Fatalf("poolLesenMeldenJetzt(%d) = %v, erwartet %v", f.jetzt-start, got, f.erwartet)
+		}
+	}
+	gelesen := poolLesenLetzteMeldung.Load()
+	if !poolLesenMeldenSeit(gelesen, gelesen-10) {
+		t.Fatal("erster Aufrufer meldet nach zurueckgesprungener Uhr nicht")
+	}
+	if poolLesenMeldenSeit(gelesen, gelesen-10) {
+		t.Fatal("zweiter Aufrufer mit demselben gelesenen Wert meldet auch")
+	}
+}
+
+// MISSBRAUCH (H6 der Nachpruefung von #823): Nach einem Neustart stehen die
+// Zahlen auf 0. Ist der Pool dann nicht lesbar, zaehlt PoolLesenBeimStart
+// den Fehler, und die Wache bleibt rot. Ohne Datenbank zaehlt es nichts.
+func TestPoolLesenBeimStart_ZaehltEinenFehler(t *testing.T) {
+	poolLesenZuruecksetzen(t)
+	(&ChainState{}).PoolLesenBeimStart()
+	if f, folge, _ := poolLesenZahlen(t); f != 0 || folge != 0 {
+		t.Fatalf("ohne Datenbank: fehler=%d, fehler_in_folge=%d; erwartet 0 und 0", f, folge)
+	}
+	db, err := sql.Open("postgres", "host=/nicht/vorhanden sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	vorher := time.Now().Unix()
+	(&ChainState{db: db}).PoolLesenBeimStart()
+	if f, folge, at := poolLesenZahlen(t); f != 1 || folge != 1 || at < vorher {
+		t.Fatalf("Pool nicht lesbar: fehler=%d, fehler_in_folge=%d, letzter_fehler_at=%d (ab %d); erwartet 1, 1", f, folge, at, vorher)
+	}
+}
+
+// PoolLesenBeimStart beweist, dass der Pool lesbar ist, und setzt die Folge
+// auf 0. Den Pool im Speicher aendert es nicht.
+func TestPoolLesenBeimStart_LiestOhneDenSpeicherZuAendern_RealDB(t *testing.T) {
+	cs, _ := poolTestKnoten(t, "unused-pool-start-test.json")
+	poolLesenZuruecksetzen(t)
+	poolLesenInFolge.Store(2)
+	cs.mu.Lock()
+	cs.pool.ReserveAEQ = NewDecimal(555)
+	cs.mu.Unlock()
+	cs.PoolLesenBeimStart()
+	if f, folge, _ := poolLesenZahlen(t); f != 0 || folge != 0 {
+		t.Fatalf("lesbarer Pool: fehler=%d, fehler_in_folge=%d; erwartet 0 und 0", f, folge)
+	}
+	if p := poolImSpeicher(cs); p.aeq != 555 {
+		t.Fatalf("Speicher veraendert (%v); PoolLesenBeimStart soll nur zaehlen", p.aeq)
+	}
+	if _, err := cs.db.Exec(`DELETE FROM liquidity_pool WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	poolLesenInFolge.Store(2)
+	cs.PoolLesenBeimStart()
+	if f, folge, _ := poolLesenZahlen(t); f != 0 || folge != 0 {
+		t.Fatalf("ohne Zeile (noch nie gespeichert): fehler=%d, fehler_in_folge=%d; erwartet 0 und 0", f, folge)
+	}
+}
+
+// MISSBRAUCH (voller Pool beim Start): PoolLesenBeimStart wartet hoechstens
+// poolLeseFrist auf eine Verbindung und zaehlt den Fehler; der Start geht
+// danach weiter.
+func TestPoolLesenBeimStart_VollerPoolMitFrist_RealDB(t *testing.T) {
+	cs, _ := poolTestKnoten(t, "unused-pool-start-frist-test.json")
+	poolLesenZuruecksetzen(t)
+	vollerPool(t, cs)
+	fertig := innerhalb(t, "PoolLesenBeimStart bei vollem Pool", poolLeseFrist-time.Second, poolLeseFrist+5*time.Second, cs.PoolLesenBeimStart)
+	select {
+	case <-fertig:
+	case <-time.After(poolLeseFrist + 15*time.Second):
+		t.Fatal("PoolLesenBeimStart wartet bei vollem Pool ohne Grenze")
+	}
+	if f, folge, _ := poolLesenZahlen(t); f != 1 || folge != 1 {
+		t.Fatalf("Fehler durch poolLeseFrist nicht gezaehlt: fehler=%d, fehler_in_folge=%d", f, folge)
 	}
 }
