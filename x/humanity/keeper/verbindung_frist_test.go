@@ -170,7 +170,8 @@ func TestFlushWALBatch_VollerPoolMitFrist_RealDB(t *testing.T) {
 }
 
 // MISSBRAUCH (voller Pool): ein Teil des aufgeteilten Flush gibt nach
-// walFlushVerbindungFrist einen Fehler zurueck.
+// walFlushVerbindungFrist einen Fehler zurueck. Mit freiem Pool schreibt
+// derselbe Teil und gibt seine Verbindung zurueck.
 func TestFlushWALKontenTeil_VollerPoolMitFrist_RealDB(t *testing.T) {
 	langerFlushTakt(t)
 	truncateDistTestTables(t)
@@ -180,7 +181,7 @@ func TestFlushWALKontenTeil_VollerPoolMitFrist_RealDB(t *testing.T) {
 	seedConcurrentTestAccount(t, a, s, 100, time.Now().Unix())
 	a.stopWALFlushWorkerForTest()
 
-	vollerPool(t, a)
+	freigeben := vollerPool(t, a)
 	var err error
 	fertigInnerhalb(t, "flushWALKontenTeil bei vollem Pool", walFlushVerbindungFrist+10*time.Second, func() {
 		a.mu.RLock()
@@ -190,6 +191,21 @@ func TestFlushWALKontenTeil_VollerPoolMitFrist_RealDB(t *testing.T) {
 	if err == nil {
 		t.Fatal("Teil des Flush bei vollem Pool ohne Fehler")
 	}
+	freigeben()
+	verbindungFrei(t, a, "nach dem Teil bei vollem Pool")
+
+	fertigInnerhalb(t, "flushWALKontenTeil mit freiem Pool", walFlushVerbindungFrist+10*time.Second, func() {
+		a.mu.RLock()
+		defer a.mu.RUnlock()
+		err = a.flushWALKontenTeil([]string{s})
+	})
+	if err != nil {
+		t.Fatalf("mit freiem Pool: %v", err)
+	}
+	// Gab der Teil seine Verbindung nicht zurueck, ist der Test hier rot,
+	// statt in kontoInDB ohne Frist auf sie zu warten.
+	verbindungFrei(t, a, "nach dem Teil mit freiem Pool")
+	kontoInDB(t, a, s, 100)
 }
 
 // MISSBRAUCH (voller Pool): Der Stapel von Ueberweisungen scheitert nach
