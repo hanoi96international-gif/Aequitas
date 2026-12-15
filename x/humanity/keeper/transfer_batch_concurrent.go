@@ -204,13 +204,6 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		return false
 	}
 	defer unlock()
-	// Nach unlock() angemeldet, laeuft es davor und vor dem recover am
-	// Anfang: Paniert es vom Beginn der Transaktion an, bis der Speicher
-	// wieder zur Datenbank passt, startet der Knoten unter allen Shard-Sperren
-	// neu (schnellpfadFenster), statt die Panik als Fehler jeder Ueberweisung
-	// zu melden.
-	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
-	defer w.neustartBeiAbbruch()
 
 	// Mutate scratch COPIES, never the live accounts; only after every DB
 	// write and the commit itself have succeeded do the copies replace them
@@ -267,11 +260,23 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		results[i] = transferBatchResult{}
 	}
 
-	tx, err := cs.db.Begin()
+	// Unter cs.mu.RLock und den Shard-Sperren: hoechstens
+	// schnellpfadVerbindungFrist auf eine Verbindung warten (OFFEN Nr. 105,
+	// Teil 3). Ohne Verbindung scheitert der Stapel wie bei jedem anderen
+	// Fehler vor der Transaktion.
+	tx, fertig, err := cs.transaktionMitVerbindungsfrist(schnellpfadVerbindungFrist)
 	if err != nil {
 		failWholeBatch(batch, fmt.Errorf("could not begin concurrent batch transaction: %w", err))
 		return true
 	}
+	defer fertig()
+	// Nach unlock() und fertig() angemeldet, laeuft es vor beiden und vor dem
+	// recover am Anfang: Paniert es vom Beginn der Transaktion an, bis der
+	// Speicher wieder zur Datenbank passt, startet der Knoten unter allen
+	// Shard-Sperren neu (schnellpfadFenster), statt die Panik als Fehler jeder
+	// Ueberweisung zu melden, und vor dem Zurueckrollen in fertig.
+	w := &schnellpfadFenster{wo: "processTransferBatchConcurrent"}
+	defer w.neustartBeiAbbruch()
 	w.oeffnen(tx)
 	ctx := withTx(context.Background(), tx)
 
