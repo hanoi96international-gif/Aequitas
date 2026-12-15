@@ -8982,6 +8982,16 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// Vor einem zweiten annehmenden Knoten muss die Grundursache behoben
 	// sein (zwei_produzenten_realdb_test.go,
 	// docs/ANALYSE_UEBERBLICK_2026-12-02.md, Befund H3).
+	//
+	// stateRootZaehlen schreibt das Ergebnis des Vergleichs in die Zaehler
+	// (Abweichungen je Produzent, Beobachtung, Sicherung je Produzent). Es
+	// laeuft erst, wenn der Block festgeschrieben ist: Rollt er nach dem
+	// Vergleich noch zurueck (Kopf fehlt beim Markieren, ein Commit, der
+	// nichts festschrieb), bleiben die Zaehler, wie sie waren, und der
+	// naechste Versuch zaehlt denselben Block einmal (OFFEN Nr. 142). Meldet
+	// der Commit einen Fehler mit unbekanntem Ausgang, zaehlt es auch nicht:
+	// Der Knoten startet dann neu (commitOderNeustart).
+	var stateRootZaehlen func()
 	if block.StateRoot != "" {
 		// Computed BEFORE commit/rollback while dbTx is still open, so it
 		// reflects exactly what this replay just wrote within dbTx.
@@ -9111,89 +9121,12 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			lokaleUnschaerfe := time.Since(time.Unix(0, letzteEigeneUeberweisungNs.Load())) < 5*time.Second
 			geschwisterbedingt := dag.ownsProducedHeight(block.Height) || lokaleUnschaerfe
 
-			dag.stateRootMismatchesMu.Lock()
-			// Faul anlegen statt sich auf den Konstruktor zu verlassen. Ein
-			// BlockDAG entsteht nicht nur ueber NewBlockDAG -- Tests bauen es
-			// direkt --, und ein Schreibzugriff auf eine nil-Map ist eine
-			// Panik. Hier laege sie im Replay-Pfad, also an der Stelle, die
-			// unter keinen Umstaenden den Prozess beenden darf.
-			if dag.stateRootEcht == nil {
-				dag.stateRootEcht = make(map[string]int)
-			}
-			if dag.stateRootEchtLastAt == nil {
-				dag.stateRootEchtLastAt = make(map[string]int64)
-			}
-			if dag.stateRootGeschwister == nil {
-				dag.stateRootGeschwister = make(map[string]int)
-			}
-			if dag.stateRootMismatches == nil {
-				dag.stateRootMismatches = make(map[string]int)
-			}
-			if dag.stateRootMismatchLastAt == nil {
-				dag.stateRootMismatchLastAt = make(map[string]int64)
-			}
-			// Begrenzt (stateroot_beobachtung.go): neue Produzenten bekommen
-			// nur bis stateRootProduzentenMax einen Eintrag. Bestehende
-			// zaehlen immer weiter. Vorher Eintraege raeumen, die kein Leser
-			// mehr zaehlt (aelter als das Fenster) -- sonst bliebe eine volle
-			// Map fuer immer voll (Pruefung von #383).
-			dag.stateRootAlteRaeumen(time.Now().Unix())
-			if stateRootZaehlerPlatz(dag.stateRootMismatches, block.Proposer) {
-				dag.stateRootMismatches[block.Proposer]++
-				dag.stateRootMismatchLastAt[block.Proposer] = time.Now().Unix()
-			}
-			if geschwisterbedingt {
-				if stateRootZaehlerPlatz(dag.stateRootGeschwister, block.Proposer) {
-					dag.stateRootGeschwister[block.Proposer]++
-				}
-			} else if stateRootZaehlerPlatz(dag.stateRootEcht, block.Proposer) {
-				// Nur diese bewegen die Selbstheilung, und nur sie bekommen
-				// die eigene Zeitmarke -- sonst haelt ein Strom harmloser
-				// Geschwister-Abweichungen das Zeitfenster der echten offen.
-				dag.stateRootEchtLastAt[block.Proposer] = time.Now().Unix()
-				dag.stateRootEcht[block.Proposer]++
-			}
-			alert := !geschwisterbedingt && dag.stateRootEcht[block.Proposer] >= 5
-			dag.stateRootMismatchesMu.Unlock()
-			dag.srBeobachtung.erfasse(block.Proposer, block.Height, false, geschwisterbedingt, block.StateRoot, localRoot, time.Now().Unix())
-			if alert {
-				fmt.Printf("[ALERT] 5+ StateRoot mismatches from %s — nodes may have diverged; investigate or resync from primary snapshot\n", block.Proposer)
-			}
-			// FIX (P0, 2026-07-03 night, merge-reliability follow-up): record
-			// this as a proposer-breaker STRIKE, not a clean success. See
-			// lastReplayMismatchHash's own struct comment for the incident
-			// this closes: without it, AddPeerBlock's tail unconditionally
-			// called recordProposerOutcome(proposer, true) for every
-			// successfully-attached block — including one that JUST got a
-			// StateRoot-mismatch warning right here — permanently clearing
-			// any strike this call recorded before the breaker could ever
-			// accumulate toward its trip threshold. A validator whose EVERY
-			// block mismatches (a genuinely diverged/isolated fork, not the
-			// normal occasional sibling-drift this warning is designed to
-			// tolerate) now actually accumulates toward the same temporary,
-			// self-clearing 30s-cooldown breaker every other failure mode
-			// already uses — no permanent denylist, no manual intervention:
-			// if that validator ever resyncs and starts matching cleanly
-			// again, the very next probe block clears it automatically.
-			dag.recordProposerOutcome(block.Proposer, false)
-			dag.replayMismatchMu.Lock()
-			dag.lastReplayMismatchHash = block.Hash
-			dag.replayMismatchMu.Unlock()
+			// Gezaehlt wird erst nach dem Commit (stateRootZaehlen unten): Rollt
+			// der Block danach noch zurueck, zaehlt er nicht (OFFEN Nr. 142).
+			stateRootZaehlen = func() { dag.stateRootAbweichungZaehlen(block, localRoot, geschwisterbedingt) }
 			// Fall through: commit the individually-verified transactions.
 		} else {
-			dag.stateRootMismatchesMu.Lock()
-			// Reset on match: loeschen statt nullen. Ein fehlender Eintrag
-			// zaehlt fuer jeden Leser wie 0; ein stehengelassener 0-Eintrag
-			// belegte dagegen fuer immer einen der stateRootProduzentenMax
-			// Plaetze (Pruefung von #383), und ein Nullen legte frueher fuer
-			// JEDEN Produzenten mit passendem Root einen an.
-			delete(dag.stateRootMismatches, block.Proposer)
-			delete(dag.stateRootMismatchLastAt, block.Proposer)
-			delete(dag.stateRootEcht, block.Proposer)
-			delete(dag.stateRootGeschwister, block.Proposer)
-			delete(dag.stateRootEchtLastAt, block.Proposer)
-			dag.stateRootMismatchesMu.Unlock()
-			dag.srBeobachtung.erfasse(block.Proposer, block.Height, true, false, "", "", 0)
+			stateRootZaehlen = func() { dag.stateRootGleichZaehlen(block) }
 		}
 	}
 
@@ -9281,6 +9214,12 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		return false
 	}
 
+	// Der Block ist festgeschrieben: erst jetzt zaehlt der StateRoot-Vergleich
+	// (stateRootZaehlen, OFFEN Nr. 142).
+	if stateRootZaehlen != nil {
+		stateRootZaehlen()
+	}
+
 	// One aggregate line per block instead of one per transfer — see
 	// transfersApplied's declaration for the 50k-lines-per-block incident.
 	// Printed only after the commit actually succeeded, so the log never
@@ -9307,6 +9246,103 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	dag.nachspielErfolgMerken(block.Hash)
 	regulaer = true
 	return true
+}
+
+// stateRootAbweichungZaehlen: der StateRoot von block weicht vom selbst
+// gerechneten (localRoot) ab. Zaehlt die Abweichung je Produzent (alle, und
+// getrennt geschwisterbedingte und echte), erfasst sie in der Beobachtung,
+// meldet ab 5 echten Abweichungen und zaehlt einen Fehlschlag fuer die
+// Sicherung je Produzent. replayTransactions ruft es erst, nachdem der
+// Block festgeschrieben ist (OFFEN Nr. 142).
+func (dag *BlockDAG) stateRootAbweichungZaehlen(block *Block, localRoot string, geschwisterbedingt bool) {
+	dag.stateRootMismatchesMu.Lock()
+	// Faul anlegen statt sich auf den Konstruktor zu verlassen. Ein
+	// BlockDAG entsteht nicht nur ueber NewBlockDAG -- Tests bauen es
+	// direkt --, und ein Schreibzugriff auf eine nil-Map ist eine
+	// Panik. Hier laege sie im Replay-Pfad, also an der Stelle, die
+	// unter keinen Umstaenden den Prozess beenden darf.
+	if dag.stateRootEcht == nil {
+		dag.stateRootEcht = make(map[string]int)
+	}
+	if dag.stateRootEchtLastAt == nil {
+		dag.stateRootEchtLastAt = make(map[string]int64)
+	}
+	if dag.stateRootGeschwister == nil {
+		dag.stateRootGeschwister = make(map[string]int)
+	}
+	if dag.stateRootMismatches == nil {
+		dag.stateRootMismatches = make(map[string]int)
+	}
+	if dag.stateRootMismatchLastAt == nil {
+		dag.stateRootMismatchLastAt = make(map[string]int64)
+	}
+	// Begrenzt (stateroot_beobachtung.go): neue Produzenten bekommen
+	// nur bis stateRootProduzentenMax einen Eintrag. Bestehende
+	// zaehlen immer weiter. Vorher Eintraege raeumen, die kein Leser
+	// mehr zaehlt (aelter als das Fenster) -- sonst bliebe eine volle
+	// Map fuer immer voll (Pruefung von #383).
+	dag.stateRootAlteRaeumen(time.Now().Unix())
+	if stateRootZaehlerPlatz(dag.stateRootMismatches, block.Proposer) {
+		dag.stateRootMismatches[block.Proposer]++
+		dag.stateRootMismatchLastAt[block.Proposer] = time.Now().Unix()
+	}
+	if geschwisterbedingt {
+		if stateRootZaehlerPlatz(dag.stateRootGeschwister, block.Proposer) {
+			dag.stateRootGeschwister[block.Proposer]++
+		}
+	} else if stateRootZaehlerPlatz(dag.stateRootEcht, block.Proposer) {
+		// Nur diese bewegen die Selbstheilung, und nur sie bekommen
+		// die eigene Zeitmarke -- sonst haelt ein Strom harmloser
+		// Geschwister-Abweichungen das Zeitfenster der echten offen.
+		dag.stateRootEchtLastAt[block.Proposer] = time.Now().Unix()
+		dag.stateRootEcht[block.Proposer]++
+	}
+	alert := !geschwisterbedingt && dag.stateRootEcht[block.Proposer] >= 5
+	dag.stateRootMismatchesMu.Unlock()
+	dag.srBeobachtung.erfasse(block.Proposer, block.Height, false, geschwisterbedingt, block.StateRoot, localRoot, time.Now().Unix())
+	if alert {
+		fmt.Printf("[ALERT] 5+ StateRoot mismatches from %s — nodes may have diverged; investigate or resync from primary snapshot\n", block.Proposer)
+	}
+	// FIX (P0, 2026-07-03 night, merge-reliability follow-up): record
+	// this as a proposer-breaker STRIKE, not a clean success. See
+	// lastReplayMismatchHash's own struct comment for the incident
+	// this closes: without it, AddPeerBlock's tail unconditionally
+	// called recordProposerOutcome(proposer, true) for every
+	// successfully-attached block — including one that JUST got a
+	// StateRoot-mismatch warning in replayTransactions — permanently clearing
+	// any strike this call recorded before the breaker could ever
+	// accumulate toward its trip threshold. A validator whose EVERY
+	// block mismatches (a genuinely diverged/isolated fork, not the
+	// normal occasional sibling-drift this warning is designed to
+	// tolerate) now actually accumulates toward the same temporary,
+	// self-clearing 30s-cooldown breaker every other failure mode
+	// already uses — no permanent denylist, no manual intervention:
+	// if that validator ever resyncs and starts matching cleanly
+	// again, the very next probe block clears it automatically.
+	dag.recordProposerOutcome(block.Proposer, false)
+	dag.replayMismatchMu.Lock()
+	dag.lastReplayMismatchHash = block.Hash
+	dag.replayMismatchMu.Unlock()
+}
+
+// stateRootGleichZaehlen: der StateRoot von block stimmt mit dem selbst
+// gerechneten ueberein. Loescht die Zaehler seines Produzenten und erfasst
+// den Treffer in der Beobachtung. replayTransactions ruft es erst, nachdem
+// der Block festgeschrieben ist (OFFEN Nr. 142).
+func (dag *BlockDAG) stateRootGleichZaehlen(block *Block) {
+	dag.stateRootMismatchesMu.Lock()
+	// Reset on match: loeschen statt nullen. Ein fehlender Eintrag
+	// zaehlt fuer jeden Leser wie 0; ein stehengelassener 0-Eintrag
+	// belegte dagegen fuer immer einen der stateRootProduzentenMax
+	// Plaetze (Pruefung von #383), und ein Nullen legte frueher fuer
+	// JEDEN Produzenten mit passendem Root einen an.
+	delete(dag.stateRootMismatches, block.Proposer)
+	delete(dag.stateRootMismatchLastAt, block.Proposer)
+	delete(dag.stateRootEcht, block.Proposer)
+	delete(dag.stateRootGeschwister, block.Proposer)
+	delete(dag.stateRootEchtLastAt, block.Proposer)
+	dag.stateRootMismatchesMu.Unlock()
+	dag.srBeobachtung.erfasse(block.Proposer, block.Height, true, false, "", "", 0)
 }
 
 // ReconstructState is a no-op: the PostgreSQL database is the authoritative
