@@ -44,6 +44,19 @@ func verbindungFrei(t *testing.T, cs *ChainState, wo string) {
 	conn.Close()
 }
 
+// ergebnisInnerhalb: Das Ergebnis eines Mitglieds des Stapels kommt in
+// hoechstens max, sonst ist der Test rot (statt den Lauf haengen zu lassen).
+func ergebnisInnerhalb(t *testing.T, r *transferBatchRequest, max time.Duration) transferBatchResult {
+	t.Helper()
+	select {
+	case res := <-r.result:
+		return res
+	case <-time.After(max):
+		t.Fatalf("Ergebnis des Stapels nach %v nicht da", max)
+		return transferBatchResult{}
+	}
+}
+
 // MISSBRAUCH (voller Pool): transaktionMitVerbindungsfrist gibt nach der
 // Frist einen Fehler zurueck. fertig rollt eine noch offene Transaktion
 // zurueck und gibt die Verbindung zurueck, ohne zu haengen; nach einem Commit
@@ -106,7 +119,8 @@ func TestTransaktionMitVerbindungsfrist_RealDB(t *testing.T) {
 
 // MISSBRAUCH (voller Pool): flushWALBatch gibt nach walFlushVerbindungFrist
 // einen Fehler zurueck und gibt cs.mu.RLock frei; ein Schreiber kommt danach
-// sofort an die Sperre. Mit freiem Pool schreibt derselbe Stapel.
+// sofort an die Sperre. Mit freiem Pool schreibt derselbe Stapel und gibt
+// seine Verbindung zurueck.
 func TestFlushWALBatch_VollerPoolMitFrist_RealDB(t *testing.T) {
 	langerFlushTakt(t)
 	truncateDistTestTables(t)
@@ -141,10 +155,17 @@ func TestFlushWALBatch_VollerPoolMitFrist_RealDB(t *testing.T) {
 		a.mu.Unlock()
 	})
 	freigeben()
+	verbindungFrei(t, a, "nach dem Flush bei vollem Pool")
 
-	if err := a.flushWALBatch(stapel); err != nil {
+	fertigInnerhalb(t, "flushWALBatch mit freiem Pool", walFlushVerbindungFrist+10*time.Second, func() {
+		err = a.flushWALBatch(stapel)
+	})
+	if err != nil {
 		t.Fatalf("mit freiem Pool: %v", err)
 	}
+	// Gab der Flush seine Verbindung nicht zurueck, ist der Test hier rot,
+	// statt in kontoInDB ohne Frist auf sie zu warten.
+	verbindungFrei(t, a, "nach dem Flush mit freiem Pool")
 	kontoInDB(t, a, r, 10)
 }
 
@@ -174,7 +195,8 @@ func TestFlushWALKontenTeil_VollerPoolMitFrist_RealDB(t *testing.T) {
 // MISSBRAUCH (voller Pool): Der Stapel von Ueberweisungen scheitert nach
 // schnellpfadVerbindungFrist mit einem Fehler fuer jedes Mitglied, statt
 // unter cs.mu.RLock und den Shard-Sperren zu warten. Kein Konto aendert sich,
-// weder im Speicher noch in der Datenbank. Mit freiem Pool gelingt er.
+// weder im Speicher noch in der Datenbank. Mit freiem Pool gelingt er und
+// gibt seine Verbindung zurueck.
 func TestProcessTransferBatchConcurrent_VollerPoolMitFrist_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	von, an := distTestAddr(1631), distTestAddr(1632)
@@ -190,21 +212,28 @@ func TestProcessTransferBatchConcurrent_VollerPoolMitFrist_RealDB(t *testing.T) 
 	if !genommen {
 		t.Fatal("Testaufbau: Schnellpfad nicht genommen")
 	}
-	if res := <-stapel[0].result; res.err == nil {
+	if res := ergebnisInnerhalb(t, stapel[0], 10*time.Second); res.err == nil {
 		t.Fatal("Stapel bei vollem Pool ohne Fehler")
 	}
 	if b := speicherStand(t, cs, von).Float(); b != 100 {
 		t.Fatalf("Absender im Speicher %v statt 100", b)
 	}
 	freigeben()
+	verbindungFrei(t, cs, "nach dem Stapel bei vollem Pool")
 	kontoInDB(t, cs, von, 100)
 
 	stapel = []*transferBatchRequest{newBatchRequest(von, an, 30, "0xvfrist-stapel-2")}
-	if !cs.processTransferBatchConcurrent(stapel) {
+	fertigInnerhalb(t, "processTransferBatchConcurrent mit freiem Pool", schnellpfadVerbindungFrist+10*time.Second, func() {
+		genommen = cs.processTransferBatchConcurrent(stapel)
+	})
+	if !genommen {
 		t.Fatal("mit freiem Pool: Schnellpfad nicht genommen")
 	}
-	if res := <-stapel[0].result; res.err != nil {
+	if res := ergebnisInnerhalb(t, stapel[0], 10*time.Second); res.err != nil {
 		t.Fatalf("mit freiem Pool: %v", res.err)
 	}
+	// Gab der Stapel seine Verbindung nicht zurueck, ist der Test hier rot,
+	// statt in kontoInDB ohne Frist auf sie zu warten.
+	verbindungFrei(t, cs, "nach dem Stapel mit freiem Pool")
 	kontoInDB(t, cs, an, 30)
 }
