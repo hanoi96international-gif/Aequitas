@@ -264,6 +264,13 @@ func TestNullifierAbfragen_UnterNullifiersMu_OhneDB(t *testing.T) {
 // halten. Unter `go test -race` mit Datenbank zeigt der Test einen
 // Datenwettlauf, wenn ein Leser ohne die Sperre liest; ohne -race prueft er
 // die Aufschluesselung und den Endstand.
+//
+// Jedes Warten hat eine Frist. Die Leser fragen den Pool ohne Frist
+// (QueryRow ohne Kontext): Gab ein Schnellpfad seine Verbindung nicht
+// zurueck und ist der Pool dadurch voll, warteten sie ohne Ende, und der Test
+// hing bis zum Timeout von go test (H1 der Pruefung von #828). Jetzt ist er
+// dann nach Sekunden rot, und nach dem Ende aller Arbeiter muss jede
+// Verbindung des Pools frei sein.
 func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	const n = 20
@@ -279,7 +286,29 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 	nullifier := func(i int) string { return fmt.Sprintf("%d", 0x37000000+i) }
 
 	stop := make(chan struct{})
-	var leser sync.WaitGroup
+	var stopEinmal sync.Once
+	anhalten := func() { stopEinmal.Do(func() { close(stop) }) }
+	var leser, wg sync.WaitGroup
+	// Bricht der Test an einer Frist ab, enden Leser und Schnellpfade noch
+	// vor seinem Ende: stop ist zu, und das Schliessen des Pools weckt jeden,
+	// der auf eine Verbindung wartet (sql: database is closed). Sonst
+	// meldete einer spaeter an einen beendeten Test. Im Gutfall sind dann
+	// alle schon zurueck.
+	defer func() {
+		anhalten()
+		cs.db.Close()
+		zurueck := make(chan struct{})
+		go func() {
+			wg.Wait()
+			leser.Wait()
+			close(zurueck)
+		}()
+		select {
+		case <-zurueck:
+		case <-time.After(30 * time.Second):
+			t.Errorf("Aufraeumen: Leser oder Schnellpfade nach 30s nicht zurueck, auch bei geschlossenem Pool")
+		}
+	}()
 	var gelesen int
 	leser.Add(1)
 	go func() {
@@ -302,7 +331,6 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 		}
 	}()
 
-	var wg sync.WaitGroup
 	var ueberwiesen, registriert atomic.Int32
 	var registriertNr [n]atomic.Bool
 	for i := 0; i < n; i++ {
@@ -337,9 +365,14 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 			}
 		}(i)
 	}
-	wg.Wait()
-	close(stop)
-	leser.Wait()
+	fertigInnerhalb(t, "Ueberweisungen und Registrierungen", time.Minute, wg.Wait)
+	// Die Leser laufen noch und nehmen je hoechstens eine Verbindung. Ist der
+	// Pool trotzdem voll, hielt ein Schnellpfad seine fest; ohne diese
+	// Pruefung warteten die Leser unten ohne Ende auf eine.
+	verbindungFrei(t, cs, "nach den Schnellpfaden")
+	anhalten()
+	fertigInnerhalb(t, "Leser", 30*time.Second, leser.Wait)
+	alleVerbindungenFrei(t, cs, "nach Schnellpfaden und Lesern")
 
 	if gelesen == 0 || abfragen.Load() == 0 {
 		t.Fatalf("Testaufbau: ein Leser kam nicht zum Zug (Wurzel %d, Nullifier-Abfragen %d)", gelesen, abfragen.Load())
