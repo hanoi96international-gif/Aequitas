@@ -43,7 +43,16 @@ func summeAusHex(s string) ([32]byte, error) {
 // stop geschlossen ist, und zaehlt die Runden. Jede Aufschluesselung muss zu
 // ihrer eigenen Wurzel passen: aus ihren Summen entsteht genau die Wurzel,
 // die sie meldet. Die uebrigen Bestandteile aendert in diesen Tests niemand.
-func wurzelLesen(t *testing.T, cs *ChainState, stop <-chan struct{}) (runden int) {
+// Ist ruhig geschlossen (der Test raeumt nach einem Fehler auf und hat den
+// Pool geschlossen), endet es bei einem Fehler, ohne ihn zu melden: Der
+// eigentliche Grund ist dann schon gemeldet. ruhig == nil: jeder Fehler wird
+// gemeldet.
+func wurzelLesen(t *testing.T, cs *ChainState, stop, ruhig <-chan struct{}) (runden int) {
+	melden := func(format string, args ...any) {
+		if !geschlossen(ruhig) {
+			t.Errorf(format, args...)
+		}
+	}
 	for {
 		select {
 		case <-stop:
@@ -54,23 +63,48 @@ func wurzelLesen(t *testing.T, cs *ChainState, stop <-chan struct{}) (runden int
 		_ = cs.stateRootMitCheckpoint("")
 		b, err := cs.StateRootComponentBreakdown()
 		if err != nil {
-			t.Errorf("Aufschluesselung: %v", err)
+			melden("Aufschluesselung: %v", err)
 			return runden
 		}
 		konten, err1 := summeAusHex(b.AccountSetXOR)
 		nullifier, err2 := summeAusHex(b.NullifierSetXOR)
 		if err1 != nil || err2 != nil {
-			t.Errorf("Aufschluesselung nicht lesbar: %v, %v", err1, err2)
+			melden("Aufschluesselung nicht lesbar: %v, %v", err1, err2)
 			return runden
 		}
 		cs.mu.RLock()
 		ausTeilen := cs.stateRootAusSummenLocked(konten, nullifier, b.LastUBIAt, b.LetzterCheckpoint)
 		cs.mu.RUnlock()
 		if ausTeilen != b.StateRoot {
-			t.Errorf("Aufschluesselung passt nicht zu ihrer Wurzel: aus den Bestandteilen %s, gemeldet %s", ausTeilen, b.StateRoot)
+			melden("Aufschluesselung passt nicht zu ihrer Wurzel: aus den Bestandteilen %s, gemeldet %s", ausTeilen, b.StateRoot)
 			return runden
 		}
 		runden++
+	}
+}
+
+// geschlossen meldet, ob c geschlossen ist, ohne zu warten; nil ist nie
+// geschlossen.
+func geschlossen(c <-chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
+}
+
+// TestGeschlossen_OhneDB: nil und ein offener Kanal sind nicht geschlossen,
+// ein geschlossener schon. Wuerde geschlossen immer true melden, schwiegen
+// wurzelLesen und die Schnellpfade auch im Gutfall.
+func TestGeschlossen_OhneDB(t *testing.T) {
+	offen := make(chan struct{})
+	if geschlossen(nil) || geschlossen(offen) {
+		t.Fatal("nil oder ein offener Kanal gilt als geschlossen")
+	}
+	close(offen)
+	if !geschlossen(offen) {
+		t.Fatal("ein geschlossener Kanal gilt als offen")
 	}
 }
 
@@ -109,7 +143,7 @@ func TestWurzel_SummenUnterIhrerSperre_OhneDB(t *testing.T) {
 	leser.Add(1)
 	go func() {
 		defer leser.Done()
-		gelesen = wurzelLesen(t, cs, stop)
+		gelesen = wurzelLesen(t, cs, stop, nil)
 	}()
 	var schnappschuesse int
 	leser.Add(1)
@@ -264,6 +298,13 @@ func TestNullifierAbfragen_UnterNullifiersMu_OhneDB(t *testing.T) {
 // halten. Unter `go test -race` mit Datenbank zeigt der Test einen
 // Datenwettlauf, wenn ein Leser ohne die Sperre liest; ohne -race prueft er
 // die Aufschluesselung und den Endstand.
+//
+// Jedes Warten hat eine Frist. Die Leser fragen den Pool ohne Frist
+// (QueryRow ohne Kontext): Gab ein Schnellpfad seine Verbindung nicht
+// zurueck und ist der Pool dadurch voll, warteten sie ohne Ende, und der Test
+// hing bis zum Timeout von go test (H1 der Pruefung von #828). Jetzt ist er
+// dann nach Sekunden rot, und nach dem Ende aller Arbeiter muss jede
+// Verbindung des Pools frei sein.
 func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	const n = 20
@@ -279,12 +320,48 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 	nullifier := func(i int) string { return fmt.Sprintf("%d", 0x37000000+i) }
 
 	stop := make(chan struct{})
-	var leser sync.WaitGroup
+	var stopEinmal sync.Once
+	anhalten := func() { stopEinmal.Do(func() { close(stop) }) }
+	// ruhig ist zu, sobald der Test aufraeumt: Fehler, die erst durch das
+	// Schliessen des Pools entstehen (sql: database is closed), melden Leser
+	// und Schnellpfade dann nicht mehr. Der eigentliche Grund ist schon
+	// gemeldet. ruhig geht nur im Aufraeumen unten zu: Ginge es frueher zu,
+	// verschwiege der Test auch Fehler im Gutfall, und das fiele hoechstens
+	// ueber "ein Leser kam nicht zum Zug" auf.
+	ruhig := make(chan struct{})
+	melden := func(format string, args ...any) {
+		if !geschlossen(ruhig) {
+			t.Errorf(format, args...)
+		}
+	}
+	var leser, wg sync.WaitGroup
+	// Bricht der Test an einer Frist ab, enden Leser und Schnellpfade noch
+	// vor seinem Ende: stop ist zu, und das Schliessen des Pools weckt jeden,
+	// der auf eine Verbindung wartet (sql: database is closed). Sonst
+	// meldete einer spaeter an einen beendeten Test. Im Gutfall sind dann
+	// alle schon zurueck.
+	defer func() {
+		anhalten()
+		close(ruhig)
+		cs.db.Close()
+		zurueck := make(chan struct{})
+		go func() {
+			wg.Wait()
+			leser.Wait()
+			close(zurueck)
+		}()
+		select {
+		case <-zurueck:
+		case <-time.After(30 * time.Second):
+			t.Errorf("Aufraeumen: Leser oder Schnellpfade nach 30s nicht zurueck, auch bei geschlossenem Pool " +
+				"(sie haengen an etwas anderem als dem Pool; ihre spaeteren Meldungen schweigen, weil ruhig zu ist)")
+		}
+	}()
 	var gelesen int
 	leser.Add(1)
 	go func() {
 		defer leser.Done()
-		gelesen = wurzelLesen(t, cs, stop)
+		gelesen = wurzelLesen(t, cs, stop, ruhig)
 	}()
 	var abfragen atomic.Int64
 	leser.Add(1)
@@ -302,7 +379,6 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 		}
 	}()
 
-	var wg sync.WaitGroup
 	var ueberwiesen, registriert atomic.Int32
 	var registriertNr [n]atomic.Bool
 	for i := 0; i < n; i++ {
@@ -314,7 +390,7 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 				Type: "transfer", Wallet: from, To: to, Amount: betrag, TxHash: fmt.Sprintf("0xwurzelring%03d", i),
 			})
 			if err != nil {
-				t.Errorf("Ueberweisung %d: %v", i, err)
+				melden("Ueberweisung %d: %v", i, err)
 				return
 			}
 			if ok {
@@ -328,7 +404,7 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 				Type: "register_human", Wallet: w, Nullifier: fmt.Sprintf("0x%064x", 0x37000000+i), TxHash: fmt.Sprintf("0xwurzelreg%03d", i),
 			})
 			if err != nil {
-				t.Errorf("Registrierung %d: %v", i, err)
+				melden("Registrierung %d: %v", i, err)
 				return
 			}
 			if ok {
@@ -337,9 +413,14 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 			}
 		}(i)
 	}
-	wg.Wait()
-	close(stop)
-	leser.Wait()
+	fertigInnerhalb(t, "Ueberweisungen und Registrierungen", time.Minute, wg.Wait)
+	// Die Leser laufen noch und nehmen je hoechstens eine Verbindung. Ist der
+	// Pool trotzdem voll, hielt ein Schnellpfad seine fest; ohne diese
+	// Pruefung warteten die Leser unten ohne Ende auf eine.
+	verbindungFrei(t, cs, "nach den Schnellpfaden")
+	anhalten()
+	fertigInnerhalb(t, "Leser", 30*time.Second, leser.Wait)
+	alleVerbindungenFrei(t, cs, "nach Schnellpfaden und Lesern")
 
 	if gelesen == 0 || abfragen.Load() == 0 {
 		t.Fatalf("Testaufbau: ein Leser kam nicht zum Zug (Wurzel %d, Nullifier-Abfragen %d)", gelesen, abfragen.Load())

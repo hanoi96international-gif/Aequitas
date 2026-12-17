@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -31,17 +32,44 @@ func fertigInnerhalb(t *testing.T, name string, max time.Duration, fn func()) {
 
 // verbindungFrei: Der Pool gibt innerhalb von fuenf Sekunden eine Verbindung
 // heraus. Nach vollerPool hat er bis zum Ende des Tests hoechstens eine; gab
-// fertig sie nicht zurueck, ist der Test hier rot, statt beim naechsten
-// Zugriff ohne Frist auf sie zu warten.
+// ein Weg sie nicht zurueck (fertig oder conn.Close nicht gerufen), ist der
+// Test hier rot, statt beim naechsten Zugriff ohne Frist auf sie zu warten.
 func verbindungFrei(t *testing.T, cs *ChainState, wo string) {
 	t.Helper()
 	ctx, abbruch := context.WithTimeout(context.Background(), 5*time.Second)
 	defer abbruch()
 	conn, err := cs.db.Conn(ctx)
 	if err != nil {
-		t.Fatalf("%s: keine Verbindung frei -- fertig gab sie nicht zurueck: %v", wo, err)
+		t.Fatalf("%s: keine Verbindung frei -- ein Weg gab seine nicht zurueck: %v", wo, err)
 	}
 	conn.Close()
+}
+
+// alleVerbindungenFrei: Wenn niemand mehr arbeitet, gibt der Pool alle seine
+// Verbindungen heraus (MaxOpenConnections), zusammen innerhalb von fuenf
+// Sekunden. Hielt ein Weg eine fest (fertig nicht gerufen), fehlt sie hier,
+// auch wenn der Pool nicht voll ist und verbindungFrei noch eine bekommt.
+func alleVerbindungenFrei(t *testing.T, cs *ChainState, wo string) {
+	t.Helper()
+	max := cs.db.Stats().MaxOpenConnections
+	if max <= 0 {
+		t.Fatalf("%s: Testaufbau: der Pool hat keine Obergrenze (MaxOpenConnections %d)", wo, max)
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), 5*time.Second)
+	defer abbruch()
+	conns := make([]*sql.Conn, 0, max)
+	defer func() {
+		for _, c := range conns {
+			c.Close()
+		}
+	}()
+	for len(conns) < max {
+		c, err := cs.db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("%s: nur %d von %d Verbindungen frei -- ein Weg gab seine nicht zurueck: %v", wo, len(conns), max, err)
+		}
+		conns = append(conns, c)
+	}
 }
 
 // ergebnisInnerhalb: Das Ergebnis eines Mitglieds des Stapels kommt in
