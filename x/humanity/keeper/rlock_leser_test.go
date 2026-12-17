@@ -325,7 +325,9 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 	// ruhig ist zu, sobald der Test aufraeumt: Fehler, die erst durch das
 	// Schliessen des Pools entstehen (sql: database is closed), melden Leser
 	// und Schnellpfade dann nicht mehr. Der eigentliche Grund ist schon
-	// gemeldet.
+	// gemeldet. ruhig geht nur im Aufraeumen unten zu: Ginge es frueher zu,
+	// verschwiege der Test auch Fehler im Gutfall, und das fiele hoechstens
+	// ueber "ein Leser kam nicht zum Zug" auf.
 	ruhig := make(chan struct{})
 	melden := func(format string, args ...any) {
 		if !geschlossen(ruhig) {
@@ -352,7 +354,7 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 		case <-zurueck:
 		case <-time.After(30 * time.Second):
 			t.Errorf("Aufraeumen: Leser oder Schnellpfade nach 30s nicht zurueck, auch bei geschlossenem Pool " +
-				"(sie haengen an etwas anderem als dem Pool; eine Meldung, die sie danach noch schicken, kann den Lauf mit einer Panik beenden)")
+				"(sie haengen an etwas anderem als dem Pool; ihre spaeteren Meldungen schweigen, weil ruhig zu ist)")
 		}
 	}()
 	var gelesen int
