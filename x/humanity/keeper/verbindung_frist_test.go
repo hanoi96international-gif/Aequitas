@@ -32,15 +32,15 @@ func fertigInnerhalb(t *testing.T, name string, max time.Duration, fn func()) {
 
 // verbindungFrei: Der Pool gibt innerhalb von fuenf Sekunden eine Verbindung
 // heraus. Nach vollerPool hat er bis zum Ende des Tests hoechstens eine; gab
-// fertig sie nicht zurueck, ist der Test hier rot, statt beim naechsten
-// Zugriff ohne Frist auf sie zu warten.
+// ein Weg sie nicht zurueck (fertig oder conn.Close nicht gerufen), ist der
+// Test hier rot, statt beim naechsten Zugriff ohne Frist auf sie zu warten.
 func verbindungFrei(t *testing.T, cs *ChainState, wo string) {
 	t.Helper()
 	ctx, abbruch := context.WithTimeout(context.Background(), 5*time.Second)
 	defer abbruch()
 	conn, err := cs.db.Conn(ctx)
 	if err != nil {
-		t.Fatalf("%s: keine Verbindung frei -- fertig gab sie nicht zurueck: %v", wo, err)
+		t.Fatalf("%s: keine Verbindung frei -- ein Weg gab seine nicht zurueck: %v", wo, err)
 	}
 	conn.Close()
 }
