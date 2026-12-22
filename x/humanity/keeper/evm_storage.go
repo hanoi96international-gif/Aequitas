@@ -1042,18 +1042,32 @@ func (cs *ChainState) CountEVMMirrorSyncQueue() (count int, deadCount int, oldes
 	return count, deadCount, oldestAgeSecs
 }
 
+// spiegelSchlangeAbstand: so viele Sekunden nach einem Griff von
+// LoadEVMMirrorSyncQueue ist ein Eintrag wieder faellig, wenn ihn der Flush
+// weder loescht noch nach einem neuen Fehlschlag anders einplant.
+const spiegelSchlangeAbstand = 3600
+
 // LoadEVMMirrorSyncQueue returns up to 200 pending retry entries whose
 // next_retry_at is in the past (or NULL for pre-migration rows) and that have
-// not yet hit the dead-letter limit, oldest first.
+// not yet hit the dead-letter limit, longest overdue first. In derselben
+// Anweisung rueckt jeder davon um spiegelSchlangeAbstand nach hinten: Eine
+// kalte Adresse schreibt der Flush nicht, ihr Eintrag bleibt also stehen, und
+// 200 solche haetten sonst jeden neueren Eintrag fuer immer verdraengt.
 func (cs *ChainState) LoadEVMMirrorSyncQueue() []evmMirrorSyncQueueEntry {
 	if cs.db == nil {
 		return nil
 	}
-	rows, err := cs.db.Query(
-		`SELECT address, contract_addr FROM evm_mirror_sync_queue
-		 WHERE NOT dead
-		   AND (next_retry_at IS NULL OR next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint)
-		 ORDER BY created_at LIMIT 200`)
+	ctx, abbruch := context.WithTimeout(context.Background(), spiegelSchreibFrist)
+	defer abbruch()
+	rows, err := cs.db.QueryContext(ctx,
+		`UPDATE evm_mirror_sync_queue q
+		 SET next_retry_at = EXTRACT(EPOCH FROM NOW())::bigint + $1
+		 FROM (SELECT address, contract_addr FROM evm_mirror_sync_queue
+		       WHERE NOT dead
+		         AND (next_retry_at IS NULL OR next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint)
+		       ORDER BY next_retry_at NULLS FIRST, created_at LIMIT 200) faellig
+		 WHERE q.address = faellig.address AND q.contract_addr = faellig.contract_addr
+		 RETURNING q.address, q.contract_addr`, spiegelSchlangeAbstand)
 	if err != nil {
 		fmt.Printf("[EVM] Warning: could not load mirror sync queue: %v\n", err)
 		return nil
@@ -1095,6 +1109,10 @@ func RetryEVMMirrorSyncQueue(cs *ChainState) {
 		cs.evmMirrorQueueMaybeNonEmpty.Store(false)
 		return
 	}
+	// Vor dem Vormerken: Nur mit der Marke loescht spiegelSchreiben die
+	// Eintraege nach der Schreibung. Falsch ist sie nach einem Neustart und
+	// nach einem Durchgang, in dem noch kein Eintrag faellig war.
+	cs.evmMirrorQueueMaybeNonEmpty.Store(true)
 	for contractAddr, addrs := range byContract {
 		cs.SyncBalancesToEVM(contractAddr, addrs...)
 	}
