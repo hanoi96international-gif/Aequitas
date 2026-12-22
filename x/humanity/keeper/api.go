@@ -527,6 +527,10 @@ func (a *APIServer) handleStateRootComponents(w http.ResponseWriter, r *http.Req
 // bis dahin nicht gelesen ist, meldet die Antwort als nicht lesbar. Kuerzer als
 // die 5 s, nach denen deploy-c1.sh eine Abfrage abbricht.
 //
+// Die Frist haengt nicht am Fragenden: Wird eine laufende Abfrage abgebrochen,
+// verwirft lib/pq die Verbindung, und wer immer wieder auflegt, liesse den Pool
+// staendig neue aufbauen.
+//
 // Ohne Frist bleiben (docs/OFFEN.md Nr. 161): das Warten auf cs.mu, etwa in
 // TotalHumans, und eine Verbindung, auf der die Datenbank gar nicht mehr
 // antwortet -- lib/pq bittet beim Ablauf nur um den Abbruch und liest weiter.
@@ -539,7 +543,7 @@ const statusMessFrist = 6 * time.Second
 
 func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSONCORS(w)
-	ctx, abbruch := context.WithTimeout(r.Context(), healthLeseFrist)
+	ctx, abbruch := context.WithTimeout(context.WithoutCancel(r.Context()), healthLeseFrist)
 	defer abbruch()
 	// KEIN LatestBlock() mehr. Der Aufruf nimmt dag.mu.RLock() BLOCKIEREND und
 	// wurde hier nur fuer die Hoehe geholt -- damit hing die Gesundheitsauskunft

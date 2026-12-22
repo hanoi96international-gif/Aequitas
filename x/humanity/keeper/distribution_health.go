@@ -104,7 +104,7 @@ func (cs *ChainState) DistributionHealth(ctx context.Context) map[string]interfa
 	unlesbar := func(feld string, err error) {
 		lesefehler = true
 		out[feld] = nil
-		lesefehlerMelden(ctx, "[POOLS] health/combined: chain_config", err)
+		lesefehlerMelden(ctx, "[POOLS] health/combined: "+feld, err)
 	}
 
 	// Payout history. Reported as fact, NOT as a fault: an empty pool is the

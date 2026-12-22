@@ -169,10 +169,10 @@ func TestHealthCombined_VollerPoolKommtNachDerFristZurueck_RealDB(t *testing.T) 
 		alle.Wait()
 	})
 
-	// Wer auflegt, haelt nichts auf.
+	// Wer auflegt, haelt den Knoten hoechstens so lange wie jeder andere.
 	aufgelegt, auflegen := context.WithCancel(context.Background())
 	auflegen()
-	fertigInnerhalb(t, "abgebrochene Anfrage", healthLeseFrist/3, func() {
+	fertigInnerhalb(t, "abgebrochene Anfrage", healthLeseFrist+time.Second, func() {
 		b, _ := healthAbfragen(t, a, aufgelegt)
 		nichtsLesbar(t, "abgebrochene Anfrage", b)
 	})
@@ -183,6 +183,33 @@ func TestHealthCombined_VollerPoolKommtNachDerFristZurueck_RealDB(t *testing.T) 
 	// Zwischenspeicher.
 	b, _ := healthAbfragen(t, a, context.Background())
 	allesLesbar(t, "freier Pool", b, 3, 1)
+}
+
+// Missbrauch: Wer mitten in einer Abfrage auflegt, kostet keine Verbindung der
+// Datenbank (H1 der Pruefung von #834). Haengt die Abfrage am Fragenden, verwirft
+// lib/pq die Verbindung, und die naechste Anfrage baut eine neue auf.
+func TestHealthCombined_AuflegenKostetKeineVerbindung_RealDB(t *testing.T) {
+	cs, a := healthTestAufbau(t)
+	sichtStatt(t, cs, "nullifiers", `WHERE (SELECT pg_sleep(0.4) IS NOT NULL)`)
+	vorher := cs.db.Stats().MaxOpenConnections
+	cs.db.SetMaxOpenConns(1)
+	t.Cleanup(func() { cs.db.SetMaxOpenConns(vorher) })
+	verbindung := func() (pid int) {
+		if err := cs.db.QueryRow(`SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		return pid
+	}
+	erste := verbindung()
+	ctx, auflegen := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer auflegen()
+	b, _ := healthAbfragen(t, a, ctx)
+	if ctx.Err() == nil || b.Chain.Nullifiers == nil {
+		t.Fatalf("der Test hat nicht waehrend der Abfrage aufgelegt (%v, %v)", ctx.Err(), b.Chain.Nullifiers)
+	}
+	if jetzt := verbindung(); jetzt != erste {
+		t.Errorf("nach dem Auflegen eine neue Verbindung: %d statt %d", jetzt, erste)
+	}
 }
 
 // Fehlt eine Tabelle, meldet genau diese Zahl "nicht lesbar". Vorher standen
@@ -307,6 +334,36 @@ func TestMeasuredTotalAEQ_AblaufDerMessfristWirdNichtGemerkt_RealDB(t *testing.T
 	if _, ok, grund := cs.MeasuredTotalAEQ(context.Background()); !ok {
 		t.Errorf("Pool wieder frei, aber nicht messbar: %s", grund)
 	}
+}
+
+// Auch nach einer Panik in der Messung kommen die Wartenden frei, und die
+// naechste Anfrage misst neu.
+func TestSupplyMessen_PanikGibtDenPlatzFrei(t *testing.T) {
+	messungVergessen()
+	t.Cleanup(messungVergessen)
+	m := &supplyMessung{fertig: make(chan struct{}), reason: supplyNichtMessbar}
+	measuredSupplyMu.Lock()
+	measuredSupplyLaeuft = m
+	measuredSupplyMu.Unlock()
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("ohne Datenbank keine Panik -- der Test prueft nichts")
+			}
+		}()
+		(&ChainState{}).supplyMessen(m)
+	}()
+	select {
+	case <-m.fertig:
+	default:
+		t.Error("die Wartenden kommen nicht frei")
+	}
+	measuredSupplyMu.Lock()
+	defer measuredSupplyMu.Unlock()
+	if m.ok || measuredSupplyLaeuft != nil || !measuredSupplyCache.fetched.IsZero() {
+		t.Errorf("nach der Panik: messbar=%v, Platz belegt=%v, gemerkt=%v", m.ok, measuredSupplyLaeuft != nil, measuredSupplyCache.fetched)
+	}
+	measuredSupplyLaeuft = nil // sonst wartet das Aufraeumen auf m
 }
 
 // Missbrauch: Wer auf die Messung eines anderen wartet und auflegt, gibt sofort
@@ -504,7 +561,8 @@ func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
 		t.Errorf("nach dem Abstand: %q", log)
 	}
 
-	// Jede Angabe, die fehlt, nennt ihren Fehler im Log (H4).
+	// Jede Angabe, die fehlt, nennt ihren Fehler im Log (H4), und die Anzeige
+	// verdeckt nicht den der Hintergrundarbeit.
 	db := sql.OpenDB(fehlerVerbinder{})
 	defer db.Close()
 	cs := newTestState()
@@ -512,8 +570,11 @@ func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
 	messungVergessen()
 	t.Cleanup(messungVergessen)
 	lesefehlerVergessen()
-	log = logVon(t, func() { healthAbfragen(t, &APIServer{state: cs, blockchain: nachspielDAG(cs)}, bg) })
-	for _, stelle := range []string{"proof_server_sync_queue", "evm_mirror_sync_queue", "vorbehalte_offen", "chain_config", "health/combined: nullifiers", "health/combined: bio_hashes", "registration_recovery", "[SUPPLY] could not measure"} {
+	log = logVon(t, func() {
+		healthAbfragen(t, &APIServer{state: cs, blockchain: nachspielDAG(cs)}, bg)
+		cs.CountUnrecoveredRegistrations()
+	})
+	for _, stelle := range []string{"proof_server_sync_queue", "evm_mirror_sync_queue", "vorbehalte_offen", "health/combined: last_payout_at", "health/combined: last_round_at", "health/combined: next_attempt_at", "health/combined: nullifiers", "health/combined: bio_hashes", "health/combined: registration_recovery", "[RECOVERY] ⚠ registration_recovery", "[SUPPLY] could not measure"} {
 		if n := strings.Count(log, stelle); n != 1 {
 			t.Errorf("%s steht %d Mal im Log, erwartet 1", stelle, n)
 		}
@@ -526,6 +587,7 @@ func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
 func TestDegraded_GruendeOhneFehlerImWortlaut(t *testing.T) {
 	setzt := regexp.MustCompile(`SetBootstrapDegraded\(|degradedReason = |const reason = `)
 	fehler := regexp.MustCompile(`(?i)err\b|%v|%w|\.Error\(`)
+	variable := regexp.MustCompile(`(?:SetBootstrapDegraded\(|degradedReason = )([a-zA-Z_]\w*)\)?$`)
 	dateien, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -552,8 +614,14 @@ func TestDegraded_GruendeOhneFehlerImWortlaut(t *testing.T) {
 				}
 			}
 			stellen++
-			if a := src[o[0]:bis]; fehler.MatchString(a) {
+			a := src[o[0]:bis]
+			if fehler.MatchString(a) {
 				t.Errorf("%s: %s", f, a)
+			}
+			// Steht der Grund in einer Variablen, sieht der Test ihn hier nicht.
+			// Erlaubt ist nur "const reason", das er selbst findet.
+			if m := variable.FindStringSubmatch(a); m != nil && !(m[1] == "reason" && strings.Contains(src[max(0, o[0]-400):o[0]], "const reason = ")) {
+				t.Errorf("%s: der Grund steht in der Variablen %s: %s", f, m[1], a)
 			}
 		}
 	}

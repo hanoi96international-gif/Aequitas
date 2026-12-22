@@ -3449,18 +3449,23 @@ func (cs *ChainState) RecordSyntheticCheckpointEvent(stubHash string, stubHeight
 // frueher 0 -- der Health-Hinweis verschwand, und der Degraded-Grund wurde
 // geloescht, als waere nichts mehr offen.
 func (cs *ChainState) CountUnrecoveredRegistrations() int {
-	return cs.CountUnrecoveredRegistrationsCtx(context.Background())
+	return cs.registrierungenOffen(context.Background(), "[RECOVERY] ⚠ registration_recovery nicht zaehlbar")
 }
 
-// CountUnrecoveredRegistrationsCtx ist CountUnrecoveredRegistrations mit dem
-// Kontext des Aufrufers; endet er, gibt es -1.
+// CountUnrecoveredRegistrationsCtx ist CountUnrecoveredRegistrations fuer die
+// Anzeige, mit deren Kontext; endet er, gibt es -1.
 func (cs *ChainState) CountUnrecoveredRegistrationsCtx(ctx context.Context) int {
+	return cs.registrierungenOffen(ctx, "[API] health/combined: registration_recovery")
+}
+
+// registrierungenOffen zaehlt sie; was ist die Stelle im Log (lesefehlerMelden).
+func (cs *ChainState) registrierungenOffen(ctx context.Context, was string) int {
 	if cs.db == nil {
 		return 0
 	}
 	var n int
 	if err := cs.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM registration_recovery WHERE recovered_at IS NULL`).Scan(&n); err != nil {
-		lesefehlerMelden(ctx, "[RECOVERY] ⚠ registration_recovery nicht zaehlbar", err)
+		lesefehlerMelden(ctx, was, err)
 		return -1
 	}
 	return n

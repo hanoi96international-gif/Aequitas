@@ -89,6 +89,9 @@ type supplyMessung struct {
 
 // supplyMessFrist: so lange darf eine Messung dauern, auch das Warten auf eine
 // Verbindung. Jede ihrer beiden Abfragen begrenzt statement_timeout (5 s).
+// Laenger dauert sie nur auf einer Verbindung, auf der die Datenbank gar nicht
+// mehr antwortet: lib/pq liest dann weiter, bis die Verbindung endet. So lange
+// ist die Geldmenge nicht messbar, und das Log nennt keinen Grund.
 const supplyMessFrist = 10 * time.Second
 
 // supplyNichtMessbar steht in der oeffentlichen Antwort, wenn die Summe nicht
