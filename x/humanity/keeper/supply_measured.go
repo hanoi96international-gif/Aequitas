@@ -133,18 +133,20 @@ func (cs *ChainState) supplyMessungHolen() (m *supplyMessung, laeuft bool) {
 	if measuredSupplyLaeuft == nil {
 		m := &supplyMessung{fertig: make(chan struct{}), reason: supplyNichtMessbar}
 		measuredSupplyLaeuft = m
-		SafeGoroutine("supply-messung", func() { cs.supplyMessen(m) })
+		SafeGoroutine("supply-messung", func() {
+			ctx, abbruch := context.WithTimeout(context.Background(), supplyMessFrist)
+			defer abbruch()
+			cs.supplyMessen(ctx, m)
+		})
 	}
 	return measuredSupplyLaeuft, true
 }
 
 // supplyMessen misst fuer alle, die auf m warten, und merkt das Ergebnis, auch
-// einen Fehler der Datenbank: Sonst fragte sie jede Anfrage neu. Lief nur
-// supplyMessFrist ab, merkt es nichts; dann war der Pool voll, und die naechste
-// Anfrage misst neu. Die Wartenden kommen auch nach einer Panik frei.
-func (cs *ChainState) supplyMessen(m *supplyMessung) {
-	ctx, abbruch := context.WithTimeout(context.Background(), supplyMessFrist)
-	defer abbruch()
+// einen Fehler der Datenbank: Sonst fragte sie jede Anfrage neu. Lief nur ctx
+// ab, merkt es nichts; dann war der Pool voll, und die naechste Anfrage misst
+// neu. Die Wartenden kommen auch nach einer Panik frei.
+func (cs *ChainState) supplyMessen(ctx context.Context, m *supplyMessung) {
 	merken := false
 	defer func() {
 		measuredSupplyMu.Lock()

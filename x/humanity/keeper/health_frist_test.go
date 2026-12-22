@@ -250,6 +250,37 @@ func TestMeasuredTotalAEQ_WasGemerktWird_RealDB(t *testing.T) {
 	}
 }
 
+// Eine Messung, deren Frist ablief oder die mit einer Panik endete, gibt die
+// Wartenden frei, gilt als nicht messbar und wird nicht gemerkt: Die naechste
+// Anfrage misst neu.
+func TestMeasuredTotalAEQ_GescheiterteMessungWirdNichtGemerkt_RealDB(t *testing.T) {
+	cs, _ := healthTestAufbau(t)
+	abgelaufen, ende := context.WithTimeout(context.Background(), 0)
+	defer ende()
+	for wo, faellt := range map[string]func(m *supplyMessung){
+		"Frist abgelaufen": func(m *supplyMessung) { cs.supplyMessen(abgelaufen, m) },
+		"Panik":            func(m *supplyMessung) { newTestState().supplyMessen(context.Background(), m) }, // ohne Datenbank
+	} {
+		m := &supplyMessung{fertig: make(chan struct{}), reason: supplyNichtMessbar}
+		measuredSupplyMu.Lock()
+		measuredSupplyLaeuft = m
+		measuredSupplyMu.Unlock()
+		SafeGoroutine("test-messung", func() { faellt(m) })
+		select {
+		case <-m.fertig:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: die Wartenden kommen nicht frei", wo)
+		}
+		if m.ok || m.reason != supplyNichtMessbar {
+			t.Errorf("%s: messbar=%v, Grund %q", wo, m.ok, m.reason)
+		}
+		if _, ok, grund := cs.MeasuredTotalAEQ(context.Background()); !ok {
+			t.Errorf("%s: danach nicht messbar (%s)", wo, grund)
+		}
+		messungVergessen()
+	}
+}
+
 // sichtStatt ersetzt tabelle durch eine Sicht auf sie mit dem Zusatz sicht, etwa
 // einer Bedingung, die wartet oder scheitert.
 func sichtStatt(t *testing.T, cs *ChainState, tabelle, sicht string) (zurueck func()) {
