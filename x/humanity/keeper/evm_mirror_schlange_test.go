@@ -2,11 +2,14 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -275,10 +278,10 @@ func TestSchlangenZaehlen_RealDB(t *testing.T) {
 	}
 	for _, s := range []struct {
 		tabelle, spalten string
-		zaehlen          func() (int, int, int64, error)
+		welche           func(proof, spiegel schlangenStand) schlangenStand
 	}{
-		{"evm_mirror_sync_queue", "address, contract_addr", cs.CountEVMMirrorSyncQueue},
-		{"proof_server_sync_queue", "bio_hash_key, wallet_address", cs.CountProofServerSyncQueue},
+		{"evm_mirror_sync_queue", "address, contract_addr", func(_, s schlangenStand) schlangenStand { return s }},
+		{"proof_server_sync_queue", "bio_hash_key, wallet_address", func(p, _ schlangenStand) schlangenStand { return p }},
 	} {
 		leeren := func() {
 			if _, err := cs.db.Exec(`DELETE FROM ` + s.tabelle); err != nil {
@@ -286,31 +289,35 @@ func TestSchlangenZaehlen_RealDB(t *testing.T) {
 			}
 		}
 		leeren()
-		if w, tot, alter, err := s.zaehlen(); w != 0 || tot != 0 || alter != 0 || err != nil {
-			t.Errorf("%s leer: %d, %d, %d, %v", s.tabelle, w, tot, alter, err)
+		if st := s.welche(cs.schlangenZaehlen(context.Background())); st != (schlangenStand{}) {
+			t.Errorf("%s leer: %+v", s.tabelle, st)
 		}
 		if _, err := cs.db.Exec(`INSERT INTO ` + s.tabelle + ` (` + s.spalten + `, dead, created_at) VALUES
 ('0xa1', '0xf1', FALSE, NOW() - INTERVAL '1 hour'), ('0xa2', '0xf1', FALSE, NOW() - INTERVAL '2 hours'), ('0xa3', '0xf1', TRUE, NOW() - INTERVAL '5 hours')`); err != nil {
 			t.Fatal(err)
 		}
-		if w, tot, alter, err := s.zaehlen(); w != 2 || tot != 1 || alter < 7200 || alter > 7260 || err != nil {
-			t.Errorf("%s: %d wartend, %d aufgegeben, %d s alt, %v; erwartet 2, 1, 7200, nil", s.tabelle, w, tot, alter, err)
+		if st := s.welche(cs.schlangenZaehlen(context.Background())); st.wartend != 2 || st.tot != 1 || st.alterSek < 7200 || st.alterSek > 7260 || st.err != nil {
+			t.Errorf("%s: %+v; erwartet 2 wartend, 1 aufgegeben, 7200 s alt, kein Fehler", s.tabelle, st)
 		}
 		leeren()
 	}
 }
 
 // N4: Sind die Warteschlangen nicht lesbar, sagt die Anzeige das, statt 0 zu
-// melden, und nennt den Fehler der Datenbank nicht. Bei vollem Pool wartet das
-// Zaehlen nur seine Frist.
+// melden, und nennt den Fehler der Datenbank nicht. Bei vollem Pool warten
+// beide Zaehler zusammen nur schlangenZaehlFrist, nicht jeder fuer sich (HN4
+// der Pruefung 6467637111). deploy-c1.sh bricht eine Abfrage nach 5 s ab.
 func TestSchlangenZaehlen_NichtLesbarInDerAnzeige_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	cs.stopEVMMirrorFlushWorkerForTest()
 	schlangeLeeren(t, cs)
+	if schlangenZaehlFrist > 4*time.Second {
+		t.Errorf("schlangenZaehlFrist ist %v, deploy-c1.sh wartet nur 5 s auf die ganze Antwort", schlangenZaehlFrist)
+	}
 	freigeben := vollerPool(t, cs)
-	fertigInnerhalb(t, "Zaehlen bei vollem Pool", kontoAnsichtFrist+3*time.Second, func() {
-		if _, _, _, err := cs.CountEVMMirrorSyncQueue(); err == nil {
-			t.Error("Zaehlen ohne Verbindung meldet keinen Fehler")
+	fertigInnerhalb(t, "Zaehlen bei vollem Pool", schlangenZaehlFrist+time.Second, func() {
+		if proof, spiegel := cs.schlangenZaehlen(context.Background()); proof.err == nil || spiegel.err == nil {
+			t.Errorf("Zaehlen ohne Verbindung meldet keinen Fehler: %+v, %+v", proof, spiegel)
 		}
 	})
 	freigeben()
@@ -355,5 +362,174 @@ func TestSchlangenZaehlen_NichtLesbarInDerAnzeige_RealDB(t *testing.T) {
 	}
 	if strings.Contains(roh, "does not exist") {
 		t.Error("die oeffentliche Antwort nennt den Fehler der Datenbank")
+	}
+}
+
+// HN1 der Pruefung 6467637111: Der Abstand verdoppelt sich je Fehlschlag bis
+// 4 Stunden und laeuft auch nach sehr vielen nicht ueber. Vorher wies Postgres
+// den 59. Eintrag in Folge ab ("bigint out of range"): Beim Spiegel kam der
+// Teil dann in jeden Takt zurueck, statt bis zum naechsten Versuch zu warten.
+func TestSchlangen_AbstandLaeuftNichtUeber_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.stopEVMMirrorFlushWorkerForTest()
+	schlangeLeeren(t, cs)
+	spiegelTestLeeren(t, cs, spiegelTestVertrag)
+	addr, schluessel := distTestAddr(0x7800), "hn1-abstand"
+	proofLeeren := func() {
+		if _, err := cs.db.Exec(`DELETE FROM proof_server_sync_queue WHERE bio_hash_key = $1`, schluessel); err != nil {
+			t.Errorf("Aufraeumen: %v", err)
+		}
+	}
+	proofLeeren()
+	t.Cleanup(proofLeeren)
+	for _, s := range []struct {
+		tabelle, wo string
+		eintragen   func()
+	}{
+		{"evm_mirror_sync_queue", "address = '" + addr + "'", func() {
+			if err := cs.spiegelSchlangeEintragen(context.Background(), addr, spiegelTestVertrag, "Test"); err != nil {
+				t.Errorf("Eintragen beim Spiegel: %v", err)
+			}
+		}},
+		{"proof_server_sync_queue", "bio_hash_key = '" + schluessel + "'", func() { cs.QueueProofServerSync(schluessel, addr, "Test") }},
+	} {
+		s.eintragen() // legt die Zeile mit attempts = 1 an
+		for _, f := range []struct{ vorher, abstand int }{{1, 120}, {2, 240}, {7, 7680}, {8, 14400}, {19, 14400}, {58, 14400}, {63, 14400}, {5000, 14400}} {
+			if _, err := cs.db.Exec(`UPDATE `+s.tabelle+` SET attempts = $1, next_retry_at = 0 WHERE `+s.wo, f.vorher); err != nil {
+				t.Fatal(err)
+			}
+			s.eintragen()
+			var versuche, abstand int
+			var tot bool
+			if err := cs.db.QueryRow(`SELECT attempts, next_retry_at - EXTRACT(EPOCH FROM last_attempt_at AT TIME ZONE current_setting('TimeZone'))::bigint, dead FROM `+s.tabelle+` WHERE `+s.wo).Scan(&versuche, &abstand, &tot); err != nil {
+				t.Fatal(err)
+			}
+			if versuche != f.vorher+1 || abstand < f.abstand-1 || abstand > f.abstand+1 || tot != (versuche >= retryQueueMaxAttempts) {
+				t.Errorf("%s nach %d Fehlschlaegen: attempts %d, naechster Versuch in %d s, aufgegeben %t; erwartet %d, %d s, %t",
+					s.tabelle, f.vorher, versuche, abstand, tot, f.vorher+1, f.abstand, versuche >= retryQueueMaxAttempts)
+			}
+		}
+	}
+}
+
+// HN2 der Pruefung 6467637111: Traegt der Flush eine Adresse ein, waehrend
+// spiegelSchlangeLeerPruefen noch liest, gilt die Tabelle danach nicht als
+// leer. Der Eintrag selbst waere hier fuer das Lesen noch unsichtbar; der Test
+// setzt darum nur die Marke, wie es spiegelSchlangeEintragen danach tut.
+func TestSpiegelWarteschlange_EintragWaehrendDerPruefung_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.stopEVMMirrorFlushWorkerForTest()
+	schlangeLeeren(t, cs)
+	tx, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var pid int
+	if err := tx.QueryRow(`SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(`LOCK TABLE evm_mirror_sync_queue IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	cs.evmMirrorQueueLeer.Store(false)
+	fertig := make(chan struct{})
+	go func() { defer close(fertig); cs.spiegelSchlangeLeerPruefen() }()
+	wartetAufSperre(t, cs, pid)
+	cs.evmMirrorQueueLeer.Store(false) // der Eintrag des Flush
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	<-fertig
+	if cs.evmMirrorQueueLeer.Load() {
+		t.Error("die Tabelle gilt als leer, obwohl waehrend des Lesens ein Eintrag kam -- er bliebe nach der Schreibung stehen")
+	}
+	cs.spiegelSchlangeLeerPruefen()
+	if !cs.evmMirrorQueueLeer.Load() {
+		t.Error("die leere Tabelle gilt nach einer ungestoerten Pruefung nicht als leer")
+	}
+}
+
+// panikVerbinder: ein Anschluss, dessen Verbindungsaufbau paniert. Jeder
+// Zugriff auf die Datenbank paniert dann im Aufrufer.
+type panikVerbinder struct{ versuche atomic.Int64 }
+
+func (p *panikVerbinder) Connect(context.Context) (driver.Conn, error) {
+	p.versuche.Add(1)
+	panic("panikVerbinder (Test)")
+}
+
+func (p *panikVerbinder) Driver() driver.Driver { return nil }
+
+// HN2 der Pruefung 6467637111: Paniert erst das Schreiben und dann auch das
+// Eintragen in die Warteschlange, bleiben alle Adressen vorgemerkt, die des
+// Teils und die der folgenden, und der Takt endet nach diesem Teil.
+func TestSpiegelFlush_PanikAuchBeimEintragenVergisstNichts(t *testing.T) {
+	p := &panikVerbinder{}
+	db := sql.OpenDB(p)
+	t.Cleanup(func() { db.Close() })
+	cs := &ChainState{db: db, accounts: newShardedAccounts()}
+	cs.stopEVMMirrorFlushWorkerForTest()
+	addrs := spiegelAdressen(cs, 0x7900, 2*evmMirrorFlushChunk)
+	cs.SyncBalancesToEVM(spiegelTestVertrag, addrs...)
+	cs.flushEVMMirrorDirty()
+	if n := p.versuche.Load(); n != 2 {
+		t.Errorf("%d Zugriffe auf die Datenbank, erwartet 2 (schreiben, eintragen)", n)
+	}
+	alleVorgemerkt(t, cs, "nach zwei Paniken in einem Teil", map[string][]string{spiegelTestVertrag: addrs})
+}
+
+// Die Anzeige nennt zu jeder Warteschlange deren eigene Zahlen, nicht die der
+// anderen.
+func TestSchlangenZaehlen_JedeMitIhrenZahlenInDerAnzeige_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.stopEVMMirrorFlushWorkerForTest()
+	leeren := func() {
+		if _, err := cs.db.Exec(`DELETE FROM evm_mirror_sync_queue; DELETE FROM proof_server_sync_queue`); err != nil {
+			t.Errorf("Leeren: %v", err)
+		}
+	}
+	leeren()
+	t.Cleanup(leeren)
+	if _, err := cs.db.Exec(`INSERT INTO evm_mirror_sync_queue (address, contract_addr, dead, created_at) VALUES
+('0xa1', '0xf1', FALSE, NOW() - INTERVAL '1 hour'), ('0xa2', '0xf1', TRUE, NOW()), ('0xa3', '0xf1', TRUE, NOW()), ('0xa4', '0xf1', TRUE, NOW());
+INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, dead, created_at) VALUES
+('k1', '0xf1', FALSE, NOW() - INTERVAL '3 hours'), ('k2', '0xf1', FALSE, NOW()), ('k3', '0xf1', TRUE, NOW())`); err != nil {
+		t.Fatal(err)
+	}
+	a := &APIServer{state: cs, blockchain: nachspielDAG(cs)}
+	rec := httptest.NewRecorder()
+	a.handleCombinedHealth(rec, httptest.NewRequest("GET", "/api/health/combined", nil))
+	type zahlen struct {
+		Pending  int   `json:"pending"`
+		Dead     int   `json:"dead"`
+		Alter    int64 `json:"oldest_age_secs"`
+		Readable bool  `json:"readable"`
+	}
+	var out struct {
+		Chain struct {
+			Status string   `json:"status"`
+			Notes  []string `json:"notes"`
+			Proof  zahlen   `json:"proof_server_sync_queue"`
+			Evm    zahlen   `json:"evm_mirror_sync_queue"`
+		} `json:"chain"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("Bericht ist kein JSON: %v", err)
+	}
+	for _, s := range []struct {
+		name                 string
+		ist                  zahlen
+		wartend, tot, alterH int
+	}{{"proof_server_sync_queue", out.Chain.Proof, 2, 1, 3}, {"evm_mirror_sync_queue", out.Chain.Evm, 1, 3, 1}} {
+		soll := int64(s.alterH) * 3600
+		if s.ist.Pending != s.wartend || s.ist.Dead != s.tot || s.ist.Alter < soll || s.ist.Alter > soll+60 || !s.ist.Readable {
+			t.Errorf("%s: %+v; erwartet %d wartend, %d aufgegeben, %d s alt, lesbar", s.name, s.ist, s.wartend, s.tot, soll)
+		}
+	}
+	if out.Chain.Status == "healthy" || !slices.ContainsFunc(out.Chain.Notes, func(n string) bool {
+		return strings.HasPrefix(n, "1 proof-server sync and 3 EVM-mirror sync entries")
+	}) {
+		t.Errorf("Status %q, Hinweise %q: erwartet eine Warnung mit 1 und 3 aufgegebenen Eintraegen", out.Chain.Status, out.Chain.Notes)
 	}
 }

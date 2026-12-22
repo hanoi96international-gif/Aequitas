@@ -550,9 +550,11 @@ type ChainState struct {
 	//
 	// Wahr setzt sie nur spiegelSchlangeLeerPruefen, wenn die Tabelle wirklich
 	// leer ist (alle 5 min, wenn kein Eintrag faellig ist); falsch setzt sie
-	// jeder neue Eintrag. Nach einem Neustart ist sie falsch, bis der erste
-	// Durchgang nachgesehen hat. This flag only gates a best-effort cleanup
-	// DELETE, never the actual balance ledger.
+	// jeder neue Eintrag. Waehrend dieser Pruefung steht sie kurz auf wahr,
+	// auch wenn die Tabelle belegt ist: Glueckt gerade dann eine Schreibung,
+	// bleibt ihr alter Eintrag bis zur naechsten stehen. Nach einem Neustart
+	// ist sie falsch, bis der erste Durchgang nachgesehen hat. This flag only
+	// gates a best-effort cleanup DELETE, never the actual balance ledger.
 	evmMirrorQueueLeer atomic.Bool
 	// kontenErsetzt zaehlt, wie oft replaceInMemoryFromSnapshotLocked alle
 	// Konten ausgetauscht hat. Es steigt unter cs.mu.Lock; flushEVMMirrorChunk

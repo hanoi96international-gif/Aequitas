@@ -999,6 +999,9 @@ const retryQueueMaxAttempts = 20
 // P2-4 fix: sets next_retry_at using exponential backoff capped at 4 hours,
 // and marks dead=TRUE after retryQueueMaxAttempts failures so the queue does
 // not grow unbounded and dead entries are visible in the health endpoint.
+// Der Exponent endet bei 20: Eine Adresse kommt auch nach der Aufgabe wieder
+// hierher, wenn ihr Konto bewegt wird, und ohne Grenze liefe bigint nach 58
+// Fehlschlaegen ueber. Dann schluege das Eintragen selbst fehl.
 // ctx begrenzt die Wartezeit; der Aufrufer haelt cs.mu nicht.
 func (cs *ChainState) spiegelSchlangeEintragen(ctx context.Context, addr, contractAddr, lastErr string) error {
 	initialNextRetry := time.Now().Unix() + 60 // 2^1 * 30 = first retry after 60s
@@ -1010,7 +1013,7 @@ func (cs *ChainState) spiegelSchlangeEintragen(ctx context.Context, addr, contra
 		   last_error    = EXCLUDED.last_error,
 		   last_attempt_at = NOW(),
 		   next_retry_at = (EXTRACT(EPOCH FROM NOW())::bigint
-		                    + LEAST(POWER(2, evm_mirror_sync_queue.attempts + 1)::bigint * 30, 14400)),
+		                    + LEAST(POWER(2, LEAST(evm_mirror_sync_queue.attempts + 1, 20))::bigint * 30, 14400)),
 		   dead          = (evm_mirror_sync_queue.attempts + 1) >= $5`,
 		addr, contractAddr, lastErr, initialNextRetry, retryQueueMaxAttempts,
 	); err != nil {
@@ -1027,37 +1030,44 @@ type evmMirrorSyncQueueEntry struct {
 	ContractAddr string
 }
 
-// CountEVMMirrorSyncQueue returns pending (non-dead) entry count, dead-letter
-// count, and age in seconds of the oldest pending entry (0 if empty).
-// P2-4 fix: now distinguishes pending from dead-letter so /api/health/combined
-// can tell an operator whether retries are still ongoing or have permanently
-// stalled and need manual intervention.
-func (cs *ChainState) CountEVMMirrorSyncQueue() (count int, deadCount int, oldestAgeSecs int64, err error) {
-	return cs.schlangeZaehlen("evm_mirror_sync_queue")
+// schlangenStand: die Zahlen einer Wiederholungsschlange fuer die Anzeige,
+// wartende und aufgegebene (dead) Eintraege getrennt und das Alter des
+// aeltesten wartenden. Mit err sind die Zahlen 0 und bedeuten nichts.
+type schlangenStand struct {
+	wartend, tot int
+	alterSek     int64
+	err          error
 }
 
-// schlangeZaehlen zaehlt die wartenden und die aufgegebenen Eintraege von
-// tabelle (ein fester Name, nie eine Eingabe) und nennt das Alter des
-// aeltesten wartenden in Sekunden. Es wartet hoechstens kontoAnsichtFrist: Der
-// Aufrufer ist eine oeffentliche Anzeige. Bei einem Fehler sind die Zahlen 0
-// und bedeuten nichts. Das Alter rechnet Postgres, weil created_at keine
-// Zeitzone hat.
-func (cs *ChainState) schlangeZaehlen(tabelle string) (wartend, tot int, alterSek int64, err error) {
-	if cs.db == nil {
-		return 0, 0, 0, nil
-	}
-	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+// schlangenZaehlFrist: so lange wartet schlangenZaehlen hoechstens auf beide
+// Warteschlangen zusammen. Kuerzer als die 5 s, nach denen deploy-c1.sh eine
+// Abfrage von /api/health/combined abbricht.
+const schlangenZaehlFrist = 3 * time.Second
+
+// schlangenZaehlen liest proof_server_sync_queue und evm_mirror_sync_queue
+// fuer /api/health/combined: Ein Betreiber sieht dort, ob noch wiederholt
+// wird oder ob Eintraege aufgegeben sind und Handarbeit brauchen.
+func (cs *ChainState) schlangenZaehlen(ctx context.Context) (proof, spiegel schlangenStand) {
+	ctx, abbruch := context.WithTimeout(ctx, schlangenZaehlFrist)
 	defer abbruch()
-	err = cs.db.QueryRowContext(ctx,
+	return cs.schlangeZaehlen(ctx, "proof_server_sync_queue"), cs.schlangeZaehlen(ctx, "evm_mirror_sync_queue")
+}
+
+// schlangeZaehlen zaehlt die Eintraege von tabelle (ein fester Name, nie eine
+// Eingabe). Das Alter rechnet Postgres, weil created_at keine Zeitzone hat.
+func (cs *ChainState) schlangeZaehlen(ctx context.Context, tabelle string) (s schlangenStand) {
+	if cs.db == nil {
+		return s
+	}
+	if err := cs.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FILTER (WHERE NOT dead),
 		        COUNT(*) FILTER (WHERE dead),
 		        COALESCE(EXTRACT(EPOCH FROM LOCALTIMESTAMP - MIN(created_at) FILTER (WHERE NOT dead)), 0)::bigint
 		 FROM `+tabelle,
-	).Scan(&wartend, &tot, &alterSek)
-	if err != nil {
-		return 0, 0, 0, err
+	).Scan(&s.wartend, &s.tot, &s.alterSek); err != nil {
+		return schlangenStand{err: err}
 	}
-	return wartend, tot, alterSek, nil
+	return s
 }
 
 // spiegelSchlangeAbstand: so viele Sekunden nach einem Griff von
@@ -1434,7 +1444,8 @@ func (cs *ChainState) SaveBioHash(bioHash, walletAddress string) error {
 // P2-4 fix: ON CONFLICT now also sets next_retry_at using exponential
 // backoff (capped at 4h) and marks dead=TRUE after retryQueueMaxAttempts
 // failures so permanently-unreachable proof-servers don't grow the queue
-// unbounded and dead entries surface in /api/health/combined.
+// unbounded and dead entries surface in /api/health/combined. Der Exponent
+// ist begrenzt wie in spiegelSchlangeEintragen.
 func (cs *ChainState) QueueProofServerSync(bioHashKey, wallet, lastErr string) {
 	if cs.db == nil || bioHashKey == "" {
 		return
@@ -1448,7 +1459,7 @@ func (cs *ChainState) QueueProofServerSync(bioHashKey, wallet, lastErr string) {
 		   last_error    = EXCLUDED.last_error,
 		   last_attempt_at = NOW(),
 		   next_retry_at = (EXTRACT(EPOCH FROM NOW())::bigint
-		                    + LEAST(POWER(2, proof_server_sync_queue.attempts + 1)::bigint * 30, 14400)),
+		                    + LEAST(POWER(2, LEAST(proof_server_sync_queue.attempts + 1, 20))::bigint * 30, 14400)),
 		   dead          = (proof_server_sync_queue.attempts + 1) >= $5`,
 		bioHashKey, strings.ToLower(wallet), lastErr, initialNextRetry, retryQueueMaxAttempts,
 	); err != nil {
@@ -1461,13 +1472,6 @@ type proofServerSyncQueueEntry struct {
 	BioHashKey string
 	Wallet     string
 	Attempts   int
-}
-
-// CountProofServerSyncQueue returns pending (non-dead) entry count, dead-letter
-// count, and age in seconds of the oldest pending entry (0 if empty).
-// P2-4 fix: distinguishes pending from dead-letter; see CountEVMMirrorSyncQueue.
-func (cs *ChainState) CountProofServerSyncQueue() (count int, deadCount int, oldestAgeSecs int64, err error) {
-	return cs.schlangeZaehlen("proof_server_sync_queue")
 }
 
 // LoadProofServerSyncQueue returns up to 50 pending retry entries whose
