@@ -9,7 +9,7 @@ Person hat den Weg bisher durchlaufen (`gallery_test: 1`). Dieser Ablauf liefert
 den Beleg — oder die Stelle, an der er scheitert.
 
 Braucht: **zwei Personen, zwei Telefone**, 30 Minuten, die App von
-https://aequitas.digital/download/app.apk (derzeit v1.12.3).
+https://aequitas.digital/download/app.apk (immer die neueste Fassung).
 
 ## Vorher ablesen (Nullpunkt)
 
@@ -38,7 +38,7 @@ Jeder Schritt, der anders ausgeht als erwartet, ist der Befund. Nicht weiter
 testen, sondern die Antwort des Coordinators (JSON) und die Logzeile sichern:
 
 ```bash
-gh workflow run container-stand.yml --ref main -f container=aequitas-matching -f zeilen=60
+gh workflow run log-lesen.yml --ref main -f container=aequitas-matching -f muster='duplicate|error' -f zeilen=60
 ```
 
 ## Was das Ergebnis bedeutet

@@ -54,5 +54,5 @@ Adds Aequitas Chain, chainId/networkId 19260930.
 - Website: https://aequitas.digital
 - No faucet
 
-The chain runs since the restart from genesis on 21.10.2026 with this ID.
+The chain runs since the restart from genesis on 15.11.2026 with this ID.
 ```
