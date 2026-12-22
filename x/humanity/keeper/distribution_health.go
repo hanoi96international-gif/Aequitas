@@ -1,6 +1,8 @@
 package keeper
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -64,31 +66,42 @@ func RecordDistributionOutcome(outcome, reason string) {
 	}
 }
 
+// VerteilungFehlerOeffentlich: der Grund einer gescheiterten Runde fuer
+// RecordDistributionOutcome. /api/health/combined ist oeffentlich, darum ein
+// fester Text; der Fehler selbst, etwa aus der Datenbank, steht im Log.
+func VerteilungFehlerOeffentlich(err error) string {
+	if errors.Is(err, ErrLebensnachweiseOffen) {
+		return ErrLebensnachweiseOffen.Error()
+	}
+	return "round failed and was fully rolled back — see the [POOLS] lines in the node log"
+}
+
 // distributionStaleAfter is when "the scheduler has not completed a round"
 // stops being normal. The schedule is daily; an hour of slack covers a restart
 // landing either side of the slot.
 const distributionStaleAfter = 25 * time.Hour
 
 // DistributionHealth reports whether the daily round is running — as distinct
-// from whether it had anything to pay. Laesst sich last_ubi_at oder die
-// Rundenmarke nicht lesen (Fehler der eigenen Datenbank), stehen
-// last_payout_at bzw. last_round_at auf null, nie auf 0 ("nie"), und der
+// from whether it had anything to pay. Laesst sich last_ubi_at, die
+// Rundenmarke oder der naechste Versuch nicht lesen (Fehler der eigenen
+// Datenbank, oder ctx endet vorher), stehen last_payout_at, last_round_at bzw.
+// next_attempt_at auf null, nie auf 0 ("nie", "nichts geplant"), und der
 // Bericht ist nicht gesund (healthy false, problem mit festem Text ohne die
 // Meldung der Datenbank).
-func (cs *ChainState) DistributionHealth() map[string]interface{} {
+func (cs *ChainState) DistributionHealth(ctx context.Context) map[string]interface{} {
 	out := map[string]interface{}{}
 	lesefehler := false
 	fertig := func() map[string]interface{} {
 		if lesefehler {
 			out["healthy"] = false
-			out["problem"] = "chain_config not readable (last_ubi_at or last_distribution_round_at)"
+			out["problem"] = "chain_config not readable (last_ubi_at, last_distribution_round_at or next_ubi_at)"
 		}
 		return out
 	}
 
 	// Payout history. Reported as fact, NOT as a fault: an empty pool is the
 	// normal state of a chain with little activity.
-	if lastUBI, err := cs.GetLastUBIAt(); err != nil {
+	if lastUBI, err := cs.getLastUBIAtCtx(ctx); err != nil {
 		lesefehler = true
 		out["last_payout_at"] = nil
 	} else if lastUBI > 0 {
@@ -104,14 +117,19 @@ func (cs *ChainState) DistributionHealth() map[string]interface{} {
 	// round, paid or not, and replayed by every node -- unlike last_attempt
 	// below it survives a restart. And when is the next attempt planned?
 	// (verteilung_zeitplan.go)
-	if runde, err := cs.LetzteVerteilungsrunde(); err != nil {
+	if runde, err := cs.letzteVerteilungsrundeCtx(ctx); err != nil {
 		lesefehler = true
 		out["last_round_at"] = nil
 	} else {
 		out["last_round_at"] = runde
 	}
 	out["last_round_note"] = "last executed round (paid or not); compare with last_payout_at"
-	out["next_attempt_at"] = cs.NaechsteVerteilungAt()
+	if naechste, err := cs.NaechsteVerteilungAt(ctx); err != nil {
+		lesefehler = true
+		out["next_attempt_at"] = nil
+	} else {
+		out["next_attempt_at"] = naechste
+	}
 	if e := LetztesUBIErgebnis(); e != "" {
 		// ausgezahlt | topf_leer | keine_menschen | anteil_rundet_auf_null
 		out["ubi_result"] = e

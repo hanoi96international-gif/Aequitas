@@ -1039,17 +1039,10 @@ type schlangenStand struct {
 	err          error
 }
 
-// schlangenZaehlFrist: so lange wartet schlangenZaehlen hoechstens auf beide
-// Warteschlangen zusammen. Kuerzer als die 5 s, nach denen deploy-c1.sh eine
-// Abfrage von /api/health/combined abbricht.
-const schlangenZaehlFrist = 3 * time.Second
-
 // schlangenZaehlen liest proof_server_sync_queue und evm_mirror_sync_queue
 // fuer /api/health/combined: Ein Betreiber sieht dort, ob noch wiederholt
 // wird oder ob Eintraege aufgegeben sind und Handarbeit brauchen.
 func (cs *ChainState) schlangenZaehlen(ctx context.Context) (proof, spiegel schlangenStand) {
-	ctx, abbruch := context.WithTimeout(ctx, schlangenZaehlFrist)
-	defer abbruch()
 	return cs.schlangeZaehlen(ctx, "proof_server_sync_queue"), cs.schlangeZaehlen(ctx, "evm_mirror_sync_queue")
 }
 
@@ -1387,38 +1380,34 @@ func (cs *ChainState) GetWalletByStoredBioHash(bioHash string) string {
 // nullifiers, chain bio_hashes, proof-server bio_hashes) are visible
 // separately instead of only inferred from confusing "already registered"
 // reports (audit 2026-06-28 recheck 5, P2-3).
-func (cs *ChainState) CountChainBioHashes() int {
+//
+// Ein Lesefehler kommt als Fehler zurueck, nie als 0: Im August 2026 fehlte
+// die Tabelle bio_hashes ganz, und die Anzeige meldete einen Monat lang 0
+// neben 15 Menschen, ohne dass etwas auf die Ursache zeigte.
+func (cs *ChainState) CountChainBioHashes(ctx context.Context) (int, error) {
 	if cs.db == nil {
-		return 0
+		return 0, nil
 	}
 	var count int
-	if err := cs.db.QueryRow(`SELECT COUNT(*) FROM bio_hashes`).Scan(&count); err != nil {
-		// FIX (audit 2026-08-15): this used to return a bare 0, which reads in
-		// /api/health/combined as "the table is empty" — a statement about the
-		// data — when the actual meaning was "the query failed". The table did
-		// not exist at all (see its CREATE in initDBTables), so this reported a
-		// tidy 0 against 15 humans and 15 nullifiers for a month while nothing
-		// pointed at the cause. Same shape as the failures fixed elsewhere in
-		// this audit: never derive a value from an error you did not look at.
-		fmt.Printf("[STATE] ⚠ CountChainBioHashes failed, reporting 0 — this is a QUERY failure, not an empty table: %v\n", err)
-		return 0
+	if err := cs.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM bio_hashes`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("bio_hashes nicht zaehlbar: %w", err)
 	}
-	return count
+	return count, nil
 }
 
-func (cs *ChainState) CountChainNullifiers() int {
+func (cs *ChainState) CountChainNullifiers(ctx context.Context) (int, error) {
 	if cs.db == nil {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
 		cs.nullifiersMu.Lock() // Leser unter cs.mu.RLock (siehe das Feld nullifiersMu)
 		defer cs.nullifiersMu.Unlock()
-		return len(cs.nullifiers)
+		return len(cs.nullifiers), nil
 	}
 	var count int
-	if err := cs.db.QueryRow(`SELECT COUNT(*) FROM nullifiers`).Scan(&count); err != nil {
-		return 0
+	if err := cs.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nullifiers`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("nullifiers nicht zaehlbar: %w", err)
 	}
-	return count
+	return count, nil
 }
 
 func (cs *ChainState) SaveBioHash(bioHash, walletAddress string) error {
@@ -3459,12 +3448,18 @@ func (cs *ChainState) RecordSyntheticCheckpointEvent(stubHash string, stubHeight
 // frueher 0 -- der Health-Hinweis verschwand, und der Degraded-Grund wurde
 // geloescht, als waere nichts mehr offen.
 func (cs *ChainState) CountUnrecoveredRegistrations() int {
+	return cs.CountUnrecoveredRegistrationsCtx(context.Background())
+}
+
+// CountUnrecoveredRegistrationsCtx ist CountUnrecoveredRegistrations mit dem
+// Kontext des Aufrufers; endet er, gibt es -1.
+func (cs *ChainState) CountUnrecoveredRegistrationsCtx(ctx context.Context) int {
 	if cs.db == nil {
 		return 0
 	}
 	var n int
-	if err := cs.db.QueryRow(`SELECT COUNT(*) FROM registration_recovery WHERE recovered_at IS NULL`).Scan(&n); err != nil {
-		fmt.Printf("[RECOVERY] ⚠ registration_recovery nicht zaehlbar: %v\n", err)
+	if err := cs.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM registration_recovery WHERE recovered_at IS NULL`).Scan(&n); err != nil {
+		lesefehlerMelden(ctx, "[RECOVERY] ⚠ registration_recovery nicht zaehlbar", err)
 		return -1
 	}
 	return n

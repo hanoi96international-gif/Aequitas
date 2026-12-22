@@ -1127,7 +1127,7 @@ func main() {
 						ubiAt = time.Now().Unix()
 						if err := chainState.RunDailyDistributionAtomic(ubiAt); err != nil {
 							fmt.Printf("[POOLS] ✗ Distribution FAILED and was fully rolled back: %v\n", err)
-							keeper.RecordDistributionOutcome("failed", err.Error())
+							keeper.RecordDistributionOutcome("failed", keeper.VerteilungFehlerOeffentlich(err))
 							// Ein Lebensnachweis kam zwischen Vorpruefung und
 							// Runde (#410): die Runde ist zurueckgerollt und hat
 							// nicht stattgefunden -- Sperre freigeben und bald

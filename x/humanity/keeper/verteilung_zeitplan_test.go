@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -139,7 +140,7 @@ func TestVerteilungZeitplan_LeererTopf_RealDB(t *testing.T) {
 	if got := LetztesUBIErgebnis(); got != ubiErgebnisTopfLeer {
 		t.Fatalf("UBI-Ergebnis = %q, want %q", got, ubiErgebnisTopfLeer)
 	}
-	h := cs.DistributionHealth()
+	h := cs.DistributionHealth(context.Background())
 	if h["last_round_at"] != runde.Unix() || h["ubi_result"] != ubiErgebnisTopfLeer {
 		t.Fatalf("Gesundheit muss Runde und Grund zeigen: last_round_at=%v ubi_result=%v", h["last_round_at"], h["ubi_result"])
 	}

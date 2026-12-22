@@ -522,8 +522,17 @@ func (a *APIServer) handleStateRootComponents(w http.ResponseWriter, r *http.Req
 	w.Write(body)
 }
 
+// healthLeseFrist: so lange wartet /api/health/combined hoechstens auf alle
+// seine Abfragen der Datenbank zusammen, auch auf eine freie Verbindung. Was
+// bis dahin nicht gelesen ist, meldet die Antwort als nicht lesbar. Kuerzer als
+// die 5 s, nach denen deploy-c1.sh eine Abfrage abbricht. In /api/status gilt
+// sie fuer die Messung der Geldmenge.
+const healthLeseFrist = 3 * time.Second
+
 func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSONCORS(w)
+	ctx, abbruch := context.WithTimeout(r.Context(), healthLeseFrist)
+	defer abbruch()
 	// KEIN LatestBlock() mehr. Der Aufruf nimmt dag.mu.RLock() BLOCKIEREND und
 	// wurde hier nur fuer die Hoehe geholt -- damit hing die Gesundheitsauskunft
 	// an genau der Sperre, von der /api/status schon befreit war. Ein
@@ -541,7 +550,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 	// used to live only in printf logs — surfaced here so a stuck backlog
 	// (proof-server unreachable, EVM mirror writes failing repeatedly) is
 	// visible to an operator checking health instead of requiring a log dive.
-	proofQueue, evmQueue := a.state.schlangenZaehlen(r.Context())
+	proofQueue, evmQueue := a.state.schlangenZaehlen(ctx)
 	// FIX (audit 2026-06-28 recheck 5, P2-5): "Beim Start klar in
 	// /api/health/combined anzeigen, ob destruktive Maintenance-Flags
 	// gesetzt sind." A destructive var that was refused at startup (e.g.
@@ -631,12 +640,19 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 		notes = append(notes, fmt.Sprintf("liquidity_pool could not be read at the last %d attempt(s) — swaps, liquidity, escrow moves and the daily round abort until a read succeeds (fail-closed); the node log names the cause ([POOL] liquidity_pool nicht lesbar), see pool_lesen", n))
 	}
 	// BRUTAL-P1-01: surface pending registration recoveries in health output.
-	registrationRecoveryCount := a.state.CountUnrecoveredRegistrations()
+	registrationRecoveryCount := a.state.CountUnrecoveredRegistrationsCtx(ctx)
 	if warnen, hinweis := registrationRecoveryHinweis(registrationRecoveryCount); warnen {
 		if status == "healthy" {
 			status = "warn"
 		}
 		notes = append(notes, hinweis)
+	}
+	nullifiers, bioHashes := a.menschenZaehlen(ctx)
+	if nullifiers == nil || bioHashes == nil {
+		if status == "healthy" {
+			status = "warn"
+		}
+		notes = append(notes, "nullifiers or bio_hashes could not be read — null below means unknown, not zero")
 	}
 	// Monster-Audit P1-01/P1-02: a chain_blocks write that keeps the DB
 	// consistent with in-memory GHOSTDAG/replay state failed persistently
@@ -728,7 +744,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 		"absender_cache":           AbsenderCacheStand(),
 		"kappung_verteilt":         a.state.KappungStand(),
 		"pool_lesen":               PoolLesenStand(),
-		"vorbehalte":               a.state.VorbehaltStand(),
+		"vorbehalte":               a.state.VorbehaltStand(ctx),
 		"leistungsproben":          ProbenStand(),
 		"leitung":                  a.state.LeitungStand(),
 		"checkpoint":               a.blockchain.CheckpointStand(),
@@ -874,13 +890,13 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 			// The rule, the ledger, and the gap between them — see
 			// SupplyReconciliation. total_supply above is the RULE
 			// (humans x 1000); this is what the accounts actually hold.
-			"supply_reconciliation": a.state.SupplyReconciliation(),
+			"supply_reconciliation": a.state.SupplyReconciliation(ctx),
 			// What the daily-round scheduler actually decided. Note this is NOT
 			// last_ubi_at: that only advances when a round had something to pay.
-			"distribution":     a.state.DistributionHealth(),
-			"chain_nullifiers": a.state.CountChainNullifiers(),
-			"chain_bio_hashes": a.state.CountChainBioHashes(),
-			"bio_index":        a.state.BioIndexZustand(),
+			"distribution":     a.state.DistributionHealth(ctx),
+			"chain_nullifiers": nullifiers, // null = nicht lesbar
+			"chain_bio_hashes": bioHashes,  // null = nicht lesbar
+			"bio_index":        bioIndexZustand(bioHashes, nullifiers),
 			"proof_server_sync_queue": map[string]interface{}{
 				"pending":         proofQueue.wartend,
 				"dead":            proofQueue.tot,
@@ -915,6 +931,20 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 			"peers":                         a.blockchain.SyncDiagnostics(),
 		},
 	})
+}
+
+// menschenZaehlen zaehlt nullifiers und bio_hashes fuer die Anzeige. Eine Zahl,
+// die nicht zu lesen war, ist nil; der Fehler steht im Log.
+func (a *APIServer) menschenZaehlen(ctx context.Context) (nullifiers, bioHashes *int) {
+	zaehlen := func(f func(context.Context) (int, error)) *int {
+		n, err := f(ctx)
+		if err != nil {
+			lesefehlerMelden(ctx, "[API] health/combined", err)
+			return nil
+		}
+		return &n
+	}
+	return zaehlen(a.state.CountChainNullifiers), zaehlen(a.state.CountChainBioHashes)
 }
 
 // gzipResponseWriter wraps http.ResponseWriter, redirecting Write() through
@@ -1497,7 +1527,9 @@ func (a *APIServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	// below. Cached for a minute inside MeasuredTotalAEQ, so this is one cheap
 	// read even though /api/status is polled from every open browser tab.
 	var supplyMeasured, supplyDifference, supplyMeasuredErr interface{}
-	if measured, ok, reason := a.state.MeasuredTotalAEQ(); ok {
+	messFrist, abbruch := context.WithTimeout(r.Context(), healthLeseFrist)
+	defer abbruch()
+	if measured, ok, reason := a.state.MeasuredTotalAEQ(messFrist); ok {
 		supplyMeasured = fmt.Sprintf("%.6f AEQ", measured)
 		supplyDifference = fmt.Sprintf("%+.6f AEQ", measured-m.Supply)
 	} else {

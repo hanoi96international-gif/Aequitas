@@ -305,18 +305,17 @@ func TestSchlangenZaehlen_RealDB(t *testing.T) {
 
 // N4: Sind die Warteschlangen nicht lesbar, sagt die Anzeige das, statt 0 zu
 // melden, und nennt den Fehler der Datenbank nicht. Bei vollem Pool warten
-// beide Zaehler zusammen nur schlangenZaehlFrist, nicht jeder fuer sich (HN4
-// der Pruefung 6467637111). deploy-c1.sh bricht eine Abfrage nach 5 s ab.
+// beide Zaehler zusammen nur bis zur Frist des Aufrufers, nicht jeder fuer sich
+// (HN4 der Pruefung 6467637111).
 func TestSchlangenZaehlen_NichtLesbarInDerAnzeige_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	cs.stopEVMMirrorFlushWorkerForTest()
 	schlangeLeeren(t, cs)
-	if schlangenZaehlFrist > 4*time.Second {
-		t.Errorf("schlangenZaehlFrist ist %v, deploy-c1.sh wartet nur 5 s auf die ganze Antwort", schlangenZaehlFrist)
-	}
 	freigeben := vollerPool(t, cs)
-	fertigInnerhalb(t, "Zaehlen bei vollem Pool", schlangenZaehlFrist+time.Second, func() {
-		if proof, spiegel := cs.schlangenZaehlen(context.Background()); proof.err == nil || spiegel.err == nil {
+	fertigInnerhalb(t, "Zaehlen bei vollem Pool", healthLeseFrist+time.Second, func() {
+		frist, abbruch := context.WithTimeout(context.Background(), healthLeseFrist)
+		defer abbruch()
+		if proof, spiegel := cs.schlangenZaehlen(frist); proof.err == nil || spiegel.err == nil {
 			t.Errorf("Zaehlen ohne Verbindung meldet keinen Fehler: %+v, %+v", proof, spiegel)
 		}
 	})
@@ -324,7 +323,7 @@ func TestSchlangenZaehlen_NichtLesbarInDerAnzeige_RealDB(t *testing.T) {
 	// (HN5 der Nachpruefung von #832).
 	aufgelegt, auflegen := context.WithCancel(context.Background())
 	auflegen()
-	fertigInnerhalb(t, "Zaehlen nach abgebrochener Anfrage", schlangenZaehlFrist/3, func() {
+	fertigInnerhalb(t, "Zaehlen nach abgebrochener Anfrage", healthLeseFrist/3, func() {
 		if proof, spiegel := cs.schlangenZaehlen(aufgelegt); proof.err == nil || spiegel.err == nil {
 			t.Errorf("Zaehlen nach abgebrochener Anfrage meldet keinen Fehler: %+v, %+v", proof, spiegel)
 		}

@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -17,7 +18,7 @@ func TestDistributionHealth_OldPayoutAloneIsNotAFault(t *testing.T) {
 	// A round that ran and found nothing to pay is a healthy round.
 	RecordDistributionOutcome("ran", "round executed; nothing to distribute")
 
-	h := cs.DistributionHealth()
+	h := cs.DistributionHealth(context.Background())
 	if h["healthy"] != true {
 		t.Errorf("a scheduler that ran is healthy even with no payout, got %v (problem: %v)",
 			h["healthy"], h["problem"])
@@ -36,7 +37,7 @@ func TestDistributionHealth_EveryRoundDeclinedIsAFault(t *testing.T) {
 		RecordDistributionOutcome("skipped",
 			"peers are configured but this node has never successfully synced a block from any of them")
 	}
-	h := cs.DistributionHealth()
+	h := cs.DistributionHealth(context.Background())
 	if h["healthy"] != false {
 		t.Fatalf("three declined rounds and no execution must not read as healthy, got %v", h["healthy"])
 	}
@@ -57,7 +58,7 @@ func TestDistributionHealth_EveryRoundDeclinedIsAFault(t *testing.T) {
 func TestDistributionHealth_BeforeFirstAttempt(t *testing.T) {
 	resetDistributionOutcomeForTest()
 	cs := newTestState()
-	h := cs.DistributionHealth()
+	h := cs.DistributionHealth(context.Background())
 	if h["healthy"] != true {
 		t.Errorf("a node that has not reached a round yet is healthy, got %v", h["healthy"])
 	}
@@ -76,7 +77,7 @@ func TestDistributionHealth_StaleAfterALastSuccessfulRound(t *testing.T) {
 	lastDistribution.mu.Unlock()
 	RecordDistributionOutcome("skipped", "still degraded")
 
-	h := cs.DistributionHealth()
+	h := cs.DistributionHealth(context.Background())
 	if h["healthy"] != false {
 		t.Fatalf("no execution in 30h must not read as healthy, got %v", h["healthy"])
 	}
@@ -101,7 +102,7 @@ func TestDistributionHealth_StandingDownForAnotherNodeIsHealthy(t *testing.T) {
 	cs := newTestState()
 	RecordDistributionOutcome("ran_elsewhere", "another node already distributed within the last 24h")
 
-	h := cs.DistributionHealth()
+	h := cs.DistributionHealth(context.Background())
 	if h["healthy"] != true {
 		t.Fatalf("deferring to another validator must read as healthy, got %v (problem: %v)",
 			h["healthy"], h["problem"])

@@ -7,6 +7,7 @@ package keeper
 // Planer und DistributionHealth sahen "nie".
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -136,7 +137,7 @@ func TestVerteilung_LesefehlerIstKeinNie_RealDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := cs.DistributionHealth()
+	h := cs.DistributionHealth(context.Background())
 	if h["healthy"] != true || h["last_payout_at"] != int64(1000) || h["last_round_at"] != int64(2000) {
 		t.Fatalf("lesbar: healthy %v, last_payout_at %v, last_round_at %v", h["healthy"], h["last_payout_at"], h["last_round_at"])
 	}
@@ -154,7 +155,7 @@ func TestVerteilung_LesefehlerIstKeinNie_RealDB(t *testing.T) {
 	if gewonnen, err := cs.TryLockDistribution(); err == nil || gewonnen {
 		t.Errorf("TryLockDistribution: gewonnen %v, Fehler %v", gewonnen, err)
 	}
-	h = cs.DistributionHealth()
+	h = cs.DistributionHealth(context.Background())
 	if h["healthy"] != false || h["last_payout_at"] != nil || h["last_round_at"] != nil {
 		t.Errorf("Lesefehler: healthy %v, last_payout_at %v, last_round_at %v; erwartet false, nil, nil",
 			h["healthy"], h["last_payout_at"], h["last_round_at"])
@@ -166,7 +167,7 @@ func TestVerteilung_LesefehlerIstKeinNie_RealDB(t *testing.T) {
 	// Die zweite Marke (Runde, Sperre) liest spaetereMarke; ihr Lesefehler ist
 	// ebenfalls ein Fehler, nicht die Basis.
 	for _, k := range []string{"last_distribution_round_at", "distribution_lock_at"} {
-		if v, err := cs.spaetereMarke(5, k); err == nil {
+		if v, err := cs.spaetereMarke(context.Background(), 5, k); err == nil {
 			t.Errorf("spaetereMarke(%s) ohne Fehler: %d", k, v)
 		}
 	}

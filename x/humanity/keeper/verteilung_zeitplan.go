@@ -60,11 +60,15 @@ const verteilNachholFrist = time.Hour
 // (nur Runden mit Auszahlung; aeltere Ketten ohne Marke). 0 = nie. Jeder
 // Lesefehler der Datenbank kommt als Fehler zurueck, nie als 0 (spaetereMarke).
 func (cs *ChainState) LetzteVerteilungsrunde() (int64, error) {
-	letzte, err := cs.GetLastUBIAt()
+	return cs.letzteVerteilungsrundeCtx(context.Background())
+}
+
+func (cs *ChainState) letzteVerteilungsrundeCtx(ctx context.Context) (int64, error) {
+	letzte, err := cs.getLastUBIAtCtx(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return cs.spaetereMarke(letzte, "last_distribution_round_at")
+	return cs.spaetereMarke(ctx, letzte, "last_distribution_round_at")
 }
 
 // VerteilungsSperreAb: ab wann TryLockDistribution zuletzt gesperrt hat --
@@ -76,15 +80,15 @@ func (cs *ChainState) VerteilungsSperreAb() (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return cs.spaetereMarke(ab, "distribution_lock_at")
+	return cs.spaetereMarke(context.Background(), ab, "distribution_lock_at")
 }
 
 // spaetereMarke: die spaetere von basis und dem Zeitpunkt unter key
 // (chain_config, ueber cs.db, ohne cs.mu). Fehlt key, ist er leer oder keine
 // Zahl, bleibt basis. Ein Lesefehler der Datenbank kommt als Fehler zurueck:
 // Nur der Zeitplan schaetzt hiermit, aber ein Fehler ist keine fehlende Marke.
-func (cs *ChainState) spaetereMarke(basis int64, key string) (int64, error) {
-	v, _, err := cs.getConfigValueExistsDB(key)
+func (cs *ChainState) spaetereMarke(ctx context.Context, basis int64, key string) (int64, error) {
+	v, _, err := cs.getConfigValueExistsDBCtx(ctx, key)
 	if err != nil {
 		return 0, err
 	}
@@ -98,13 +102,16 @@ func (cs *ChainState) spaetereMarke(basis int64, key string) (int64, error) {
 }
 
 // NaechsteVerteilungAt: was der Planer zuletzt als naechsten Versuch
-// eingetragen hat (next_ubi_at). 0 = noch nichts geplant.
-func (cs *ChainState) NaechsteVerteilungAt() int64 {
-	var t int64
-	if v := cs.getConfigValueDB("next_ubi_at"); v != "" {
-		fmt.Sscan(v, &t)
+// eingetragen hat (next_ubi_at). 0 = noch nichts geplant. Ein Lesefehler der
+// Datenbank kommt als Fehler zurueck, nie als 0.
+func (cs *ChainState) NaechsteVerteilungAt(ctx context.Context) (int64, error) {
+	v, _, err := cs.getConfigValueExistsDBCtx(ctx, "next_ubi_at")
+	if err != nil {
+		return 0, err
 	}
-	return t
+	var t int64
+	fmt.Sscan(v, &t)
+	return t, nil
 }
 
 // VerteilungBaldNachholen: soll der Planer nach einer von der Sperre

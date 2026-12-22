@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"go/ast"
@@ -295,7 +296,7 @@ func TestNullifierSchreiber_NebenNullifierBenutzt_OhneDB(t *testing.T) {
 				return
 			default:
 			}
-			_ = cs.CountChainNullifiers()
+			_, _ = cs.CountChainNullifiers(context.Background())
 			zaehlungen.Add(1)
 		}
 	}()
@@ -340,8 +341,8 @@ func TestNullifierSchreiber_NebenNullifierBenutzt_OhneDB(t *testing.T) {
 			t.Errorf("Nullifier %d fehlt nach Resync, Import und Speichern", i)
 		}
 	}
-	if n := cs.CountChainNullifiers(); n != 160 {
-		t.Errorf("CountChainNullifiers = %d, erwartet 160", n)
+	if n, err := cs.CountChainNullifiers(context.Background()); n != 160 || err != nil {
+		t.Errorf("CountChainNullifiers = %d, %v, erwartet 160", n, err)
 	}
 }
 
@@ -485,7 +486,7 @@ func TestNullifierSchreiber_NebenNullifierBenutzt_RealDB(t *testing.T) {
 	if abfragen.Load() == 0 || ausDemSpeicher.Load() == 0 {
 		t.Fatal("Testaufbau: ein Leser kam nicht zum Zug")
 	}
-	if n := cs.CountChainNullifiers(); n != 32 {
-		t.Errorf("CountChainNullifiers = %d nach dem Resync, erwartet 32", n)
+	if n, err := cs.CountChainNullifiers(context.Background()); n != 32 || err != nil {
+		t.Errorf("CountChainNullifiers = %d, %v nach dem Resync, erwartet 32", n, err)
 	}
 }

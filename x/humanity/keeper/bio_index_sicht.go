@@ -72,11 +72,10 @@ func bioIndexErfolg() {
 	bioIndexGeschrieben.Add(1)
 }
 
-// BioIndexZustand erklaert den Abstand zwischen Menschen und Zweitindex.
-func (cs *ChainState) BioIndexZustand() map[string]interface{} {
-	eintraege := cs.CountChainBioHashes()
-	menschen := cs.CountChainNullifiers()
-
+// bioIndexZustand erklaert den Abstand zwischen Menschen (CountChainNullifiers)
+// und Zweitindex (CountChainBioHashes). Eine Zahl, die nicht zu lesen war, ist
+// nil; dann gibt es auch keine Erklaerung zum Abstand.
+func bioIndexZustand(eintraege, menschen *int) map[string]interface{} {
 	z := map[string]interface{}{
 		"eintraege":                eintraege,
 		"menschen":                 menschen,
@@ -84,7 +83,7 @@ func (cs *ChainState) BioIndexZustand() map[string]interface{} {
 		"schreibfehler":            bioIndexSchreibfehler.Load(),
 		"geschrieben":              bioIndexGeschrieben.Load(),
 	}
-	if eintraege < menschen {
+	if eintraege != nil && menschen != nil && *eintraege < *menschen {
 		z["erklaerung"] = "Der Zweitindex ist ein Zwischenspeicher, keine Zusicherung. " +
 			"Er bleibt leer fuer Registrierungen, die als Block ankommen statt ueber die " +
 			"Schnittstelle -- der rohe Hash reist dort absichtlich nicht mit. Die Abwehr " +

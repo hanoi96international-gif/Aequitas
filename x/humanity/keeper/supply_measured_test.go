@@ -69,14 +69,14 @@ func TestMeasuredSupplyCache_ConcurrentRefresh(t *testing.T) {
 // zero — the distinction this whole audit kept finding missing.
 func TestMeasuredTotalAEQ_NoDatabaseIsNotZero(t *testing.T) {
 	cs := newTestState()
-	total, ok, reason := cs.MeasuredTotalAEQ()
+	total, ok, reason := cs.MeasuredTotalAEQ(context.Background())
 	if ok {
 		t.Fatalf("want ok=false without a database, got total=%v", total)
 	}
 	if reason == "" {
 		t.Fatal("want a reason explaining why it could not be measured")
 	}
-	rec := cs.SupplyReconciliation()
+	rec := cs.SupplyReconciliation(context.Background())
 	if rec["measured"] != nil {
 		t.Errorf("measured = %v, want nil when it could not be measured", rec["measured"])
 	}
@@ -118,7 +118,7 @@ func TestSupplyMessung_FehlerDerDatenbankNichtOeffentlich(t *testing.T) {
 	// supply_measured_error in /api/status; der zweite Aufruf liest den
 	// Zwischenspeicher.
 	for i := 0; i < 2; i++ {
-		if _, ok, grund := cs.MeasuredTotalAEQ(); ok || !strings.HasPrefix(grund, "could not sum chain_accounts") || strings.Contains(grund, "geheim") {
+		if _, ok, grund := cs.MeasuredTotalAEQ(context.Background()); ok || !strings.HasPrefix(grund, "could not sum chain_accounts") || strings.Contains(grund, "geheim") {
 			t.Errorf("Aufruf %d: ok %t, Grund %q", i+1, ok, grund)
 		}
 	}
@@ -126,7 +126,7 @@ func TestSupplyMessung_FehlerDerDatenbankNichtOeffentlich(t *testing.T) {
 	measuredSupplyMu.Lock()
 	measuredSupplyCache.value, measuredSupplyCache.ok, measuredSupplyCache.err, measuredSupplyCache.fetched = 0, true, "", time.Now()
 	measuredSupplyMu.Unlock()
-	rec := cs.SupplyReconciliation()
+	rec := cs.SupplyReconciliation(context.Background())
 	if grund, _ := rec["breakdown_error"].(string); rec["breakdown"] != nil || !strings.HasPrefix(grund, "could not read the breakdown") {
 		t.Errorf("Aufteilung ohne Datenbank: %v", rec)
 	}

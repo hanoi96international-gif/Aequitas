@@ -591,12 +591,12 @@ func (cs *ChainState) offeneVorbehaltKonten() ([]string, error) {
 	return konten, rows.Err()
 }
 
-// VorbehaltStand fuer /health.
-func (cs *ChainState) VorbehaltStand() map[string]interface{} {
+// VorbehaltStand fuer /health. Ist die Tabelle nicht lesbar, ist offen -1.
+func (cs *ChainState) VorbehaltStand(ctx context.Context) map[string]interface{} {
 	n := -1
 	if cs.db == nil {
 		mitVorbehaltSperre(func() { n = len(cs.vorbehalte) })
-	} else if err := cs.db.QueryRow(`SELECT COUNT(*) FROM vorbehalte_offen`).Scan(&n); err != nil {
+	} else if err := cs.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM vorbehalte_offen`).Scan(&n); err != nil {
 		n = -1 // unlesbar
 	}
 	return map[string]interface{}{

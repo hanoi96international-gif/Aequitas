@@ -318,7 +318,7 @@ func TestVorbehalt_TabelleIstDieQuelle_RealDB(t *testing.T) {
 	if n != 0 {
 		t.Fatal("der Vorbehalt aus der Tabelle wurde nicht abgearbeitet")
 	}
-	if st := cs.VorbehaltStand()["offen"]; st != 0 {
+	if st := cs.VorbehaltStand(context.Background())["offen"]; st != 0 {
 		t.Fatalf("/health zeigt %v offene statt 0", st)
 	}
 }
