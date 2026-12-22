@@ -391,11 +391,12 @@ func TestHealthCombined_AufteilungHaeltDieFristEin_RealDB(t *testing.T) {
 	lesefehlerVergessen()
 	t.Cleanup(lesefehlerVergessen)
 	fertigInnerhalb(t, "Aufteilung bei vollem Pool", healthLeseFrist+time.Second, func() {
-		var b healthBericht
-		log := logVon(t, func() { b, _ = healthAbfragen(t, a, context.Background()) })
-		if !strings.Contains(log, "[SUPPLY] breakdown failed") {
-			t.Errorf("der Fehler der Aufteilung steht nicht im Log: %q", log)
+		b, _ := healthAbfragen(t, a, context.Background())
+		lesefehlerMu.Lock()
+		if _, ok := lesefehlerZuletzt["[SUPPLY] breakdown failed"]; !ok {
+			t.Error("der Fehler der Aufteilung steht nicht im Log")
 		}
+		lesefehlerMu.Unlock()
 		if g := b.Chain.Geldmenge; g["measured"] == nil || g["breakdown"] != nil || g["breakdown_error"] == nil || !b.fehlt("supply_reconciliation") {
 			t.Errorf("Geldmenge: %v, %v", g, b.Chain.Notes)
 		}
