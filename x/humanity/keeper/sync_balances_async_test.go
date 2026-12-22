@@ -15,7 +15,7 @@ import (
 // reason; this one was missed.
 //
 // These tests pin the ROUTING, not the SQL: the deferred path's own write
-// (doSyncBalanceLocked) is unchanged, so the only thing that can silently
+// (spiegelSchreiben) is unchanged, so the only thing that can silently
 // regress is this function going back to writing inline.
 
 // newMirrorRoutingTestState builds the minimal ChainState these tests need.

@@ -543,10 +543,10 @@ type ChainState struct {
 
 	// evmMirrorQueueMaybeNonEmpty is a cheap, deliberately-imprecise (never
 	// falsely "empty", may lag "non-empty" true a little) signal for
-	// syncBalanceLocked: skip the per-transfer evm_mirror_sync_queue DELETE
-	// round trip entirely when nothing is queued for retry (the
-	// overwhelming common case — that table only ever gets a row when an
-	// EVM mirror write actually FAILED). QueueEVMMirrorSync sets this true;
+	// spiegelSchreiben: skip the evm_mirror_sync_queue DELETE round trip
+	// entirely when nothing is queued for retry (the overwhelming common
+	// case — that table only ever gets a row when an EVM mirror write
+	// actually FAILED). spiegelSchlangeEintragen sets this true;
 	// RetryEVMMirrorSyncQueue's own periodic pass sets it false once it
 	// observes the table is empty. THROUGHPUT (2026-07-22): profiling
 	// TestSimulateMaxTPS_Ingestion showed syncBalanceLocked as >50% of
@@ -555,9 +555,8 @@ type ChainState struct {
 	// a fresh node (queue genuinely empty); on restart with pre-existing
 	// queued entries from before the crash, those are still found and
 	// cleared by RetryEVMMirrorSyncQueue's own unconditional table query
-	// regardless of this flag — it just means syncBalanceLocked's
-	// per-transfer skip doesn't kick in for those specific leftover
-	// addresses until the first periodic pass or a fresh failure sets this
+	// regardless of this flag — it just means that their rows are not
+	// deleted after a successful write until a fresh failure sets this
 	// true. No correctness impact either way: this flag only gates a
 	// best-effort cleanup DELETE, never the actual balance ledger.
 	evmMirrorQueueMaybeNonEmpty atomic.Bool
@@ -571,6 +570,10 @@ type ChainState struct {
 	evmMirrorDirtyMu   sync.Mutex
 	evmMirrorDirty     map[evmMirrorDirtyKey]struct{}
 	evmMirrorFlushOnce sync.Once
+	// evmMirrorFlushMu: hoechstens ein Lauf von flushEVMMirrorDirty zur Zeit.
+	// Wird vor cs.mu.RLock und evmMirrorDirtyMu genommen, nie unter einer der
+	// beiden.
+	evmMirrorFlushMu sync.Mutex
 	// evmMirrorStopCh/evmMirrorWorkerDone: nur fuer
 	// stopEVMMirrorFlushWorkerForTest (evm_mirror_flush.go); in evmMirrorFlushOnce
 	// gesetzt, in Produktion nie geschlossen.
@@ -1753,14 +1756,13 @@ last_attempt_at TIMESTAMP DEFAULT NOW()
 	dbExec(`ALTER TABLE proof_server_sync_queue ADD COLUMN IF NOT EXISTS next_retry_at BIGINT`)
 	dbExec(`ALTER TABLE proof_server_sync_queue ADD COLUMN IF NOT EXISTS dead BOOLEAN NOT NULL DEFAULT FALSE`)
 
-	// FIX (audit 2026-06-28 recheck 4, P1-6): syncBalanceLocked's
-	// SaveStorageSlot writes (balanceOf/isHuman/lastActivity/lastDemurrage
-	// EVM mirror slots) used to discard or only log their errors, with
+	// FIX (audit 2026-06-28 recheck 4, P1-6): the writes of the EVM mirror
+	// slots (balanceOf/isHuman/lastActivity/lastDemurrage)
+	// used to discard or only log their errors, with
 	// nothing durable recording a failure — Go-state (the source of truth)
 	// could be correct while the EVM mirror silently stayed stale forever.
-	// See syncBalanceLocked's own comment (evm_storage.go) for why this
-	// queue exists instead of folding these writes into the same SQL
-	// transaction as the Go-state mutation they mirror.
+	// The mirror is written by a background worker (spiegelSchreiben,
+	// evm_storage.go), not in the SQL transaction of the Go-state mutation.
 	dbExec(`CREATE TABLE IF NOT EXISTS evm_mirror_sync_queue (
 address TEXT NOT NULL,
 contract_addr TEXT NOT NULL,
