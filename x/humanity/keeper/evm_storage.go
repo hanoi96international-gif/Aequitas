@@ -683,9 +683,9 @@ func (cs *ChainState) RestorePreUpgradeRelationshipSlots(contractAddr string) er
 //
 // Also strictly MORE correct, not merely faster. The loop this replaces read
 // cs.accounts.Get and mirrored a cache miss as balance ZERO, silently writing a
-// wrong balance for any account not currently warm. doSyncBalanceLocked (which
-// the flush worker calls) pages a cold account in via ensureAccountLoaded
-// first, so the deferred path cannot make that mistake.
+// wrong balance for any account not currently warm. The flush worker skips a
+// cold account (spiegelWerte), so the deferred path cannot make that
+// mistake.
 //
 // The cost is display lag: eth_call/MetaMask can read a balance up to
 // evmMirrorFlushInterval (2s) stale. That is the tradeoff this codebase already
@@ -706,30 +706,25 @@ func (cs *ChainState) syncHumanRegistrationLocked(contractAddr string, addr stri
 	cs.syncBalanceLocked(contractAddr, addr)
 }
 
-// syncBalanceLocked is like SyncBalancesToEVM but reads cs.accounts directly
-// without acquiring cs.mu. Must be called only while the caller already holds
-// cs.mu (read or write lock) — calling SyncBalancesToEVM from inside a locked
-// function would deadlock on the inner RLock().
+// syncBalanceLocked marks addrs for the EVM mirror, exactly like
+// SyncBalancesToEVM; it is the name used by callers that hold cs.mu. Neither
+// of the two takes cs.mu or reads cs.accounts.
 //
 // SCALING_ARCHITECTURE.md Phase 6: with a real DB, this no longer writes
 // synchronously at all — it just records addrs as needing a refresh (cheap,
 // in-memory, own small mutex, not cs.mu) and returns; a background worker
 // (evm_mirror_flush.go) drains that set periodically and performs the exact
-// batched write doSyncBalanceLocked below used to do inline. This is safe
-// specifically BECAUSE evm_storage is already documented as a display-only
-// mirror for eth_call/MetaMask, never the authoritative ledger (that's
+// batched write this used to do inline. This is safe specifically BECAUSE
+// evm_storage is a display-only mirror for eth_call/MetaMask, never the authoritative ledger (that's
 // cs.accounts/chain_accounts) — unlike accountSetXOR (Phase 3), nothing here
 // feeds StateRoot or cross-node consensus, so a short display lag has no
-// correctness implications. It's also safe with respect to the OLD
-// same-transaction coupling this comment used to describe (joining
-// cs.activeTx so a later rollback would undo the mirror write too): the
-// flush now always reads cs.accounts fresh, AFTER whatever operation marked
+// correctness implications. It also needs no part in the SQL transaction of the
+// operation: the flush always reads cs.accounts fresh, AFTER whatever operation marked
 // it dirty has already fully committed or rolled back in memory, so it
 // converges on the correct final balance regardless of that outcome.
 //
-// doSyncBalanceLocked (below) is the extracted synchronous implementation,
-// still used directly by the flush worker itself (which acquires cs.mu on
-// its own timeline, not the original caller's).
+// The write itself is spiegelWerte (reads the values under cs.mu) and
+// spiegelSchreiben (writes them without cs.mu), called by the flush worker.
 func (cs *ChainState) syncBalanceLocked(contractAddr string, addrs ...string) {
 	if cs.db == nil {
 		return
@@ -737,62 +732,21 @@ func (cs *ChainState) syncBalanceLocked(contractAddr string, addrs ...string) {
 	cs.markEVMMirrorDirtyLocked(contractAddr, addrs...)
 }
 
-// doSyncBalanceLocked is syncBalanceLocked's original body: caller must
-// already hold cs.mu (write lock — ensureAccountLoaded below can mutate
-// cs.accounts for a cold address) and cs.db must be non-nil.
-// Syncs slots: 4 (balanceOf), 6 (isHuman), 10 (lastActivity), 11 (lastDemurrage).
-//
-// FIX (audit 2026-06-28 recheck 4, P1-6): every SaveStorageSlot call here
-// used to either discard its error outright (slots 6/10/11) or only log it
-// (slot 4), with nothing durable recording a failure.
-//
-// FIX (audit 2026-06-28 Gesamtaudit, P0-1): these calls now use
-// saveStorageSlotLockedCtx, not SaveStorageSlot — this function's own
-// precondition (caller already holds cs.mu) is exactly what makes that
-// safe, and (when called synchronously, pre-Phase-6) is what let the EVM
-// mirror slot writes join the SAME SQL transaction (cs.activeTx) as
-// whatever atomic Go-state mutation was calling it. Any address whose slot
-// write STILL fails (activeTx itself aborted, or a caller with cs.db set
-// but no surrounding transaction) is queued the same way
-// notifyProofServerWithRetryQueue queues failures (register.go), and
-// RetryEVMMirrorSyncQueue (started from NewAPIServer) catches up later.
-//
-// FIX (performance audit 2026-07-06): this used to issue up to 4 separate
-// saveStorageSlotLockedCtx round trips per address (balanceOf, isHuman,
-// lastActivity, lastDemurrage) — every daily distribution round calls this
-// with every human's address, so that was up to 4×N sequential DB writes
-// held under cs.mu, growing with the human count. Every slot write across
-// every address in this call is now built into ONE multi-row INSERT ...
-// ON CONFLICT instead. This does mean an address's slots now succeed or
-// fail together with the rest of the batch, not independently — but the
-// realistic failure mode here is a lost DB connection or an aborted
-// activeTx (both apply to every row in the batch identically; evm_storage
-// has no per-row business constraint beyond the (address,slot) upsert key
-// this batching still honors), so no real-world retry behavior changes,
-// only 4×N-1 unnecessary round trips are removed on the common path.
-// Read-lock safe: mutates nothing in cs.accounts, so cs.mu.RLock() is enough.
-// Renamed from doSyncBalanceLocked so a future caller cannot assume the write
-// lock it no longer needs.
-func (cs *ChainState) doSyncBalanceRLocked(contractAddr string, addrs ...string) {
-	cs.doSyncBalanceRLockedCtx(context.Background(), contractAddr, addrs...)
-}
-
-// doSyncBalanceRLockedCtx ist die ctx-gefuehrte Fassung. Der Spiegel-Schreibvorgang
-// und die Warteschlangen-Eintraege daneben gehoeren in dieselbe Transaktion wie
-// die Aenderung, die sie ausgeloest hat: sonst kann die Aenderung
-// zurueckgerollt werden, waehrend der Spiegel und seine Warteschlange den
-// Zustand danach behaupten.
-func (cs *ChainState) doSyncBalanceRLockedCtx(ctx context.Context, contractAddr string, addrs ...string) {
-	contractAddr = strings.ToLower(contractAddr)
-
-	type slotValue struct {
-		slot, value string
+// spiegelWerte liest unter cs.mu.RLock fuer addrs die Werte des EVM-Spiegels
+// ab: balanceOf, isHuman und (nur V7) lastActivity und lastDemurrage. Es liest
+// nur den Speicher, nie die Datenbank, und aendert nichts in cs.accounts.
+// slots und werte gehoeren paarweise zusammen. warm sind die Adressen (klein
+// geschrieben), deren Werte darin stehen; eine kalte Adresse fehlt in allen
+// dreien (siehe unten).
+func (cs *ChainState) spiegelWerte(addrs []string) (warm, slots, werte []string) {
+	cs.mu.RLock()
+	defer cs.mu.RUnlock()
+	eintrag := func(slot, wert string) {
+		slots = append(slots, slot)
+		werte = append(werte, wert)
 	}
-	var writes []slotValue
-	lowerAddrs := make([]string, len(addrs))
-	for i, addr := range addrs {
+	for _, addr := range addrs {
 		addr = strings.ToLower(addr)
-		lowerAddrs[i] = addr
 		// FIX (Monster Audit follow-up, 2026-07-12, P2): a cold addr here used
 		// to read as !ok, which unconditionally wrote the EVM-mirror
 		// balanceOf slot (below) as 0 regardless of the address's real Go-state
@@ -842,70 +796,100 @@ func (cs *ChainState) doSyncBalanceRLockedCtx(ctx context.Context, contractAddr 
 		// GetLocked") -- dieser Spiegel war die Stelle, die sie nicht befolgte.
 		//
 		// Gesperrt wird je Adresse einzeln und nur fuer das Abschreiben der
-		// vier Werte. Das haelt keine Sperre ueber den Datenbankumlauf unten
+		// vier Werte. Das haelt keine Sperre ueber einen Datenbankumlauf
 		// und kann mit niemandem in eine Verklemmung geraten, weil nie mehr
 		// als eine Shard-Sperre gleichzeitig gehalten wird.
 		balMikro, istMensch, aktivSeit, ok := cs.kontowerteFuerSpiegel(addr)
 		if !ok {
 			continue
 		}
+		warm = append(warm, addr)
 		// P1-4: use effectiveBalance (demurrage-adjusted) so the EVM slot
 		// matches the user's real spendable amount, not the stored pre-decay value.
 		balBig := aeqToWei(balMikro)
 		addrBytes := common.HexToAddress(addr).Bytes()
 		// balanceOf: V7 slot 4, V8 slot 2 (contracts/v8_slots.json)
-		writes = append(writes, slotValue{mappingSlot(addrBytes, spiegelSlotBalanceOf()).Hex(), common.BigToHash(balBig).Hex()})
+		eintrag(mappingSlot(addrBytes, spiegelSlotBalanceOf()).Hex(), common.BigToHash(balBig).Hex())
 		// isHuman: V7 slot 6, V8 slot 3
 		isHumanVal := common.HexToHash("0x00")
 		if istMensch {
 			isHumanVal = common.HexToHash("0x01")
 		}
-		writes = append(writes, slotValue{mappingSlot(addrBytes, spiegelSlotIsHuman()).Hex(), isHumanVal.Hex()})
+		eintrag(mappingSlot(addrBytes, spiegelSlotIsHuman()).Hex(), isHumanVal.Hex())
 		// slots 10 + 11: lastActivity / lastDemurrage -- nur V7. In V8 waeren
 		// 10/11 keine Variablen, und die Aktivitaet fuehrt allein Go.
 		if aktivSeit > 0 && !vertragV8() {
 			ts := common.BigToHash(big.NewInt(aktivSeit)).Hex()
-			writes = append(writes, slotValue{mappingSlot(addrBytes, 10).Hex(), ts})
-			writes = append(writes, slotValue{mappingSlot(addrBytes, 11).Hex(), ts})
+			eintrag(mappingSlot(addrBytes, 10).Hex(), ts)
+			eintrag(mappingSlot(addrBytes, 11).Hex(), ts)
 		}
 	}
-	if len(writes) == 0 {
-		return
-	}
+	return warm, slots, werte
+}
 
-	// See saveAccountsToDBBatchCtx's FIX comment (state.go) for why this
-	// builds a fixed-size unnest() query over 2 array parameters instead
-	// of a VALUES(...) list whose text size grows with how many addresses
-	// the EVM mirror flush worker has accumulated since its last tick.
-	// address (contractAddr) is a single scalar $1, not a third array,
-	// since every row this call writes shares the same contract address
-	// by construction (the mapping key that varies per user is encoded
-	// inside each slot hash, not this column).
-	slots := make([]string, len(writes))
-	values := make([]string, len(writes))
-	for i, w := range writes {
-		slots[i] = w.slot
-		values[i] = w.value
+// spiegelSchreibFrist begrenzt jede der beiden Schreibstufen von
+// spiegelSchreiben, samt Warten auf eine Verbindung. Nicht begrenzt ist eine
+// Verbindung, auf der Postgres gar nicht mehr antwortet: lib/pq wartet dort
+// auch nach dem Ablauf auf die Antwort. Sie haelt dann nur den
+// Flush-Arbeiter auf, nicht cs.mu.
+const spiegelSchreibFrist = 5 * time.Second
+
+// spiegelSchreiben schreibt die Werte aus spiegelWerte nach evm_storage, in
+// einer Anweisung fuer alle Adressen aus warm. Der Aufrufer haelt cs.mu NICHT
+// (OFFEN Nr. 105, Teil 3b): Bei vollem Pool wartet es hier auf eine
+// Verbindung, und mit cs.mu.RLock hielte es ueber einen wartenden Schreiber
+// auch jeden neuen Leser auf. Es schreibt ueber den Pool, nie in der
+// Transaktion eines anderen Vorgangs.
+//
+// Zurueck kommen die Adressen, deren Werte weder geschrieben noch in
+// evm_mirror_sync_queue vermerkt sind; der Aufrufer merkt sie wieder vor.
+//   - Frist abgelaufen (voller Pool, haengende Datenbank): alle. Die
+//     Warteschlange liegt in derselben Datenbank und waere auch nicht
+//     erreichbar.
+//   - Anderer Fehler: Jede Adresse kommt in die Warteschlange, die
+//     RetryEVMMirrorSyncQueue mit wachsendem Abstand abarbeitet. Zurueck
+//     kommen nur die, bei denen auch das scheitert; nach dem ersten
+//     Fehlschlag versucht es keine weitere.
+//
+// See saveAccountsToDBBatchCtx's FIX comment (state.go) for why this builds a
+// fixed-size unnest() query instead of a VALUES(...) list. contractAddr is a
+// single scalar $1, since the mapping key that varies per user is encoded
+// inside each slot hash, not in the address column.
+func (cs *ChainState) spiegelSchreiben(contractAddr string, warm, slots, werte []string) (offen []string) {
+	if len(slots) == 0 {
+		return nil
 	}
-	query := `INSERT INTO evm_storage (address, slot, value)
+	contractAddr = strings.ToLower(contractAddr)
+	ctx, abbruch := context.WithTimeout(context.Background(), spiegelSchreibFrist)
+	defer abbruch()
+	_, err := cs.db.ExecContext(ctx, `INSERT INTO evm_storage (address, slot, value)
 SELECT $1, s, v FROM unnest($2::text[], $3::text[]) AS t(s, v)
-ON CONFLICT (address, slot) DO UPDATE SET value = EXCLUDED.value`
-	_, err := cs.dbExecCtx(ctx).Exec(query, contractAddr, pq.Array(slots), pq.Array(values))
-	if err != nil {
-		fmt.Printf("[EVM] Warning: could not batch-sync EVM mirror slots for %d address(es): %v\n", len(lowerAddrs), err)
-		for _, addr := range lowerAddrs {
-			cs.QueueEVMMirrorSyncCtx(ctx, addr, contractAddr, err.Error())
+ON CONFLICT (address, slot) DO UPDATE SET value = EXCLUDED.value`, contractAddr, pq.Array(slots), pq.Array(werte))
+	if err == nil {
+		// THROUGHPUT (2026-07-22): skip this round trip when nothing is
+		// believed queued for retry -- see evmMirrorQueueMaybeNonEmpty's own
+		// field comment. Scheitert das Loeschen, bleibt der Eintrag, und die
+		// Adresse wird nur einmal zu oft geschrieben.
+		if cs.evmMirrorQueueMaybeNonEmpty.Load() {
+			if err := cs.spiegelSchlangeLoeschen(ctx, warm, contractAddr); err != nil {
+				fmt.Printf("[EVM] Warning: could not batch-remove mirror sync queue entries: %v\n", err)
+			}
 		}
-		return
+		return nil
 	}
-	// THROUGHPUT (2026-07-22): skip this round trip entirely when nothing
-	// is believed queued for retry — see evmMirrorQueueMaybeNonEmpty's own
-	// field comment. The overwhelmingly common case (this write, just
-	// above, succeeded and nothing has ever failed before) has nothing to
-	// clean up here.
-	if cs.evmMirrorQueueMaybeNonEmpty.Load() {
-		cs.RemoveBatchFromEVMMirrorSyncQueueCtx(ctx, lowerAddrs, contractAddr)
+	fmt.Printf("[EVM] Warning: could not batch-sync EVM mirror slots for %d address(es): %v\n", len(warm), err)
+	if ctx.Err() != nil {
+		return warm
 	}
+	ctx2, abbruch2 := context.WithTimeout(context.Background(), spiegelSchreibFrist)
+	defer abbruch2()
+	for i, addr := range warm {
+		if qerr := cs.spiegelSchlangeEintragen(ctx2, addr, contractAddr, err.Error()); qerr != nil {
+			fmt.Printf("[EVM] Warning: could not queue mirror sync retry for %d address(es): %v\n", len(warm)-i, qerr)
+			return warm[i:]
+		}
+	}
+	return nil
 }
 
 // syncGuardianEscrowSlotsLocked keeps guardianOf (slot 13) and escrowOf
@@ -1001,29 +985,15 @@ func (cs *ChainState) SyncGuardianEscrowSlots(contractAddr, addr string) {
 // requeue). Exposed via /api/health/combined dead counts.
 const retryQueueMaxAttempts = 20
 
-// QueueEVMMirrorSync persists a failed syncBalanceLocked slot write so
-// RetryEVMMirrorSyncQueue can catch up later — see syncBalanceLocked's own
-// comment (audit 2026-06-28 recheck 4, P1-6).
+// spiegelSchlangeEintragen vermerkt eine gescheiterte Schreibung des Spiegels
+// in evm_mirror_sync_queue, damit RetryEVMMirrorSyncQueue sie nachholt.
 // P2-4 fix: sets next_retry_at using exponential backoff capped at 4 hours,
 // and marks dead=TRUE after retryQueueMaxAttempts failures so the queue does
 // not grow unbounded and dead entries are visible in the health endpoint.
-func (cs *ChainState) QueueEVMMirrorSync(addr, contractAddr, lastErr string) {
-	cs.QueueEVMMirrorSyncCtx(context.Background(), addr, contractAddr, lastErr)
-}
-
-// QueueEVMMirrorSyncCtx ist QueueEVMMirrorSync ueber ctx gefuehrt, damit der
-// Eintrag in dieselbe Transaktion faellt wie die Aenderung, deren Scheitern ihn
-// ausgeloest hat. Sonst kann die Aenderung zurueckgerollt werden und der
-// Warteschlangeneintrag stehen bleiben -- ein Wiederholungsauftrag fuer etwas,
-// das nie geschehen ist.
-func (cs *ChainState) QueueEVMMirrorSyncCtx(ctx context.Context, addr, contractAddr, lastErr string) {
-	if cs.db == nil {
-		return
-	}
+// ctx begrenzt die Wartezeit; der Aufrufer haelt cs.mu nicht.
+func (cs *ChainState) spiegelSchlangeEintragen(ctx context.Context, addr, contractAddr, lastErr string) error {
 	initialNextRetry := time.Now().Unix() + 60 // 2^1 * 30 = first retry after 60s
-	// FIX (P1-02): use dbExec() so this write participates in any active
-	// transaction rather than bypassing it via the raw cs.db handle.
-	if _, err := cs.dbExecCtx(ctx).Exec(
+	if _, err := cs.db.ExecContext(ctx,
 		`INSERT INTO evm_mirror_sync_queue (address, contract_addr, last_error, next_retry_at, dead)
 		 VALUES ($1, $2, $3, $4, FALSE)
 		 ON CONFLICT (address, contract_addr) DO UPDATE SET
@@ -1035,11 +1005,11 @@ func (cs *ChainState) QueueEVMMirrorSyncCtx(ctx context.Context, addr, contractA
 		   dead          = (evm_mirror_sync_queue.attempts + 1) >= $5`,
 		addr, contractAddr, lastErr, initialNextRetry, retryQueueMaxAttempts,
 	); err != nil {
-		fmt.Printf("[EVM] Warning: could not queue mirror sync retry for %s: %v\n", addr, err)
-		return
+		return err
 	}
 	// See evmMirrorQueueMaybeNonEmpty's own field comment.
 	cs.evmMirrorQueueMaybeNonEmpty.Store(true)
+	return nil
 }
 
 // evmMirrorSyncQueueEntry is one row from evm_mirror_sync_queue.
@@ -1100,69 +1070,18 @@ func (cs *ChainState) LoadEVMMirrorSyncQueue() []evmMirrorSyncQueueEntry {
 	return entries
 }
 
-// RemoveFromEVMMirrorSyncQueue deletes a row once its retry succeeds.
-func (cs *ChainState) RemoveFromEVMMirrorSyncQueue(addr, contractAddr string) {
-	cs.RemoveFromEVMMirrorSyncQueueCtx(context.Background(), addr, contractAddr)
-}
-
-// RemoveFromEVMMirrorSyncQueueCtx ist die ctx-gefuehrte Fassung.
-//
-// HINWEIS: diese Einzelfassung hat derzeit KEINEN Aufrufer -- der laufende Code
-// benutzt ausschliesslich die Stapelfassung darunter. Sie bleibt erhalten, weil
-// sie exportiert ist, aber wer hier etwas aendert, aendert nichts Laufendes.
-func (cs *ChainState) RemoveFromEVMMirrorSyncQueueCtx(ctx context.Context, addr, contractAddr string) {
-	if cs.db == nil {
-		return
-	}
-	// FIX (deadlock, concurrency audit 2026-07-21): cs.dbExec() instead of
-	// cs.db — see ensureAccountLoaded's FIX comment for the full
-	// connection-pool self-deadlock this closes. Called from
-	// syncBalanceLocked (transferLocked's own call chain) up to 6 times per
-	// transfer (once per touched address), each needing its own pool
-	// connection under the old cs.db.Exec while cs.mu+cs.activeTx were
-	// already held — the single biggest contributor to the deadlock
-	// reproduced live via the local TPS benchmark. Safe unconditionally:
-	// cs.dbExec() falls back to cs.db when called standalone (e.g. from
-	// RetryEVMMirrorSyncQueue's periodic background pass, outside any
-	// active transaction).
-	if _, err := cs.dbExecCtx(ctx).Exec(`DELETE FROM evm_mirror_sync_queue WHERE address = $1 AND contract_addr = $2`, addr, contractAddr); err != nil {
-		fmt.Printf("[EVM] Warning: could not remove mirror sync queue entry: %v\n", err)
-	}
-}
-
-// RemoveBatchFromEVMMirrorSyncQueue is RemoveFromEVMMirrorSyncQueue for
-// every address in addrs (same contractAddr) in ONE round trip instead of
-// one per address.
-//
-// THROUGHPUT (2026-07-22): syncBalanceLocked calls this once per transfer
-// with up to 6 addresses (sender, recipient, 4 tokenomics pools) — the
-// prior one-DELETE-per-address loop meant every successful transfer paid
-// up to 6 extra sequential round trips for what is, in the overwhelmingly
-// common case, deleting zero rows (evm_mirror_sync_queue only ever has an
-// entry for an address whose PREVIOUS mirror sync attempt failed).
-// Measured as the single largest remaining per-transfer round-trip cost
-// after group-commit batching (see TransferAtomic's own comment) reduced
-// commit/fsync count but left this loop untouched.
-func (cs *ChainState) RemoveBatchFromEVMMirrorSyncQueue(addrs []string, contractAddr string) {
-	cs.RemoveBatchFromEVMMirrorSyncQueueCtx(context.Background(), addrs, contractAddr)
-}
-
-// RemoveBatchFromEVMMirrorSyncQueueCtx ist die ctx-gefuehrte Fassung: das
-// Loeschen gehoert in dieselbe Transaktion wie der geglueckte Abgleich, sonst
-// kann der Abgleich zurueckgerollt werden und der Eintrag ist trotzdem weg.
-func (cs *ChainState) RemoveBatchFromEVMMirrorSyncQueueCtx(ctx context.Context, addrs []string, contractAddr string) {
-	if cs.db == nil || len(addrs) == 0 {
-		return
-	}
-	if _, err := cs.dbExecCtx(ctx).Exec(`DELETE FROM evm_mirror_sync_queue WHERE contract_addr = $1 AND address = ANY($2)`, contractAddr, pq.Array(addrs)); err != nil {
-		fmt.Printf("[EVM] Warning: could not batch-remove mirror sync queue entries: %v\n", err)
-	}
+// spiegelSchlangeLoeschen nimmt addrs nach einer geglueckten Schreibung aus
+// evm_mirror_sync_queue, alle in einer Anweisung: Im Regelfall loescht sie
+// keine Zeile, denn eine Adresse steht nur nach einem Fehlschlag dort.
+func (cs *ChainState) spiegelSchlangeLoeschen(ctx context.Context, addrs []string, contractAddr string) error {
+	_, err := cs.db.ExecContext(ctx, `DELETE FROM evm_mirror_sync_queue WHERE contract_addr = $1 AND address = ANY($2)`, contractAddr, pq.Array(addrs))
+	return err
 }
 
 // RetryEVMMirrorSyncQueue attempts every pending evm_mirror_sync_queue entry
 // once. Intended to be called periodically (see NewAPIServer's startup
-// goroutine). syncBalanceLocked itself re-queues (or clears) each entry, so
-// this only needs to drive the loop.
+// goroutine). It only marks the addresses dirty; the flush worker writes them
+// (spiegelSchreiben) and re-queues or clears each entry.
 func RetryEVMMirrorSyncQueue(cs *ChainState) {
 	byContract := make(map[string][]string)
 	for _, entry := range cs.LoadEVMMirrorSyncQueue() {
@@ -1176,13 +1095,8 @@ func RetryEVMMirrorSyncQueue(cs *ChainState) {
 		cs.evmMirrorQueueMaybeNonEmpty.Store(false)
 		return
 	}
-	// syncBalanceLocked only reads cs.accounts and writes to the DB (not to
-	// any in-memory state), so a read lock is sufficient — see its own
-	// doc comment ("read or write lock").
-	cs.mu.RLock()
-	defer cs.mu.RUnlock()
 	for contractAddr, addrs := range byContract {
-		cs.syncBalanceLocked(contractAddr, addrs...)
+		cs.SyncBalancesToEVM(contractAddr, addrs...)
 	}
 }
 
@@ -5181,7 +5095,7 @@ func (cs *ChainState) loadBlocksByHashesFromDB(hashes []string, nurNachgespielt 
 // kontowerteFuerSpiegel schreibt die vier Werte ab, die der EVM-Spiegel
 // braucht -- unter der Shard-Sperre der Adresse, damit kein halb
 // veroeffentlichtes AccountState gelesen wird. Siehe die Fundstelle in
-// doSyncBalanceRLockedCtx.
+// spiegelWerte.
 //
 // Gibt den demurrage-bereinigten Kontostand zurueck (effectiveBalance), damit
 // der Spiegel zeigt, was wirklich ausgebbar ist -- die Berechnung liest

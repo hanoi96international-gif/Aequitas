@@ -10,7 +10,7 @@ import (
 )
 
 // readBalanceOfSlotFromDB reads addr's balanceOf mirror slot (slot 4, the
-// same one doSyncBalanceLocked writes) directly from Postgres, bypassing
+// same one spiegelSchreiben writes) directly from Postgres, bypassing
 // cs.accounts entirely -- the only way to observe whether a deferred write
 // has actually landed yet. Returns "" if no row exists (never synced). Safe
 // to call whether or not the caller holds cs.mu (cs.db is a connection pool
@@ -18,7 +18,7 @@ import (
 // a concurrent flush should keep cs.mu held around the call themselves.
 func readBalanceOfSlotFromDB(t *testing.T, cs *ChainState, contractAddr, addr string) string {
 	t.Helper()
-	contractAddr = strings.ToLower(contractAddr) // doSyncBalanceLocked stores it lowercased
+	contractAddr = strings.ToLower(contractAddr) // spiegelSchreiben stores it lowercased
 	slot := mappingSlot(common.HexToAddress(addr).Bytes(), 4).Hex()
 	var value string
 	err := cs.db.QueryRow(`SELECT value FROM evm_storage WHERE address = $1 AND slot = $2`, contractAddr, slot).Scan(&value)
