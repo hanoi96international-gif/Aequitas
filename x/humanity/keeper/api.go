@@ -541,8 +541,8 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 	// used to live only in printf logs — surfaced here so a stuck backlog
 	// (proof-server unreachable, EVM mirror writes failing repeatedly) is
 	// visible to an operator checking health instead of requiring a log dive.
-	proofQueueCount, proofQueueDeadCount, proofQueueOldestSecs := a.state.CountProofServerSyncQueue()
-	evmQueueCount, evmQueueDeadCount, evmQueueOldestSecs := a.state.CountEVMMirrorSyncQueue()
+	proofQueueCount, proofQueueDeadCount, proofQueueOldestSecs, proofQueueErr := a.state.CountProofServerSyncQueue()
+	evmQueueCount, evmQueueDeadCount, evmQueueOldestSecs, evmQueueErr := a.state.CountEVMMirrorSyncQueue()
 	// FIX (audit 2026-06-28 recheck 5, P2-5): "Beim Start klar in
 	// /api/health/combined anzeigen, ob destruktive Maintenance-Flags
 	// gesetzt sind." A destructive var that was refused at startup (e.g.
@@ -598,6 +598,14 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 	}
 	if evmQueueCount > 0 && status == "healthy" {
 		status = "warn"
+	}
+	// Ohne diese Zeile saehe eine nicht lesbare Warteschlange wie eine leere
+	// aus. Der Fehler selbst steht nicht in der oeffentlichen Antwort.
+	if proofQueueErr != nil || evmQueueErr != nil {
+		if status == "healthy" {
+			status = "warn"
+		}
+		notes = append(notes, "proof_server_sync_queue or evm_mirror_sync_queue could not be read — their counts below are not valid (see readable)")
 	}
 	if proofQueueDeadCount > 0 || evmQueueDeadCount > 0 {
 		if status == "healthy" {
@@ -878,6 +886,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 				"pending":         proofQueueCount,
 				"dead":            proofQueueDeadCount,
 				"oldest_age_secs": proofQueueOldestSecs,
+				"readable":        proofQueueErr == nil,
 			},
 			// Ob die Meldung an die Proof-Server ueberhaupt eingerichtet ist,
 			// und was seit dem Start daraus wurde (proof_sync_status.go).
@@ -888,6 +897,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 				"pending":         evmQueueCount,
 				"dead":            evmQueueDeadCount,
 				"oldest_age_secs": evmQueueOldestSecs,
+				"readable":        evmQueueErr == nil,
 			},
 		},
 		"proof_server": map[string]interface{}{

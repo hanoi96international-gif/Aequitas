@@ -737,10 +737,12 @@ func (cs *ChainState) syncBalanceLocked(contractAddr string, addrs ...string) {
 // nur den Speicher, nie die Datenbank, und aendert nichts in cs.accounts.
 // slots und werte gehoeren paarweise zusammen. warm sind die Adressen (klein
 // geschrieben), deren Werte darin stehen; eine kalte Adresse fehlt in allen
-// dreien (siehe unten).
-func (cs *ChainState) spiegelWerte(addrs []string) (warm, slots, werte []string) {
+// dreien (siehe unten). stand ist der Zaehler kontenErsetzt, aus dessen Konten
+// die Werte stammen.
+func (cs *ChainState) spiegelWerte(addrs []string) (warm, slots, werte []string, stand uint64) {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
+	stand = cs.kontenErsetzt.Load()
 	eintrag := func(slot, wert string) {
 		slots = append(slots, slot)
 		werte = append(werte, wert)
@@ -824,7 +826,7 @@ func (cs *ChainState) spiegelWerte(addrs []string) (warm, slots, werte []string)
 			eintrag(mappingSlot(addrBytes, 11).Hex(), ts)
 		}
 	}
-	return warm, slots, werte
+	return warm, slots, werte, stand
 }
 
 // spiegelSchreibFrist begrenzt jede der beiden Schreibstufen von
@@ -867,10 +869,10 @@ SELECT $1, s, v FROM unnest($2::text[], $3::text[]) AS t(s, v)
 ON CONFLICT (address, slot) DO UPDATE SET value = EXCLUDED.value`, contractAddr, pq.Array(slots), pq.Array(werte))
 	if err == nil {
 		// THROUGHPUT (2026-07-22): skip this round trip when nothing is
-		// believed queued for retry -- see evmMirrorQueueMaybeNonEmpty's own
-		// field comment. Scheitert das Loeschen, bleibt der Eintrag, und die
-		// Adresse wird nur einmal zu oft geschrieben.
-		if cs.evmMirrorQueueMaybeNonEmpty.Load() {
+		// queued for retry -- see evmMirrorQueueLeer's own field comment.
+		// Scheitert das Loeschen, bleibt der Eintrag, und die Adresse wird
+		// nur einmal zu oft geschrieben.
+		if !cs.evmMirrorQueueLeer.Load() {
 			if err := cs.spiegelSchlangeLoeschen(ctx, warm, contractAddr); err != nil {
 				fmt.Printf("[EVM] Warning: could not batch-remove mirror sync queue entries: %v\n", err)
 			}
@@ -881,12 +883,19 @@ ON CONFLICT (address, slot) DO UPDATE SET value = EXCLUDED.value`, contractAddr,
 	if ctx.Err() != nil {
 		return warm
 	}
-	ctx2, abbruch2 := context.WithTimeout(context.Background(), spiegelSchreibFrist)
-	defer abbruch2()
-	for i, addr := range warm {
-		if qerr := cs.spiegelSchlangeEintragen(ctx2, addr, contractAddr, err.Error()); qerr != nil {
-			fmt.Printf("[EVM] Warning: could not queue mirror sync retry for %d address(es): %v\n", len(warm)-i, qerr)
-			return warm[i:]
+	return cs.spiegelInSchlange(contractAddr, warm, err.Error())
+}
+
+// spiegelInSchlange traegt addrs in evm_mirror_sync_queue ein, zusammen
+// hoechstens spiegelSchreibFrist lang. Zurueck kommen die Adressen, bei denen
+// das nicht ging; nach dem ersten Fehlschlag versucht es keine weitere.
+func (cs *ChainState) spiegelInSchlange(contractAddr string, addrs []string, grund string) (offen []string) {
+	ctx, abbruch := context.WithTimeout(context.Background(), spiegelSchreibFrist)
+	defer abbruch()
+	for i, addr := range addrs {
+		if err := cs.spiegelSchlangeEintragen(ctx, addr, contractAddr, grund); err != nil {
+			fmt.Printf("[EVM] Warning: could not queue mirror sync retry for %d address(es): %v\n", len(addrs)-i, err)
+			return addrs[i:]
 		}
 	}
 	return nil
@@ -1007,8 +1016,8 @@ func (cs *ChainState) spiegelSchlangeEintragen(ctx context.Context, addr, contra
 	); err != nil {
 		return err
 	}
-	// See evmMirrorQueueMaybeNonEmpty's own field comment.
-	cs.evmMirrorQueueMaybeNonEmpty.Store(true)
+	// See evmMirrorQueueLeer's own field comment.
+	cs.evmMirrorQueueLeer.Store(false)
 	return nil
 }
 
@@ -1023,23 +1032,32 @@ type evmMirrorSyncQueueEntry struct {
 // P2-4 fix: now distinguishes pending from dead-letter so /api/health/combined
 // can tell an operator whether retries are still ongoing or have permanently
 // stalled and need manual intervention.
-func (cs *ChainState) CountEVMMirrorSyncQueue() (count int, deadCount int, oldestAgeSecs int64) {
+func (cs *ChainState) CountEVMMirrorSyncQueue() (count int, deadCount int, oldestAgeSecs int64, err error) {
+	return cs.schlangeZaehlen("evm_mirror_sync_queue")
+}
+
+// schlangeZaehlen zaehlt die wartenden und die aufgegebenen Eintraege von
+// tabelle (ein fester Name, nie eine Eingabe) und nennt das Alter des
+// aeltesten wartenden in Sekunden. Es wartet hoechstens kontoAnsichtFrist: Der
+// Aufrufer ist eine oeffentliche Anzeige. Bei einem Fehler sind die Zahlen 0
+// und bedeuten nichts. Das Alter rechnet Postgres, weil created_at keine
+// Zeitzone hat.
+func (cs *ChainState) schlangeZaehlen(tabelle string) (wartend, tot int, alterSek int64, err error) {
 	if cs.db == nil {
-		return 0, 0, 0
+		return 0, 0, 0, nil
 	}
-	var oldest sql.NullInt64
-	if err := cs.db.QueryRow(
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	err = cs.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FILTER (WHERE NOT dead),
 		        COUNT(*) FILTER (WHERE dead),
-		        MIN(EXTRACT(EPOCH FROM created_at))::bigint FILTER (WHERE NOT dead)
-		 FROM evm_mirror_sync_queue`,
-	).Scan(&count, &deadCount, &oldest); err != nil {
-		return 0, 0, 0
+		        COALESCE(EXTRACT(EPOCH FROM LOCALTIMESTAMP - MIN(created_at) FILTER (WHERE NOT dead)), 0)::bigint
+		 FROM `+tabelle,
+	).Scan(&wartend, &tot, &alterSek)
+	if err != nil {
+		return 0, 0, 0, err
 	}
-	if oldest.Valid {
-		oldestAgeSecs = time.Now().Unix() - oldest.Int64
-	}
-	return count, deadCount, oldestAgeSecs
+	return wartend, tot, alterSek, nil
 }
 
 // spiegelSchlangeAbstand: so viele Sekunden nach einem Griff von
@@ -1053,12 +1071,23 @@ const spiegelSchlangeAbstand = 3600
 // Anweisung rueckt jeder davon um spiegelSchlangeAbstand nach hinten: Eine
 // kalte Adresse schreibt der Flush nicht, ihr Eintrag bleibt also stehen, und
 // 200 solche haetten sonst jeden neueren Eintrag fuer immer verdraengt.
+//
+// Vorher loescht es Eintraege, die aelter als ein Tag sind und deren Konto es
+// nicht mehr gibt (nach einem Resync): Fuer sie schreibt der Flush nie etwas,
+// und sie blieben sonst fuer immer als wartend in der Anzeige. Der Tag laesst
+// dem WAL Zeit, ein neues Konto nach chain_accounts zu schreiben.
 func (cs *ChainState) LoadEVMMirrorSyncQueue() []evmMirrorSyncQueueEntry {
 	if cs.db == nil {
 		return nil
 	}
 	ctx, abbruch := context.WithTimeout(context.Background(), spiegelSchreibFrist)
 	defer abbruch()
+	if _, err := cs.db.ExecContext(ctx,
+		`DELETE FROM evm_mirror_sync_queue q
+		 WHERE q.created_at < NOW() - INTERVAL '1 day'
+		   AND NOT EXISTS (SELECT 1 FROM chain_accounts a WHERE lower(a.address) = q.address)`); err != nil {
+		fmt.Printf("[EVM] Warning: could not remove mirror sync queue entries without an account: %v\n", err)
+	}
 	rows, err := cs.db.QueryContext(ctx,
 		`UPDATE evm_mirror_sync_queue q
 		 SET next_retry_at = EXTRACT(EPOCH FROM NOW())::bigint + $1
@@ -1081,6 +1110,11 @@ func (cs *ChainState) LoadEVMMirrorSyncQueue() []evmMirrorSyncQueueEntry {
 		}
 		entries = append(entries, e)
 	}
+	// Bricht das Lesen ab, kommen die uebrigen nach spiegelSchlangeAbstand
+	// wieder.
+	if err := rows.Err(); err != nil {
+		fmt.Printf("[EVM] Warning: mirror sync queue read stopped after %d entries: %v\n", len(entries), err)
+	}
 	return entries
 }
 
@@ -1102,19 +1136,31 @@ func RetryEVMMirrorSyncQueue(cs *ChainState) {
 		byContract[entry.ContractAddr] = append(byContract[entry.ContractAddr], entry.Address)
 	}
 	if len(byContract) == 0 {
-		// See evmMirrorQueueMaybeNonEmpty's own field comment: this
-		// unconditional table query is the periodic reconciliation that
-		// lets syncBalanceLocked's per-transfer skip resume after a
-		// failure episode clears.
-		cs.evmMirrorQueueMaybeNonEmpty.Store(false)
+		cs.spiegelSchlangeLeerPruefen()
 		return
 	}
-	// Vor dem Vormerken: Nur mit der Marke loescht spiegelSchreiben die
-	// Eintraege nach der Schreibung. Falsch ist sie nach einem Neustart und
-	// nach einem Durchgang, in dem noch kein Eintrag faellig war.
-	cs.evmMirrorQueueMaybeNonEmpty.Store(true)
+	// Vor dem Vormerken, denn nur so loescht spiegelSchreiben die Eintraege
+	// nach der Schreibung.
+	cs.evmMirrorQueueLeer.Store(false)
 	for contractAddr, addrs := range byContract {
 		cs.SyncBalancesToEVM(contractAddr, addrs...)
+	}
+}
+
+// spiegelSchlangeLeerPruefen setzt evmMirrorQueueLeer nach dem Stand der
+// Tabelle. Erst wahr, dann lesen: Traegt der Flush daneben eine Adresse ein,
+// setzt er die Marke entweder danach auf falsch, oder die Zeile ist beim Lesen
+// schon da.
+func (cs *ChainState) spiegelSchlangeLeerPruefen() {
+	if cs.db == nil {
+		return
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), spiegelSchreibFrist)
+	defer abbruch()
+	cs.evmMirrorQueueLeer.Store(true)
+	belegt := true
+	if err := cs.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM evm_mirror_sync_queue)`).Scan(&belegt); err != nil || belegt {
+		cs.evmMirrorQueueLeer.Store(false)
 	}
 }
 
@@ -1420,23 +1466,8 @@ type proofServerSyncQueueEntry struct {
 // CountProofServerSyncQueue returns pending (non-dead) entry count, dead-letter
 // count, and age in seconds of the oldest pending entry (0 if empty).
 // P2-4 fix: distinguishes pending from dead-letter; see CountEVMMirrorSyncQueue.
-func (cs *ChainState) CountProofServerSyncQueue() (count int, deadCount int, oldestAgeSecs int64) {
-	if cs.db == nil {
-		return 0, 0, 0
-	}
-	var oldest sql.NullInt64
-	if err := cs.db.QueryRow(
-		`SELECT COUNT(*) FILTER (WHERE NOT dead),
-		        COUNT(*) FILTER (WHERE dead),
-		        MIN(EXTRACT(EPOCH FROM created_at))::bigint FILTER (WHERE NOT dead)
-		 FROM proof_server_sync_queue`,
-	).Scan(&count, &deadCount, &oldest); err != nil {
-		return 0, 0, 0
-	}
-	if oldest.Valid {
-		oldestAgeSecs = time.Now().Unix() - oldest.Int64
-	}
-	return count, deadCount, oldestAgeSecs
+func (cs *ChainState) CountProofServerSyncQueue() (count int, deadCount int, oldestAgeSecs int64, err error) {
+	return cs.schlangeZaehlen("proof_server_sync_queue")
 }
 
 // LoadProofServerSyncQueue returns up to 50 pending retry entries whose

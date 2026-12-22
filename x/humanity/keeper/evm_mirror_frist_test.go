@@ -161,8 +161,8 @@ func TestSpiegelFlush_AbgewieseneSchreibungInDieWarteschlange_RealDB(t *testing.
 	if n := spiegelZeilen(t, cs, "evm_mirror_sync_queue", "contract_addr", spiegelTestVertrag); n != len(addrs) {
 		t.Fatalf("%d Eintraege in der Warteschlange, erwartet %d", n, len(addrs))
 	}
-	if !cs.evmMirrorQueueMaybeNonEmpty.Load() {
-		t.Error("evmMirrorQueueMaybeNonEmpty ist falsch, obwohl Eintraege warten")
+	if cs.evmMirrorQueueLeer.Load() {
+		t.Error("evmMirrorQueueLeer ist wahr, obwohl Eintraege warten")
 	}
 
 	aufheben()
@@ -201,10 +201,9 @@ func spiegelDurchgang(cs *ChainState) {
 	cs.flushEVMMirrorDirty()
 }
 
-// Nach einem Neustart ist evmMirrorQueueMaybeNonEmpty falsch, die Tabelle aber
-// nicht leer. Der Durchgang, der den Eintrag faellig findet, schreibt die
-// Adresse und loescht ihn; sonst schriebe jeder Durchgang sie wieder, fuer
-// immer.
+// Ein Eintrag aus dem Lauf vor einem Neustart: Der Durchgang, der ihn faellig
+// findet, schreibt die Adresse und loescht ihn; sonst schriebe jeder Durchgang
+// sie wieder, fuer immer. Vorher gilt die Tabelle nicht als leer.
 func TestSpiegelWarteschlange_NachNeustartGeleert_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	cs.stopEVMMirrorFlushWorkerForTest()
@@ -216,8 +215,8 @@ func TestSpiegelWarteschlange_NachNeustartGeleert_RealDB(t *testing.T) {
 
 	// Noch nicht faellig: Der Durchgang fasst den Eintrag nicht an.
 	spiegelDurchgang(cs)
-	if cs.evmMirrorQueueMaybeNonEmpty.Load() {
-		t.Fatal("Vorbedingung: die Marke ist noch wahr, obwohl kein Eintrag faellig war")
+	if cs.evmMirrorQueueLeer.Load() {
+		t.Error("evmMirrorQueueLeer ist wahr, obwohl ein Eintrag wartet")
 	}
 	if n := spiegelZeilen(t, cs, "evm_mirror_sync_queue", "contract_addr", spiegelTestVertrag); n != 1 {
 		t.Fatalf("%d Eintraege vor der Faelligkeit, erwartet 1", n)
@@ -257,7 +256,7 @@ func TestSpiegelWarteschlange_KalteVerdraengenNicht_RealDB(t *testing.T) {
 			for _, q := range []string{
 				`DELETE FROM evm_mirror_sync_queue`,
 				`INSERT INTO evm_mirror_sync_queue (address, contract_addr, next_retry_at, created_at)
-SELECT '0x' || lpad(to_hex(x'7900'::int + i), 40, '0'), '` + spiegelTestVertrag + `', 2, NOW() - INTERVAL '1 day' FROM generate_series(1, ` + fmt.Sprint(kalte) + `) AS i`,
+SELECT '0x' || lpad(to_hex(x'7900'::int + i), 40, '0'), '` + spiegelTestVertrag + `', 2, NOW() - INTERVAL '1 hour' FROM generate_series(1, ` + fmt.Sprint(kalte) + `) AS i`,
 			} {
 				if _, err := cs.db.Exec(q); err != nil {
 					t.Fatal(err)

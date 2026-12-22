@@ -1802,6 +1802,7 @@ func (cs *ChainState) replaceInMemoryFromSnapshotLocked(snap *StateSnapshot) {
 		fresh.Set(acc.Address, acc)
 	}
 	cs.accounts = fresh
+	cs.kontenErsetzt.Add(1)
 	cs.unternehmenAusSnapshot(snap.Unternehmen)
 	// Ein anderer Stand: wo die laufende Umlaufrunde steht, ist unbekannt
 	// (nachrechnen_umlauf.go) -- bis zur naechsten Rundenmarke nichts melden.
