@@ -1,6 +1,13 @@
 package keeper
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -75,5 +82,68 @@ func TestMeasuredTotalAEQ_NoDatabaseIsNotZero(t *testing.T) {
 	}
 	if rec["measured_error"] == nil {
 		t.Error("want measured_error set so a reader cannot mistake this for a real zero")
+	}
+}
+
+// fehlerVerbinder: ein Anschluss, dessen Verbindungsaufbau mit einem Text
+// scheitert, wie ihn die Datenbank liefern koennte.
+type fehlerVerbinder struct{}
+
+const datenbankText = "dial tcp 10.9.8.7:5432: geheimer Text der Datenbank"
+
+func (fehlerVerbinder) Connect(context.Context) (driver.Conn, error) {
+	return nil, errors.New(datenbankText)
+}
+
+func (fehlerVerbinder) Driver() driver.Driver { return nil }
+
+// messungVergessen: Der naechste Aufruf von MeasuredTotalAEQ misst neu.
+func messungVergessen() {
+	measuredSupplyMu.Lock()
+	defer measuredSupplyMu.Unlock()
+	measuredSupplyCache.fetched = time.Time{}
+}
+
+// HN6 der Nachpruefung von #832: Ist die Datenbank nicht lesbar, sagen die
+// Angaben zur Geldmenge das mit einem festen Text. Vorher stand der Fehler der
+// Datenbank (Adresse, Tabellen) in der oeffentlichen Antwort.
+func TestSupplyMessung_FehlerDerDatenbankNichtOeffentlich(t *testing.T) {
+	db := sql.OpenDB(fehlerVerbinder{})
+	t.Cleanup(func() { db.Close() })
+	cs := newTestState()
+	cs.db = db
+	messungVergessen()
+	t.Cleanup(messungVergessen)
+
+	// supply_measured_error in /api/status; der zweite Aufruf liest den
+	// Zwischenspeicher.
+	for i := 0; i < 2; i++ {
+		if _, ok, grund := cs.MeasuredTotalAEQ(); ok || !strings.HasPrefix(grund, "could not sum chain_accounts") || strings.Contains(grund, "geheim") {
+			t.Errorf("Aufruf %d: ok %t, Grund %q", i+1, ok, grund)
+		}
+	}
+	// Die Messung gelingt noch aus dem Zwischenspeicher, die Aufteilung nicht.
+	measuredSupplyMu.Lock()
+	measuredSupplyCache.value, measuredSupplyCache.ok, measuredSupplyCache.err, measuredSupplyCache.fetched = 0, true, "", time.Now()
+	measuredSupplyMu.Unlock()
+	rec := cs.SupplyReconciliation()
+	if grund, _ := rec["breakdown_error"].(string); rec["breakdown"] != nil || !strings.HasPrefix(grund, "could not read the breakdown") {
+		t.Errorf("Aufteilung ohne Datenbank: %v", rec)
+	}
+
+	// Die ganze Antwort von /api/health/combined.
+	for _, vergessen := range []bool{false, true} {
+		if vergessen {
+			messungVergessen()
+		}
+		a := &APIServer{state: cs, blockchain: nachspielDAG(cs)}
+		rec := httptest.NewRecorder()
+		a.handleCombinedHealth(rec, httptest.NewRequest("GET", "/api/health/combined", nil))
+		if !json.Valid(rec.Body.Bytes()) {
+			t.Fatalf("kein JSON: %q", rec.Body.String())
+		}
+		if s := rec.Body.String(); strings.Contains(s, "geheim") || strings.Contains(s, "10.9.8.7") {
+			t.Error("die oeffentliche Antwort nennt den Fehler der Datenbank")
+		}
 	}
 }

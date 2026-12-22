@@ -1,6 +1,8 @@
 package keeper
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -13,12 +15,9 @@ import (
 // one round trip instead of one per transfer.
 const evmMirrorFlushInterval = 2 * time.Second
 
-// evmMirrorFlushChunk is how many addresses one exclusive hold covers.
-//
-// Sized against what was measured rather than picked round: a flush under load
-// carried ~371 addresses in a single hold. At 64 that becomes six short holds,
-// each leaving a gap for waiting transfers, without turning one stall into
-// hundreds of lock acquisitions with their own overhead.
+// evmMirrorFlushChunk is how many addresses one read hold of cs.mu and one
+// Postgres statement cover (measured 2026-08-22: ~371 addresses per flush
+// under load, so about six statements).
 const evmMirrorFlushChunk = 64
 
 // evmMirrorDirtyKey identifies one (address, contract) pair awaiting an
@@ -101,14 +100,21 @@ func (cs *ChainState) runEVMMirrorFlushWorker(stop <-chan struct{}) {
 }
 
 // flushEVMMirrorDirty drains evmMirrorDirty and performs the deferred
-// writes, grouped by contract address (doSyncBalanceLocked's batched INSERT
-// is per-contract). Split out from runEVMMirrorFlushWorker so tests (and a
-// future graceful-shutdown hook, mirroring FlushPoolAccountsNow) can trigger
-// it directly without waiting on the ticker.
+// writes, grouped by contract address (one statement writes for one
+// contract). Adressen, die ein Teil weder schreiben noch in die Warteschlange
+// eintragen konnte, merkt es wieder vor, zusammen mit allen, die in diesem
+// Takt noch folgen, und der Takt endet: Bei vollem Pool wartet er so
+// hoechstens zweimal spiegelSchreibFrist, gleich wie viele Adressen anstehen.
+// evmMirrorFlushMu laesst nur einen Lauf zur Zeit zu, sonst koennte beim
+// Beenden (FlushEVMMirrorNow neben dem Arbeiter) ein aelterer Wert den neueren
+// ueberschreiben. Split out from runEVMMirrorFlushWorker so FlushEVMMirrorNow
+// and tests can trigger it directly without waiting on the ticker.
 func (cs *ChainState) flushEVMMirrorDirty() {
 	if cs.db == nil {
 		return
 	}
+	cs.evmMirrorFlushMu.Lock()
+	defer cs.evmMirrorFlushMu.Unlock()
 	cs.evmMirrorDirtyMu.Lock()
 	if len(cs.evmMirrorDirty) == 0 {
 		cs.evmMirrorDirtyMu.Unlock()
@@ -128,68 +134,96 @@ func (cs *ChainState) flushEVMMirrorDirty() {
 	// 50.26% on Contabo1, with a single hold of 8,221 ms. Half the wall clock,
 	// the node could not run a transfer or replay a block at all.
 	//
-	// It ran as ONE cs.mu.Lock() over every dirty address. Under load each
-	// transfer marks two addresses dirty, so a 2-second cycle covers the whole
-	// working set, and doSyncBalanceLocked writes to Postgres per address --
-	// all of it under the node's global write lock. Go's RWMutex blocks every
-	// new reader the moment a writer waits, so transfers measured 45.88 ms of
-	// an 87.80 ms transfer just acquiring cs.mu.RLock().
-	//
-	// This is a DISPLAY-ONLY mirror. It backs eth_call and MetaMask, feeds no
-	// StateRoot and no consensus. A cosmetic subsystem was holding the lock the
-	// payment path runs on.
+	// It ran as ONE cs.mu.Lock() over every dirty address, with the Postgres
+	// write inside. Go's RWMutex blocks every new reader the moment a writer
+	// waits, so transfers measured 45.88 ms of an 87.80 ms transfer just
+	// acquiring cs.mu.RLock(). Seit OFFEN Nr. 105 Teil 3b haelt ein Teil
+	// cs.mu nur noch zum Lesen und nur, solange er Werte aus dem Speicher
+	// abschreibt; die Datenbank fragt er danach ohne cs.mu.
 	//
 	// WHY CHUNKING IS SAFE HERE, where it would not be everywhere: the flush is
 	// already eventually consistent by construction. It reads cs.accounts fresh
 	// at flush time, after whatever marked an address dirty has committed or
-	// rolled back, and anything modified between chunks is re-marked and picked
-	// up next cycle -- see syncBalanceLocked's own comment. So splitting the
-	// work changes when the mirror catches up, never what it converges to. The
-	// lock is still taken; it is just no longer held across the entire set.
-	//
-	// Chunking now matters far less than it did: with a READ lock this worker
-	// no longer blocks anyone, so the size mostly bounds how long one Postgres
-	// statement runs. It is kept because a per-address acquisition would still
-	// trade one batched write for hundreds of tiny ones.
+	// rolled back, and anything modified later is re-marked and picked up next
+	// cycle -- see syncBalanceLocked's own comment. So splitting the work
+	// changes when the mirror catches up, never what it converges to. The mirror
+	// is display-only: it backs eth_call and MetaMask and feeds no StateRoot.
+	unerreichbar := false
 	for contractAddr, addrs := range byContract {
 		for start := 0; start < len(addrs); start += evmMirrorFlushChunk {
-			stop := start + evmMirrorFlushChunk
-			if stop > len(addrs) {
-				stop = len(addrs)
+			if unerreichbar {
+				cs.markEVMMirrorDirtyLocked(contractAddr, addrs[start:]...)
+				break
 			}
+			stop := min(start+evmMirrorFlushChunk, len(addrs))
 			teil := addrs[start:stop]
 			// Ein Teil, der paniert, kostet nicht die uebrigen Adressen
-			// dieses Takts (die Menge ist oben schon geleert).
-			SafeCall("evmMirrorFlushChunk", func() { cs.flushEVMMirrorChunk(contractAddr, teil) })
+			// dieses Takts (die Menge ist oben schon geleert). Seine
+			// eigenen kommen in die Warteschlange, nicht gleich in den
+			// naechsten Takt: Sonst panierte jeder Takt an derselben
+			// Adresse.
+			offen, fertig := teil, false
+			SafeCall("evmMirrorFlushChunk", func() {
+				offen, fertig = cs.flushEVMMirrorChunk(contractAddr, teil), true
+			})
+			if !fertig {
+				SafeCall("evmMirrorFlushChunk-Warteschlange", func() {
+					offen = cs.spiegelInSchlange(contractAddr, teil, "Panik beim Schreiben des Spiegels")
+				})
+			}
+			if len(offen) > 0 {
+				cs.markEVMMirrorDirtyLocked(contractAddr, offen...)
+				unerreichbar = true
+			}
 		}
 	}
 }
 
-// flushEVMMirrorChunk holds the exclusive lock for one bounded slice and
-// releases it before the next, so a transfer arriving mid-flush waits for one
-// chunk rather than for the entire dirty set.
+// flushEVMMirrorChunk schreibt den Spiegel fuer addrs: erst die Werte unter
+// cs.mu.RLock aus dem Speicher (spiegelWerte), danach ohne cs.mu nach
+// Postgres. Zurueck kommen die Adressen, die wieder vorgemerkt gehoeren
+// (spiegelSchreiben).
 //
-// Separated into its own function so the unlock is a defer rather than a
-// hand-placed call inside a loop: an early return added later would otherwise
-// leave the node's global write lock held forever.
-func (cs *ChainState) flushEVMMirrorChunk(contractAddr string, addrs []string) {
-	// RLock, not Lock. doSyncBalanceRLocked no longer pages in cold accounts, so
-	// it mutates nothing and a read lock suffices -- and readers do not block
-	// readers, so this worker stops convoying the transfer path entirely.
-	//
-	// No trackExclusiveHold here any more: there is no exclusive hold to track.
-	// Leaving the call would report a reader as if it shut everyone else out and
-	// put busy_pct back where the instrumentation was supposed to remove it from.
-	cs.mu.RLock()
-	defer cs.mu.RUnlock()
-	cs.doSyncBalanceRLocked(contractAddr, addrs...)
+// Ersetzt ein Resync dazwischen alle Konten, baut MigrateEVMFromGoState den
+// Spiegel aus den neuen auf, und die Werte von hier koennten danach darueber
+// schreiben. Dann merkt der Teil seine Adressen wieder vor, und der naechste
+// Takt schreibt die neuen Werte.
+func (cs *ChainState) flushEVMMirrorChunk(contractAddr string, addrs []string) (offen []string) {
+	warm, slots, werte, stand := cs.spiegelWerte(addrs)
+	offen = cs.spiegelSchreiben(contractAddr, warm, slots, werte)
+	if cs.kontenErsetzt.Load() != stand {
+		cs.markEVMMirrorDirtyLocked(contractAddr, warm...)
+	}
+	return offen
 }
+
+// spiegelBeendenFrist: so lange wartet FlushEVMMirrorNow hoechstens. Das
+// reicht fuer einen Lauf bei vollem Pool (zwei Schreibstufen).
+const spiegelBeendenFrist = 2 * spiegelSchreibFrist
 
 // FlushEVMMirrorNow forces an immediate flush of any pending EVM-mirror
 // syncs, bypassing the ticker. Used on graceful shutdown (see main.go,
 // alongside FlushPoolAccountsNow) so a routine restart never depends on
 // evmMirrorFlushInterval's normal display-lag window. Safe to call even if
 // the flush worker was never started.
+//
+// Es kommt nach spiegelBeendenFrist auch dann zurueck, wenn der Lauf haengt:
+// Antwortet Postgres auf einer Verbindung nicht mehr, wartet lib/pq ohne
+// Grenze, und der Arbeiter haelt evmMirrorFlushMu so lange. Was dann noch
+// vorgemerkt ist, geht mit dem Prozess verloren, ebenso wenn die Datenbank
+// beim Beenden nicht erreichbar ist: Der Spiegel zeigt fuer diese Adressen den
+// alten Wert, bis ihr Konto wieder bewegt wird (nur Anzeige, nie Guthaben).
 func (cs *ChainState) FlushEVMMirrorNow() {
-	cs.flushEVMMirrorDirty()
+	fertig := make(chan struct{})
+	SafeGoroutine("evmMirrorFlushNow", func() {
+		defer close(fertig)
+		cs.flushEVMMirrorDirty()
+	})
+	ctx, abbruch := context.WithTimeout(context.Background(), spiegelBeendenFrist)
+	defer abbruch()
+	select {
+	case <-fertig:
+	case <-ctx.Done():
+		fmt.Printf("[EVM] Warning: mirror flush did not finish within %v -- continuing without it\n", spiegelBeendenFrist)
+	}
 }

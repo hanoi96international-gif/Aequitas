@@ -23,7 +23,7 @@ Alle Zahlen: `TestSimulateMaxTPS_Ingestion`, Einzel-Node, echtes lokales Postgre
 | Connection-Pool-Deadlock behoben | 186 | `runAtomicWithOutbox`/`runAtomicDistributionWithOutbox` öffneten `cs.db.Begin()` **vor** einem Lesezugriff, der selbst noch eine freie Pool-Verbindung brauchte — bei `MaxOpenConns=20` und genug gleichzeitigen Callern ging der Pool aus, bevor irgendjemand `cs.mu` bekam. Reihenfolge getauscht + 5 weitere Stellen (`ensureAccountLoaded`, `RemoveFromEVMMirrorSyncQueue` u.a.), die `cs.db` statt `cs.dbExec()` benutzten und dieselbe Pool-Erschöpfung auslösten. |
 | Group-Commit für Transfers | 285 | `TransferAtomic` bündelt jetzt bis zu 200 gleichzeitige Aufrufe in eine gemeinsame DB-Transaktion/Commit statt eine pro Transfer. All-or-nothing-Semantik (siehe unten, "Anti-Pattern: zwei Wahrheitsquellen"). |
 | EVM-Mirror-Sync-Batching | 348 | 6 einzelne `DELETE`-Aufrufe pro Transfer (Cleanup der Retry-Queue) zu einem gebündelten `DELETE ... WHERE address = ANY($1)` zusammengefasst. |
-| Skip bei leerer Retry-Queue | ~400 | Atomarer Flag (`evmMirrorQueueMaybeNonEmpty`), der den Cleanup-Round-Trip komplett überspringt, wenn nichts zu bereinigen ist (Normalfall). |
+| Skip bei leerer Retry-Queue | ~400 | Atomarer Flag (`evmMirrorQueueLeer`), der den Cleanup-Round-Trip komplett überspringt, wenn nichts zu bereinigen ist (Normalfall). |
 
 Alles davon: vollständig getestet (`go test ./... -race`), inklusive adversarialer Korrektheitstests (ein fehlschlagendes Batch-Mitglied darf keinen Teil-Zustand hinterlassen — bewiesen durch sauberen Retry mit exaktem erwarteten Saldo), live deployed auf beiden Contabo-Nodes.
 

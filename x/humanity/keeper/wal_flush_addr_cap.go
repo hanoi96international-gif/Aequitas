@@ -56,7 +56,7 @@ import (
 // hold_max_ms stieg auf 927. Weniger Adressraum je Vorgang heisst mehr
 // Vorgaenge, und jeder davon ist erneut ein Schreiber.
 //
-// Das ist dieselbe Lehre, die evm_storage.go's doSyncBalanceRLocked schon
+// Das ist dieselbe Lehre, die evm_storage.go's spiegelWerte schon
 // traegt: "1,135 short holds convoy readers more often than 90 long ones did.
 // The cost was never the holding; it was being a writer at all." Go's RWMutex
 // sperrt ankommende Leser aus, sobald ein Schreiber ANSTEHT -- viele kurze
