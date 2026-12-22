@@ -97,9 +97,15 @@ func (fehlerVerbinder) Connect(context.Context) (driver.Conn, error) {
 
 func (fehlerVerbinder) Driver() driver.Driver { return nil }
 
-// messungVergessen: Der naechste Aufruf von MeasuredTotalAEQ misst neu.
+// messungVergessen: Der naechste Aufruf von MeasuredTotalAEQ misst neu. Eine
+// noch laufende Messung wartet es ab, sonst merkte sie sich danach ihren Stand.
 func messungVergessen() {
 	measuredSupplyMu.Lock()
+	for m := measuredSupplyLaeuft; m != nil; m = measuredSupplyLaeuft {
+		measuredSupplyMu.Unlock()
+		<-m.fertig
+		measuredSupplyMu.Lock()
+	}
 	defer measuredSupplyMu.Unlock()
 	measuredSupplyCache.fetched = time.Time{}
 }
@@ -129,6 +135,10 @@ func TestSupplyMessung_FehlerDerDatenbankNichtOeffentlich(t *testing.T) {
 	rec := cs.SupplyReconciliation(context.Background())
 	if grund, _ := rec["breakdown_error"].(string); rec["breakdown"] != nil || !strings.HasPrefix(grund, "could not read the breakdown") {
 		t.Errorf("Aufteilung ohne Datenbank: %v", rec)
+	}
+
+	if m := leistungMessen(db); m.Fehler != "Commit-Messung gescheitert (Details im Knotenlog)" {
+		t.Errorf("Fehler der Commit-Messung: %q", m.Fehler)
 	}
 
 	// Die ganze Antwort von /api/health/combined.

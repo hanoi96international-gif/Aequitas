@@ -598,6 +598,7 @@ func (cs *ChainState) VorbehaltStand(ctx context.Context) map[string]interface{}
 		mitVorbehaltSperre(func() { n = len(cs.vorbehalte) })
 	} else if err := cs.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM vorbehalte_offen`).Scan(&n); err != nil {
 		n = -1 // unlesbar
+		lesefehlerMelden(ctx, "[API] health/combined: vorbehalte_offen", err)
 	}
 	return map[string]interface{}{
 		"offen":     n,

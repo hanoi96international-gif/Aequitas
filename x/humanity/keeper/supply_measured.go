@@ -73,10 +73,23 @@ var (
 		err     string
 		fetched time.Time
 	}
-	// measuredSupplyPlatz: Zur Zeit misst hoechstens einer. Wer wartet, wartet
-	// hier und nicht am Mutex, und gibt mit seinem Kontext auf.
-	measuredSupplyPlatz = make(chan struct{}, 1)
+	// measuredSupplyLaeuft: die laufende Messung, hoechstens eine; nil, wenn
+	// keine laeuft. Geschuetzt von measuredSupplyMu.
+	measuredSupplyLaeuft *supplyMessung
 )
+
+// supplyMessung: eine Messung und ihr Ergebnis, lesbar, sobald fertig
+// geschlossen ist.
+type supplyMessung struct {
+	fertig chan struct{}
+	total  float64
+	ok     bool
+	reason string
+}
+
+// supplyMessFrist: so lange darf eine Messung dauern, auch das Warten auf eine
+// Verbindung. Jede ihrer beiden Abfragen begrenzt statement_timeout (5 s).
+const supplyMessFrist = 10 * time.Second
 
 // supplyNichtMessbar steht in der oeffentlichen Antwort, wenn die Summe nicht
 // zu lesen war. Der Fehler der Datenbank steht nur im Log.
@@ -89,65 +102,97 @@ const supplyNichtMessbar = "could not sum chain_accounts and the pool reserve �
 // because /api/status and /api/health/combined publish it; the database's own
 // error goes to the node log only.
 //
-// Es wartet nur so lange wie ctx, auch auf eine Messung eines anderen. Endet
-// ctx vorher, gilt die Messung als gescheitert, wird aber nicht gemerkt: Sonst
-// bestimmte eine abgebrochene Anfrage die Antwort fuer alle in der naechsten
-// Minute.
+// Es wartet nur so lange wie ctx. Die Messung selbst haengt nicht an ctx: Sie
+// laeuft weiter, zur Zeit hoechstens eine, und die naechste Anfrage bekommt ihr
+// Ergebnis. Sonst waere eine Summe, die laenger dauert als eine Anfrage wartet,
+// nie messbar, und jede Anfrage begaenne sie von vorn.
 func (cs *ChainState) MeasuredTotalAEQ(ctx context.Context) (total float64, ok bool, reason string) {
 	if cs.db == nil {
 		return 0, false, "no database configured"
 	}
-	if total, ok, reason, frisch := gemerkteMessung(); frisch {
-		return total, ok, reason
+	m, laeuft := cs.supplyMessungHolen()
+	if !laeuft {
+		return m.total, m.ok, m.reason
 	}
 	select {
-	case measuredSupplyPlatz <- struct{}{}:
-		defer func() { <-measuredSupplyPlatz }()
+	case <-m.fertig:
+		return m.total, m.ok, m.reason
 	case <-ctx.Done():
 		return 0, false, supplyNichtMessbar
 	}
-	// Der Vorige kann inzwischen gemessen haben.
-	if total, ok, reason, frisch := gemerkteMessung(); frisch {
-		return total, ok, reason
+}
+
+// supplyMessungHolen: die gemerkte Messung, wenn sie juenger als
+// measuredSupplyTTL ist; sonst die laufende (laeuft), und laeuft keine, eine neue.
+func (cs *ChainState) supplyMessungHolen() (m *supplyMessung, laeuft bool) {
+	measuredSupplyMu.Lock()
+	defer measuredSupplyMu.Unlock()
+	if c := &measuredSupplyCache; !c.fetched.IsZero() && time.Since(c.fetched) < measuredSupplyTTL {
+		return &supplyMessung{total: c.value, ok: c.ok, reason: c.err}, false
 	}
+	if measuredSupplyLaeuft == nil {
+		m := &supplyMessung{fertig: make(chan struct{}), reason: supplyNichtMessbar}
+		measuredSupplyLaeuft = m
+		SafeGoroutine("supply-messung", func() { cs.supplyMessen(m) })
+	}
+	return measuredSupplyLaeuft, true
+}
+
+// supplyMessen misst fuer alle, die auf m warten, und merkt das Ergebnis, auch
+// einen Fehler der Datenbank: Sonst fragte sie jede Anfrage neu. Lief nur
+// supplyMessFrist ab, merkt es nichts; dann war der Pool voll, und die naechste
+// Anfrage misst neu. Die Wartenden kommen auch nach einer Panik frei.
+func (cs *ChainState) supplyMessen(m *supplyMessung) {
+	ctx, abbruch := context.WithTimeout(context.Background(), supplyMessFrist)
+	defer abbruch()
+	merken := false
+	defer func() {
+		measuredSupplyMu.Lock()
+		defer measuredSupplyMu.Unlock()
+		if merken {
+			// Field-wise, never a whole-struct assignment — see the var block above.
+			measuredSupplyCache.value = m.total
+			measuredSupplyCache.ok = m.ok
+			measuredSupplyCache.err = m.reason
+			measuredSupplyCache.fetched = time.Now()
+		}
+		measuredSupplyLaeuft = nil
+		close(m.fertig)
+	}()
 	total, err := cs.aeqSummieren(ctx)
 	if err != nil {
 		lesefehlerMelden(ctx, "[SUPPLY] could not measure the total", err)
-		if ctx.Err() == nil {
-			messungMerken(0, false, supplyNichtMessbar)
-		}
-		return 0, false, supplyNichtMessbar
+		merken = ctx.Err() == nil
+		return
 	}
-	messungMerken(total, true, "")
-	return total, true, ""
+	m.total, m.ok, m.reason, merken = total, true, "", true
 }
 
-// lesefehlerMelden schreibt einen Lesefehler ins Log, ausser der Fragende hat
-// aufgelegt: Dann fehlt niemandem etwas, und wer Anfragen nur abbricht, fuellt
-// das Log nicht.
+// lesefehlerAbstand: hoechstens so oft steht dieselbe Stelle im Log.
+const lesefehlerAbstand = time.Minute
+
+var (
+	lesefehlerMu sync.Mutex
+	// lesefehlerZuletzt: Stelle -> letzte Meldung. Die Stellen sind feste Texte
+	// im Code, die Karte waechst also nicht.
+	lesefehlerZuletzt = map[string]time.Time{}
+)
+
+// lesefehlerMelden schreibt den Lesefehler einer oeffentlichen Auskunft ins Log,
+// je Stelle (was, ein fester Text) hoechstens einmal in lesefehlerAbstand: Die
+// Anfragen kommen von Fremden, und die Zeilen gleichen sich. Hat der Fragende
+// aufgelegt, fehlt niemandem etwas, und es steht nichts im Log.
 func lesefehlerMelden(ctx context.Context, was string, err error) {
-	if !errors.Is(ctx.Err(), context.Canceled) {
-		fmt.Printf("%s: %v\n", was, err)
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
 	}
-}
-
-// gemerkteMessung: die letzte Messung; frisch heisst juenger als
-// measuredSupplyTTL.
-func gemerkteMessung() (total float64, ok bool, reason string, frisch bool) {
-	measuredSupplyMu.Lock()
-	defer measuredSupplyMu.Unlock()
-	c := &measuredSupplyCache
-	return c.value, c.ok, c.err, !c.fetched.IsZero() && time.Since(c.fetched) < measuredSupplyTTL
-}
-
-func messungMerken(total float64, ok bool, reason string) {
-	measuredSupplyMu.Lock()
-	defer measuredSupplyMu.Unlock()
-	// Field-wise, never a whole-struct assignment — see the var block above.
-	measuredSupplyCache.value = total
-	measuredSupplyCache.ok = ok
-	measuredSupplyCache.err = reason
-	measuredSupplyCache.fetched = time.Now()
+	lesefehlerMu.Lock()
+	defer lesefehlerMu.Unlock()
+	if letzte, ok := lesefehlerZuletzt[was]; ok && time.Since(letzte) < lesefehlerAbstand {
+		return
+	}
+	lesefehlerZuletzt[was] = time.Now()
+	fmt.Printf("%s: %v\n", was, err)
 }
 
 // aeqSummieren: alle Guthaben samt Staffelrest und die AEQ-Reserve des Pools.

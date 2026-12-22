@@ -81,6 +81,9 @@ func VerteilungFehlerOeffentlich(err error) string {
 // landing either side of the slot.
 const distributionStaleAfter = 25 * time.Hour
 
+// verteilungNichtLesbar: problem in DistributionHealth nach einem Lesefehler.
+const verteilungNichtLesbar = "chain_config not readable (last_ubi_at, last_distribution_round_at or next_ubi_at)"
+
 // DistributionHealth reports whether the daily round is running — as distinct
 // from whether it had anything to pay. Laesst sich last_ubi_at, die
 // Rundenmarke oder der naechste Versuch nicht lesen (Fehler der eigenen
@@ -94,16 +97,20 @@ func (cs *ChainState) DistributionHealth(ctx context.Context) map[string]interfa
 	fertig := func() map[string]interface{} {
 		if lesefehler {
 			out["healthy"] = false
-			out["problem"] = "chain_config not readable (last_ubi_at, last_distribution_round_at or next_ubi_at)"
+			out["problem"] = verteilungNichtLesbar
 		}
 		return out
+	}
+	unlesbar := func(feld string, err error) {
+		lesefehler = true
+		out[feld] = nil
+		lesefehlerMelden(ctx, "[POOLS] health/combined: chain_config", err)
 	}
 
 	// Payout history. Reported as fact, NOT as a fault: an empty pool is the
 	// normal state of a chain with little activity.
 	if lastUBI, err := cs.getLastUBIAtCtx(ctx); err != nil {
-		lesefehler = true
-		out["last_payout_at"] = nil
+		unlesbar("last_payout_at", err)
 	} else if lastUBI > 0 {
 		out["last_payout_at"] = lastUBI
 		out["last_payout_age_hours"] = fmt.Sprintf("%.1f", time.Since(time.Unix(lastUBI, 0)).Hours())
@@ -118,15 +125,13 @@ func (cs *ChainState) DistributionHealth(ctx context.Context) map[string]interfa
 	// below it survives a restart. And when is the next attempt planned?
 	// (verteilung_zeitplan.go)
 	if runde, err := cs.letzteVerteilungsrundeCtx(ctx); err != nil {
-		lesefehler = true
-		out["last_round_at"] = nil
+		unlesbar("last_round_at", err)
 	} else {
 		out["last_round_at"] = runde
 	}
 	out["last_round_note"] = "last executed round (paid or not); compare with last_payout_at"
 	if naechste, err := cs.NaechsteVerteilungAt(ctx); err != nil {
-		lesefehler = true
-		out["next_attempt_at"] = nil
+		unlesbar("next_attempt_at", err)
 	} else {
 		out["next_attempt_at"] = naechste
 	}

@@ -643,7 +643,7 @@ func main() {
 					// /api/health/combined instead of only a startup log line —
 					// an operator checking health after the fact would otherwise
 					// have no way to know the EVM mirror might be stale.
-					chainState.SetBootstrapDegraded("resync failed: " + err.Error())
+					chainState.SetBootstrapDegraded("resync failed — see the [RESYNC] lines in the node log")
 				} else {
 					stateImportSucceeded = true
 					// Heal succeeded — clear any auto-heal flag so we don't resync
@@ -673,7 +673,7 @@ func main() {
 				fmt.Printf("[BOOTSTRAP] Fresh node — importing state from %s\n", bootstrapURL)
 				if err := chainState.ImportSnapshotFromURL(bootstrapURL, expectedSigner); err != nil {
 					fmt.Printf("[BOOTSTRAP] ✗ Import failed: %v\n", err)
-					chainState.SetBootstrapDegraded("snapshot import failed: " + err.Error())
+					chainState.SetBootstrapDegraded("snapshot import failed — see the [BOOTSTRAP] lines in the node log")
 				} else {
 					// FIX (durable fix, 2026-07-04 — permanent fix for new-node
 					// onboarding, explicit user requirement: this must work

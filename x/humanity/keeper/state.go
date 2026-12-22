@@ -733,7 +733,9 @@ func (cs *ChainState) AccountsLoadFailed() bool {
 
 // SetBootstrapDegraded records why this node's EVM mirror may be stale
 // after a snapshot bootstrap/resync. Pass "" to clear it once a later
-// retry succeeds.
+// retry succeeds. reason ist oeffentlich (oeffentlicherDegradedGrund schwaerzt
+// nur Hashes, Adressen und lange Zahlen): Einen Fehler im Wortlaut schreibt der
+// Aufrufer ins Log, nie in reason.
 func (cs *ChainState) SetBootstrapDegraded(reason string) {
 	cs.degradedMu.Lock()
 	cs.bootstrapDegradedReason = reason

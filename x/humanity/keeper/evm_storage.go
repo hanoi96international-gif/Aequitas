@@ -1058,6 +1058,7 @@ func (cs *ChainState) schlangeZaehlen(ctx context.Context, tabelle string) (s sc
 		        COALESCE(EXTRACT(EPOCH FROM LOCALTIMESTAMP - MIN(created_at) FILTER (WHERE NOT dead)), 0)::bigint
 		 FROM `+tabelle,
 	).Scan(&s.wartend, &s.tot, &s.alterSek); err != nil {
+		lesefehlerMelden(ctx, "[API] health/combined: "+tabelle, err)
 		return schlangenStand{err: err}
 	}
 	return s
@@ -2164,8 +2165,8 @@ func (cs *ChainState) InitValidatorKeysTable() {
 		// UNIQUE constraint on human_wallet means one wallet can hold multiple
 		// signing keys and reward distribution can be counted twice. This is
 		// surfaced in /api/health/combined via SetBootstrapDegraded.
-		reason := fmt.Sprintf("validator_keys UNIQUE(human_wallet) index could not be created — duplicate validator key bindings possible, reward distribution may be incorrect: %v", err)
-		Log.Error(reason)
+		const reason = "validator_keys UNIQUE(human_wallet) index could not be created — duplicate validator key bindings possible, reward distribution may be incorrect"
+		Log.Error(reason, "error", err)
 		cs.SetBootstrapDegraded(reason)
 	}
 }
