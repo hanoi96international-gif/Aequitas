@@ -50,6 +50,30 @@ func writeError(w http.ResponseWriter, code int, message string, id interface{})
 	json.NewEncoder(w).Encode(errorResponse(id, code, message))
 }
 
+// anfrageIDKoerperMax: bis zu dieser Groesse liest anfrageID eine Anfrage. Eine
+// Ueberweisung hat unter 1 KB.
+const anfrageIDKoerperMax = 16 << 10
+
+// anfrageID: die "id" einer einzelnen Anfrage, fuer eine Ablehnung, bevor sie
+// dekodiert ist. Ohne die id ordnet ein Client die Antwort seiner Anfrage nicht
+// zu und kennt den Grund nicht (ethers: "missing response for request"). Nur
+// Zahl oder Text bis 64 Zeichen; sonst nil, also null.
+func anfrageID(body []byte) interface{} {
+	if len(body) > anfrageIDKoerperMax {
+		return nil
+	}
+	var a struct {
+		ID json.RawMessage `json:"id"`
+	}
+	if json.Unmarshal(body, &a) != nil || len(a.ID) == 0 || len(a.ID) > 64 {
+		return nil
+	}
+	if c := a.ID[0]; c != '"' && c != '-' && (c < '0' || c > '9') {
+		return nil
+	}
+	return a.ID
+}
+
 // besetztPosten: die Antwort fuer einen abgewiesenen Posten (id null), einmal
 // kodiert. Abgewiesen wird ohne zu dekodieren -- die Anfrage-ID ist nicht
 // bekannt, darum null, wie bisher.
