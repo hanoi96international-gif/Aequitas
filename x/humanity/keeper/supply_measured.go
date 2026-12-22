@@ -183,8 +183,9 @@ var (
 
 // lesefehlerMelden schreibt den Lesefehler einer oeffentlichen Auskunft ins Log,
 // je Stelle (was, ein fester Text) hoechstens einmal in lesefehlerAbstand: Die
-// Anfragen kommen von Fremden, und die Zeilen gleichen sich. Hat der Fragende
-// aufgelegt, fehlt niemandem etwas, und es steht nichts im Log.
+// Anfragen kommen von Fremden, und die Zeilen gleichen sich. Hat der
+// Aufrufer selbst abgebrochen (ctx), ist das kein Fehler der Datenbank, und es
+// steht nichts im Log.
 func lesefehlerMelden(ctx context.Context, was string, err error) {
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return

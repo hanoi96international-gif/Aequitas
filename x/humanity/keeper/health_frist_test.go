@@ -534,18 +534,18 @@ func logVon(t *testing.T, fn func()) string {
 }
 
 // Missbrauch: Fremde fuellen mit Anfragen das Log nicht. Je Stelle steht ein
-// Lesefehler hoechstens einmal je Minute da, und wer auflegt, hinterlaesst
-// nichts. Jede Stelle nennt aber ihren Fehler.
+// Lesefehler hoechstens einmal je Minute da, nach einem Abbruch durch den
+// Aufrufer gar keiner. Jede Stelle nennt aber ihren Fehler.
 func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
 	lesefehlerVergessen()
 	t.Cleanup(lesefehlerVergessen)
 	bg := context.Background()
-	aufgelegt, auflegen := context.WithCancel(bg)
-	auflegen()
+	abgebrochen, abbrechen := context.WithCancel(bg)
+	abbrechen()
 	abgelaufen, ende := context.WithTimeout(bg, 0)
 	defer ende()
 	log := logVon(t, func() {
-		lesefehlerMelden(aufgelegt, "[A]", errors.New("nie"))
+		lesefehlerMelden(abgebrochen, "[A]", errors.New("nie"))
 		for range 100 {
 			lesefehlerMelden(bg, "[A]", errors.New("eins"))
 			lesefehlerMelden(abgelaufen, "[B]", errors.New("zwei"))
@@ -583,11 +583,19 @@ func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
 
 // Ein Grund fuer degraded ist oeffentlich, auch ueber die uebersprungene
 // Tagesrunde (N1 der Pruefung von #833). Kein Aufrufer setzt einen Fehler im
-// Wortlaut ein.
+// Wortlaut ein, auch nicht auf dem Umweg ueber eine Variable.
 func TestDegraded_GruendeOhneFehlerImWortlaut(t *testing.T) {
 	setzt := regexp.MustCompile(`SetBootstrapDegraded\(|degradedReason = |const reason = `)
 	fehler := regexp.MustCompile(`(?i)err\b|%v|%w|\.Error\(`)
-	variable := regexp.MustCompile(`(?:SetBootstrapDegraded\(|degradedReason = )([a-zA-Z_]\w*)\)?$`)
+	text := regexp.MustCompile("`[^`]*`" + `|"(?:[^"\\]|\\.)*"`)
+	name := regexp.MustCompile(`[A-Za-z_]\w*`)
+	// Was ausser festem Text in einem Grund stehen darf: Hoehe, Nummer, Wallet,
+	// Hash und beleg (ein fester Text aus evmBelegtRegistrierung). Ein neuer Name
+	// kommt erst nach einem Blick auf seine Herkunft hierher.
+	erlaubt := map[string]bool{}
+	for _, n := range strings.Fields("SetBootstrapDegraded degradedReason const string fmt Sprintf len batch block Height id wallet beleg txHash") {
+		erlaubt[n] = true
+	}
 	dateien, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -618,10 +626,14 @@ func TestDegraded_GruendeOhneFehlerImWortlaut(t *testing.T) {
 			if fehler.MatchString(a) {
 				t.Errorf("%s: %s", f, a)
 			}
-			// Steht der Grund in einer Variablen, sieht der Test ihn hier nicht.
-			// Erlaubt ist nur "const reason", das er selbst findet.
-			if m := variable.FindStringSubmatch(a); m != nil && !(m[1] == "reason" && strings.Contains(src[max(0, o[0]-400):o[0]], "const reason = ")) {
-				t.Errorf("%s: der Grund steht in der Variablen %s: %s", f, m[1], a)
+			// "reason" ist der Parameter von SetBootstrapDegraded selbst oder ein
+			// "const reason", das der Test als eigene Stelle findet.
+			erlaubt["reason"] = strings.HasPrefix(a, "SetBootstrapDegraded(reason string)") ||
+				strings.Contains(src[max(0, o[0]-400):bis], "const reason = ")
+			for _, n := range name.FindAllString(text.ReplaceAllString(a, ""), -1) {
+				if !erlaubt[n] {
+					t.Errorf("%s: %s im Grund, Herkunft ungeprueft: %s", f, n, a)
+				}
 			}
 		}
 	}
