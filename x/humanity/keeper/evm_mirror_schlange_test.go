@@ -320,6 +320,15 @@ func TestSchlangenZaehlen_NichtLesbarInDerAnzeige_RealDB(t *testing.T) {
 			t.Errorf("Zaehlen ohne Verbindung meldet keinen Fehler: %+v, %+v", proof, spiegel)
 		}
 	})
+	// Legt der Fragende auf, endet das Warten sofort, nicht erst nach der Frist
+	// (HN5 der Nachpruefung von #832).
+	aufgelegt, auflegen := context.WithCancel(context.Background())
+	auflegen()
+	fertigInnerhalb(t, "Zaehlen nach abgebrochener Anfrage", schlangenZaehlFrist/3, func() {
+		if proof, spiegel := cs.schlangenZaehlen(aufgelegt); proof.err == nil || spiegel.err == nil {
+			t.Errorf("Zaehlen nach abgebrochener Anfrage meldet keinen Fehler: %+v, %+v", proof, spiegel)
+		}
+	})
 	freigeben()
 	verbindungFrei(t, cs, "nach dem Zaehlen bei vollem Pool")
 

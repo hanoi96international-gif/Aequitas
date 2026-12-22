@@ -75,7 +75,9 @@ var (
 // MeasuredTotalAEQ returns the summed ledger total, whether it could be
 // measured at all, and — when it could not — why. It never fabricates a number
 // on failure: a caller that cannot tell "0 AEQ" from "the query failed" is the
-// exact defect this whole audit kept finding.
+// exact defect this whole audit kept finding. The reason is a fixed text,
+// because /api/status and /api/health/combined publish it; the database's own
+// error goes to the node log only.
 func (cs *ChainState) MeasuredTotalAEQ() (total float64, ok bool, reason string) {
 	if cs.db == nil {
 		return 0, false, "no database configured"
@@ -91,10 +93,11 @@ func (cs *ChainState) MeasuredTotalAEQ() (total float64, ok bool, reason string)
 	// Guthaben (grant_staffel.go) -- er zaehlt zur Geldmenge, sonst saehe eine
 	// gestaffelte Registrierung wie eine Luecke aus.
 	if err := cs.db.QueryRow(`SELECT COALESCE(sum(balance), 0) + COALESCE(sum(grant_staged_rest), 0) FROM chain_accounts`).Scan(&accounts); err != nil {
+		fmt.Printf("[SUPPLY] could not sum chain_accounts: %v\n", err)
 		// Field-wise, never a whole-struct assignment — see the var block above.
 		measuredSupplyCache.value = 0
 		measuredSupplyCache.ok = false
-		measuredSupplyCache.err = "could not sum chain_accounts: " + err.Error()
+		measuredSupplyCache.err = "could not sum chain_accounts — see the [SUPPLY] lines in the node log"
 		measuredSupplyCache.fetched = time.Now()
 		return 0, false, measuredSupplyCache.err
 	}
@@ -171,7 +174,8 @@ func (cs *ChainState) SupplyReconciliation() map[string]interface{} {
 	if parts, err := cs.supplyBreakdown(); err == nil {
 		out["breakdown"] = parts
 	} else {
-		out["breakdown_error"] = err.Error()
+		fmt.Printf("[SUPPLY] breakdown failed: %v\n", err)
+		out["breakdown_error"] = "could not read the breakdown — see the [SUPPLY] lines in the node log"
 	}
 	return out
 }
