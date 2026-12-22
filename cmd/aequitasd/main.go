@@ -1252,17 +1252,19 @@ func main() {
 	// Ueberweisungen beansprucht, aber in keinem Block, bis der Aufraeumer
 	// sie nach 10 Minuten wieder oeffnet.
 	bc.VorladungFreigeben()
-	// SCALING_ARCHITECTURE.md Phase 6: same reasoning as the pool-account
-	// flush just above, for the deferred EVM-mirror sync (evm_mirror_flush.go)
-	// — a clean shutdown flushes any pending balanceOf/isHuman/activity slot
-	// writes rather than leaving them to the display-lag window.
-	chainState.FlushEVMMirrorNow()
-	// Same reasoning once more, for buffered EVM transaction receipts
-	// (receipt_flush.go). These matter for a different reason than the two
-	// above: getTransactionReceipt answers from in-memory maps that a restart
+	// Same reasoning as the pool-account flush above, for buffered EVM
+	// transaction receipts (receipt_flush.go). These matter for a different
+	// reason: getTransactionReceipt answers from in-memory maps that a restart
 	// clears, so an unflushed receipt is exactly the row a wallet would need
-	// after the restart and would not find.
+	// after the restart and would not find. Vor dem Spiegel darunter: Der ist
+	// nur Anzeige und kann bis zu seiner Frist warten; bricht ein harter Stopp
+	// das ab, sind die Belege schon geschrieben.
 	chainState.FlushTxReceiptsNow()
+	// SCALING_ARCHITECTURE.md Phase 6: the same for the deferred EVM-mirror
+	// sync (evm_mirror_flush.go) — a clean shutdown flushes any pending
+	// balanceOf/isHuman/activity slot writes rather than leaving them to the
+	// display-lag window.
+	chainState.FlushEVMMirrorNow()
 	fmt.Println("Node stopped.")
 }
 

@@ -541,23 +541,23 @@ type ChainState struct {
 	// transferBatchOnce.Do block.
 	parallelBatchSem chan struct{}
 
-	// evmMirrorQueueMaybeNonEmpty is a cheap, deliberately-imprecise signal
-	// for spiegelSchreiben: skip the evm_mirror_sync_queue DELETE round trip
-	// entirely when nothing is queued for retry (the overwhelming common
-	// case — that table only ever gets a row when an EVM mirror write
-	// actually FAILED). THROUGHPUT (2026-07-22): profiling
-	// TestSimulateMaxTPS_Ingestion showed syncBalanceLocked as >50% of
-	// per-transfer time even after batching its writes — this was the
-	// single largest remaining lever found.
+	// evmMirrorQueueLeer: wahr heisst, evm_mirror_sync_queue ist leer, und
+	// spiegelSchreiben spart sich das Loeschen dort (the overwhelming common
+	// case — that table only ever gets a row when an EVM mirror write actually
+	// FAILED). THROUGHPUT (2026-07-22): profiling TestSimulateMaxTPS_Ingestion
+	// showed syncBalanceLocked as >50% of per-transfer time even after batching
+	// its writes — this was the single largest remaining lever found.
 	//
-	// spiegelSchlangeEintragen setzt sie auf wahr, ebenso ein Durchgang von
-	// RetryEVMMirrorSyncQueue, der faellige Eintraege findet; findet er keine,
-	// auf falsch. Falsch heisst also nicht "Tabelle leer": Nach einem Neustart
-	// oder solange kein Eintrag faellig ist, bleibt ein Eintrag nach einer
-	// geglueckten Schreibung stehen. Ist er faellig, schreibt der naechste
-	// Durchgang die Adresse noch einmal und loescht ihn. This flag only gates a
-	// best-effort cleanup DELETE, never the actual balance ledger.
-	evmMirrorQueueMaybeNonEmpty atomic.Bool
+	// Wahr setzt sie nur spiegelSchlangeLeerPruefen, wenn die Tabelle wirklich
+	// leer ist (alle 5 min, wenn kein Eintrag faellig ist); falsch setzt sie
+	// jeder neue Eintrag. Nach einem Neustart ist sie falsch, bis der erste
+	// Durchgang nachgesehen hat. This flag only gates a best-effort cleanup
+	// DELETE, never the actual balance ledger.
+	evmMirrorQueueLeer atomic.Bool
+	// kontenErsetzt zaehlt, wie oft replaceInMemoryFromSnapshotLocked alle
+	// Konten ausgetauscht hat. Es steigt unter cs.mu.Lock; flushEVMMirrorChunk
+	// erkennt daran, ob seine Werte noch von den geltenden Konten stammen.
+	kontenErsetzt atomic.Uint64
 
 	// evmMirrorDirty/evmMirrorDirtyMu/evmMirrorFlushOnce back syncBalanceLocked's
 	// deferred write (see evm_mirror_flush.go / SCALING_ARCHITECTURE.md
