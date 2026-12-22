@@ -117,6 +117,11 @@ func healthTestAufbau(t *testing.T) (*ChainState, *APIServer) {
 	t.Helper()
 	cs := newConcurrentTransferTestState(t)
 	cs.stopEVMMirrorFlushWorkerForTest()
+	// Reste anderer Tests machten den Bericht schon ohne Lesefehler zu "warn".
+	if _, err := cs.db.Exec(`DELETE FROM registration_recovery; DELETE FROM evm_mirror_sync_queue; DELETE FROM proof_server_sync_queue`); err != nil {
+		t.Fatal(err)
+	}
+	poolLesenInFolge.Store(0)
 	messungVergessen()
 	t.Cleanup(messungVergessen)
 	a := &APIServer{state: cs, blockchain: nachspielDAG(cs)}
@@ -287,6 +292,23 @@ func TestMeasuredTotalAEQ_LangsameSummeWirdTrotzdemFertig_RealDB(t *testing.T) {
 	}
 }
 
+// Bekommt die Messung keine Verbindung, endet sie nach supplyMessFrist, auch wenn
+// der Fragende laenger wartet. Gemerkt wird das nicht: Sonst bestimmte ein kurz
+// voller Pool noch eine Minute lang die Antwort fuer alle.
+func TestMeasuredTotalAEQ_AblaufDerMessfristWirdNichtGemerkt_RealDB(t *testing.T) {
+	cs, _ := healthTestAufbau(t)
+	freigeben := vollerPool(t, cs)
+	fertigInnerhalb(t, "Messung bei vollem Pool", supplyMessFrist+time.Second, func() {
+		if _, ok, grund := cs.MeasuredTotalAEQ(context.Background()); ok || grund != supplyNichtMessbar {
+			t.Errorf("ohne Verbindung: messbar=%v, Grund %q", ok, grund)
+		}
+	})
+	freigeben()
+	if _, ok, grund := cs.MeasuredTotalAEQ(context.Background()); !ok {
+		t.Errorf("Pool wieder frei, aber nicht messbar: %s", grund)
+	}
+}
+
 // Missbrauch: Wer auf die Messung eines anderen wartet und auflegt, gibt sofort
 // auf. Viele abgebrochene Anfragen starten zusammen hoechstens eine Messung.
 func TestMeasuredTotalAEQ_WartenAufAndereEndetMitDerAnfrage_RealDB(t *testing.T) {
@@ -366,8 +388,14 @@ func TestHealthCombined_AufteilungHaeltDieFristEin_RealDB(t *testing.T) {
 		t.Fatal(grund)
 	}
 	vollerPool(t, cs)
+	lesefehlerVergessen()
+	t.Cleanup(lesefehlerVergessen)
 	fertigInnerhalb(t, "Aufteilung bei vollem Pool", healthLeseFrist+time.Second, func() {
-		b, _ := healthAbfragen(t, a, context.Background())
+		var b healthBericht
+		log := logVon(t, func() { b, _ = healthAbfragen(t, a, context.Background()) })
+		if !strings.Contains(log, "[SUPPLY] breakdown failed") {
+			t.Errorf("der Fehler der Aufteilung steht nicht im Log: %q", log)
+		}
 		if g := b.Chain.Geldmenge; g["measured"] == nil || g["breakdown"] != nil || g["breakdown_error"] == nil || !b.fehlt("supply_reconciliation") {
 			t.Errorf("Geldmenge: %v, %v", g, b.Chain.Notes)
 		}
@@ -407,8 +435,8 @@ func TestHealthCombined_EinzelneMarkeNichtLesbar_RealDB(t *testing.T) {
 // Der Gesamtstatus sagt, wenn eine Angabe fehlt (N3 der Pruefung von #833).
 func TestHealthCombined_FehlendeAngabeIstNichtGesund_RealDB(t *testing.T) {
 	cs, a := healthTestAufbau(t)
-	if b, _ := healthAbfragen(t, a, context.Background()); b.fehlt("vorbehalte") || b.fehlt("supply_reconciliation") || b.fehlt("distribution") {
-		t.Fatalf("alles lesbar: %v", b.Chain.Notes)
+	if b, _ := healthAbfragen(t, a, context.Background()); b.Chain.Status != "healthy" {
+		t.Fatalf("alles lesbar: Status %q, Hinweise %q", b.Chain.Status, b.Chain.Notes)
 	}
 	for tabelle, feld := range map[string]string{"vorbehalte_offen": "vorbehalte", "liquidity_pool": "supply_reconciliation", "chain_config": "distribution"} {
 		messungVergessen()
@@ -419,6 +447,13 @@ func TestHealthCombined_FehlendeAngabeIstNichtGesund_RealDB(t *testing.T) {
 			t.Errorf("ohne %s: Status %q, Hinweise %q", tabelle, b.Chain.Status, b.Chain.Notes)
 		}
 	}
+}
+
+// lesefehlerVergessen: Der naechste Lesefehler jeder Stelle steht wieder im Log.
+func lesefehlerVergessen() {
+	lesefehlerMu.Lock()
+	defer lesefehlerMu.Unlock()
+	clear(lesefehlerZuletzt)
 }
 
 // logVon: was fn auf die Standardausgabe schreibt.
@@ -444,13 +479,8 @@ func logVon(t *testing.T, fn func()) string {
 // Lesefehler hoechstens einmal je Minute da, und wer auflegt, hinterlaesst
 // nichts. Jede Stelle nennt aber ihren Fehler.
 func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
-	vergessen := func() {
-		lesefehlerMu.Lock()
-		defer lesefehlerMu.Unlock()
-		clear(lesefehlerZuletzt)
-	}
-	vergessen()
-	t.Cleanup(vergessen)
+	lesefehlerVergessen()
+	t.Cleanup(lesefehlerVergessen)
 	bg := context.Background()
 	aufgelegt, auflegen := context.WithCancel(bg)
 	auflegen()
@@ -480,7 +510,7 @@ func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
 	cs.db = db
 	messungVergessen()
 	t.Cleanup(messungVergessen)
-	vergessen()
+	lesefehlerVergessen()
 	log = logVon(t, func() { healthAbfragen(t, &APIServer{state: cs, blockchain: nachspielDAG(cs)}, bg) })
 	for _, stelle := range []string{"proof_server_sync_queue", "evm_mirror_sync_queue", "vorbehalte_offen", "chain_config", "health/combined: nullifiers", "health/combined: bio_hashes", "registration_recovery", "[SUPPLY] could not measure"} {
 		if n := strings.Count(log, stelle); n != 1 {
