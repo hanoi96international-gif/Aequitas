@@ -405,15 +405,16 @@ func TestHealthCombined_AufteilungHaeltDieFristEin_RealDB(t *testing.T) {
 	})
 }
 
-// Ist nur eine der drei Marken der Tagesrunde nicht lesbar, fehlt genau sie, und
-// der Bericht ist nicht gesund. Die Rundenmarke haelt dabei die Frist ein.
+// Ist nur eine der drei Marken der Tagesrunde nicht lesbar, fehlt genau sie (ohne
+// last_ubi_at auch die Runde, die daraus rechnet), und der Bericht ist nicht
+// gesund. Die Rundenmarke haelt dabei die Frist ein.
 func TestHealthCombined_EinzelneMarkeNichtLesbar_RealDB(t *testing.T) {
 	cs, a := healthTestAufbau(t)
 	if _, err := cs.db.Exec(`INSERT INTO chain_config (key, value) VALUES ('last_ubi_at','5'),('last_distribution_round_at','7'),('next_ubi_at','9')
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 		t.Fatal(err)
 	}
-	pruefe := func(wo, sicht, weg string) {
+	pruefe := func(wo, sicht string, weg ...string) {
 		t.Helper()
 		zurueck := sichtStatt(t, cs, "chain_config", sicht)
 		defer zurueck()
@@ -423,7 +424,7 @@ func TestHealthCombined_EinzelneMarkeNichtLesbar_RealDB(t *testing.T) {
 			t.Errorf("%s: %v, %v", wo, v, b.Chain.Notes)
 		}
 		for feld, wert := range map[string]any{"last_payout_at": 5.0, "last_round_at": 7.0, "next_attempt_at": 9.0} {
-			if feld == weg {
+			if slices.Contains(weg, feld) {
 				wert = nil
 			}
 			if v[feld] != wert && !(feld == "next_attempt_at" && strings.Contains(sicht, "pg_sleep")) {
@@ -431,8 +432,10 @@ func TestHealthCombined_EinzelneMarkeNichtLesbar_RealDB(t *testing.T) {
 			}
 		}
 	}
+	pruefe("last_ubi_at", `WHERE key <> 'last_ubi_at' OR 1/(length(key)-11) = 1`, "last_payout_at", "last_round_at")
+	pruefe("Rundenmarke", `WHERE key <> 'last_distribution_round_at' OR 1/(length(key)-26) = 1`, "last_round_at")
 	pruefe("next_ubi_at", `WHERE key <> 'next_ubi_at' OR 1/(length(key)-11) = 1`, "next_attempt_at")
-	pruefe("Rundenmarke", `WHERE key <> 'last_distribution_round_at' OR pg_sleep(4.5) IS NOT NULL`, "last_round_at")
+	pruefe("Rundenmarke haengt", `WHERE key <> 'last_distribution_round_at' OR pg_sleep(4.5) IS NOT NULL`, "last_round_at")
 }
 
 // Der Gesamtstatus sagt, wenn eine Angabe fehlt (N3 der Pruefung von #833).
