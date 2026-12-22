@@ -1,6 +1,6 @@
 # Anleitung für den Betreiber: Schritt für Schritt
 
-Stand 23.12.2026. Hier steht zu jedem Punkt, den nur du erledigen kannst, **wie** es geht.
+Stand 22.12.2026. Hier steht zu jedem Punkt, den nur du erledigen kannst, **wie** es geht.
 **Ob** ein Punkt offen ist, steht nur in `docs/OFFEN.md`, Abschnitt 4, unter derselben Nummer.
 Ist ein Punkt erledigt, fliegt sein Abschnitt hier raus.
 
