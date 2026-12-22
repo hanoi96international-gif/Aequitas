@@ -541,23 +541,21 @@ type ChainState struct {
 	// transferBatchOnce.Do block.
 	parallelBatchSem chan struct{}
 
-	// evmMirrorQueueMaybeNonEmpty is a cheap, deliberately-imprecise (never
-	// falsely "empty", may lag "non-empty" true a little) signal for
-	// spiegelSchreiben: skip the evm_mirror_sync_queue DELETE round trip
+	// evmMirrorQueueMaybeNonEmpty is a cheap, deliberately-imprecise signal
+	// for spiegelSchreiben: skip the evm_mirror_sync_queue DELETE round trip
 	// entirely when nothing is queued for retry (the overwhelming common
 	// case — that table only ever gets a row when an EVM mirror write
-	// actually FAILED). spiegelSchlangeEintragen sets this true;
-	// RetryEVMMirrorSyncQueue's own periodic pass sets it false once it
-	// observes the table is empty. THROUGHPUT (2026-07-22): profiling
+	// actually FAILED). THROUGHPUT (2026-07-22): profiling
 	// TestSimulateMaxTPS_Ingestion showed syncBalanceLocked as >50% of
 	// per-transfer time even after batching its writes — this was the
-	// single largest remaining lever found. Zero value (false) is safe on
-	// a fresh node (queue genuinely empty); on restart with pre-existing
-	// queued entries from before the crash, those are still found and
-	// cleared by RetryEVMMirrorSyncQueue's own unconditional table query
-	// regardless of this flag — it just means that their rows are not
-	// deleted after a successful write until a fresh failure sets this
-	// true. No correctness impact either way: this flag only gates a
+	// single largest remaining lever found.
+	//
+	// spiegelSchlangeEintragen setzt sie auf wahr, ebenso ein Durchgang von
+	// RetryEVMMirrorSyncQueue, der faellige Eintraege findet; findet er keine,
+	// auf falsch. Falsch heisst also nicht "Tabelle leer": Nach einem Neustart
+	// oder solange kein Eintrag faellig ist, bleibt ein Eintrag nach einer
+	// geglueckten Schreibung stehen. Ist er faellig, schreibt der naechste
+	// Durchgang die Adresse noch einmal und loescht ihn. This flag only gates a
 	// best-effort cleanup DELETE, never the actual balance ledger.
 	evmMirrorQueueMaybeNonEmpty atomic.Bool
 

@@ -195,6 +195,96 @@ func TestSpiegelFlush_AbgewieseneSchreibungInDieWarteschlange_RealDB(t *testing.
 	}
 }
 
+// spiegelDurchgang: ein Durchgang der Warteschlange und der Flush danach.
+func spiegelDurchgang(cs *ChainState) {
+	RetryEVMMirrorSyncQueue(cs)
+	cs.flushEVMMirrorDirty()
+}
+
+// Nach einem Neustart ist evmMirrorQueueMaybeNonEmpty falsch, die Tabelle aber
+// nicht leer. Der Durchgang, der den Eintrag faellig findet, schreibt die
+// Adresse und loescht ihn; sonst schriebe jeder Durchgang sie wieder, fuer
+// immer.
+func TestSpiegelWarteschlange_NachNeustartGeleert_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.stopEVMMirrorFlushWorkerForTest()
+	spiegelTestLeeren(t, cs, spiegelTestVertrag)
+	addr := spiegelAdressen(cs, 0x7a00, 1)[0]
+	if err := cs.spiegelSchlangeEintragen(t.Context(), addr, spiegelTestVertrag, "Test"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Noch nicht faellig: Der Durchgang fasst den Eintrag nicht an.
+	spiegelDurchgang(cs)
+	if cs.evmMirrorQueueMaybeNonEmpty.Load() {
+		t.Fatal("Vorbedingung: die Marke ist noch wahr, obwohl kein Eintrag faellig war")
+	}
+	if n := spiegelZeilen(t, cs, "evm_mirror_sync_queue", "contract_addr", spiegelTestVertrag); n != 1 {
+		t.Fatalf("%d Eintraege vor der Faelligkeit, erwartet 1", n)
+	}
+
+	if _, err := cs.db.Exec(`UPDATE evm_mirror_sync_queue SET next_retry_at = 0 WHERE contract_addr = $1`, spiegelTestVertrag); err != nil {
+		t.Fatal(err)
+	}
+	spiegelDurchgang(cs)
+	if got, want := readBalanceOfSlotFromDB(t, cs, spiegelTestVertrag, addr), common.BigToHash(aeqToWei(1)).Hex(); got != want {
+		t.Errorf("%q im Spiegel, erwartet %q", got, want)
+	}
+	if n := spiegelZeilen(t, cs, "evm_mirror_sync_queue", "contract_addr", spiegelTestVertrag); n != 0 {
+		t.Errorf("%d Eintraege nach der geglueckten Schreibung, erwartet keinen", n)
+	}
+}
+
+// MISSBRAUCH (Verdraengung): Ein Durchgang nimmt hoechstens 200 Eintraege, und
+// eine kalte Adresse bleibt in der Warteschlange. 200 aeltere kalte Eintraege
+// halten einen anderen hoechstens einen Durchgang lang auf, nicht fuer immer,
+// und gar nicht, wenn er schon laenger faellig ist als sie.
+func TestSpiegelWarteschlange_KalteVerdraengenNicht_RealDB(t *testing.T) {
+	const kalte = 200
+	for _, fall := range []struct {
+		name         string
+		faelligSeit  int64 // die kalten: 2
+		durchgaenge  int
+		schreibtErst bool
+	}{
+		{"spaeter faellig als die kalten", 3, 2, false},
+		{"laenger faellig als die kalten", 1, 1, true},
+	} {
+		t.Run(fall.name, func(t *testing.T) {
+			cs := newConcurrentTransferTestState(t)
+			cs.stopEVMMirrorFlushWorkerForTest()
+			spiegelTestLeeren(t, cs, spiegelTestVertrag)
+			for _, q := range []string{
+				`DELETE FROM evm_mirror_sync_queue`,
+				`INSERT INTO evm_mirror_sync_queue (address, contract_addr, next_retry_at, created_at)
+SELECT '0x' || lpad(to_hex(x'7900'::int + i), 40, '0'), '` + spiegelTestVertrag + `', 2, NOW() - INTERVAL '1 day' FROM generate_series(1, ` + fmt.Sprint(kalte) + `) AS i`,
+			} {
+				if _, err := cs.db.Exec(q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			warm := spiegelAdressen(cs, 0x7a10, 1)[0]
+			if _, err := cs.db.Exec(`INSERT INTO evm_mirror_sync_queue (address, contract_addr, next_retry_at) VALUES ($1, $2, $3)`, warm, spiegelTestVertrag, fall.faelligSeit); err != nil {
+				t.Fatal(err)
+			}
+
+			spiegelDurchgang(cs)
+			if got := readBalanceOfSlotFromDB(t, cs, spiegelTestVertrag, warm); (got != "") != fall.schreibtErst {
+				t.Fatalf("nach dem ersten Durchgang geschrieben: %t, erwartet %t", got != "", fall.schreibtErst)
+			}
+			for range fall.durchgaenge - 1 {
+				spiegelDurchgang(cs)
+			}
+			if got, want := readBalanceOfSlotFromDB(t, cs, spiegelTestVertrag, warm), common.BigToHash(aeqToWei(1)).Hex(); got != want {
+				t.Errorf("%q im Spiegel nach %d Durchgaengen, erwartet %q -- kalte Adressen verdraengen den Eintrag", got, fall.durchgaenge, want)
+			}
+			if n := spiegelZeilen(t, cs, "evm_mirror_sync_queue", "contract_addr", spiegelTestVertrag); n != kalte {
+				t.Errorf("%d Eintraege uebrig, erwartet die %d kalten", n, kalte)
+			}
+		})
+	}
+}
+
 // Ist die Datenbank weg (jede Verbindung scheitert sofort), fragt ein Takt sie
 // hoechstens zweimal: einmal fuer die Werte, einmal fuer die Warteschlange.
 // Alle Adressen aller Teile bleiben vorgemerkt.
