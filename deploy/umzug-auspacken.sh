@@ -59,9 +59,8 @@ case "$MODUS" in
     [ -s "$SCHL" ] || { echo "kein Umzugsschluessel (erst MODUS=schluessel)" >&2; exit 1; }
     age_da
     if [ "$MODUS" = ernst ]; then
-      if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx aequitas-node; then
-        echo "Hier laeuft schon ein Knoten -- Abbruch (nie zwei mit demselben Schluessel)" >&2; exit 1
-      fi
+      LAUFEND="$(docker ps -q)" || { echo "docker antwortet nicht -- Abbruch" >&2; exit 1; }
+      [ -z "$LAUFEND" ] || { echo "Hier laufen schon Container -- Abbruch (nie zwei Knoten mit demselben Schluessel)" >&2; exit 1; }
       [ -e /root/.umzug/ausgepackt ] && { echo "Hier wurde schon ein Umzug ausgepackt ($(cat /root/.umzug/ausgepackt)) -- Abbruch" >&2; exit 1; }
       ZIEL=/root/.umzug/eingang
     else
@@ -74,6 +73,7 @@ case "$MODUS" in
     # -i: zwei tar-Stroeme hintereinander (Manifest, dann die Pfade).
     age -d -i "$SCHL" | tar -C "$ZIEL" --numeric-owner -xif -
     M="$ZIEL/umzug-meta"
+    [ "$(cat "$ZIEL/umzug-ende/fertig" 2>/dev/null)" = "$(cat "$M/modus" 2>/dev/null)" ] || { echo "Endmarke fehlt -- das Packen ist gescheitert, nichts uebernommen" >&2; exit 1; }
     [ -s "$M/manifest" ] || { echo "Manifest fehlt -- Strom unvollstaendig" >&2; exit 1; }
     read -r SOLL_N SOLL_B < "$M/zaehlung"
     read -r IST_N IST_B < <(zaehlen "$ZIEL" "$M/manifest")
@@ -94,6 +94,20 @@ case "$MODUS" in
       exit 0
     fi
     [ "$(cat "$M/modus")" = ernst ] || { echo "Quelle war keine ernste Packung (Datenbank nicht konsistent) -- Abbruch" >&2; exit 1; }
+    # Zweiter Umzug nach einem Rueckweg: Hier liegt noch der Stand des ersten
+    # Versuchs. Der alte Server lief seither weiter, sein Stand gilt. Reste
+    # (etwa alte WAL-Dateien) duerfen sich nicht mit ihm mischen.
+    if [ -e /root/.umzug/zurueckgegeben ]; then
+      docker ps -aq | xargs -r docker rm >/dev/null
+      while read -r art rest; do
+        case "$art $rest" in
+          "volume "*) if docker volume inspect "$rest" >/dev/null 2>&1; then find "/var/lib/docker/volumes/$rest/_data" -mindepth 1 -delete; fi ;;
+          "pfad /root/"?*|"pfad /srv/"?*|"pfad /etc/"?*) rm -rf -- "$rest" ;;
+        esac
+      done < "$M/manifest"
+      rm -f /root/.umzug/zurueckgegeben
+      echo "Stand des ersten Versuchs entfernt." >&2
+    fi
     # Volumes anlegen, dann alles an seinen Ort.
     grep '^volume ' "$M/manifest" | cut -d' ' -f2 | while read -r v; do
       docker volume inspect "$v" >/dev/null 2>&1 || docker volume create "$v" >/dev/null
@@ -106,6 +120,8 @@ case "$MODUS" in
       | while read -r p; do [ -e "$ZIEL/$p" ] && printf '%s\n' "$p"; done > /root/.umzug/liste
     tar -C "$ZIEL" -cf - -T /root/.umzug/liste | tar -C / --numeric-owner --no-overwrite-dir -xpf -
     rm -f /root/.umzug/liste
+    V=/root/Aequitas/deploy/validator
+    if [ -e "$V/.env.umgezogen" ]; then mv "$V/.env.umgezogen" "$V/.env"; fi
     mkdir -p /root/.umzug/meta && cp -a "$M"/. /root/.umzug/meta/
     rm -rf "$ZIEL"
     cat /root/.umzug/meta/stand > /root/.umzug/ausgepackt
@@ -124,6 +140,7 @@ case "$MODUS" in
   aufraeumen)
     rm -f "$SCHL"
     rm -rf /root/.umzug/meta
+    rm -f /root/Aequitas/deploy/validator/.env.vor-umzug /root/Aequitas/deploy/validator/.env.zurueckgegeben
     docker images --format '{{.Repository}}:{{.Tag}}' | { grep '^umzug/' || true; } | while read -r i; do docker rmi "$i" >/dev/null; done
     echo "Umzugsschluessel, container.json und Marken umzug/* geloescht." >&2
     ;;

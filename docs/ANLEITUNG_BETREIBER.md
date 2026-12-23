@@ -558,11 +558,11 @@ von Hand starten,** bis ich es dir schreibe: Alter und neuer Server dürfen nie 
 1. Erledigt: Schlüssel gesichert, IP und Fingerabdruck des neuen Servers genannt. Hebe die Datei
    `schluessel-c1` aus [Lauf 51458688295](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51458688295)
    auf (sie verschwindet dort nach 3 Tagen) und prüfe, dass du den privaten age-Schlüssel noch hast.
-2. Bei allen DNS-Einträgen, die auf `188.172.229.121` zeigen, die **TTL** auf 300 stellen. Die IP noch
-   nicht ändern.
-3. Ich schicke dir nacheinander zwei Links zum Freigeben (siehe „So gibst du einen Lauf frei“):
-   „bereitstellen“ und „umziehen“. Ab „umziehen“ steht die Kette einige Minuten.
-4. Wenn ich „DNS jetzt“ schreibe: bei denselben Einträgen die IP auf `84.247.160.213` ändern.
+2. Erledigt: Die DNS-Einträge zeigen seit dem 23.12. auf `84.247.160.213`. App und Website gehen wieder,
+   sobald der neue Server läuft.
+3. Ich schicke dir **einen** Link zum Freigeben (siehe „So gibst du einen Lauf frei“). Der Lauf bereitet
+   den neuen Server vor, probt den Weg und zieht dann um. Dabei steht die Kette einige Minuten.
+4. Läuft der neue Server, schicke ich dir den Link zum Herunterfahren des alten („alt-aus“).
 5. Danach gibst du den Deploy und die Einrichtung der Sicherungen frei, auch mit Links von mir.
 6. In der App Kontostand und Verlauf ansehen.
 7. Zum Schluss, nach meinem OK: den alten Server beim Anbieter **neu installieren lassen**, damit die

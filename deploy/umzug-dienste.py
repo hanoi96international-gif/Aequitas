@@ -6,11 +6,14 @@ uebrigen Container (Proof-Server samt Datenbank, Coordinator, Vergleichsdienst,
 Caddy) hat auf dem alten Server je ein eigener Workflow angelegt; hier
 entstehen sie aus docker inspect des alten Servers (container.json, kam
 verschluesselt mit): gleiches Image (umzug/<name>:stand, unter dem Namen, den
-es auf dem alten Server hatte), gleiche Umgebung,
-Volumes, Pfade, Ports, Grenzen und Neustart-Regel.
+es auf dem alten Server hatte; hatte es dort nur einen Digest, bleibt es als
+bestand/<name>:umzug), gleiche Umgebung, Volumes, Pfade, Ports, Grenzen und
+Neustart-Regel.
 
-Fail-closed: Steht in container.json eine Einstellung, die dieses Skript nicht
-nachbaut, bricht es ab, bevor es einen Container anfasst. Umgebungswerte
+Fail-closed: Ist in container.json eine der unten genannten Einstellungen
+(FREMD, FREMD_CONFIG und die Pruefungen in argumente) gesetzt, die dieses
+Skript nicht nachbaut, bricht es ab, bevor es einen Container anfasst. Eine
+Einstellung, die dort nicht steht, faellt nicht auf. Umgebungswerte
 stehen nie auf der Befehlszeile und nie im Log, nur die Namen der Variablen,
 in denen die alte IP durch die neue ersetzt wurde.
 
@@ -33,7 +36,11 @@ REGELN = {"no", "always", "unless-stopped", "on-failure"}
 # HostConfig-Felder, die eine Wirkung haetten, hier aber nicht nachgebaut werden.
 FREMD = ("Privileged", "CapAdd", "Devices", "DeviceRequests", "DeviceCgroupRules", "ExtraHosts", "GroupAdd", "Links",
          "VolumesFrom", "Dns", "DnsOptions", "DnsSearch", "Ulimits", "Sysctls", "PidMode", "UTSMode", "UsernsMode",
-         "CgroupParent", "CpusetCpus", "CpusetMems", "CpuPeriod", "CpuQuota", "CpuShares", "OomScoreAdj", "MemoryReservation", "PublishAllPorts", "AutoRemove")
+         "CgroupParent", "CpusetCpus", "CpusetMems", "CpuPeriod", "CpuQuota", "CpuShares", "OomScoreAdj", "OomKillDisable", "MemoryReservation", "KernelMemory",
+         "CpuRealtimePeriod", "CpuRealtimeRuntime", "BlkioWeight", "BlkioDeviceReadBps", "BlkioDeviceWriteBps", "BlkioDeviceReadIOps",
+         "BlkioDeviceWriteIOps", "StorageOpt", "VolumeDriver", "Isolation", "Annotations", "PublishAllPorts", "AutoRemove")
+# Dasselbe unter Config.
+FREMD_CONFIG = ("Domainname", "StopTimeout", "Tty", "OpenStdin", "MacAddress")
 
 
 class Halt(Exception):
@@ -47,7 +54,13 @@ def ip_ersetzen(text, alt, neu):
 def argumente(c, regel, image, alt_ip, neu_ip):
     """(docker-run-Argumente ohne Umgebung, Umgebungszeilen, Namen mit neuer IP)"""
     name, cfg, host = c["Name"].lstrip("/"), c["Config"], c["HostConfig"]
-    fremd = [k for k in FREMD if host.get(k)]
+    fremd = [k for k in FREMD if host.get(k)] + [k for k in FREMD_CONFIG if cfg.get(k)]
+    if host.get("Runtime") not in (None, "", "runc"):
+        fremd.append("Runtime")
+    if (host.get("RestartPolicy") or {}).get("MaximumRetryCount"):
+        fremd.append("Hoechstzahl der Neustarts")
+    if (cfg.get("StopSignal") or None) != (image.get("StopSignal") or None):
+        fremd.append("StopSignal")
     if host.get("IpcMode") not in (None, "", "private", "shareable"):
         fremd.append("IpcMode")
     netze = list((c.get("NetworkSettings") or {}).get("Networks") or {})
@@ -140,7 +153,7 @@ def planen(alle, regeln, alt_ip, neu_ip):
         image = json.loads(docker("image", "inspect", f"umzug/{n}:stand"))[0]["Config"]
         ref = alle[n]["Config"]["Image"]
         if not REF.match(ref):  # nur ein Digest: dafuer gibt es keine Marke
-            ref = f"umzug/{n}:stand"
+            ref = f"bestand/{n}:umzug"  # umzug/* loescht spaeter das Aufraeumen
         plan.append((n, ref, *argumente(alle[n], regeln[n], image, alt_ip, neu_ip)))
     return plan
 
@@ -174,8 +187,7 @@ def main():
     plan = planen(alle, regeln, alt_ip, neu_ip)
     da = set(docker("ps", "-a", "--format", "{{.Names}}").split())
     for n, ref, a, befehl, umgebung, geaendert in plan:
-        if ref != f"umzug/{n}:stand":
-            docker("tag", f"umzug/{n}:stand", ref)
+        docker("tag", f"umzug/{n}:stand", ref)
         if n in da:  # zweiter Versuch: sauber anhalten, dann neu
             docker("stop", "-t", "60", n)
             docker("rm", n)

@@ -5,8 +5,13 @@
 #
 #   MODUS=bereit   VOR dem Anhalten des alten: ist hier alles da? Aendert
 #                  nichts. Umgebung: ABBILDER (Ausgabe von umzug-abbilder.sh
-#                  MODUS=liste, jetzt gelesen), COMMIT.
-#   MODUS=starten  Umgebung: ALT_IP, NEU_IP.
+#                  MODUS=liste, jetzt gelesen), COMMIT, PLATZ_GB.
+#   MODUS=starten  Umgebung: ALT_IP, NEU_IP. Wiederholbar: Laeuft der Knoten
+#                  hier schon mit demselben Image, bleibt er unberuehrt, nur
+#                  die uebrigen Dienste werden neu angelegt und alles geprueft.
+#   MODUS=anhalten  Rueckweg, ERSTER Schritt (bevor der alte Server startet):
+#                  alles anhalten und das Ausgepackte ungueltig machen, damit
+#                  ein spaeteres starten hier nichts mehr startet.
 #
 # Warum nicht deploy-c1.yml: Seine Waechter fragen den laufenden Knoten nach
 # Genesis und Stichtagen. Nach dem Anhalten laeuft keiner, jeder Waechter
@@ -23,7 +28,7 @@ WURZEL="${AEQUITAS_WURZEL:-/root/Aequitas}"
 U="${UMZUG_VERZEICHNIS:-/root/.umzug}"
 VAL="$WURZEL/deploy/validator"
 halt() { echo "ABBRUCH: $*" >&2; exit 1; }
-[ -d "$WURZEL/.git" ] || halt "$WURZEL fehlt (erst phase vorbereiten)"
+[ "${MODUS:-}" = anhalten ] || [ -d "$WURZEL/.git" ] || halt "$WURZEL fehlt (erst phase vorbereiten)"
 commit_da() {  # voller Commit zu $1, nur wenn er auf main liegt
   [[ "$1" =~ ^[0-9a-f]{7,40}$ ]] || return 1
   git -C "$WURZEL" fetch -q origin main </dev/null || return 1
@@ -39,7 +44,10 @@ case "${MODUS:-}" in
     docker compose version >/dev/null || halt "docker compose fehlt (erst phase vorbereiten)"
     command -v python3 >/dev/null || halt "python3 fehlt"
     [ -e "$U/ausgepackt" ] && halt "hier wurde schon ein Umzug ausgepackt"
-    [ -z "$(docker ps -q)" ] || halt "hier laufen schon Container"
+    L="$(docker ps -q)" || halt "docker antwortet nicht"
+    [ -z "$L" ] || halt "hier laufen schon Container"
+    # Fremde Reste nur nach einem Rueckweg: umzug-auspacken.sh raeumt sie dann weg.
+    [ -e "$U/zurueckgegeben" ] || [ -z "$(docker ps -aq)$(docker volume ls -q)" ] || halt "hier liegen schon Container oder Volumes"
     [ -n "${ABBILDER:-}" ] || halt "keine Liste der laufenden Images"
     [ -s "$U/abbilder" ] || halt "Images fehlen (erst phase abbilder)"
     [ "$(cat "$U/abbilder")" = "$ABBILDER" ] || halt "die Images hier sind nicht die, die auf dem alten Server laufen (phase abbilder wiederholen)"
@@ -59,37 +67,43 @@ case "${MODUS:-}" in
   starten)
     [[ "${ALT_IP:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ && "${NEU_IP:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ && "$ALT_IP" != "$NEU_IP" ]] || halt "ALT_IP/NEU_IP"
     [ -s "$U/ausgepackt" ] || halt "hier ist noch nichts ausgepackt (erst phase umziehen)"
-    laeuft aequitas-node && halt "der Knoten laeuft hier schon"
     read -r COMMIT HOEHE ADRESSE < "$U/alt-stand" || halt "$U/alt-stand fehlt"
     [[ "$HOEHE" =~ ^[1-9][0-9]*$ && "$ADRESSE" =~ ^0x[0-9a-f]{40}$ ]] || halt "$U/alt-stand unlesbar"
     VOLL="$(commit_da "$COMMIT")" || halt "Commit $COMMIT liegt nicht auf main"
-    git -C "$WURZEL" checkout -q -f main && git -C "$WURZEL" reset -q --hard "$VOLL"
-    echo "Stand: ${VOLL:0:7} (wie auf dem alten Server)"
-
-    cd "$VAL"
-    [ -s .env ] || halt "$VAL/.env fehlt -- nicht mitgekommen"
-    grep -qx 'ANNAHME_ROLLE=annehmend' .env || halt "ANNAHME_ROLLE=annehmend fehlt in .env"
-    # Eigene Adresse (SELF_URL u. a.): alte IP gegen neue, nur als ganze Adresse.
-    [ -e .env.vor-umzug ] || cp -p .env .env.vor-umzug
+    # Die alte IP, nur als ganze Adresse (nicht als Teil einer laengeren Zahl).
     M="(^|[^0-9.])${ALT_IP//./\\.}([^0-9]|\$)"
-    echo "neue IP in .env: $(grep -E "$M" .env | cut -d= -f1 | tr '\n' ' ')"
-    sed -E -i ":a;s/$M/\\1$NEU_IP\\2/;ta" .env
-    grep -qE "$M" .env && halt "alte IP steht noch in .env"
-    # Speichergrenze des Knotens: hoechstens 60 % dieses Servers. Der alte hatte
-    # mehr Speicher; mit seiner Grenze koennte das System den Knoten beenden.
-    MIB="$(awk '/^MemTotal/{print int($2/1024*6/10)}' "${MEMINFO:-/proc/meminfo}")"
-    G="$(sed -nE 's/^GOMEMLIMIT=([0-9]+)GiB$/\1/p' .env | tail -1)"
-    if [ -n "$G" ] && [ "$((G * 1024))" -gt "$MIB" ]; then
-      sed -E -i "s/^GOMEMLIMIT=.*/GOMEMLIMIT=${MIB}MiB/" .env
-      echo "GOMEMLIMIT: ${G}GiB -> ${MIB}MiB (60 % des Speichers hier)"
-    fi
-    chmod 600 .env
+    if laeuft aequitas-node; then
+      [ "$(docker inspect aequitas-node --format '{{.Image}}')" = "$(docker image inspect umzug/aequitas-node:stand --format '{{.Id}}')" ] || halt "hier laeuft schon ein Knoten mit anderem Stand"
+      echo "Der Knoten laeuft hier schon und bleibt unberuehrt."
+    else
+      git -C "$WURZEL" checkout -q -f main && git -C "$WURZEL" reset -q --hard "$VOLL"
+      echo "Stand: ${VOLL:0:7} (wie auf dem alten Server)"
 
-    bash "$WURZEL/deploy/quanten-c1-messverzeichnis.sh" </dev/null
-    docker tag umzug/aequitas-node:stand aequitas-node:local
-    docker tag umzug/aequitas-postgres:stand postgres:16-alpine
-    docker compose config -q </dev/null
-    docker compose up -d --no-build --pull never node </dev/null
+      cd "$VAL"
+      [ -s .env ] || halt "$VAL/.env fehlt -- nicht mitgekommen"
+      grep -qx 'ANNAHME_ROLLE=annehmend' .env || halt "ANNAHME_ROLLE=annehmend fehlt in .env"
+      # Eigene Adresse (SELF_URL u. a.): alte IP gegen neue.
+      if grep -qE "$M" .env; then cp .env .env.vor-umzug; chmod 600 .env.vor-umzug; fi
+      # -s: eine Zeile ohne "=" (Kommentar) erscheint nicht im Log.
+      echo "neue IP in .env: $(grep -E "$M" .env | cut -s -d= -f1 | tr '\n' ' ')"
+      sed -E -i ":a;s/$M/\\1$NEU_IP\\2/;ta" .env
+      grep -qE "$M" .env && halt "alte IP steht noch in .env"
+      # Speichergrenze des Knotens: hoechstens 60 % dieses Servers. Der alte hatte
+      # mehr Speicher; mit seiner Grenze koennte das System den Knoten beenden.
+      MIB="$(awk '/^MemTotal/{print int($2/1024*6/10)}' "${MEMINFO:-/proc/meminfo}")"
+      G="$(sed -nE 's/^GOMEMLIMIT=([0-9]+)GiB$/\1/p' .env | tail -1)"
+      if [ -n "$G" ] && [ "$((G * 1024))" -gt "$MIB" ]; then
+        sed -E -i "s/^GOMEMLIMIT=.*/GOMEMLIMIT=${MIB}MiB/" .env
+        echo "GOMEMLIMIT: ${G}GiB -> ${MIB}MiB (60 % des Speichers hier)"
+      fi
+      chmod 600 .env
+
+      bash "$WURZEL/deploy/quanten-c1-messverzeichnis.sh" </dev/null
+      docker tag umzug/aequitas-node:stand aequitas-node:local
+      docker tag umzug/aequitas-postgres:stand postgres:16-alpine
+      docker compose config -q </dev/null
+      docker compose up -d --no-build --pull never node </dev/null
+    fi
 
     # Der alte Knoten erzeugte nach dem Lesen von HOEHE noch einige Bloecke.
     # Darum muss die Hoehe hier selbst steigen, nicht nur ueber HOEHE liegen.
@@ -109,6 +123,16 @@ case "${MODUS:-}" in
     [ -n "$G" ] && [ "${VOLL:0:${#G}}" = "$G" ] || halt "der Knoten meldet einen anderen Stand"
     echo "Knoten laeuft: Hoehe $HOEHE -> $H und steigt, Adresse und Stand wie vorher"
 
+    # Dieselbe IP in den Dateien, aus denen spaetere Workflows die Dienste neu
+    # anlegen. Im Log stehen nur die Namen der Dateien.
+    for f in /root/*.env /root/.*.env /root/caddy/Caddyfile; do
+      if [ -f "$f" ] && grep -qE "$M" "$f"; then
+        sed -E -i ":a;s/$M/\\1$NEU_IP\\2/;ta" "$f"; echo "neue IP in $f"
+      fi
+    done
+    REST="$(grep -rlE "$M" /root/*.env /root/.*.env /root/caddy /root/wachhund /etc/aequitas-sicherung 2>/dev/null | tr '\n' ' ' || true)"
+    [ -z "$REST" ] || echo "alte IP steht noch in: $REST"
+
     python3 "$U/dienste.py" "$U/meta/container.json" "$U/meta/gestoppt" "$ALT_IP" "$NEU_IP"
 
     # Alle Wege durch Caddy pruefen, noch ohne DNS (--resolve auf diesen Server).
@@ -124,8 +148,22 @@ case "${MODUS:-}" in
       [ "$c" = 200 ] || fehlt=1
     done
     docker ps --format '  {{.Names}}  {{.Status}}'
-    [ "$fehlt" = 0 ] || halt "die Kette laeuft, aber nicht jeder Dienst antwortet (siehe oben) -- DNS noch nicht umstellen"
-    echo "Alles laeuft auf dem neuen Server. Jetzt DNS umstellen."
+    [ "$fehlt" = 0 ] || halt "die Kette laeuft, aber nicht jeder Dienst antwortet (siehe oben; phase starten wiederholen)"
+    echo "Alles laeuft auf dem neuen Server."
     ;;
-  *) halt "MODUS: bereit|starten" ;;
+
+  anhalten)
+    A="$(docker ps -a --format '{{.Names}}')" || halt "docker antwortet nicht"
+    for c in $A; do docker update --restart=no "$c" >/dev/null || true; done
+    for c in $(docker ps --format '{{.Names}}'); do docker stop -t 60 "$c" >/dev/null || true; done
+    L="$(docker ps -q)" || halt "docker antwortet nicht"
+    [ -z "$L" ] || halt "hier laufen noch Container -- den alten Server NICHT starten"
+    # Erst die Marke, dann ungueltig machen: danach verweigert starten.
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$U/zurueckgegeben"
+    rm -f "$U/ausgepackt"
+    if [ -e "$VAL/.env" ]; then mv "$VAL/.env" "$VAL/.env.zurueckgegeben"; fi
+    curl -fsS -m 3 http://127.0.0.1:8080/api/status >/dev/null 2>&1 && halt "der Knoten hier antwortet noch"
+    echo "Hier laeuft nichts mehr, und starten ist gesperrt."
+    ;;
+  *) halt "MODUS: bereit|starten|anhalten" ;;
 esac

@@ -18,7 +18,7 @@ server_leeren() {
   docker rm -f $KETTE $DIENSTE >/dev/null 2>&1 || true
   docker volume rm validator_pgdata validator_waldata utest_proof >/dev/null 2>&1 || true
   docker network rm aequitas-net >/dev/null 2>&1 || true
-  docker images --format '{{.Repository}}:{{.Tag}}' | { grep -E '^(umzug/|utest/|aequitas-node:)' || true; } | xargs -r docker rmi -f >/dev/null 2>&1 || true
+  docker images --format '{{.Repository}}:{{.Tag}}' | { grep -E '^(umzug/|bestand/|utest/|aequitas-node:)' || true; } | xargs -r docker rmi -f >/dev/null 2>&1 || true
   rm -rf /root/Aequitas /root/utest-caddy /root/proof-server.env /srv/aequitas-quanten
 }
 trap 'server_leeren; rm -rf /root/.umzug /root/umzug-probe "$T"' EXIT
@@ -90,13 +90,13 @@ N
 schritt "Alter Server"
 bilder
 git clone -q "$T/origin.git" /root/Aequitas
-printf 'ANNAHME_ROLLE=annehmend\nSELF_URL=http://%s:8080\nANDERE=1%s\nADRESSE=%s\nGOMEMLIMIT=8GiB\nGEHEIM=a b"c$d\n' "$ALT" "$ALT" "$ADR" > /root/Aequitas/deploy/validator/.env
+printf 'ANNAHME_ROLLE=annehmend\nSELF_URL=http://%s:8080\nANDERE=1%s\nADRESSE=%s\nGOMEMLIMIT=8GiB\nGEHEIM=a b"c$d\n# privater Kommentar %s\n' "$ALT" "$ALT" "$ADR" "$ALT" > /root/Aequitas/deploy/validator/.env
 (cd /root/Aequitas/deploy/validator && docker compose up -d --no-build --pull never node >/dev/null 2>&1) || fehl "alter Server startet nicht"
 docker volume create utest_proof >/dev/null
 WARTE='trap "exit 0" TERM; sleep 100000 & wait'
-docker run -d --name proof-postgres --restart always --network aequitas-net -v utest_proof:/daten "$BB" sh -c "echo wert > /daten/w; $WARTE" >/dev/null
+docker run -d --name proof-postgres --restart always --network aequitas-net -v utest_proof:/daten "$(docker image inspect "$BB" --format '{{.Id}}')" sh -c "echo wert > /daten/w; $WARTE" >/dev/null
 docker run -d --name proof-server --restart unless-stopped --network aequitas-net --log-opt max-size=10m --network-alias beweise --cpus 1.5 -e "KETTE=http://$ALT:8080/x" -e 'G=x y"z$q=1' "$BB" sh -c "$WARTE" >/dev/null
-mkdir -p /root/utest-caddy; echo routen > /root/utest-caddy/f; echo LISTE=1 > /root/proof-server.env
+mkdir -p /root/utest-caddy; echo routen > /root/utest-caddy/f; printf 'LISTE=1\nURL=http://%s:8080\n' "$ALT" > /root/proof-server.env; chmod 640 /root/proof-server.env
 docker run -d --name aequitas-caddy --restart unless-stopped --network aequitas-net -p 8443:443 -v /root/utest-caddy/f:/f:ro --memory 64m "$BB" sh -c "$WARTE" >/dev/null
 for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/api/status >/dev/null 2>&1 && break; sleep 1; done
 
@@ -111,21 +111,34 @@ grep -qa 'KETTE=' "$T/einst.age" && fehl "Einstellungen im Klartext"
 docker run -d --name proof-fremd --network aequitas-net --hostname eigen "$BB" sh -c "$WARTE" >/dev/null
 docker tag "$BB" umzug/proof-fremd:stand
 MODUS=einstellungen EMPF="$EMPF" bash deploy/umzug-abbilder.sh > "$T/einst2.age"; docker rm -f proof-fremd >/dev/null
+[[ "$(MODUS=messen EMPF="$EMPF" bash deploy/umzug-packen.sh 2>/dev/null)" =~ ^[1-9][0-9]*$ ]] || fehl "Messen"
+[ ! -e /root/.umzug/gestoppt ] && [ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "Messen aendert etwas"
 MODUS=probe EMPF="$EMPF" bash deploy/umzug-packen.sh 2>"$T/log1" | MODUS=probe bash deploy/umzug-auspacken.sh 2>"$T/log" || { cat "$T/log1"; fehl "Probe neben laufendem Knoten"; }
 
 schritt "Ernst: Sperre, Rueckweg, Wiederholung"
 STAND="$(curl -fsS http://127.0.0.1:8080/api/status | jq -r '"\(.git_commit) \(.height) \(.validator_address)"')"
 V=/root/Aequitas/deploy/validator
-MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/e.age" 2>"$T/log" || fehl "Packen"
+# tar scheitert mitten im Ernst: Der Strom ist lesbar und vollzaehlig, hat aber
+# keine Endmarke. Der neue Server uebernimmt nichts, der alte bleibt gesperrt.
+printf '#!/usr/bin/env bash\n%s "$@"; r=$?; case " $* " in *" -T "*) exit 2 ;; esac; exit $r\n' "$(command -v tar)" > "$T/bin/tar"; chmod +x "$T/bin/tar"
+schnell env MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/halb.age" 2>"$T/log" && fehl "Packen trotz tar-Fehler gelungen"
+rm "$T/bin/tar"
+MODUS=ernst bash deploy/umzug-auspacken.sh < "$T/halb.age" >"$T/log" 2>&1 && fehl "Strom ohne Endmarke uebernommen"
+grep -q 'Endmarke fehlt' "$T/log" || fehl "falsche Meldung (Endmarke)"
+[ ! -e /root/.umzug/ausgepackt ] || fehl "Strom ohne Endmarke als ausgepackt markiert"
+[ ! -e $V/.env ] && [ -s $V/.env.umgezogen ] && [ -z "$(docker ps -q)" ] || fehl "nach gescheitertem Packen nicht gesperrt"
+bash deploy/umzug-zurueck.sh >/dev/null || fehl "Rueckweg nach gescheitertem Packen"
+[ -s $V/.env ] || fehl "Sperre nicht aufgehoben"
+schnell env MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/e.age" 2>"$T/log" || fehl "Packen"
 [ ! -e $V/.env ] && [ -s $V/.env.umgezogen ] || fehl "alter Server nicht gesperrt"
 (cd $V && docker compose up -d --no-build --pull never node >/dev/null 2>&1) && fehl "Knoten liess sich trotz Sperre auf dem alten Server starten"
 cp /root/.umzug/gestoppt "$T/g"
-MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh >/dev/null 2>&1 && fehl "zweites Packen ohne laufende Container angenommen"
+schnell env MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh >/dev/null 2>&1 && fehl "zweites Packen ohne laufende Container angenommen"
 cmp -s /root/.umzug/gestoppt "$T/g" || fehl "Liste fuer den Rueckweg ueberschrieben"
 bash deploy/umzug-zurueck.sh >/dev/null || fehl "Rueckweg"
 [ -s $V/.env ] && [ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "Rueckweg: nicht wie vorher"
 [ "$(docker inspect proof-postgres --format '{{.HostConfig.RestartPolicy.Name}}')" = always ] || fehl "Rueckweg: Neustart-Regel"
-MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/e.age" 2>"$T/log" || fehl "Packen nach dem Rueckweg"
+schnell env MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/e.age" 2>"$T/log" || fehl "Packen nach dem Rueckweg"
 
 schritt "Neuer Server: bereit?"
 server_leeren
@@ -170,21 +183,28 @@ starten() { MODUS=starten ALT_IP=$ALT NEU_IP=$NEU schnell bash deploy/umzug-star
 starten && fehl "gestartet, ohne dass etwas ausgepackt ist"
 MODUS=ernst bash deploy/umzug-auspacken.sh < "$T/e.age" 2>"$T/log" || fehl "Auspacken"
 bereit "$LISTE" && fehl "bereit nach dem Auspacken"
-[ "$(cat /root/proof-server.env)" = LISTE=1 ] || fehl "proof-server.env nicht mitgezogen"
+rm /root/.umzug/ausgepackt; bereit "$LISTE" && fehl "bereit neben fremden Volumes"
+grep -q 'liegen schon Container oder Volumes' "$T/log" || fehl "falsche Meldung (Volumes)"
+echo x > /root/.umzug/ausgepackt
+[ "$(head -1 /root/proof-server.env)" = LISTE=1 ] || fehl "proof-server.env nicht mitgezogen"
 # Eine Einstellung, die umzug-dienste.py nicht nachbaut: kein Container entsteht.
 cp /root/.umzug/meta/container.json "$T/c.json"
-jq '(.[]|select(.Name=="/proof-server").HostConfig.CapAdd)=["NET_ADMIN"]' "$T/c.json" > /root/.umzug/meta/container.json
-python3 deploy/umzug-dienste.py /root/.umzug/meta/container.json /root/.umzug/meta/gestoppt $ALT $NEU >"$T/log" 2>&1 && fehl "CapAdd uebergangen"
-grep -q 'proof-server: nicht nachgebaute Einstellungen: CapAdd' "$T/log" || fehl "falsche Meldung"
+for x in 'HostConfig.CapAdd=["NET_ADMIN"]=CapAdd' 'HostConfig.Runtime="runsc"=Runtime' 'Config.StopSignal="SIGINT"=StopSignal' 'Config.Domainname="x"=Domainname' \
+         'HostConfig.RestartPolicy.MaximumRetryCount=3=Hoechstzahl der Neustarts'; do
+  jq "(.[]|select(.Name==\"/proof-server\").${x%%=*})=$(cut -d= -f2 <<<"$x")" "$T/c.json" > /root/.umzug/meta/container.json
+  python3 deploy/umzug-dienste.py /root/.umzug/meta/container.json /root/.umzug/meta/gestoppt $ALT $NEU >"$T/log" 2>&1 && fehl "uebergangen: $x"
+  grep -q "proof-server: nicht nachgebaute Einstellungen: ${x##*=}" "$T/log" || fehl "falsche Meldung: $x"
+done
 [ -z "$(docker ps -aq --filter name=proof- --filter name=caddy)" ] || fehl "trotz Abbruch Container angelegt"
 cp "$T/c.json" /root/.umzug/meta/container.json
 # Falsche Adresse und stehende Kette gelten nicht als gestartet.
 echo "${STAND% *} 0x00000000000000000000000000000000000000bb" > /root/.umzug/alt-stand
 starten && fehl "andere Signieradresse angenommen"
 grep -q 'andere Signieradresse' "$T/log" || fehl "falsche Meldung (Adresse)"
-starten && fehl "zweiter Knoten neben laufendem"
-grep -q 'laeuft hier schon' "$T/log" || fehl "falsche Meldung (laeuft schon)"
-docker stop -t 5 aequitas-node >/dev/null; echo "$STAND" > /root/.umzug/alt-stand
+docker rm -f aequitas-node >/dev/null; docker run -d --name aequitas-node "$BB" sh -c "$WARTE" >/dev/null
+starten && fehl "neben einem Knoten mit anderem Stand gestartet"
+grep -q 'Knoten mit anderem Stand' "$T/log" || fehl "falsche Meldung (anderer Stand)"
+docker rm -f aequitas-node >/dev/null; echo "$STAND" > /root/.umzug/alt-stand
 W="$(docker volume inspect validator_waldata --format '{{.Mountpoint}}')"; touch "$W/steht"
 starten && fehl "stehende Hoehe als gestartet gewertet"
 grep -q 'erzeugt keine Bloecke' "$T/log" || fehl "falsche Meldung (Hoehe)"
@@ -196,7 +216,9 @@ cp $V/.env.vor-umzug $V/.env; echo 'MemTotal:        8000000 kB' > "$T/mem"
 MEMINFO="$T/mem" starten || fehl "Starten"
 grep -qx 'GOMEMLIMIT=4687MiB' $V/.env || fehl "Speichergrenze: $(grep GOMEMLIMIT $V/.env)"
 grep -q 'Alles laeuft auf dem neuen Server' "$T/log" || fehl "keine Schlussmeldung"
-grep -qE 'a b"c|x y"z' "$T/log" && fehl "Umgebungswert im Log"
+grep -qE 'a b"c|x y"z|Kommentar' "$T/log" && fehl "Umgebungswert oder Kommentar im Log"
+[ "$(stat -c %a $V/.env.vor-umzug)" = 600 ] || fehl "Rechte von .env.vor-umzug"
+grep -qx "URL=http://$NEU:8080" /root/proof-server.env && [ "$(stat -c %a /root/proof-server.env)" = 640 ] || fehl "alte IP in proof-server.env oder Rechte veraendert"
 [ "$(docker ps --format '{{.Names}}' | sort | tr '\n' ' ')" = "aequitas-caddy aequitas-node aequitas-postgres proof-postgres proof-server " ] || fehl "nicht alle Dienste laufen"
 [ "$(docker inspect proof-postgres proof-server aequitas-node --format '{{.HostConfig.RestartPolicy.Name}}' | tr '\n' ' ')" = "always unless-stopped unless-stopped " ] || fehl "Neustart-Regeln"
 grep -qx "SELF_URL=http://$NEU:8080" $V/.env && grep -qx "ANDERE=1$ALT" $V/.env && grep -qxF 'GEHEIM=a b"c$d' $V/.env || fehl ".env: IP falsch ersetzt"
@@ -213,11 +235,32 @@ ID="$(docker inspect aequitas-node --format '{{.Id}}')"
 (cd $V && docker compose up -d --no-build --pull never node >/dev/null 2>&1) || fehl "compose kennt den Knoten nicht"
 [ "$(docker inspect aequitas-node --format '{{.Id}}')" = "$ID" ] || fehl "compose legte den Knoten neu an"
 
-schritt "Zweiter Versuch und Aufraeumen"
-docker stop -t 5 aequitas-node >/dev/null; starten || fehl "zweiter Versuch"
+schritt "Zweiter Versuch"
+docker rm -f aequitas-caddy >/dev/null
+starten || fehl "zweiter Versuch neben laufendem Knoten"
+[ "$(docker inspect aequitas-node --format '{{.Id}}')" = "$ID" ] || fehl "zweiter Versuch ersetzte den laufenden Knoten"
+docker ps --format '{{.Names}}' | grep -qx aequitas-caddy || fehl "zweiter Versuch: Caddy fehlt"
+docker stop -t 5 aequitas-node >/dev/null; starten || fehl "zweiter Versuch mit angehaltenem Knoten"
+
+schritt "Rueckgabe und noch ein Umzug"
+MODUS=anhalten bash deploy/umzug-starten.sh >"$T/log" 2>&1 || fehl "Anhalten"
+[ -z "$(docker ps -q)" ] || fehl "nach dem Anhalten laeuft noch etwas"
+[ -z "$(docker inspect $KETTE $DIENSTE --format '{{.HostConfig.RestartPolicy.Name}}' | grep -v '^no$')" ] || fehl "nach dem Anhalten startet noch etwas neu"
+starten && fehl "nach der Rueckgabe gestartet"
+grep -q 'nichts ausgepackt' "$T/log" || fehl "falsche Meldung (Rueckgabe)"
+[ ! -e $V/.env ] || fehl "nach der Rueckgabe liegt noch eine .env da"
+touch "$W/rest" /root/utest-caddy/f.neu
+bereit "$LISTE" || fehl "nach der Rueckgabe nicht wieder bereit"
+MODUS=ernst bash deploy/umzug-auspacken.sh < "$T/e.age" 2>"$T/log" || fehl "zweiter Umzug"
+[ ! -e "$W/rest" ] || fehl "Rest des ersten Versuchs im Volume"
+starten || fehl "Starten nach dem zweiten Umzug"
+[ "$(docker inspect proof-postgres aequitas-node --format '{{.HostConfig.RestartPolicy.Name}}' | tr '\n' ' ')" = "always unless-stopped " ] || fehl "Neustart-Regeln nach dem zweiten Umzug"
+
+schritt "Aufraeumen"
 MODUS=aufraeumen bash deploy/umzug-auspacken.sh 2>/dev/null || fehl "Aufraeumen"
 [ -e /root/.umzug/meta ] && fehl "container.json nach dem Aufraeumen noch da"
 docker images --format '{{.Repository}}' | grep -q '^umzug/' && fehl "Marken umzug/* noch da"
+[ "$(docker inspect proof-postgres --format '{{.Config.Image}}')" = bestand/proof-postgres:umzug ] && docker image inspect bestand/proof-postgres:umzug >/dev/null || fehl "Image des Dienstes hat nach dem Aufraeumen keinen Namen"
 [ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "Aufraeumen hielt Dienste an"
 [ -z "$PG_ALT" ] || docker tag "$PG_ALT" postgres:16-alpine
 echo "ok: ganzer Umzug geprobt (Images, Daten, Sperren, Starten, zweiter Versuch, Aufraeumen)"

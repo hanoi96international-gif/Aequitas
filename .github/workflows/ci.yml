@@ -62,6 +62,8 @@ jobs:
       # Der ganze Umzug: vom laufenden alten bis zum laufenden neuen Server.
       - run: sudo timeout 600 bash scripts/test_umzug_starten.sh
         timeout-minutes: 12
+      # Die Waechter im Workflow selbst (Bestaetigung, Zeit, alter Server still).
+      - run: python3 scripts/test_c1_umzug_workflow.py
       # Aufraeumen auf C1: nur Unbenutztes, Ruecknahme-Image und Daten bleiben.
       - run: sudo timeout 300 bash scripts/test_aufraeumen_c1.sh
         timeout-minutes: 7

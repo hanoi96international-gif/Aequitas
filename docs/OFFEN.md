@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 23:30 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 23:50 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -155,8 +155,9 @@ Was daraus folgt:
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
-  - **Umzug (E7):** der PR mit dem fehlenden Startschritt, Zweig `claude/busy-gauss-rifp91`. Danach
-    der Ziel-PR (neue IP überall).
+  - **Umzug (E7): #847** (fehlender Startschritt, alle Sperren), Zweig `claude/busy-gauss-rifp91`. Geprüft
+    (6488553639, Mergen: nein, B1 bis B7 und 12 Hinweise), alles behoben; es fehlen Nachprüfung, CI, Merge.
+    Danach `c1-umzug.yml` `komplett`, `alt-aus` und der Ziel-PR (neue IP überall).
   - **Kern #846, Nr. 171 und 173: ruht wegen des Umzugs**, geschlossen, Stand `61340adc` (in der
     Geschichte des Zweigs). Geprüft (6487918733, Mergen: nein), alles behoben. Vor der Nachprüfung
     noch ändern: Scheitert das Laden der unfertigen Blöcke, beendet dieser Stand den Start; die
@@ -171,7 +172,9 @@ Was daraus folgt:
 - **Fällig, vor allem anderen: E7, Umzug von C1 am 24.12.** (`docs/UMZUG_C1_2026-12-23.md`).
   > Betreiber, 23.12.2026, 23:00 UTC: „Den jetzigen c1 wird es morgen nicht mehr geben weil das Abo
   > abläuft !“, „84.247.160.213 ist der neue c1. Die jetzige ip komplett abschalten“, „Mach den
-  > perfekten umzug“
+  > perfekten umzug“; 23:20 bis 23:35 UTC: „Umzug soll erfolgen sobald alle Voraussetzungen erfüllt sind“,
+  > „Ist nicht schlimm wenn die Website ein wenig offline ist“, „Kannst du den alten Server nach dem umzug
+  > bitte stoppen das nix parallel läuft“
 
   Neuer Server bei Contabo, Host-Schlüssel `SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw`
   (vom Betreiber auf dem Server abgelesen). Inventar (51458024992) und die Sicherungen von Ledger
