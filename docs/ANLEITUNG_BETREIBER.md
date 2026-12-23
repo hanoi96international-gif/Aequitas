@@ -552,8 +552,10 @@ ihn weg.
 
 ### E7 – Umzug auf einen kleineren Server
 
-**Stand:** Der 23.12. ist nicht zu halten, weil der neue Server noch nicht bestellt ist. Es eilt
-technisch nicht, C1 läuft. Du zahlst nur länger für den größeren Server.
+**Stand 23.12., 23:00 UTC:** Die IP des neuen Servers hast du genannt (`84.247.160.213`). Es fehlen
+der **Fingerabdruck (Schritt 4)** und ein Tag (Schritt 1). Das Inventar des alten Servers wartet auf
+deine Freigabe: [Lauf 51458024992](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51458024992).
+Es eilt technisch nicht, C1 läuft. Du zahlst nur länger für den größeren Server.
 
 **Schritt 1, heute: einen Tag nennen.** Mindestens 4 Tage nach der Bestellung und nicht der Tag vor
 einem Feiertag. Am Umzugstag brauchst du etwa zwei Stunden am Stück.
@@ -725,15 +727,12 @@ Google prüft die Datenschutzseite.
 
 ### E28 – Deploy der letzten Kern-Änderungen freigeben
 
-Den ersten Lauf (#834) hast du am 23.12. freigegeben, er ist auf C1.
+Alles bis #844 hast du am 23.12. freigegeben, es ist auf C1.
 
-1. [Lauf 51432570846](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51432570846)
-   öffnen und freigeben (siehe „So gibst du einen Lauf frei“). Er wartet seit dem 23.12., 22:25 UTC.
+1. [Lauf 51449402930](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51449402930)
+   (oder einen neueren, [alle Läufe](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/deploy-c1.yml))
+   öffnen und freigeben (siehe „So gibst du einen Lauf frei“). Ein neuerer Lauf enthält alles davor.
 2. Warten, bis er grün ist (wenige Minuten). Der Knoten startet dabei kurz neu.
-3. Dahinter wartet der Lauf der nächsten Kern-Änderung
-   ([51449402930](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51449402930) oder ein neuerer,
-   [alle Läufe](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/deploy-c1.yml)).
-   Er prüft und fragt dich genauso. Ein neuerer Lauf enthält alles davor.
 
 **Sag mir** nichts, ich sehe das Ergebnis selbst. Ist er rot, schick mir den Link.
 
