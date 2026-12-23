@@ -83,8 +83,10 @@ for t, kurz in (("coordinator_keys", "C"), ("validator_keys", "V")):
         lage = "NICHT EINGETRAGEN"
     elif not betreiber:
         lage = "eingetragen, Betreiber-Wallet am Dienst nicht lesbar oder leer"
-    elif betreiber in wallets:
+    elif set(wallets) == {betreiber}:
         lage = "eingetragen unter der Betreiber-Wallet"
+    elif betreiber in wallets:
+        lage = "eingetragen unter der Betreiber-Wallet und unter einer ANDEREN Wallet"
     else:
         lage = "eingetragen unter einer ANDEREN Wallet"
     print(f"  {t}: heutiger Schluessel des Dienstes: {lage}")

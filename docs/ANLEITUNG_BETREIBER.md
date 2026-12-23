@@ -635,11 +635,14 @@ vorher schriftlich zustimmen.
 3. Person A versucht es auf Handy 2 mit einer neuen Wallet. **Erwartet:** abgewiesen. Handy 2 darf
    dafür noch keine Aequitas-Wallet haben. Entferne keine, die jemand benutzt.
 4. Person A versucht es noch einmal mit Brille oder anderem Licht. **Erwartet:** abgewiesen.
-5. Person B registriert sich auf Handy 2. **Erwartet:** klappt, `total_humans` steigt um 1.
+5. Entfernt auf Handy 2 die Test-Wallet aus Schritt 3. Person B legt dort **selbst** eine neue an und
+   zeigt die Wörter niemandem, sonst kommt Person A an das Konto von Person B. Dann registriert sich
+   Person B. **Erwartet:** klappt, `total_humans` steigt um 1.
 
 Geht ein Schritt anders aus, **sofort aufhören** und mir Uhrzeit und Schritt nennen. Keine
-Screenshots mit Gesichtern. Alle Schritte stehen in `docs/DOPPELREGISTRIERUNG_TEST.md`. Für den
-Schritt dort, in dem die App gelöscht wird, müssen die Wörter der Wallet vorher aufgeschrieben sein.
+Screenshots mit Gesichtern. Alle Schritte stehen in `docs/DOPPELREGISTRIERUNG_TEST.md`. Den Schritt
+dort, in dem die App gelöscht wird, **nie auf deinem eigentlichen Handy** machen: Die Wörter holen zwar
+das Konto zurück, nicht aber die Schlüssel von Quanten-Token.
 
 ### E3 – Täuschungsversuche mit deinem eigenen Gesicht
 

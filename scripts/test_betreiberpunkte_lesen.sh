@@ -137,6 +137,12 @@ kein_wert "$aus"
 grund; register "c $gut1 $fremd" "v $gut2 $fremd"; aus=$(lauf X=1)
 hat "fremde Wallet" "$C eingetragen unter einer ANDEREN Wallet" "$aus"
 hat "fremde Wallet" "$V eingetragen unter einer ANDEREN Wallet" "$aus"
+# Zweimal eingetragen: validator_keys laesst denselben personhood_key mehrfach zu.
+register "c $gut1 $betreiber" "c $gut1 $betreiber" "v $gut2 $betreiber" "v $gut2 $fremd"; aus=$(lauf X=1)
+hat doppelt "$C eingetragen unter der Betreiber-Wallet" "$aus"
+hat doppelt "$V eingetragen unter der Betreiber-Wallet und unter einer ANDEREN Wallet" "$aus"
+register "v $gut2 $fremd" "v $gut2 $betreiber"; aus=$(lauf X=1)
+hat doppelt "$V eingetragen unter der Betreiber-Wallet und unter einer ANDEREN Wallet" "$aus"
 register "c $gut2 $betreiber" "v $gut1 $betreiber" "c $gut3 $betreiber"; aus=$(lauf X=1)
 hat "falsches Register" "$C NICHT EINGETRAGEN" "$aus"
 hat "falsches Register" "$V NICHT EINGETRAGEN" "$aus"
@@ -158,10 +164,10 @@ grund; rm "$T"/env-*; aus=$(lauf DB_KAPUTT=1 SS_KAPUTT=1)
   aequitas-coordinator: NICHT LESBAR
   aequitas-matching: NICHT LESBAR
   aequitas-node: NICHT LESBAR' ] || melde "gescheiterte Abfragen: $aus"
-# Die Auswertung selbst scheitert.
-grund; printf '#!/bin/sh\nexit 1\n' > "$T/python3"; chmod +x "$T/python3"
+# Die Auswertung selbst scheitert; ihre Fehlermeldung mit allen Werten bleibt weg.
+grund; printf '#!/bin/sh\n{ env; cat; } >&2\nexit 1\n' > "$T/python3"; chmod +x "$T/python3"
 sed -i "1s|.*|#!$(command -v python3)|" "$T/docker"
-aus=$(lauf X=1); hat Auswertung "  NICHT AUSGEWERTET" "$aus"; hat_nicht Auswertung "KLEINER ORDNUNG" "$aus"
+aus=$(lauf X=1); hat Auswertung "  NICHT AUSGEWERTET" "$aus"; hat_nicht Auswertung "KLEINER ORDNUNG" "$aus"; kein_wert "$aus"
 
 [ "$fehler" = 0 ] && echo "test_betreiberpunkte_lesen: in Ordnung (${#klein[@]} Schluessel kleiner Ordnung)"
 exit "$fehler"
