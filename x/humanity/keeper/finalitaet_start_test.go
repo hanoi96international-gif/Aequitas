@@ -294,7 +294,7 @@ func TestNewBlockchain_FinalitaetImKindprozess_RealDB(t *testing.T) {
 		erwartet         string
 	}{
 		{"max_block_height", "10", 0, gestartet + " Hoehe 6000 Checkpoint 5900/5800"},
-		{"max_block_height", "kaputt", 1, `could not read max_block_height from chain_config: config "max_block_height" must be`},
+		{"max_block_height", "kaputt", 1, `could not read the stored height: config "max_block_height" must be`},
 		{"finalized_height", "kaputt", 1, `could not restore height and finality checkpoint from chain_config: config "finalized_height" must be`},
 	} {
 		vorher := cs.getConfigValueDB(f.schluessel)

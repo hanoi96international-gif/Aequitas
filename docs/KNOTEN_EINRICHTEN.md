@@ -69,8 +69,9 @@ Von jedem Rechner aus, z. B. für den ersten Betreiber vor seiner Zustimmung: `b
 
 ## Wenn der Knoten immer wieder neu startet
 
-`docker logs --tail 50 aequitas-node` zeigt den Grund. Steht dort `FATAL` mit `chain_config`, konnte der
-Knoten seine eigene Höhe oder seinen Checkpoint nicht aus der Datenbank lesen. Dann startet er lieber nicht,
+`docker logs --tail 50 aequitas-node` zeigt den Grund. Steht dort `FATAL` mit
+`could not read the stored height`, `chain_config` oder `chain_blocks`, konnte der Knoten seine eigene Höhe,
+seinen Checkpoint oder seine gespeicherten Blöcke nicht aus der Datenbank lesen. Dann startet er lieber nicht,
 als mit falschen Werten weiterzulaufen.
 
 - **Mit „must be a whole number“:** Der gespeicherte Wert ist beschädigt, ein Neustart hilft nicht. Ändere in
