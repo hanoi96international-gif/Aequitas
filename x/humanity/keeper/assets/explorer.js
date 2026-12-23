@@ -6823,6 +6823,14 @@ function sanitize(s) {
   return d.innerHTML;
 }
 
+// Meldung nach einer Antwort ohne success. "outcome unknown" schickt der Knoten,
+// wenn er die Anfrage weitergeleitet, aber keine Antwort bekommen hat: Sie kann
+// gebucht sein, darum steht dort nicht "failed".
+function ablehnungText(was, grund) {
+  const g = sanitize(grund);
+  return g.startsWith('outcome unknown') ? '⚠ ' + was + ': ' + g : '✗ ' + was + ' failed: ' + g;
+}
+
 let loadPoolStatusSeq = 0;
 async function loadPoolStatus() {
   const mySeq = ++loadPoolStatusSeq;
@@ -7167,7 +7175,7 @@ async function doSwap() {
       document.getElementById('swap-bal-tusd').textContent = fmt(data.new_tusd_balance) + ' tUSD';
       loadPoolStatus();
     } else {
-      swapLog('✗ Swap failed: ' + sanitize(data.message), 'err');
+      swapLog(ablehnungText('Swap', data.message), 'err');
     }
   } catch (e) {
     swapLog('✗ Error: ' + sanitize(e.message), 'err');
@@ -7194,7 +7202,7 @@ async function claimFaucet() {
       swapLog('✓ Claimed ' + data.granted + ' test-tUSD', 'ok');
       await refreshSwapBalances();
     } else {
-      swapLog('✗ Faucet claim failed: ' + sanitize(data.message), 'err');
+      swapLog(ablehnungText('Faucet claim', data.message), 'err');
       document.getElementById('swap-btn-faucet').disabled = false;
     }
   } catch (e) {
@@ -7249,7 +7257,7 @@ async function doAddLiquidity() {
       await loadPoolStatus();
       await loadLPPosition();
     } else {
-      swapLog('✗ Add liquidity failed: ' + sanitize(data.message), 'err');
+      swapLog(ablehnungText('Add liquidity', data.message), 'err');
     }
   } catch (e) {
     swapLog('✗ Error: ' + sanitize(e.message), 'err');
@@ -7350,7 +7358,7 @@ async function doRemoveLiquidity() {
       await loadPoolStatus();
       await loadLPPosition();
     } else {
-      swapLog('✗ Remove liquidity failed: ' + sanitize(data.message), 'err');
+      swapLog(ablehnungText('Remove liquidity', data.message), 'err');
     }
   } catch (e) {
     swapLog('✗ Error: ' + sanitize(e.message), 'err');

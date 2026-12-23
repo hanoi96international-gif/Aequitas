@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strconv"
@@ -714,19 +715,54 @@ func rpcKonten(body []byte) []string {
 
 var weiterleitungsKlient = &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: leitungDial}, CheckRedirect: ohneUmleitung}
 
+// weiterleitungAusgang: was leiteWeiter ueber eine Anfrage weiss.
+type weiterleitungAusgang int
+
+const (
+	// weiterNichtAngekommen: Das Ziel hat sie nicht. Selbst bearbeiten; das Tor
+	// antwortet dann mit einem wiederholbaren Fehler.
+	weiterNichtAngekommen weiterleitungAusgang = iota
+	// weiterBeantwortet: Die Antwort des Ziels steht in w.
+	weiterBeantwortet
+	// weiterUnklar: Die Verbindung stand, aber es kam keine Antwort. Das Ziel
+	// kann sie angenommen und gebucht haben. In w steht noch nichts.
+	weiterUnklar
+)
+
+// WeiterleitungUnklarText bekommt der Absender nach weiterUnklar. Er fordert
+// nicht zum Wiederholen auf: Eine neu unterschriebene Ueberweisung buchte ein
+// zweites Mal.
+const WeiterleitungUnklarText = "outcome unknown: forwarded to the responsible node, but no answer arrived. " +
+	"It may have been booked -- check balance and nonce before sending again"
+
+// weiterleitungUnklarAntwort: die Antwort nach weiterUnklar fuer die
+// REST-Routen, 504 wie von einem Proxy ohne Antwort seines Ziels. Der Text steht
+// in error und message: Die App liest das eine, der Explorer das andere.
+func weiterleitungUnklarAntwort(w http.ResponseWriter) {
+	http.Error(w, `{"error":"`+WeiterleitungUnklarText+`","message":"`+WeiterleitungUnklarText+`"}`, http.StatusGatewayTimeout)
+}
+
 // leiteWeiter schickt die Anfrage unveraendert an den Leiter und gibt dessen
-// Antwort zurueck. false = hat nicht geklappt, selbst bearbeiten (das Tor
-// antwortet dann mit einem wiederholbaren Fehler).
-func leiteWeiter(w http.ResponseWriter, r *http.Request, ziel string, body []byte) bool {
+// Antwort zurueck.
+func leiteWeiter(w http.ResponseWriter, r *http.Request, ziel string, body []byte) weiterleitungAusgang {
 	return leiteWeiterMit(w, r, ziel, body, nil)
 }
 
 // leiteWeiterMit: dasselbe mit zusaetzlichen Koepfen (der Nachweis,
 // weiterleitung_nachweis.go).
-func leiteWeiterMit(w http.ResponseWriter, r *http.Request, ziel string, body []byte, zusatz http.Header) bool {
-	req, err := http.NewRequest(r.Method, ziel+r.URL.RequestURI(), bytes.NewReader(body))
+func leiteWeiterMit(w http.ResponseWriter, r *http.Request, ziel string, body []byte, zusatz http.Header) weiterleitungAusgang {
+	// Ohne Verbindung (GotConn, bei https nach dem Handschlag) ging kein Byte
+	// der Anfrage hinaus. net/http versucht einen POST nur dann von selbst
+	// noch einmal, wenn auf der alten Verbindung nichts geschrieben wurde;
+	// darum setzt GetConn den Merker zurueck.
+	var verbunden atomic.Bool
+	ctx := httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
+		GetConn: func(string) { verbunden.Store(false) },
+		GotConn: func(httptrace.GotConnInfo) { verbunden.Store(true) },
+	})
+	req, err := http.NewRequestWithContext(ctx, r.Method, ziel+r.URL.RequestURI(), bytes.NewReader(body))
 	if err != nil {
-		return false
+		return weiterNichtAngekommen
 	}
 	req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
 	if auth := r.Header.Get("Authorization"); auth != "" {
@@ -739,7 +775,10 @@ func leiteWeiterMit(w http.ResponseWriter, r *http.Request, ziel string, body []
 	resp, err := weiterleitungsKlient.Do(req)
 	if err != nil {
 		leitungWeiterleitungFehler.Add(1)
-		return false
+		if verbunden.Load() {
+			return weiterUnklar
+		}
+		return weiterNichtAngekommen
 	}
 	defer resp.Body.Close()
 	for _, k := range []string{"Content-Type"} {
@@ -750,7 +789,7 @@ func leiteWeiterMit(w http.ResponseWriter, r *http.Request, ziel string, body []
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, io.LimitReader(resp.Body, 8<<20))
 	leitungWeitergeleitet.Add(1)
-	return true
+	return weiterBeantwortet
 }
 
 // zumLeiterRumpfHoechstens: so gross darf der Rumpf eines POST hinter
@@ -789,7 +828,7 @@ func (a *APIServer) zumLeiter(h http.HandlerFunc) http.HandlerFunc {
 		// Die Nonce fuer Tausch und Liquiditaet kennt am frischesten, wer das
 		// Konto gerade annimmt (Stufe 2): auch das GET dorthin.
 		if r.Method == http.MethodGet && r.URL.Path == "/api/nonce" && a.state.leitung.Load() != nil {
-			if ziel := a.state.weiterleitungsZiel(r, strings.ToLower(r.URL.Query().Get("wallet"))); ziel != "" && leiteWeiter(w, r, ziel, nil) {
+			if ziel := a.state.weiterleitungsZiel(r, strings.ToLower(r.URL.Query().Get("wallet"))); ziel != "" && leiteWeiter(w, r, ziel, nil) == weiterBeantwortet {
 				return
 			}
 			h(w, r)
@@ -888,7 +927,11 @@ func (a *APIServer) zumLeiter(h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, `{"error":"rate limited"}`, http.StatusTooManyRequests)
 			return
 		}
-		if leiteWeiterMit(w, r, ziel, body, nachweis) {
+		switch leiteWeiterMit(w, r, ziel, body, nachweis) {
+		case weiterBeantwortet:
+			return
+		case weiterUnklar:
+			weiterleitungUnklarAntwort(w)
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))

@@ -235,7 +235,7 @@ func TestLeitung_UeberHTTP(t *testing.T) {
 		t.Fatalf("Folger leitet an %q, erwartet %q", ziel, ks[leiter].srv.URL)
 	}
 	rec := httptest.NewRecorder()
-	if !leiteWeiter(rec, req, ziel, []byte(`{"method":"eth_sendRawTransaction"}`)) || !strings.Contains(rec.Body.String(), ks[leiter].addr) {
+	if leiteWeiter(rec, req, ziel, []byte(`{"method":"eth_sendRawTransaction"}`)) != weiterBeantwortet || !strings.Contains(rec.Body.String(), ks[leiter].addr) {
 		t.Fatalf("Weiterleitung kam nicht beim Leiter an: %q", rec.Body.String())
 	}
 	// Schon weitergeleitet: nie ein zweites Mal.
