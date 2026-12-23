@@ -1658,7 +1658,12 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 	// entry) prevents re-replay of any block at or below the chain tip, so
 	// the full history need not be in memory.
 	startupMinH := int64(0)
-	if tip := state.getMaxBlockHeightDB(); tip > startupLoadWindow {
+	tip, tipErr := state.maxBlockHeightLesen(context.Background())
+	if tipErr != nil {
+		fmt.Printf("[BLOCK] ✗ FATAL: could not read max_block_height from chain_config: %v — exiting so the process supervisor restarts cleanly; what to do: docs/KNOTEN_EINRICHTEN.md\n", tipErr)
+		os.Exit(1)
+	}
+	if tip > startupLoadWindow {
 		startupMinH = tip - int64(startupLoadWindow)
 	}
 	loaded, loadErr := state.LoadBlocksFromDB(startupMinH)
@@ -1840,7 +1845,7 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 	// Dazu der Checkpoint der Finalitaet. Beides liest finalitaetBeimStart, und
 	// ohne beides startet der Knoten nicht (wie oben ohne chain_blocks).
 	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
-		fmt.Printf("[BLOCK] ✗ FATAL: could not restore height and finality checkpoint from chain_config: %v — exiting so the process supervisor restarts cleanly instead of running without a finality checkpoint\n", err)
+		fmt.Printf("[BLOCK] ✗ FATAL: could not restore height and finality checkpoint from chain_config: %v — exiting so the process supervisor restarts cleanly instead of running without a finality checkpoint; what to do: docs/KNOTEN_EINRICHTEN.md\n", err)
 		os.Exit(1)
 	}
 
@@ -2012,9 +2017,25 @@ func mergeSiblingsIntoBlocks(blocks map[string]*Block, siblings []*Block, checkp
 	return added
 }
 
-func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) {
+// RefreshBootHeightAfterSnapshotImport stellt bootHeight und Hoehe auf die
+// gespeicherten Werte, nach einem Import oder Resync auch den Block-Graphen im
+// Speicher. Sind die Hoehen nicht zu lesen, aendert es nichts und meldet den
+// Fehler; der Aufrufer startet dann neu. Bis bootHeight spielt der Knoten nichts
+// nach, was sein Zustand schon enthaelt; mit 0 stuende sie dafuer zu niedrig.
+func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) error {
 	dag.mu.Lock()
 	defer dag.mu.Unlock()
+
+	ctx, abbrechen := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbrechen()
+	maxH, err := dag.state.configZahlDB(ctx, "max_block_height")
+	if err != nil {
+		return err
+	}
+	importH, err := dag.state.configZahlDB(ctx, "snapshot_import_height")
+	if err != nil {
+		return err
+	}
 
 	// FIX (P0, 2026-07-04 — permanent-isolation-after-plain-restart incident):
 	// defaults to false; only the checkpoint-seeding branch below (where
@@ -2068,38 +2089,34 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) {
 		// checkpoint was seeded (max_block_height still "0"/absent) or the DB
 		// load fails for any reason.
 		var seededFromCheckpoint bool
-		if persisted := dag.state.getConfigValueDB("max_block_height"); persisted != "" {
-			var checkpointHeight int64
-			fmt.Sscanf(persisted, "%d", &checkpointHeight)
-			if checkpointHeight > 0 {
-				if cp := dag.state.LoadBlockFromDBByHeight(checkpointHeight); cp != nil {
-					dag.blocks[cp.Hash] = cp
-					dag.tips = map[string]bool{cp.Hash: true}
-					dag.setHeight(cp.Height)
-					dag.bootHeight = cp.Height
-					seededFromCheckpoint = true
-					checkpointBacked = true
-					fmt.Printf("[RESYNC] ✓ Seeded in-memory DAG from trusted checkpoint at height %d (%s...) — sequential resync starts here, not genesis\n",
-						cp.Height, cp.Hash[:min(16, len(cp.Hash))])
-					// FIX (P0, 2026-07-04 — true root cause of a night of
-					// persistent non-convergence): dag.blocks only had the
-					// SINGLE canonical checkpoint block — see
-					// fetchAndVerifySiblingsAtHeight's comment (snapshot.go)
-					// for why a later block can legitimately reference a
-					// DIFFERENT sibling at this exact height as a merge
-					// parent, permanently orphaning if that sibling was
-					// never seeded. SeedTrustedCheckpoint best-effort
-					// persists those siblings to chain_blocks; load whatever
-					// made it there into dag.blocks too (NOT dag.tips — the
-					// canonical block above remains the sole starting tip).
-					if sibs, err := dag.state.LoadBlocksSinceFromDB(checkpointHeight-1, "", 50); err == nil {
-						added := mergeSiblingsIntoBlocks(dag.blocks, sibs, checkpointHeight, cp.Hash)
-						if added > 0 {
-							fmt.Printf("[RESYNC] ✓ Also loaded %d sibling block(s) at checkpoint height %d into the in-memory DAG\n", added, checkpointHeight)
-						}
+		if maxH > 0 {
+			if cp := dag.state.LoadBlockFromDBByHeight(maxH); cp != nil {
+				dag.blocks[cp.Hash] = cp
+				dag.tips = map[string]bool{cp.Hash: true}
+				dag.setHeight(cp.Height)
+				dag.bootHeight = cp.Height
+				seededFromCheckpoint = true
+				checkpointBacked = true
+				fmt.Printf("[RESYNC] ✓ Seeded in-memory DAG from trusted checkpoint at height %d (%s...) — sequential resync starts here, not genesis\n",
+					cp.Height, cp.Hash[:min(16, len(cp.Hash))])
+				// FIX (P0, 2026-07-04 — true root cause of a night of
+				// persistent non-convergence): dag.blocks only had the
+				// SINGLE canonical checkpoint block — see
+				// fetchAndVerifySiblingsAtHeight's comment (snapshot.go)
+				// for why a later block can legitimately reference a
+				// DIFFERENT sibling at this exact height as a merge
+				// parent, permanently orphaning if that sibling was
+				// never seeded. SeedTrustedCheckpoint best-effort
+				// persists those siblings to chain_blocks; load whatever
+				// made it there into dag.blocks too (NOT dag.tips — the
+				// canonical block above remains the sole starting tip).
+				if sibs, err := dag.state.LoadBlocksSinceFromDB(maxH-1, "", 50); err == nil {
+					added := mergeSiblingsIntoBlocks(dag.blocks, sibs, maxH, cp.Hash)
+					if added > 0 {
+						fmt.Printf("[RESYNC] ✓ Also loaded %d sibling block(s) at checkpoint height %d into the in-memory DAG\n", added, maxH)
 					}
-					dag.seedCheckpointParentStubsLocked(cp)
 				}
+				dag.seedCheckpointParentStubsLocked(cp)
 			}
 		}
 		if !seededFromCheckpoint {
@@ -2111,18 +2128,7 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) {
 	// bootHeight = max(max_block_height, snapshot_import_height): controls
 	// replayTransactions' skipHeight so we never re-apply state that the
 	// snapshot already encodes.
-	var bootH int64
-	if persisted := dag.state.getConfigValueDB("max_block_height"); persisted != "" {
-		fmt.Sscanf(persisted, "%d", &bootH)
-	}
-	if snapHeightStr := dag.state.getConfigValueDB("snapshot_import_height"); snapHeightStr != "" {
-		var snapHeight int64
-		fmt.Sscanf(snapHeightStr, "%d", &snapHeight)
-		if snapHeight > bootH {
-			bootH = snapHeight
-		}
-	}
-	if bootH > dag.bootHeight {
+	if bootH := max(maxH, importH); bootH > dag.bootHeight {
 		// FIX (P0, 2026-07-04): this ratchet pushes bootHeight to a bare
 		// persisted NUMBER, not a height any checkpoint-seeding actually
 		// stored a block for — whatever checkpoint-backed guarantee held a
@@ -2179,14 +2185,11 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) {
 	// checkpoint's own real height, and the block resync just seeded above
 	// (this function's earlier section) already populated dag.blocks with
 	// that exact block — so raising dag.height to match here is safe in that
-	// case, not just tolerated. Same read, correct in both outcomes.
-	var maxH int64
-	if persisted := dag.state.getConfigValueDB("max_block_height"); persisted != "" {
-		fmt.Sscanf(persisted, "%d", &maxH)
-	}
+	// case, not just tolerated. Same value, correct in both outcomes.
 	if maxH > dag.height {
 		dag.setHeight(maxH)
 	}
+	return nil
 }
 
 // BootHeight returns the boot height (the DB-persisted chain height or

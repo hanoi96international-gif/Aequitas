@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -264,9 +265,21 @@ ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, letzterCheckpointSchlue
 	return nil
 }
 
-// snapshotKonfigUebernehmen: vor dem Stichtag wird ein letzter Checkpoint
-// aus einem Snapshot nicht uebernommen (Pruefung von Baustein 6, F8).
+// snapshotKonfigListe: diese Schluessel aus chain_config stehen in einem
+// Snapshot, dazu quantenWKonfigSchluessel (aus dem Speicher).
+var snapshotKonfigListe = []string{"last_ubi_at", "last_validators_at", "last_lp_at", "last_treasury_at",
+	letzterCheckpointSchluessel, satzKonfigSchluessel, verifierKonfigSchluessel, umzugKonfigSchluessel,
+	mitbestimmungKonfigSchluessel, quantenGeldKonfigSchluessel, offlineKonfigSchluessel}
+
+// snapshotKonfigUebernehmen: ein Import uebernimmt nur, was ein Export schreibt.
+// Alles andere in chain_config gehoert dem Knoten selbst, etwa seine Hoehe und
+// sein Checkpoint der Finalitaet: Mit einem unlesbaren Wert dort startete er
+// nicht mehr (finalitaetBeimStart). Vor dem Stichtag wird auch ein letzter
+// Checkpoint nicht uebernommen (Pruefung von Baustein 6, F8).
 func snapshotKonfigUebernehmen(key string, jetzt int64) bool {
+	if key != quantenWKonfigSchluessel && !slices.Contains(snapshotKonfigListe, key) {
+		return false
+	}
 	return key != letzterCheckpointSchluessel || checkpointTxAktiv(jetzt)
 }
 

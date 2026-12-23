@@ -713,7 +713,10 @@ func main() {
 	// walks the ENTIRE historical block backlog one HTTP page at a time —
 	// see RefreshBootHeightAfterSnapshotImport's own comment for why that's
 	// what caused the orphan-buffer abandonment storm during a large catch-up.
-	bc.RefreshBootHeightAfterSnapshotImport(stateImportSucceeded)
+	if err := bc.RefreshBootHeightAfterSnapshotImport(stateImportSucceeded); err != nil {
+		fmt.Printf("✗ FATAL: could not read the block height from chain_config: %v — exiting so the process supervisor restarts cleanly; what to do: docs/KNOTEN_EINRICHTEN.md\n", err)
+		os.Exit(1)
+	}
 
 	// Bridge permanent historical gaps unconditionally on every startup.
 	// A node may be stuck below bootHeight not only after a fresh RESYNC

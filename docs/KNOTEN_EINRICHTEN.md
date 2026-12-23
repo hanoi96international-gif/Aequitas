@@ -67,6 +67,19 @@ nicht fertig (holt auf oder noch nicht in der App bestätigt), 1 = Fehler.
 Von jedem Rechner aus, z. B. für den ersten Betreiber vor seiner Zustimmung: `bash pruefen.sh DEINE-IP`
 (dann ohne die Selbstprüfung, die nur auf dem Server selbst abgefragt wird).
 
+## Wenn der Knoten immer wieder neu startet
+
+`docker logs --tail 50 aequitas-node` zeigt den Grund. Steht dort `FATAL` mit `chain_config`, konnte der
+Knoten seine eigene Höhe oder seinen Checkpoint nicht aus der Datenbank lesen. Dann startet er lieber nicht,
+als mit falschen Werten weiterzulaufen.
+
+- **Mit „must be a whole number“:** Der gespeicherte Wert ist beschädigt, ein Neustart hilft nicht. Ändere in
+  der Datenbank nichts von Hand. Sichere beide `.env`-Dateien (siehe unten) und melde diese eine Zeile als
+  [Issue](https://github.com/hanoi96international-gif/Aequitas/issues).
+- **Alles andere** (Zeitüberschreitung, „connection refused“): Die Datenbank antwortet nicht. `docker ps` muss
+  `aequitas-postgres` zeigen; läuft sie nicht oder hängt sie, `docker restart aequitas-postgres`. Danach
+  startet der Knoten von allein.
+
 ## Danach, in der App (Tab „Knoten“)
 
 1. Der Validator läuft als vollwertiger Beobachter mit und prüft jeden Block selbst; die Aufnahme als

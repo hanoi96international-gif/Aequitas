@@ -26,7 +26,9 @@ func TestRefreshBootHeightAfterSnapshotImport_ClearsStaleOrphans(t *testing.T) {
 		t.Fatal("precondition failed: expected the stale orphan to be tracked before the resync")
 	}
 
-	dag.RefreshBootHeightAfterSnapshotImport(true)
+	if err := dag.RefreshBootHeightAfterSnapshotImport(true); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, tracked := dag.orphanAge("pre-resync-missing-parent"); tracked {
 		t.Fatal("a resync must clear pre-existing orphan queue entries — they reference dead-end, pre-resync history that can never connect to the fresh checkpoint")

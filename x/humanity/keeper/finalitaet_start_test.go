@@ -2,7 +2,9 @@ package keeper
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -102,20 +104,24 @@ func TestFinalitaetBeimStart_AlterBlockEinesPeers_RealDB(t *testing.T) {
 // Ist etwas nicht zu lesen, meldet der Start einen Fehler, und zwar begrenzt,
 // auch wenn keine Verbindung frei wird. Gemerkt wird nichts.
 func TestFinalitaetBeimStart_NichtLesbar_RealDB(t *testing.T) {
-	for _, k := range []string{"max_block_height", "finalized_height", "finalized_blue_score"} {
-		cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
-		if err := cs.setConfigValueDB(k, "keine Zahl"); err != nil {
+	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	for k, gut := range map[string]string{"max_block_height": "5000", "finalized_height": "4900", "finalized_blue_score": "4800"} {
+		for _, v := range []string{"keine Zahl", "", " ", "-1", "12abc", "12 34", "1e3", "99999999999999999999"} {
+			if err := cs.setConfigValueDB(k, v); err != nil {
+				t.Fatal(err)
+			}
+			if err := dag.finalitaetBeimStart(context.Background()); err == nil || !strings.Contains(err.Error(), k) {
+				t.Errorf("%s = %q: Fehler %v", k, v, err)
+			}
+			if cs.finalizedCacheLoaded {
+				t.Fatalf("%s = %q: ein Checkpoint gilt als gelesen", k, v)
+			}
+		}
+		if err := cs.setConfigValueDB(k, gut); err != nil {
 			t.Fatal(err)
 		}
-		if err := dag.finalitaetBeimStart(context.Background()); err == nil || !strings.Contains(err.Error(), k) {
-			t.Errorf("%s ist keine Zahl: Fehler %v", k, err)
-		}
-		if cs.finalizedCacheLoaded {
-			t.Errorf("%s ist keine Zahl: ein Checkpoint gilt als gelesen", k)
-		}
 	}
-
-	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	dag.height = 0
 	freigeben := vollerPool(t, cs)
 	min, max := kontoAnsichtFrist-time.Second, kontoAnsichtFrist+3*time.Second
 	start := innerhalb(t, "voller Pool", min, max, func() {
@@ -127,6 +133,11 @@ func TestFinalitaetBeimStart_NichtLesbar_RealDB(t *testing.T) {
 	<-innerhalb(t, "voller Pool, nur der Checkpoint", min, max, func() {
 		if h, _, err := cs.finalizedCheckpointLesen(context.Background()); err == nil {
 			t.Errorf("voller Pool: Checkpoint %d ohne Fehler", h)
+		}
+	})
+	<-innerhalb(t, "voller Pool, Zuruecksetzen", min, max, func() {
+		if err := cs.finalizedCheckpointNullenDB(context.Background()); err == nil {
+			t.Error("voller Pool: zurueckgesetzt ohne Fehler")
 		}
 	})
 	<-start
@@ -186,18 +197,209 @@ func TestFinalitaetBeimStart_SchreibfehlerBlockiertNicht_RealDB(t *testing.T) {
 	}
 }
 
-// NewBlockchain startet nicht, wenn finalitaetBeimStart scheitert.
-func TestNewBlockchain_OhneFinalitaetKeinStart(t *testing.T) {
-	src, err := os.ReadFile("block.go")
-	if err != nil {
+// Scheitert das Zuruecksetzen an einem der drei Schluessel, bleiben alle stehen.
+// Stuende dann nur finalized_height auf 0, saehe der naechste Start nichts mehr
+// zu berichtigen.
+func TestFinalitaetBeimStart_ZuruecksetzenGanzOderGarNicht_RealDB(t *testing.T) {
+	cs, dag := finalitaetTestAufbau(t, "10", "4900", "4800")
+	configSchreibenAendern(t, cs, "finalized_blue_score", `RAISE EXCEPTION 'gesperrt (Test)'`)
+	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	_, nach, ok := strings.Cut(string(src), "if err := dag.finalitaetBeimStart(context.Background()); err != nil {")
-	if !ok {
-		t.Fatal("NewBlockchain ruft finalitaetBeimStart nicht")
+	if h, s := cs.GetFinalizedCheckpoint(); h != 0 || s != 0 {
+		t.Errorf("im Speicher %d/%d, erwartet 0/0", h, s)
 	}
-	zweig, _, _ := strings.Cut(nach, "\n\t}\n")
-	if !strings.Contains(zweig, "os.Exit(1)") {
-		t.Error("nach einem Fehler startet der Knoten trotzdem")
+	for k, erwartet := range map[string]string{"finalized_height": "4900", "finalized_blue_score": "4800", "finalized_hash": "0xalt"} {
+		if v := cs.getConfigValueDB(k); v != erwartet {
+			t.Errorf("%s = %q, erwartet %q", k, v, erwartet)
+		}
+	}
+}
+
+// configSchreibenAendern: bis zum Testende laeuft bei jedem Schreiben dieses
+// Schluessels in chain_config die Anweisung tu (PL/pgSQL).
+func configSchreibenAendern(t *testing.T, cs *ChainState, schluessel, tu string) {
+	t.Helper()
+	const weg = `DROP TRIGGER IF EXISTS test_config_schreiben ON chain_config; DROP FUNCTION IF EXISTS test_config_schreiben()`
+	t.Cleanup(func() {
+		if _, err := cs.db.Exec(weg); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := cs.db.Exec(weg + `; CREATE FUNCTION test_config_schreiben() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN IF NEW.key = '` + schluessel + `' THEN ` + tu + `; END IF; RETURN NEW; END $$;
+CREATE TRIGGER test_config_schreiben BEFORE INSERT OR UPDATE ON chain_config FOR EACH ROW EXECUTE FUNCTION test_config_schreiben()`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Das echte NewBlockchain in einem eigenen Prozess. Der gespeicherte Block steht
+// ueber max_block_height: Pruefte der Start den Checkpoint vor dem Laden der
+// Bloecke, loeschte er einen gueltigen. Ist ein Wert nicht zu lesen, endet der
+// Prozess beim ersten Fehler mit Code 1.
+func TestNewBlockchain_FinalitaetImKindprozess_RealDB(t *testing.T) {
+	const kind, gestartet = "FINALITAET_KIND", "KIND GESTARTET"
+	if os.Getenv(kind) == "1" {
+		cs := NewChainState("unused-finalitaet-kind.json")
+		dag := NewBlockchain("finalitaet-kind", cs)
+		h, s := cs.GetFinalizedCheckpoint()
+		fmt.Printf("%s Hoehe %d Checkpoint %d/%d\n", gestartet, dag.Height(), h, s)
+		os.Stdout.Sync()
+		os.Exit(0)
+	}
+	cs, _ := finalitaetTestAufbau(t, "10", "5900", "5800")
+	block := &Block{Hash: "finalitaet-start-6000", Height: 6000, ParentHashes: []string{"finalitaet-start-5999"}, Proposer: "0xtest", Timestamp: time.Now().Unix()}
+	if err := cs.SaveBlockToDB(block, true); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := cs.db.Exec(`DELETE FROM chain_blocks WHERE hash = $1`, block.Hash); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, f := range []struct {
+		schluessel, wert string
+		code             int
+		erwartet         string
+	}{
+		{"max_block_height", "10", 0, gestartet + " Hoehe 6000 Checkpoint 5900/5800"},
+		{"max_block_height", "kaputt", 1, `could not read max_block_height from chain_config: config "max_block_height" must be`},
+		{"finalized_height", "kaputt", 1, `could not restore height and finality checkpoint from chain_config: config "finalized_height" must be`},
+	} {
+		vorher := cs.getConfigValueDB(f.schluessel)
+		if err := cs.setConfigValueDB(f.schluessel, f.wert); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestNewBlockchain_FinalitaetImKindprozess_RealDB$")
+		cmd.Env = append(os.Environ(), kind+"=1")
+		aus, err := cmd.CombinedOutput()
+		if cmd.ProcessState == nil {
+			t.Fatal(err)
+		}
+		if code := cmd.ProcessState.ExitCode(); code != f.code || !strings.Contains(string(aus), f.erwartet) || strings.Count(string(aus), "FATAL") != code {
+			t.Errorf("%s = %q: Code %d, erwartet %d und %q\n%s", f.schluessel, f.wert, code, f.code, f.erwartet, aus)
+		}
+		if err := cs.setConfigValueDB(f.schluessel, vorher); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Ist eine der beiden Hoehen nicht zu lesen, aendert
+// RefreshBootHeightAfterSnapshotImport nichts und meldet es.
+func TestRefreshBootHeight_NichtLesbar_RealDB(t *testing.T) {
+	cs, dag := finalitaetTestAufbau(t, "5000", "", "")
+	alt := cs.getConfigValueDB("snapshot_import_height")
+	t.Cleanup(func() { _ = cs.setConfigValueDB("snapshot_import_height", alt) })
+	setze := func(k, v string) {
+		t.Helper()
+		if err := cs.setConfigValueDB(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setze("snapshot_import_height", "7000")
+	dag.blocks["alt"] = &Block{Hash: "alt", Height: 3}
+	for k, gut := range map[string]string{"max_block_height": "5000", "snapshot_import_height": "7000"} {
+		setze(k, "kaputt")
+		if err := dag.RefreshBootHeightAfterSnapshotImport(true); err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("%s nicht lesbar: Fehler %v", k, err)
+		}
+		if dag.blocks["alt"] == nil || dag.bootHeight != 0 || dag.height != 0 {
+			t.Errorf("%s nicht lesbar: trotzdem geaendert (bootHeight %d, Hoehe %d)", k, dag.bootHeight, dag.height)
+		}
+		setze(k, gut)
+	}
+	if err := dag.RefreshBootHeightAfterSnapshotImport(false); err != nil {
+		t.Fatal(err)
+	}
+	if dag.bootHeight != 7000 || dag.height != 5000 {
+		t.Errorf("bootHeight %d, Hoehe %d; erwartet 7000 und 5000", dag.bootHeight, dag.height)
+	}
+}
+
+// snapshotMitFremderKonfig enthaelt auch Schluessel, die nur dem empfangenden
+// Knoten gehoeren.
+func snapshotMitFremderKonfig() *StateSnapshot {
+	return &StateSnapshot{Timestamp: time.Now().Unix(), Height: 10,
+		Accounts: []*AccountState{{Address: "0x00000000000000000000000000000000000000aa", Balance: NewDecimal(5)}},
+		ChainConfig: map[string]string{"last_ubi_at": "1700000000", "max_block_height": "kaputt", "finalized_height": "kaputt",
+			"finalized_blue_score": "-1", "snapshot_import_height": "", autoResyncPendingKey: "1"}}
+}
+
+// configMerken stellt diese Schluessel am Testende wieder her.
+func configMerken(t *testing.T, cs *ChainState, schluessel ...string) {
+	t.Helper()
+	for _, k := range schluessel {
+		v, da, err := cs.getConfigValueExistsDB(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if da {
+				_ = cs.setConfigValueDB(k, v)
+			} else {
+				_, _ = cs.db.Exec(`DELETE FROM chain_config WHERE key = $1`, k)
+			}
+		})
+	}
+}
+
+// Missbrauch: Der Snapshot eines Peers schreibt in chain_config nur, was ein
+// Export enthaelt. Mit einem fremden Wert in den Schluesseln der Finalitaet
+// startete der Knoten sonst nicht mehr.
+func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
+	jetzt := nowUnix()
+	for _, k := range append([]string{quantenWKonfigSchluessel}, snapshotKonfigListe...) {
+		if k != letzterCheckpointSchluessel && !snapshotKonfigUebernehmen(k, jetzt) {
+			t.Errorf("%s steht im Export und wird nicht uebernommen", k)
+		}
+	}
+	for _, weg := range []string{"Import", "Resync"} {
+		t.Run(weg, func(t *testing.T) {
+			cs, _ := finalitaetTestAufbau(t, "", "", "")
+			configMerken(t, cs, "last_ubi_at", "snapshot_import_height", autoResyncPendingKey)
+			for _, k := range []string{"last_ubi_at", "snapshot_import_height", "finalized_hash", autoResyncPendingKey} {
+				if _, err := cs.db.Exec(`DELETE FROM chain_config WHERE key = $1`, k); err != nil {
+					t.Fatal(err)
+				}
+			}
+			url, signer := signierterPeer(t, snapshotMitFremderKonfig())
+			var err error
+			if weg == "Import" {
+				err = cs.ImportSnapshotFromURL(url, signer)
+			} else {
+				err = cs.ResyncFromSnapshotURL(url, signer)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v := cs.getConfigValueDB("last_ubi_at"); v != "1700000000" {
+				t.Errorf("last_ubi_at %q: der Snapshot wurde nicht uebernommen", v)
+			}
+			if v := cs.getConfigValueDB(autoResyncPendingKey); v != "" {
+				t.Errorf("%s = %q aus dem Snapshot", autoResyncPendingKey, v)
+			}
+			if err := nachspielDAG(cs).finalitaetBeimStart(context.Background()); err != nil {
+				t.Errorf("nach dem %s startet der Knoten nicht: %v", weg, err)
+			}
+		})
+	}
+}
+
+// Ist die Hoehe nach dem Austausch nicht zu lesen, startet der Knoten neu: Die
+// Datenbank traegt schon den neuen Zustand, der Block-Graph noch den alten.
+func TestPerformResync_HoeheNichtLesbarStartetNeu_RealDB(t *testing.T) {
+	cs, _ := finalitaetTestAufbau(t, "", "", "")
+	configMerken(t, cs, "last_ubi_at", "snapshot_import_height")
+	dag := newGhostdagTestDAG()
+	dag.state = cs
+	code, _, _ := dagNeustartMerken(t, dag)
+	url, signer := signierterPeer(t, snapshotMitFremderKonfig())
+	configSchreibenAendern(t, cs, "max_block_height", `NEW.value := 'kaputt'`)
+	if err := dag.PerformResync(url, signer, ""); err == nil || !strings.Contains(err.Error(), "max_block_height") {
+		t.Errorf("Fehler %v", err)
+	}
+	if *code != 9 {
+		t.Errorf("Neustart mit Code %d, erwartet 9", *code)
 	}
 }
