@@ -572,7 +572,8 @@ func (cs *ChainState) finalizedCheckpointSetzenLocked(hash string, height, blueS
 // schreibt hoechstens eine Goroutine, und immer den Stand, der beim Schreiben
 // gilt. Darum steht am Ende der letzte in der Datenbank, auch wenn ein Schreiben
 // vor einem Resync begann und erst danach ankommt: Der Resync ruft diese
-// Funktion am Ende noch einmal. finalizedMu muss zum Schreiben gehalten sein.
+// Funktion am Ende noch einmal. Nur wenn auch das letzte Schreiben scheitert,
+// bleibt dort ein frueherer stehen. finalizedMu muss zum Schreiben gehalten sein.
 func (cs *ChainState) finalitaetSpeichernLocked() {
 	cs.finalizedOffen = true
 	if cs.finalizedSpeichert {
@@ -596,18 +597,22 @@ func (cs *ChainState) finalitaetSpeichernLocked() {
 }
 
 // finalitaetSchreiben schreibt stand in die Datenbank, hoechstens
-// kontoAnsichtFrist lang. Scheitert es, steht dort der alte Checkpoint, bis der
-// naechste geschrieben wird.
+// kontoAnsichtFrist lang, alle Werte oder keinen. Ein leerer Hash (nach dem Start
+// unbekannt) bleibt weg. Die Reihenfolge der Schluessel ist die von
+// ResetFinalizedCheckpointCtx: Wartet diese Anweisung auf den Resync, haelt sie
+// keine Zeile, die er noch braucht.
 func (cs *ChainState) finalitaetSchreiben(stand finalitaetStand) {
-	if !stand.geladen {
+	if cs.db == nil || !stand.geladen {
 		return
 	}
 	ctx, abbrechen := context.WithTimeout(context.Background(), kontoAnsichtFrist)
 	defer abbrechen()
-	_ = cs.setConfigValueDBCtx(ctx, "finalized_height", strconv.FormatInt(stand.height, 10))
-	_ = cs.setConfigValueDBCtx(ctx, "finalized_blue_score", strconv.FormatInt(stand.blueScore, 10))
-	if stand.hash != "" { // nach dem Start unbekannt
-		_ = cs.setConfigValueDBCtx(ctx, "finalized_hash", stand.hash)
+	if _, err := cs.db.ExecContext(ctx, `INSERT INTO chain_config (key, value)
+SELECT k, v FROM (VALUES ('finalized_height', $1::text), ('finalized_blue_score', $2::text), ('finalized_hash', $3::text)) AS neu(k, v)
+WHERE v <> ''
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+		strconv.FormatInt(stand.height, 10), strconv.FormatInt(stand.blueScore, 10), stand.hash); err != nil {
+		fmt.Printf("[FINALITY] ⚠ Checkpoint not saved: %v — the next one is saved again\n", err)
 	}
 }
 

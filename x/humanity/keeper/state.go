@@ -2343,14 +2343,10 @@ func (cs *ChainState) getConfigValueExistsDBCtx(ctx context.Context, key string)
 // precondition comment for why joining a transaction without holding cs.mu
 // would be unsafe).
 func (cs *ChainState) setConfigValueDB(key, value string) error {
-	return cs.setConfigValueDBCtx(context.Background(), key, value)
-}
-
-func (cs *ChainState) setConfigValueDBCtx(ctx context.Context, key, value string) error {
 	if cs.db == nil {
 		return nil
 	}
-	if _, err := cs.db.ExecContext(ctx, `INSERT INTO chain_config (key, value) VALUES ($1, $2)
+	if _, err := cs.db.Exec(`INSERT INTO chain_config (key, value) VALUES ($1, $2)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value); err != nil {
 		fmt.Printf("[DB] Warning: setConfigValueDB(%q) failed: %v\n", key, err)
 		return fmt.Errorf("could not set config %q: %w", key, err)

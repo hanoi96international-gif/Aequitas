@@ -775,6 +775,61 @@ func TestResync_ZurueckgegebenerCheckpointWirdGespeichert_RealDB(t *testing.T) {
 	}
 }
 
+// Missbrauch: Ein Wert laesst sich nicht schreiben. Dann bleibt der ganze alte
+// Checkpoint stehen, nie eine neue Hoehe neben altem Score.
+func TestCheckpointSpeichern_GanzOderGarNicht_RealDB(t *testing.T) {
+	for _, k := range []string{"finalized_height", "finalized_blue_score", "finalized_hash"} {
+		t.Run(k, func(t *testing.T) {
+			cs, _ := finalitaetTestAufbau(t, "5000", "4900", "4800")
+			configSchreibenAendern(t, cs, k, `RAISE EXCEPTION 'gesperrt (Test)'`)
+			cs.SetFinalizedCheckpoint("0xneu", 4950, 4850)
+			checkpointGespeichert(t, cs)
+			h, s, err := cs.finalizedCheckpointLesen(context.Background())
+			if hash := cs.getConfigValueDB("finalized_hash"); err != nil || h != 4900 || s != 4800 || hash != "0xalt" {
+				t.Errorf("gespeichert %d/%d/%q (%v), erwartet 4900/4800/0xalt", h, s, hash, err)
+			}
+		})
+	}
+}
+
+// Missbrauch: Ein Speichern beginnt, waehrend die Transaktion des Resync erst die
+// Hoehe zurueckgesetzt hat. Es wartet, ohne ihr Score oder Hash zu sperren; sonst
+// braeche die Datenbank einen von beiden wegen einer Verklemmung ab.
+func TestCheckpointSpeichern_KeineVerklemmungMitResync_RealDB(t *testing.T) {
+	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	ctx := withTx(context.Background(), tx)
+	if err := cs.setConfigValueCtx(ctx, "finalized_height", "0"); err != nil {
+		t.Fatal(err)
+	}
+	cs.SetFinalizedCheckpoint("0xneu", 4950, 4850)
+	datenbankWartet(t, cs, "transactionid")
+	if err := cs.ResetFinalizedCheckpointCtx(ctx); err != nil {
+		t.Fatalf("der Resync scheitert am Speichern: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	// Es hat gewartet und danach geschrieben, statt abgebrochen zu werden.
+	checkpointGespeichert(t, cs)
+	if h, s, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 4950 || s != 4850 {
+		t.Errorf("gespeichert %d/%d (%v), erwartet 4950/4850", h, s, err)
+	}
+	// Darum speichert der Resync am Ende noch einmal.
+	cs.finalitaetNachtragen()
+	checkpointGespeichert(t, cs)
+	if h, s, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 0 || s != 0 {
+		t.Errorf("nachgetragen %d/%d (%v), erwartet 0/0", h, s, err)
+	}
+}
+
 // Eine haengende Datenbank haelt das Speichern hoechstens kontoAnsichtFrist auf;
 // danach speichert der naechste Checkpoint wieder.
 func TestCheckpointSpeichern_HaengtNichtEwig_RealDB(t *testing.T) {
@@ -805,14 +860,23 @@ func TestCheckpointSpeichern_HaengtNichtEwig_RealDB(t *testing.T) {
 	}
 }
 
-// Eine Panik beim Schreiben beendet das Speichern nicht fuer immer, und ein nie
-// geladener Checkpoint wird nicht als 0 geschrieben.
+// Eine Panik beim Schreiben beendet das Speichern nicht fuer immer. Ein nie
+// geladener Checkpoint wird nicht als 0 geschrieben, ein unbekannter Hash nicht
+// als leer.
 func TestCheckpointSpeichern_NachPanikUndUngeladen_RealDB(t *testing.T) {
-	cs, _ := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
 	cs.finalitaetNachtragen()
 	checkpointGespeichert(t, cs)
 	if h, s, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 4900 || s != 4800 {
 		t.Errorf("ungeladen gespeichert: %d/%d (%v)", h, s, err)
+	}
+	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	cs.finalitaetNachtragen()
+	checkpointGespeichert(t, cs)
+	if h := cs.getConfigValueDB("finalized_hash"); h != "0xalt" {
+		t.Errorf("finalized_hash %q nach dem Start gespeichert, erwartet %q", h, "0xalt")
 	}
 	db := cs.db
 	cs.db = &sql.DB{} // jeder Zugriff paniert
