@@ -206,6 +206,9 @@ func jsonStateError(w http.ResponseWriter, what, subject string, err error) {
 const (
 	internalErrorText   = "internal error, please retry shortly"
 	internalUnknownText = "outcome unknown: internal error while saving. It may have been booked -- check balance and nonce before sending again"
+	// For a transfer over JSON-RPC: its nonce was reserved before the booking and
+	// stays used, so sending the same transaction again is refused.
+	internalNonceUsedText = "internal error, the transfer failed. Its nonce is used -- check balance and nonce, then sign a new one"
 )
 
 // stateErrorText is what the caller of a state-layer operation may read: the
@@ -215,12 +218,26 @@ func stateErrorText(what, subject string, err error) string {
 	if !isInternalError(err) {
 		return err.Error()
 	}
-	fmt.Printf("[API] %s failed for %s: %v\n", what, subject, err)
+	fmt.Printf("[API] %s failed for %s: %.1000q\n", what, subject, err.Error())
 	return textForInternal(err.Error())
 }
 
+// failedTransferText is what the sender of a failed transfer over JSON-RPC may
+// read.
+func failedTransferText(sender string, err error) string {
+	if !isInternalError(err) {
+		return "Transfer failed: " + err.Error()
+	}
+	if text := stateErrorText("transfer", sender, err); text != internalErrorText {
+		return text
+	}
+	return internalNonceUsedText
+}
+
+// textForInternal: "not durable" is a transfer that is booked in memory while its
+// record did not reach the disk (transfer_wal.go).
 func textForInternal(msg string) string {
-	if strings.Contains(msg, "outcome unknown") {
+	if strings.Contains(msg, "outcome unknown") || strings.Contains(msg, "applied but not durable") {
 		return internalUnknownText
 	}
 	return internalErrorText
@@ -265,13 +282,19 @@ func isInternalError(err error) bool {
 	// a plain *net.OpError, and it carries the host being connected to).
 	var netErr net.Error
 	var pathErr *fs.PathError // names a file of this machine
-	return errors.As(err, &netErr) || errors.As(err, &pathErr) || infrastructureText.MatchString(err.Error())
+	var linkErr *os.LinkError // names two
+	var sysErr *os.SyscallError
+	return errors.As(err, &netErr) || errors.As(err, &pathErr) || errors.As(err, &linkErr) || errors.As(err, &sysErr) ||
+		infrastructureText.MatchString(err.Error())
 }
 
 // infrastructureText: lib/pq, database/sql and the TLS packages start every
-// message of theirs with one of these words; a dial or lookup names the host.
+// message of theirs with one of these words; a dial or lookup names the host, an
+// HTTP client the URL, and package os the file.
 // The word must stand alone: "bescheinigung.pq: ..." is one of our own.
-var infrastructureText = regexp.MustCompile(`(^|[\s(])((pq|sql|driver|x509|tls): |(dial|read|write) (tcp|udp|unix)\b|lookup \S+( on \S+)?: )`)
+var infrastructureText = regexp.MustCompile(`(^|[\s(])((pq|sql|driver|x509|tls): |(dial|read|write) (tcp|udp|unix)\b|lookup \S+( on \S+)?: ` +
+	`|(Get|Head|Post|Put|Patch|Delete) "https?://` +
+	`|(open|create|read|write|sync|close|stat|lstat|rename|remove|unlink|mkdir|truncate|seek|link|chmod|fork/exec) /\S)`)
 
 // readBodyLimited reads r.Body capped at maxBytes.
 //

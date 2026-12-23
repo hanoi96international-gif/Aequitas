@@ -1021,8 +1021,10 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 			a.state.SetBootstrapDegraded(fmt.Sprintf(
 				"registration_recovery: EVM tx %s registered %s on-chain but Go-state sync failed and NO recovery row could be written — manual action required",
 				txHash, wallet))
-			return "", fmt.Errorf("registration succeeded on-chain (tx %s) but failed to sync locally, and no recovery could be queued: %w — "+
-				"please contact the operator with this transaction hash", txHash, regErr)
+			// The reason stays in the log line above: with it, the caller would
+			// read "please retry" instead of the hash (stateErrorText).
+			return "", fmt.Errorf("registration succeeded on-chain (tx %s) but failed to sync locally, and no recovery could be queued — "+
+				"do not register again, please contact the operator with this transaction hash", txHash)
 		}
 		Log.Error("CRITICAL: RegisterHumanAtomic failed 3x after EVM success — intent left for background retry",
 			"wallet", wallet, "txHash", txHash, "intentID", intentID, "error", regErr)
@@ -1030,8 +1032,8 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 			"registration_recovery: EVM tx %s registered %s on-chain but Go-state sync failed — "+
 				"background recovery is retrying; check /api/admin/registration-recovery",
 			txHash, wallet))
-		return "", fmt.Errorf("registration succeeded on-chain (tx %s) but failed to sync locally after retries: %w — "+
-			"recovery is queued, check /api/admin/registration-recovery?wallet=%s", txHash, regErr, wallet)
+		return "", fmt.Errorf("registration succeeded on-chain (tx %s) but failed to sync locally after retries — "+
+			"do not register again, recovery is queued, check /api/admin/registration-recovery?wallet=%s", txHash, wallet)
 	}
 
 	// Step 5 (success path): mark the intent closed so it doesn't get retried.

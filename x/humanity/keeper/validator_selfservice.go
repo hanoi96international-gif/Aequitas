@@ -76,13 +76,19 @@ func holeBezeugungsnachweis(basis, wallet string) (pub string, sig string, err e
 		return "", "", nichtErreichbar("matching service", basis, err)
 	}
 	defer resp.Body.Close()
-	roh, err := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+	return bezeugungsnachweisAusAntwort(resp.StatusCode, resp.Body)
+}
+
+// bezeugungsnachweisAusAntwort liest die Antwort des Vergleichsdienstes --
+// getrennt vom Abruf, damit sie ohne Netz pruefbar ist.
+func bezeugungsnachweisAusAntwort(status int, body io.Reader) (pub string, sig string, err error) {
+	roh, err := io.ReadAll(io.LimitReader(body, 8<<10))
 	if err != nil {
 		return "", "", errors.New("the matching service's answer broke off")
 	}
-	if resp.StatusCode != http.StatusOK {
+	if status != http.StatusOK {
 		return "", "", fmt.Errorf("the matching service refused (HTTP %d) -- is VALIDATOR_SIGNING_KEY set there, "+
-			"and is VALIDATOR_BETREIBER_WALLET there exactly the operator wallet this registration is for?", resp.StatusCode)
+			"and is VALIDATOR_BETREIBER_WALLET there exactly the operator wallet this registration is for?", status)
 	}
 	var b struct {
 		PersonhoodKey       string `json:"personhood_key"`

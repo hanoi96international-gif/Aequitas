@@ -1,22 +1,36 @@
 package keeper
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"io/fs"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/lib/pq"
+
+	"github.com/hanoi96international-gif/aequitas-chain/x/humanity/mpc"
 )
 
 // Nr. 145, Schritt 2: Durch die gemeinsamen Ausgaenge geht kein Text des
@@ -59,9 +73,12 @@ func TestPublicErrorText_GemeinsameAusgaenge(t *testing.T) {
 		}
 		for eingabe, soll := range map[string]string{
 			treiber: internalErrorText,
-			"dial tcp 10.0.0.5:5432: connect: connection refused":        internalErrorText,
-			"commit failed, outcome unknown: pq: server closed":          internalUnknownText,
-			"insufficient balance":                                       "insufficient balance",
+			"dial tcp 10.0.0.5:5432: connect: connection refused":                                     internalErrorText,
+			"commit failed, outcome unknown: pq: server closed":                                       internalUnknownText,
+			"mpc: reading /srv/geheim/tripel: open /srv/geheim/tripel: no such file or directory":     internalErrorText,
+			`mpc: allocator is unreachable: Post "http://10.0.0.5:8080/x": context deadline exceeded`: internalErrorText,
+			"Transfer failed: transfer applied but not durable: write /data/wal/7: no space left":     internalUnknownText,
+			"insufficient balance": "insufficient balance",
 			"bescheinigung: only entries starting with v3:, v3k: or pq:": "bescheinigung: only entries starting with v3:, v3k: or pq:",
 			"bescheinigung: malformed or too many pq entries":            "bescheinigung: malformed or too many pq entries",
 		} {
@@ -81,6 +98,49 @@ func TestPublicErrorText_Log(t *testing.T) {
 	})
 	if strings.Count(log, "\n") != 1 || !strings.Contains(log, `pq: kaputt\n[API] erfunden`) || len(log) > 700 {
 		t.Errorf("Log (%d Zeichen): %.300s", len(log), log)
+	}
+	log = logVon(t, func() {
+		stateErrorText("swap", "0xab", errors.New("pq: kaputt\n[API] erfunden "+strings.Repeat("x", 5000)))
+	})
+	if strings.Count(log, "\n") != 1 || !strings.Contains(log, `pq: kaputt\n[API] erfunden`) || len(log) > 1200 {
+		t.Errorf("Log von stateErrorText (%d Zeichen): %.300s", len(log), log)
+	}
+}
+
+// Eine gescheiterte Ueberweisung: Die Nonce ist verbraucht, "retry" waere falsch.
+// Kann sie doch gebucht sein, steht das da; eine Ablehnung bleibt, wie sie ist.
+func TestFailedTransferText(t *testing.T) {
+	for _, f := range []struct {
+		err  error
+		soll string
+	}{
+		{errors.New("insufficient balance"), "Transfer failed: insufficient balance"},
+		{fmt.Errorf("outbox: %w", &pq.Error{Message: "geheim"}), internalNonceUsedText},
+		{&os.LinkError{Op: "rename", Old: "geheim", New: "geheim2", Err: os.ErrInvalid}, internalNonceUsedText},
+		{os.NewSyscallError("fsync", os.ErrInvalid), internalNonceUsedText},
+		{fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", &pq.Error{Message: "geheim"}), internalUnknownText},
+		{fmt.Errorf("transfer applied but not durable: %w", &fs.PathError{Op: "write", Path: "/geheim", Err: syscall.ENOSPC}), internalUnknownText},
+	} {
+		if got := failedTransferText("0xab", f.err); got != f.soll {
+			t.Errorf("%v: %q", f.err, got)
+		}
+	}
+	if strings.Contains(internalNonceUsedText, "retry") || publicErrorText(internalNonceUsedText) != internalNonceUsedText {
+		t.Error("der Text raet zum Wiederholen oder kommt nicht durch den Filter")
+	}
+}
+
+// Bricht die Antwort eines anderen Dienstes ab, steht der Grund nicht im Text:
+// Er nennt die Adresse, zu der ein Name im Netz des Knotens aufloest.
+func TestAntwortReisstAb_OhneGrund(t *testing.T) {
+	grund := errors.New("read tcp 10.0.0.9:5->10.0.0.5:443: connection reset")
+	for soll, lesen := range map[string]func(int, io.Reader) (string, string, error){
+		"the coordinator's answer broke off":      besitznachweisAusAntwort,
+		"the matching service's answer broke off": bezeugungsnachweisAusAntwort,
+	} {
+		if _, _, err := lesen(http.StatusOK, iotest.ErrReader(grund)); err == nil || err.Error() != soll {
+			t.Errorf("%q statt %q", err, soll)
+		}
 	}
 }
 
@@ -119,12 +179,21 @@ func TestFehlertext_AndereWege_RealDB(t *testing.T) {
 	jetzt := time.Now().Unix()
 
 	t.Run("JSON-RPC", func(t *testing.T) {
+		// Ohne eigenen Block nimmt der Knoten nach 30 s nichts mehr an; im vollen
+		// Lauf ist der Prozess hier schon aelter (admission_control_test.go prueft das).
+		noteBlockProduced()
 		srv := NewEVMRPCServer(&BlockDAG{state: cs}, cs)
 		k := neuerTestSchluessel(t)
 		konto(t, k.addr)
 		sql(t, sperren)
-		senden := func(nonce uint64) string {
-			tx, err := types.SignTx(types.NewTransaction(nonce, addrFromHexForTest(t, testRecipientHex), big.NewInt(1e18), 21000, big.NewInt(0), nil),
+		token := append(common.FromHex("a9059cbb"), append(common.LeftPadBytes(common.FromHex(testRecipientHex), 32),
+			common.LeftPadBytes(big.NewInt(1e18).Bytes(), 32)...)...)
+		senden := func(nonce uint64, daten []byte) string {
+			an, wert, gas := addrFromHexForTest(t, testRecipientHex), big.NewInt(1e18), uint64(21000)
+			if daten != nil {
+				an, wert, gas = common.HexToAddress(V7_CONTRACT_ADDR), big.NewInt(0), 100000
+			}
+			tx, err := types.SignTx(types.NewTransaction(nonce, an, wert, gas, big.NewInt(0), daten),
 				types.NewEIP155Signer(chainIDFuer(jetzt)), k.key)
 			if err != nil {
 				t.Fatal(err)
@@ -137,10 +206,17 @@ func TestFehlertext_AndereWege_RealDB(t *testing.T) {
 			srv.handleRPC(rec, httptest.NewRequest("POST", "/rpc", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"eth_sendRawTransaction","params":["`+hexutil.Encode(roh)+`"]}`)))
 			return rec.Body.String()
 		}
-		ohneInterna(t, senden(0))
+		for nonce, daten := range [][]byte{nil, token} { // gewoehnlich und ueber den Vertrag
+			if antwort := senden(uint64(nonce), daten); !strings.Contains(antwort, `"message":"`+internalNonceUsedText+`"`) {
+				t.Errorf("Antwort: %s", antwort)
+			}
+		}
 		sql(t, freigeben)
-		// Wie auf Ethereum: Die gescheiterte Ueberweisung hat ihre Nonce verbraucht.
-		if antwort := senden(1); !strings.Contains(antwort, `"result":"0x`) {
+		// Wie auf Ethereum: Die gescheiterten Ueberweisungen haben ihre Nonce verbraucht.
+		if antwort := senden(1, token); !strings.Contains(antwort, "nonce too low") {
+			t.Errorf("dieselbe noch einmal: %s", antwort)
+		}
+		if antwort := senden(2, nil); !strings.Contains(antwort, `"result":"0x`) {
 			t.Errorf("nach dem Fehler: %s", antwort)
 		}
 	})
@@ -212,43 +288,144 @@ func TestFehlertext_AndereWege_RealDB(t *testing.T) {
 		b.handleRegister(rec, req)
 		ohneInterna(t, rec.Body.String())
 	})
-}
 
-// Welcher Knoten nicht antwortet, darf der Aufrufer wissen, nicht warum.
-func TestReicheEintragungWeiter_OhneGrund(t *testing.T) {
-	const p = "https://127.0.0.1:1"
-	GlobalPeerRegistry.mu.Lock()
-	GlobalPeerRegistry.peers[p] = time.Now()
-	GlobalPeerRegistry.mu.Unlock()
-	t.Cleanup(func() {
-		GlobalPeerRegistry.mu.Lock()
-		delete(GlobalPeerRegistry.peers, p)
-		GlobalPeerRegistry.mu.Unlock()
-	})
-	for _, e := range (&APIServer{}).reicheEintragungWeiter([]byte(`{}`)) {
-		if e["node"] == p {
-			if e["error"] != "node not reachable at "+p {
-				t.Errorf("error: %v", e["error"])
-			}
-			return
+	// Die EVM-Transaktion ist durch, das Buchen danach scheitert: Die Antwort
+	// nennt den Hash und raet nicht zum Wiederholen. (Der Vertrag hier nimmt
+	// alles an, geprueft wird nur, was danach kommt.)
+	t.Run("Registrierung nach der EVM", func(t *testing.T) {
+		if err := cs.SaveContract(strings.ToLower(V7_CONTRACT_ADDR), []byte{0x00}, "test"); err != nil {
+			t.Fatal(err)
 		}
-	}
-	t.Error("der Knoten fehlt in der Antwort")
+		defer sql(t, `DELETE FROM evm_contracts`)
+		relayer := neuerTestSchluessel(t)
+		t.Setenv("RELAYER_PRIVATE_KEY", hex.EncodeToString(crypto.FromECDSA(relayer.key)))
+		t.Setenv("REQUIRE_PROVE_PROVENANCE", "false") // das Tor davor, hier nicht gemeint
+		srv := NewEVMRPCServer(&BlockDAG{state: cs}, cs)
+		srv.evm.SetCode(common.HexToAddress(V7_CONTRACT_ADDR), []byte{0x00})
+		b := &APIServer{state: cs, blockchain: a.blockchain, evmRPC: srv}
+		registrieren := func(nullifier int64) (string, string) {
+			k := neuerTestSchluessel(t)
+			sig := v8Unterschrift(t, k.key, v8RegisterDigest(chainIDFuer(jetzt), common.HexToAddress(V7_CONTRACT_ADDR), v8NetzSalt(),
+				common.HexToAddress(k.addr), big.NewInt(11), big.NewInt(nullifier), big.NewInt(0), big.NewInt(jetzt+600)))
+			n := strconv.FormatInt(nullifier, 10)
+			body, _ := json.Marshal(map[string]interface{}{"wallet": k.addr, "pA": []string{"1", "2"}, "pB": [][]string{{"1", "2"}, {"3", "4"}}, "pC": []string{"1", "2"},
+				"pubSignals": []string{"11", n}, "signature": hexutil.Encode(sig), "deadline": jetzt + 600, "circuitVersion": 3, "zkNullifier": n})
+			ipBurst.Delete("register:192.0.2.1")
+			noteBlockProduced()
+			rec := httptest.NewRecorder()
+			b.handleRegister(rec, httptest.NewRequest("POST", "/api/register", strings.NewReader(string(body))))
+			var r RegisterResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &r); err != nil || r.Success {
+				t.Fatalf("%v: %s", err, rec.Body.String())
+			}
+			return strings.ToLower(k.addr), r.Message
+		}
+		pruefen := func(text, zusatz string) string {
+			t.Helper()
+			m := regexp.MustCompile(`^registration succeeded on-chain \(tx (0x[0-9a-f]{64})\) `).FindStringSubmatch(text)
+			if m == nil || !strings.Contains(text, "do not register again") || !strings.Contains(text, zusatz) ||
+				strings.Contains(text, "retry shortly") || strings.Contains(text, "geheim") || strings.Contains(text, "pq:") {
+				t.Fatalf("Antwort: %s", text)
+			}
+			return m[1]
+		}
+		sql(t, `DELETE FROM registration_recovery`)
+		defer sql(t, `DELETE FROM registration_recovery`)
+		sql(t, sperren)
+		defer sql(t, freigeben)
+		wallet, text := registrieren(1122334455)
+		hash := pruefen(text, "recovery is queued")
+		var vorgemerkt string
+		if err := cs.db.QueryRow(`SELECT evm_tx_hash FROM registration_recovery WHERE wallet = $1`, wallet).Scan(&vorgemerkt); err != nil || vorgemerkt != hash {
+			t.Errorf("vorgemerkt %q, genannt %q, %v", vorgemerkt, hash, err)
+		}
+		// Auch das Vormerken scheitert: Der Hash steht dann nur in der Antwort.
+		sql(t, `DELETE FROM registration_recovery`)
+		sql(t, `ALTER TABLE registration_recovery ADD CONSTRAINT geheim_recovery CHECK (evm_tx_hash = '')`)
+		defer sql(t, `ALTER TABLE registration_recovery DROP CONSTRAINT geheim_recovery`)
+		_, text = registrieren(5544332211)
+		pruefen(text, "contact the operator with this transaction hash")
+	})
 }
 
-// Wer an den gemeinsamen Ausgaengen vorbei err.Error() schreibt, umgeht den
-// Filter. Erlaubt sind nur die Stellen, deren Fehler aus der Pruefung der
-// Anfrage kommen (Form, Unterschrift, Pause der Annahme).
-func TestFehlertext_KeinWegVorbei(t *testing.T) {
-	erlaubt := map[string]int{"register.go": 1, "swap.go": 10}
-	gezaehlt := 0
-	direkt := regexp.MustCompile(`(Encode\(|http\.Error\().*\.Error\(\)`)
-	eigene := regexp.MustCompile(`(?:jsonError\(w, |mpcJSONError\(w, [\w.]+, |Message: |writeError\(w, -?\d+, )"((?:[^"\\]|\\.)*)"`)
-	dateien, err := filepath.Glob("*.go")
-	if err != nil || len(dateien) < 100 {
-		t.Fatalf("%d Dateien, %v", len(dateien), err)
+// Fehlen die Tripel oder bricht der Vergleich ab, steht der Grund nur im Log:
+// Er nennt eine Datei dieses Knotens oder die Adresse der anderen Partei.
+func TestMPCCheck_OhneInterna_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	t.Setenv("MPC_CLIENT_TOKEN", "tok")
+	key, _ := crypto.GenerateKey()
+	mb, err := mpc.NewMailbox(2, time.Minute)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, name := range dateien {
+	addrs := []common.Address{crypto.PubkeyToAddress(key.PublicKey), {1}}
+	a := &APIServer{state: cs, blockchain: &BlockDAG{state: cs}, mpc: &mpcNode{mailbox: mb, index: 0, insecure: true,
+		peers: []string{"http://127.0.0.1:1/ich", "http://127.0.0.1:1/geheim"}, auth: &validatorAuthenticator{index: 0, priv: key, addrs: addrs}}}
+	row := mpc.PartyTemplate{1, 2}
+	if err := cs.SaveMPCShare("geheim-1", "static", 0, row); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.DeleteMPCShare("geheim-1") })
+	pruefen := func(session string) string {
+		body, _ := json.Marshal(mpcSubmission{Session: session, Row: hex.EncodeToString(encodeRow(row)), Keys: []uint32{1}, Threshold: 1})
+		ctx, ende := context.WithTimeout(context.Background(), 30*time.Second)
+		defer ende()
+		req := httptest.NewRequest("POST", "/", strings.NewReader(string(body))).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer tok")
+		rec := httptest.NewRecorder()
+		a.handleMPCCheck(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("Status %d", rec.Code)
+		}
+		return strings.TrimSpace(rec.Body.String())
+	}
+	t.Setenv("MPC_TRIPLE_FILE", filepath.Join(t.TempDir(), "geheim"))
+	if antwort := pruefen("s1"); antwort != `{"error":"no multiplication triples for this comparison"}` {
+		t.Errorf("Tripel fehlen: %s", antwort)
+	}
+	ts, err := mpc.GenerateTriples(64, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(os.Getenv("MPC_TRIPLE_FILE"), mpc.EncodeTriples(ts[0]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if antwort := pruefen("s2"); antwort != `{"error":"the duplicate check could not complete, please try again"}` {
+		t.Errorf("Partei antwortet nicht: %s", antwort)
+	}
+}
+
+func TestMPCRefuse_GrundNurImLog(t *testing.T) {
+	rec := httptest.NewRecorder()
+	log := logVon(t, func() {
+		mpcRefuse(rec, http.StatusServiceUnavailable, "fester Text", errors.New("open /geheim\n[MPC] erfunden "+strings.Repeat("x", 5000)))
+	})
+	if rec.Code != http.StatusServiceUnavailable || strings.TrimSpace(rec.Body.String()) != `{"error":"fester Text"}` {
+		t.Errorf("Antwort %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.HasPrefix(log, `[MPC] fester Text: "open /geheim\n[MPC] erfunden x`) || strings.Count(log, "\n") != 1 || len(log) > 1200 {
+		t.Errorf("Log (%d Zeichen): %.200s", len(log), log)
+	}
+}
+
+// Wer an den gemeinsamen Ausgaengen vorbei einen Fehlertext schreibt, umgeht den
+// Filter. Gesucht wird in jeder Funktion mit einem http.ResponseWriter nach
+// err.Error() und nach einem Fehler als Argument von fmt, auch ueber den Umweg
+// einer Variablen oder Map. Erlaubt sind nur die Stellen, deren Text der Knoten
+// selbst schreibt: aus der Pruefung der Anfrage (Form, Unterschrift, Pause der
+// Annahme) oder schon ohne Grund (nichtErreichbar).
+func TestFehlertext_KeinWegVorbei(t *testing.T) {
+	erlaubt := map[string]int{"register.go": 1, "swap.go": 10, "validator_selfservice.go": 1, "../mpc/httptransport.go": 2}
+	gefiltert := regexp.MustCompile(`^(jsonError|mpcJSONError|mpcRefuse|writeError|errorResponse|publicErrorText|stateErrorText|jsonStateError|fmt\.Print(f|ln)|log\.\w+|Log\.\w+|errors\.(Is|As)|strings\.(Contains|HasPrefix))$`)
+	fehler := regexp.MustCompile(`^(err|\w+Err|grund)$`)
+	eigene := regexp.MustCompile(`(?:jsonError\(w, |mpcJSONError\(w, [\w.]+, |Message: |writeError\(w, -?\d+, )"((?:[^"\\]|\\.)*)"`)
+	dateien, _ := filepath.Glob("*.go")
+	andere, _ := filepath.Glob("../mpc/*.go")
+	if len(dateien) < 100 || len(andere) < 5 {
+		t.Fatalf("%d und %d Dateien", len(dateien), len(andere))
+	}
+	gezaehlt := 0
+	for _, name := range append(dateien, andere...) {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
@@ -256,8 +433,8 @@ func TestFehlertext_KeinWegVorbei(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := len(direkt.FindAll(roh, -1)); n != erlaubt[name] {
-			t.Errorf("%s: %d Antworten mit err.Error() am Filter vorbei, erlaubt %d -- jsonError, mpcJSONError oder stateErrorText benutzen", name, n, erlaubt[name])
+		if n := fehlertexteAmFilterVorbei(t, name, roh, gefiltert, fehler); n != erlaubt[name] {
+			t.Errorf("%s: %d Antworten mit einem Fehlertext am Filter vorbei, erlaubt %d -- jsonError, mpcJSONError oder stateErrorText benutzen", name, n, erlaubt[name])
 		}
 		// Eine eigene Meldung, die wie der Treiber anfaengt, kaeme nie an.
 		for _, m := range eigene.FindAllSubmatch(roh, -1) {
@@ -271,4 +448,87 @@ func TestFehlertext_KeinWegVorbei(t *testing.T) {
 	if gezaehlt < 300 {
 		t.Errorf("nur %d eigene Meldungen gefunden", gezaehlt)
 	}
+	// Gegenprobe: die Umwege, die eine Suche in der Zeile von Encode( uebersaehe.
+	const umwege = `package x
+func a(w http.ResponseWriter) { text := err.Error(); json.NewEncoder(w).Encode(text) }
+func b(w http.ResponseWriter) { m := map[string]string{}; m["error"] = err.Error() }
+func c(w http.ResponseWriter) { fmt.Fprintf(w, "%v", err) }
+var d = func(w http.ResponseWriter) { m := fmt.Sprintf("x: %v", dbErr); w.Write([]byte(m)) }
+func gut(w http.ResponseWriter) { jsonError(w, "x: "+err.Error(), 500); fmt.Printf("%v", err) }
+func ohneAntwort() string { return err.Error() }`
+	if n := fehlertexteAmFilterVorbei(t, "umwege.go", []byte(umwege), gefiltert, fehler); n != 4 {
+		t.Errorf("Gegenprobe: %d Umwege gefunden, erwartet 4", n)
+	}
+}
+
+func fehlertexteAmFilterVorbei(t *testing.T, name string, roh []byte, gefiltert, fehler *regexp.Regexp) (n int) {
+	t.Helper()
+	datei, err := parser.ParseFile(token.NewFileSet(), name, roh, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gerufen := func(c *ast.CallExpr) string {
+		switch f := c.Fun.(type) {
+		case *ast.Ident:
+			return f.Name
+		case *ast.SelectorExpr:
+			if x, ok := f.X.(*ast.Ident); ok {
+				return x.Name + "." + f.Sel.Name
+			}
+			return "." + f.Sel.Name
+		}
+		return ""
+	}
+	var pfad []ast.Node
+	ast.Inspect(datei, func(k ast.Node) bool {
+		if k == nil {
+			pfad = pfad[:len(pfad)-1]
+			return true
+		}
+		pfad = append(pfad, k)
+		c, ok := k.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		treffer := false
+		if f, ok := c.Fun.(*ast.SelectorExpr); ok && f.Sel.Name == "Error" && len(c.Args) == 0 {
+			treffer = true
+		} else if strings.HasPrefix(gerufen(c), "fmt.") {
+			for _, arg := range c.Args {
+				if id, ok := arg.(*ast.Ident); ok && fehler.MatchString(id.Name) {
+					treffer = true
+				}
+			}
+		}
+		if !treffer {
+			return true
+		}
+		inAntwort := false
+		for i := len(pfad) - 1; i >= 0; i-- {
+			var typ *ast.FuncType
+			switch x := pfad[i].(type) {
+			case *ast.CallExpr:
+				if gefiltert.MatchString(gerufen(x)) {
+					return true
+				}
+			case *ast.FuncDecl:
+				typ = x.Type
+			case *ast.FuncLit:
+				typ = x.Type
+			}
+			if typ == nil || typ.Params == nil {
+				continue
+			}
+			for _, p := range typ.Params.List {
+				if s, ok := p.Type.(*ast.SelectorExpr); ok && s.Sel.Name == "ResponseWriter" {
+					inAntwort = true
+				}
+			}
+		}
+		if inAntwort {
+			n++
+		}
+		return true
+	})
+	return n
 }
