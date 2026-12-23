@@ -249,7 +249,9 @@ func leistungMessen(db *sql.DB) Leistungsmessung {
 	m.SigProSek = messeSignaturen(500 * time.Millisecond)
 	c, err := messeCommit(db, 15)
 	if err != nil {
-		m.Fehler = err.Error()
+		// Oeffentlich in /api/health/combined: fester Text, der Fehler im Log.
+		fmt.Printf("[LEISTUNG] ⚠ Commit-Messung: %v\n", err)
+		m.Fehler = "Commit-Messung gescheitert (Details im Knotenlog)"
 	}
 	m.CommitMs = c
 	return m

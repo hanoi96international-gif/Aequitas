@@ -1019,17 +1019,17 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 			Log.Error("CRITICAL: RegisterHumanAtomic failed 3x after EVM success and NO recovery row could be written",
 				"wallet", wallet, "txHash", txHash, "intentID", intentID, "error", regErr, "recoveryErr", err)
 			a.state.SetBootstrapDegraded(fmt.Sprintf(
-				"registration_recovery: EVM tx %s registered %s on-chain but Go-state sync failed (%v) and NO recovery row could be written (%v) — manual action required",
-				txHash, wallet, regErr, err))
+				"registration_recovery: EVM tx %s registered %s on-chain but Go-state sync failed and NO recovery row could be written — manual action required",
+				txHash, wallet))
 			return "", fmt.Errorf("registration succeeded on-chain (tx %s) but failed to sync locally, and no recovery could be queued: %w — "+
 				"please contact the operator with this transaction hash", txHash, regErr)
 		}
 		Log.Error("CRITICAL: RegisterHumanAtomic failed 3x after EVM success — intent left for background retry",
 			"wallet", wallet, "txHash", txHash, "intentID", intentID, "error", regErr)
 		a.state.SetBootstrapDegraded(fmt.Sprintf(
-			"registration_recovery: EVM tx %s registered %s on-chain but Go-state sync failed (%v) — "+
+			"registration_recovery: EVM tx %s registered %s on-chain but Go-state sync failed — "+
 				"background recovery is retrying; check /api/admin/registration-recovery",
-			txHash, wallet, regErr))
+			txHash, wallet))
 		return "", fmt.Errorf("registration succeeded on-chain (tx %s) but failed to sync locally after retries: %w — "+
 			"recovery is queued, check /api/admin/registration-recovery?wallet=%s", txHash, regErr, wallet)
 	}

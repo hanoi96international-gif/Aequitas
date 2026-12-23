@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"math"
@@ -783,11 +784,11 @@ func TestSupplyConservation_SwapFeeDistribution(t *testing.T) {
 // measurement that rules out an explanation, when nothing was measured at all.
 func TestSupplyBreakdownIsRefusedWithoutADatabase(t *testing.T) {
 	cs := &ChainState{}
-	if _, err := cs.supplyBreakdown(); err == nil {
+	if _, err := cs.supplyBreakdown(context.Background()); err == nil {
 		t.Error("a breakdown was produced with no database — zeros would read as evidence")
 	}
 
-	out := cs.SupplyReconciliation()
+	out := cs.SupplyReconciliation(context.Background())
 	if _, hasBreakdown := out["breakdown"]; hasBreakdown {
 		t.Error("SupplyReconciliation published a breakdown it could not measure")
 	}

@@ -733,7 +733,9 @@ func (cs *ChainState) AccountsLoadFailed() bool {
 
 // SetBootstrapDegraded records why this node's EVM mirror may be stale
 // after a snapshot bootstrap/resync. Pass "" to clear it once a later
-// retry succeeds.
+// retry succeeds. reason ist oeffentlich (oeffentlicherDegradedGrund schwaerzt
+// nur Hashes, Adressen und lange Zahlen): Einen Fehler im Wortlaut schreibt der
+// Aufrufer ins Log, nie in reason.
 func (cs *ChainState) SetBootstrapDegraded(reason string) {
 	cs.degradedMu.Lock()
 	cs.bootstrapDegradedReason = reason
@@ -2322,11 +2324,15 @@ func (cs *ChainState) getConfigValueDB(key string) string {
 // distinction this preserves. err is every read error except a missing row
 // (configWertOderFehlt).
 func (cs *ChainState) getConfigValueExistsDB(key string) (string, bool, error) {
+	return cs.getConfigValueExistsDBCtx(context.Background(), key)
+}
+
+func (cs *ChainState) getConfigValueExistsDBCtx(ctx context.Context, key string) (string, bool, error) {
 	if cs.db == nil {
 		return "", false, nil
 	}
 	var v string
-	err := cs.db.QueryRow(`SELECT value FROM chain_config WHERE key = $1`, key).Scan(&v)
+	err := cs.db.QueryRowContext(ctx, `SELECT value FROM chain_config WHERE key = $1`, key).Scan(&v)
 	return configWertOderFehlt(key, v, err)
 }
 
@@ -2354,9 +2360,13 @@ ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value); err != nil
 // zurueck, nie als 0 ("nie gelaufen"): Sonst liesse TryLockDistribution eine
 // Runde zu, die ein anderer Knoten schon ausgefuehrt hat.
 func (cs *ChainState) GetLastUBIAt() (int64, error) {
+	return cs.getLastUBIAtCtx(context.Background())
+}
+
+func (cs *ChainState) getLastUBIAtCtx(ctx context.Context) (int64, error) {
 	// FIX (audit 2026-06-28 recheck 4, P0-1): no cs.mu held here — must use
 	// the plain DB-only read, never cs.dbExec()/cs.activeTx.
-	v, _, err := cs.getConfigValueExistsDB("last_ubi_at")
+	v, _, err := cs.getConfigValueExistsDBCtx(ctx, "last_ubi_at")
 	if err != nil {
 		return 0, err
 	}

@@ -1,6 +1,9 @@
 package keeper
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -70,7 +73,30 @@ var (
 		err     string
 		fetched time.Time
 	}
+	// measuredSupplyLaeuft: die laufende Messung, hoechstens eine; nil, wenn
+	// keine laeuft. Geschuetzt von measuredSupplyMu.
+	measuredSupplyLaeuft *supplyMessung
 )
+
+// supplyMessung: eine Messung und ihr Ergebnis, lesbar, sobald fertig
+// geschlossen ist.
+type supplyMessung struct {
+	fertig chan struct{}
+	total  float64
+	ok     bool
+	reason string
+}
+
+// supplyMessFrist: so lange darf eine Messung dauern, auch das Warten auf eine
+// Verbindung. Jede ihrer beiden Abfragen begrenzt statement_timeout (5 s).
+// Laenger dauert sie nur auf einer Verbindung, auf der die Datenbank gar nicht
+// mehr antwortet: lib/pq liest dann weiter, bis die Verbindung endet. So lange
+// ist die Geldmenge nicht messbar, und das Log nennt keinen Grund.
+const supplyMessFrist = 10 * time.Second
+
+// supplyNichtMessbar steht in der oeffentlichen Antwort, wenn die Summe nicht
+// zu lesen war. Der Fehler der Datenbank steht nur im Log.
+const supplyNichtMessbar = "could not sum chain_accounts and the pool reserve — see the [SUPPLY] lines in the node log"
 
 // MeasuredTotalAEQ returns the summed ledger total, whether it could be
 // measured at all, and — when it could not — why. It never fabricates a number
@@ -78,49 +104,140 @@ var (
 // exact defect this whole audit kept finding. The reason is a fixed text,
 // because /api/status and /api/health/combined publish it; the database's own
 // error goes to the node log only.
-func (cs *ChainState) MeasuredTotalAEQ() (total float64, ok bool, reason string) {
+//
+// Es wartet nur so lange wie ctx. Die Messung selbst haengt nicht an ctx: Sie
+// laeuft weiter, zur Zeit hoechstens eine, und die naechste Anfrage bekommt ihr
+// Ergebnis. Sonst waere eine Summe, die laenger dauert als eine Anfrage wartet,
+// nie messbar, und jede Anfrage begaenne sie von vorn.
+func (cs *ChainState) MeasuredTotalAEQ(ctx context.Context) (total float64, ok bool, reason string) {
 	if cs.db == nil {
 		return 0, false, "no database configured"
 	}
+	m, laeuft := cs.supplyMessungHolen()
+	if !laeuft {
+		return m.total, m.ok, m.reason
+	}
+	select {
+	case <-m.fertig:
+		return m.total, m.ok, m.reason
+	case <-ctx.Done():
+		return 0, false, supplyNichtMessbar
+	}
+}
+
+// supplyMessungHolen: die gemerkte Messung, wenn sie juenger als
+// measuredSupplyTTL ist; sonst die laufende (laeuft), und laeuft keine, eine neue.
+func (cs *ChainState) supplyMessungHolen() (m *supplyMessung, laeuft bool) {
 	measuredSupplyMu.Lock()
 	defer measuredSupplyMu.Unlock()
-	if time.Since(measuredSupplyCache.fetched) < measuredSupplyTTL && !measuredSupplyCache.fetched.IsZero() {
-		return measuredSupplyCache.value, measuredSupplyCache.ok, measuredSupplyCache.err
+	if c := &measuredSupplyCache; !c.fetched.IsZero() && time.Since(c.fetched) < measuredSupplyTTL {
+		return &supplyMessung{total: c.value, ok: c.ok, reason: c.err}, false
 	}
+	if measuredSupplyLaeuft == nil {
+		m := &supplyMessung{fertig: make(chan struct{}), reason: supplyNichtMessbar}
+		measuredSupplyLaeuft = m
+		SafeGoroutine("supply-messung", func() { cs.supplyMessen(m) })
+	}
+	return measuredSupplyLaeuft, true
+}
 
-	var accounts, reserve float64
+// supplyMessen misst fuer alle, die auf m warten, und merkt das Ergebnis, auch
+// einen Fehler der Datenbank: Sonst fragte sie jede Anfrage neu. Lief nur
+// supplyMessFrist ab, merkt es nichts; dann war der Pool voll, und die naechste
+// Anfrage misst neu. Die Wartenden kommen auch nach einer Panik frei.
+func (cs *ChainState) supplyMessen(m *supplyMessung) {
+	ctx, abbruch := context.WithTimeout(context.Background(), supplyMessFrist)
+	defer abbruch()
+	merken := false
+	defer func() {
+		measuredSupplyMu.Lock()
+		defer measuredSupplyMu.Unlock()
+		if merken {
+			// Field-wise, never a whole-struct assignment — see the var block above.
+			measuredSupplyCache.value = m.total
+			measuredSupplyCache.ok = m.ok
+			measuredSupplyCache.err = m.reason
+			measuredSupplyCache.fetched = time.Now()
+		}
+		measuredSupplyLaeuft = nil
+		close(m.fertig)
+	}()
+	total, err := cs.aeqSummieren(ctx)
+	if err != nil {
+		lesefehlerMelden(ctx, "[SUPPLY] could not measure the total", err)
+		merken = ctx.Err() == nil
+		return
+	}
+	m.total, m.ok, m.reason, merken = total, true, "", true
+}
+
+// lesefehlerAbstand: hoechstens so oft steht dieselbe Stelle im Log.
+const lesefehlerAbstand = time.Minute
+
+var (
+	lesefehlerMu sync.Mutex
+	// lesefehlerZuletzt: Stelle -> letzte Meldung. Die Stellen sind feste Texte
+	// im Code, die Karte waechst also nicht.
+	lesefehlerZuletzt = map[string]time.Time{}
+)
+
+// lesefehlerMelden schreibt den Lesefehler einer oeffentlichen Auskunft ins Log,
+// je Stelle (was, ein fester Text) hoechstens einmal in lesefehlerAbstand: Die
+// Anfragen kommen von Fremden, und die Zeilen gleichen sich. Hat der
+// Aufrufer selbst abgebrochen (ctx), ist das kein Fehler der Datenbank, und es
+// steht nichts im Log.
+func lesefehlerMelden(ctx context.Context, was string, err error) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	lesefehlerMu.Lock()
+	defer lesefehlerMu.Unlock()
+	if letzte, ok := lesefehlerZuletzt[was]; ok && time.Since(letzte) < lesefehlerAbstand {
+		return
+	}
+	lesefehlerZuletzt[was] = time.Now()
+	fmt.Printf("%s: %v\n", was, err)
+}
+
+// aeqSummieren: alle Guthaben samt Staffelrest und die AEQ-Reserve des Pools.
+func (cs *ChainState) aeqSummieren(ctx context.Context) (float64, error) {
+	var accounts float64
 	// WP 2: der noch nicht freigegebene Staffelrest ist geschoepftes Geld ohne
 	// Guthaben (grant_staffel.go) -- er zaehlt zur Geldmenge, sonst saehe eine
 	// gestaffelte Registrierung wie eine Luecke aus.
-	if err := cs.db.QueryRow(`SELECT COALESCE(sum(balance), 0) + COALESCE(sum(grant_staged_rest), 0) FROM chain_accounts`).Scan(&accounts); err != nil {
-		fmt.Printf("[SUPPLY] could not sum chain_accounts: %v\n", err)
-		// Field-wise, never a whole-struct assignment — see the var block above.
-		measuredSupplyCache.value = 0
-		measuredSupplyCache.ok = false
-		measuredSupplyCache.err = "could not sum chain_accounts — see the [SUPPLY] lines in the node log"
-		measuredSupplyCache.fetched = time.Now()
-		return 0, false, measuredSupplyCache.err
+	if err := cs.db.QueryRowContext(ctx, `SELECT COALESCE(sum(balance), 0) + COALESCE(sum(grant_staged_rest), 0) FROM chain_accounts`).Scan(&accounts); err != nil {
+		return 0, fmt.Errorf("chain_accounts: %w", err)
 	}
-	// The pool row is absent on a node that has never had liquidity; that is a
-	// zero reserve, not a failure.
-	if err := cs.db.QueryRow(`SELECT COALESCE(reserve_aeq, 0) FROM liquidity_pool WHERE id = 1`).Scan(&reserve); err != nil {
-		reserve = 0
+	reserve, err := cs.aeqReserveLesen(ctx)
+	if err != nil {
+		return 0, err
 	}
-	measuredSupplyCache.value = accounts + reserve
-	measuredSupplyCache.ok = true
-	measuredSupplyCache.err = ""
-	measuredSupplyCache.fetched = time.Now()
-	return measuredSupplyCache.value, true, ""
+	return accounts + reserve, nil
+}
+
+// aeqReserveLesen: die AEQ-Reserve des Pools. The pool row is absent on a node
+// that has never had liquidity; that is a zero reserve, not a failure. Jeder
+// andere Fehler kommt als Fehler zurueck: Eine Reserve von 0 saehe sonst aus
+// wie fehlendes Geld.
+func (cs *ChainState) aeqReserveLesen(ctx context.Context) (reserve float64, err error) {
+	err = cs.db.QueryRowContext(ctx, `SELECT COALESCE(reserve_aeq, 0) FROM liquidity_pool WHERE id = 1`).Scan(&reserve)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("liquidity_pool: %w", err)
+	}
+	return reserve, nil
 }
 
 // SupplyReconciliation reports the rule, the measurement and the gap between
-// them in one place, for /api/health/combined.
-func (cs *ChainState) SupplyReconciliation() map[string]interface{} {
+// them in one place, for /api/health/combined. Es wartet nur so lange wie ctx.
+func (cs *ChainState) SupplyReconciliation(ctx context.Context) map[string]interface{} {
 	claimed := cs.TotalSupply()
 	out := map[string]interface{}{
 		"claimed_humans_x_1000": fmt.Sprintf("%.6f", claimed),
 	}
-	measured, ok, reason := cs.MeasuredTotalAEQ()
+	measured, ok, reason := cs.MeasuredTotalAEQ(ctx)
 	if !ok {
 		out["measured"] = nil
 		out["measured_error"] = reason
@@ -171,21 +288,21 @@ func (cs *ChainState) SupplyReconciliation() map[string]interface{} {
 	//   pools carry it           it is fee revenue in the tokenomics pools,
 	//                            which is granted money that merely moved
 	//   none of the above        something created it
-	if parts, err := cs.supplyBreakdown(); err == nil {
+	if parts, err := cs.supplyBreakdown(ctx); err == nil {
 		out["breakdown"] = parts
 	} else {
-		fmt.Printf("[SUPPLY] breakdown failed: %v\n", err)
+		lesefehlerMelden(ctx, "[SUPPLY] breakdown failed", err)
 		out["breakdown_error"] = "could not read the breakdown — see the [SUPPLY] lines in the node log"
 	}
 	return out
 }
 
 // supplyBreakdown splits the measured total by where the AEQ actually sits.
-func (cs *ChainState) supplyBreakdown() (map[string]string, error) {
+func (cs *ChainState) supplyBreakdown(ctx context.Context) (map[string]string, error) {
 	if cs.db == nil {
 		return nil, fmt.Errorf("no database configured")
 	}
-	var humans, nonHumans, pools, reserve float64
+	var humans, nonHumans, pools float64
 	var nonHumanAccounts, humanAccounts int
 
 	// The human COUNT straight from the ledger, next to the counter the rule is
@@ -196,25 +313,25 @@ func (cs *ChainState) supplyBreakdown() (map[string]string, error) {
 	// that drifts low makes the claimed supply too small, and the gap looks
 	// exactly like minted money while nothing was minted at all. Comparing it
 	// against COUNT(*) is one query and rules that out — or finds it.
-	if err := cs.db.QueryRow(
+	if err := cs.db.QueryRowContext(ctx,
 		`SELECT COALESCE(sum(balance),0) + COALESCE(sum(grant_staged_rest),0), count(*) FROM chain_accounts WHERE is_human = true`,
 	).Scan(&humans, &humanAccounts); err != nil {
 		return nil, err
 	}
-	if err := cs.db.QueryRow(
+	if err := cs.db.QueryRowContext(ctx,
 		`SELECT COALESCE(sum(balance),0), count(*) FROM chain_accounts
 		 WHERE is_human = false AND balance > 0`).Scan(&nonHumans, &nonHumanAccounts); err != nil {
 		return nil, err
 	}
-	if err := cs.db.QueryRow(
+	if err := cs.db.QueryRowContext(ctx,
 		`SELECT COALESCE(sum(balance),0) FROM chain_accounts WHERE lower(address) = ANY($1)`,
 		pq.Array([]string{ubiPoolAddr, lpPoolAddr, validatorsPoolAddr, treasuryPoolAddr}),
 	).Scan(&pools); err != nil {
 		return nil, err
 	}
-	if err := cs.db.QueryRow(
-		`SELECT COALESCE(reserve_aeq,0) FROM liquidity_pool WHERE id = 1`).Scan(&reserve); err != nil {
-		reserve = 0
+	reserve, err := cs.aeqReserveLesen(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	// What the rule would claim if it counted the ledger instead of the

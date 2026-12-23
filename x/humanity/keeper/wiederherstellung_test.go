@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"math"
 	"os"
 	"path/filepath"
@@ -58,11 +59,11 @@ func TestWiederherstellung_Sicherung(t *testing.T) {
 		t.Fatal("keine Konten geladen")
 	}
 
-	abgleich := cs.SupplyReconciliation()
+	abgleich := cs.SupplyReconciliation(context.Background())
 	if abgleich["reconciled"] != true {
 		t.Fatalf("Geldmenge geht nicht auf: %v", abgleich)
 	}
-	gemessen, ok, grund := cs.MeasuredTotalAEQ()
+	gemessen, ok, grund := cs.MeasuredTotalAEQ(context.Background())
 	if !ok || math.IsNaN(gemessen) || gemessen <= 0 {
 		t.Fatalf("Geldmenge nicht messbar: %v %s", gemessen, grund)
 	}

@@ -1178,7 +1178,8 @@ type BlockDAG struct {
 	// after a replay failure, or SaveGHOSTDAGState fails after a success).
 	// When non-empty, ProduceBlock returns nil immediately to halt production
 	// until the operator resolves the issue and restarts. Also surfaced via
-	// /api/health so it's visible without a log dive.
+	// /api/health so it's visible without a log dive. Oeffentlich, darum ohne
+	// Fehler im Wortlaut (siehe SetBootstrapDegraded).
 	degradedReason string
 	degradedMu     sync.Mutex
 
@@ -1770,7 +1771,7 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 					if err := s.SaveGHOSTDAGStateBatch(batch); err != nil {
 						d.degradedMu.Lock()
 						if d.degradedReason == "" {
-							d.degradedReason = fmt.Sprintf("GHOSTDAG migration: batch persist failed (last block #%d): %v", batch[len(batch)-1].Height, err)
+							d.degradedReason = fmt.Sprintf("GHOSTDAG migration: batch persist failed (last block #%d)", batch[len(batch)-1].Height)
 						}
 						d.degradedMu.Unlock()
 						fmt.Printf("[BLOCK] ✗ GHOSTDAG migration: batch persist failed: %v — node marked degraded\n", err)
@@ -6047,7 +6048,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 			}
 			if delErr != nil {
 				dag.degradedMu.Lock()
-				dag.degradedReason = fmt.Sprintf("DeleteBlockFromDB failed for block #%d: %v", block.Height, delErr)
+				dag.degradedReason = fmt.Sprintf("DeleteBlockFromDB failed for block #%d", block.Height)
 				dag.degradedMu.Unlock()
 				fmt.Printf("[BLOCK] ✗ DEGRADED: could not remove unapplied block #%d header after 3 attempts: %v\n", block.Height, delErr)
 			}

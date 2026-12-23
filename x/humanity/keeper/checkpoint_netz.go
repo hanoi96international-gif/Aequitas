@@ -390,23 +390,26 @@ func (dag *BlockDAG) checkpointTakt(l *Leitung, jetzt int64) {
 	s.slot = slot
 	s.mu.Unlock()
 
-	fehl := func(err error) {
+	// Der Grund steht oeffentlich in /api/health/combined: nur feste Texte. Den
+	// Fehler der Runde, etwa aus der Datenbank, nennt das Log.
+	fehl := func(grund string) {
 		s.mu.Lock()
-		s.letzterFehl = err.Error()
+		s.letzterFehl = grund
 		s.mu.Unlock()
 	}
 	hash := dag.checkpointWahl(jetzt)
 	if hash == "" {
-		fehl(errors.New("kein Block im erlaubten Alter"))
+		fehl("kein Block im erlaubten Alter")
 		return
 	}
 	z, err := dag.checkpointRunde(l.Ich(), l.Term(), l.URLs(), hash, jetzt, checkpointSenden)
 	if err != nil {
-		fehl(err)
+		fmt.Printf("[CHECKPOINT] ✗ Runde gescheitert: %v\n", err)
+		fehl("Runde gescheitert (Details im Knotenlog)")
 		return
 	}
 	if z == nil {
-		fehl(errors.New("kein Quorum"))
+		fehl("kein Quorum")
 		return
 	}
 	s.mu.Lock()
