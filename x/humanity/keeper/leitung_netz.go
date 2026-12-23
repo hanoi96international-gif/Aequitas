@@ -782,28 +782,43 @@ const (
 // grosseAntwortPlaetze: je groessere Antwort ein Platz, bis der Client sie hat.
 var grosseAntwortPlaetze = make(chan struct{}, weiterleitungGrosseAntworten)
 
-// antwortGanzLesen liest die Antwort des Ziels. ok=false: Sie riss ab, ist
-// groesser als weiterleitungAntwortMax, oder sie ist groesser als
-// weiterleitungAntwortKlein und kein Platz frei. freigeben ist nie nil und
-// gehoert in ein defer.
-func antwortGanzLesen(rumpf io.Reader) (antwort []byte, freigeben func(), ok bool) {
-	freigeben = func() {}
-	antwort, err := io.ReadAll(io.LimitReader(rumpf, weiterleitungAntwortKlein+1))
-	if err != nil {
-		return nil, freigeben, false
-	}
-	if len(antwort) <= weiterleitungAntwortKlein {
-		return antwort, freigeben, true
-	}
+// antwortPlatz: ob eine Weiterleitung einen der grosseAntwortPlaetze belegt.
+// frei gehoert in ein defer, bevor nehmen laufen kann.
+type antwortPlatz bool
+
+func (p *antwortPlatz) nehmen() bool {
 	select {
 	case grosseAntwortPlaetze <- struct{}{}:
-		freigeben = func() { <-grosseAntwortPlaetze }
+		*p = true
 	default:
-		return nil, freigeben, false
+	}
+	return bool(*p)
+}
+
+func (p *antwortPlatz) frei() {
+	if *p {
+		*p = false
+		<-grosseAntwortPlaetze
+	}
+}
+
+// antwortGanzLesen liest die Antwort des Ziels. ok=false: Sie riss ab, ist
+// groesser als weiterleitungAntwortMax, oder sie ist groesser als
+// weiterleitungAntwortKlein und kein Platz frei. platz gibt der Aufrufer frei.
+func antwortGanzLesen(rumpf io.Reader, platz *antwortPlatz) (antwort []byte, ok bool) {
+	antwort, err := io.ReadAll(io.LimitReader(rumpf, weiterleitungAntwortKlein+1))
+	if err != nil {
+		return nil, false
+	}
+	if len(antwort) <= weiterleitungAntwortKlein {
+		return antwort, true
+	}
+	if !platz.nehmen() {
+		return nil, false
 	}
 	rest, err := io.ReadAll(io.LimitReader(rumpf, int64(weiterleitungAntwortMax+1-len(antwort))))
 	antwort = append(antwort, rest...)
-	return antwort, freigeben, err == nil && len(antwort) <= weiterleitungAntwortMax
+	return antwort, err == nil && len(antwort) <= weiterleitungAntwortMax
 }
 
 // vomZwischenrechner: ein Status, den kein Knoten auf eine weitergeleitete
@@ -854,8 +869,9 @@ func leiteWeiterMit(w http.ResponseWriter, r *http.Request, ziel string, body []
 	defer resp.Body.Close()
 	// Erst ganz lesen, dann schreiben: Reisst die Verbindung mitten in der
 	// Antwort ab, bekaeme der Absender sonst 200 mit einem halben Rumpf.
-	antwort, freigeben, ok := antwortGanzLesen(resp.Body)
-	defer freigeben()
+	var platz antwortPlatz
+	defer platz.frei()
+	antwort, ok := antwortGanzLesen(resp.Body, &platz)
 	if !ok || vomZwischenrechner(resp.StatusCode) {
 		leitungWeiterleitungFehler.Add(1)
 		return weiterUnklar

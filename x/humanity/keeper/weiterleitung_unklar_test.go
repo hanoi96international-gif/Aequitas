@@ -139,6 +139,46 @@ func TestWeiterleitung_GrosseAntwortenBegrenzt(t *testing.T) {
 	}
 }
 
+// panikNach: liefert n Byte und loest dann eine Panik aus.
+type panikNach struct{ n int }
+
+func (p *panikNach) Read(b []byte) (int, error) {
+	if p.n == 0 {
+		panic("Panik beim Lesen")
+	}
+	n := min(p.n, len(b))
+	p.n -= n
+	return n, nil
+}
+
+func (p *panikNach) Close() error { return nil }
+
+type rundreise func(*http.Request) (*http.Response, error)
+
+func (f rundreise) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Auch eine Panik mitten im Lesen einer grossen Antwort gibt den Platz frei.
+func TestWeiterleitung_PlatzFreiNachPanik(t *testing.T) {
+	alt := weiterleitungsKlient
+	defer func() { weiterleitungsKlient = alt }()
+	weiterleitungsKlient = &http.Client{Transport: rundreise(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: &panikNach{weiterleitungAntwortKlein + 5}}, nil
+	})}
+	belegt := -1
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("keine Panik: Der Test prueft nichts")
+			}
+			belegt = len(grosseAntwortPlaetze)
+		}()
+		leiteWeiter(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/rpc", nil), "http://ziel.invalid", []byte("x"))
+	}()
+	if belegt != 0 {
+		t.Fatalf("%d Plaetze bleiben belegt", belegt)
+	}
+}
+
 // Ein Antwortkopf allein ist keine Antwort: Der Proxy vor dem Ziel meldet einen
 // verlorenen Knoten mit 502, und eine Verbindung kann mitten im Rumpf abreissen.
 // Der Absender bekommt dann nie ein leeres oder halbes "200".
