@@ -11,8 +11,16 @@ import (
 // EVMEngine.newStateDB() to fully reload every account and contract storage
 // slot from Postgres.
 
+// frischeRatenAdresse: ip ohne Zaehler, vorher und nachher, damit die Tests auch
+// mehrmals im selben Prozess laufen (go test -count).
+func frischeRatenAdresse(t *testing.T, ip string) string {
+	rpcRateLimit.Delete(ip)
+	t.Cleanup(func() { rpcRateLimit.Delete(ip) })
+	return ip
+}
+
 func TestRpcRateLimited_AllowsUpToMax(t *testing.T) {
-	ip := "1.2.3.4:rate-test-allow"
+	ip := frischeRatenAdresse(t, "1.2.3.4:rate-test-allow")
 	for i := 0; i < rpcRateLimitMax; i++ {
 		if rpcRateLimited(ip) {
 			t.Fatalf("request %d unexpectedly rate limited (max is %d)", i+1, rpcRateLimitMax)
@@ -21,7 +29,7 @@ func TestRpcRateLimited_AllowsUpToMax(t *testing.T) {
 }
 
 func TestRpcRateLimited_BlocksOverMax(t *testing.T) {
-	ip := "1.2.3.4:rate-test-block"
+	ip := frischeRatenAdresse(t, "1.2.3.4:rate-test-block")
 	for i := 0; i < rpcRateLimitMax; i++ {
 		rpcRateLimited(ip)
 	}
@@ -31,8 +39,8 @@ func TestRpcRateLimited_BlocksOverMax(t *testing.T) {
 }
 
 func TestRpcRateLimited_IndependentPerIP(t *testing.T) {
-	ipA := "1.2.3.4:rate-test-a"
-	ipB := "5.6.7.8:rate-test-b"
+	ipA := frischeRatenAdresse(t, "1.2.3.4:rate-test-a")
+	ipB := frischeRatenAdresse(t, "5.6.7.8:rate-test-b")
 	for i := 0; i < rpcRateLimitMax; i++ {
 		rpcRateLimited(ipA)
 	}
@@ -42,7 +50,7 @@ func TestRpcRateLimited_IndependentPerIP(t *testing.T) {
 }
 
 func TestRpcRateLimited_ResetsAfterWindow(t *testing.T) {
-	ip := "1.2.3.4:rate-test-reset"
+	ip := frischeRatenAdresse(t, "1.2.3.4:rate-test-reset")
 	v, _ := rpcRateLimit.LoadOrStore(ip, &rpcRateLimitEntry{windowStart: time.Now()})
 	entry := v.(*rpcRateLimitEntry)
 	entry.mu.Lock()
@@ -71,7 +79,7 @@ func TestRpcRateLimited_ResetsAfterWindow(t *testing.T) {
 // observed this: it only ever spent one unit per HTTP request no matter the
 // batch size.
 func TestRpcRateLimited_BatchItemsShareOneIPBudget(t *testing.T) {
-	ip := "1.2.3.4:rate-test-batch-budget"
+	ip := frischeRatenAdresse(t, "1.2.3.4:rate-test-batch-budget")
 	const simulatedBatchSize = 100 // mirrors handleRPC's own maxBatchSize
 
 	countLimited := func() int {

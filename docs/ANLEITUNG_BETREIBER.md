@@ -723,11 +723,15 @@ Google prüft die Datenschutzseite.
 
 **Sag mir:** den Link zum Pull Request. Kommen Rückfragen, schreibe ich dir die Antworten vor.
 
-### E28 – Deploy der letzten Kern-Änderung freigeben
+### E28 – Deploy der letzten Kern-Änderungen freigeben
 
 1. [Lauf 51208904988](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51208904988)
    öffnen und freigeben (siehe „So gibst du einen Lauf frei“).
 2. Warten, bis er grün ist (wenige Minuten). Der Knoten startet dabei kurz neu.
+3. Dahinter wartet der Lauf der nächsten Kern-Änderung
+   ([51263379291](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51263379291) oder ein neuerer,
+   [alle Läufe](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/deploy-c1.yml)).
+   Er prüft zuerst rund 30 Minuten und fragt dich dann genauso. Ein neuerer Lauf enthält alles davor.
 
 **Sag mir** nichts, ich sehe das Ergebnis selbst. Ist er rot, schick mir den Link.
 
