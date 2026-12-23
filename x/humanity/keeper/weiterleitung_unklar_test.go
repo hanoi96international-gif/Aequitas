@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/http/httptrace"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -82,6 +83,62 @@ func TestWeiterleitungUnklar_RESTFordertNichtZumWiederholenAuf(t *testing.T) {
 	}
 }
 
+// halterAntwort: ein Client, der seine Antwort erst abnimmt, wenn er darf.
+type halterAntwort struct {
+	*httptest.ResponseRecorder
+	schreibt chan struct{}
+	weiter   chan struct{}
+}
+
+func (h halterAntwort) Write(b []byte) (int, error) {
+	h.schreibt <- struct{}{}
+	<-h.weiter
+	return h.ResponseRecorder.Write(b)
+}
+
+// Missbrauch: Viele grosse Antworten zugleich, die ihre Clients nicht abnehmen.
+// Der Knoten haelt hoechstens weiterleitungGrosseAntworten davon; die naechste
+// grosse ist unklar, kleine gehen weiter durch, und danach ist wieder Platz.
+func TestWeiterleitung_GrosseAntwortenBegrenzt(t *testing.T) {
+	ziel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+		io.WriteString(w, strings.Repeat("x", n))
+	}))
+	defer ziel.Close()
+	rufe := func(w http.ResponseWriter, n int) weiterleitungAusgang {
+		return leiteWeiter(w, httptest.NewRequest(http.MethodPost, fmt.Sprintf("/rpc?n=%d", n), nil), ziel.URL, []byte("x"))
+	}
+	h := halterAntwort{schreibt: make(chan struct{}), weiter: make(chan struct{})}
+	fertig := make(chan weiterleitungAusgang)
+	for i := 0; i < weiterleitungGrosseAntworten; i++ {
+		go func() {
+			fertig <- rufe(halterAntwort{httptest.NewRecorder(), h.schreibt, h.weiter}, weiterleitungAntwortKlein+1)
+		}()
+		<-h.schreibt
+	}
+	rec := httptest.NewRecorder()
+	if a := rufe(rec, weiterleitungAntwortKlein+1); a != weiterUnklar || rec.Body.Len() != 0 {
+		t.Errorf("eine weitere grosse Antwort: Ausgang %d, %d Byte", a, rec.Body.Len())
+	}
+	rec = httptest.NewRecorder()
+	if a := rufe(rec, weiterleitungAntwortKlein); a != weiterBeantwortet || rec.Body.Len() != weiterleitungAntwortKlein {
+		t.Errorf("eine kleine Antwort daneben: Ausgang %d, %d Byte", a, rec.Body.Len())
+	}
+	close(h.weiter)
+	for i := 0; i < weiterleitungGrosseAntworten; i++ {
+		if a := <-fertig; a != weiterBeantwortet {
+			t.Errorf("gehaltene Antwort: Ausgang %d", a)
+		}
+	}
+	if n := len(grosseAntwortPlaetze); n != 0 {
+		t.Fatalf("%d Plaetze bleiben belegt", n)
+	}
+	rec = httptest.NewRecorder()
+	if a := rufe(rec, weiterleitungAntwortKlein+1); a != weiterBeantwortet || rec.Body.Len() != weiterleitungAntwortKlein+1 {
+		t.Errorf("danach: Ausgang %d, %d Byte", a, rec.Body.Len())
+	}
+}
+
 // Ein Antwortkopf allein ist keine Antwort: Der Proxy vor dem Ziel meldet einen
 // verlorenen Knoten mit 502, und eine Verbindung kann mitten im Rumpf abreissen.
 // Der Absender bekommt dann nie ein leeres oder halbes "200".
@@ -106,6 +163,7 @@ func TestWeiterleitung_AusgangNachAntwort(t *testing.T) {
 		{"halber Rumpf", 200, `{"result":"0x`, 100, weiterUnklar},
 		{"Rumpf an der Grenze", 200, strings.Repeat("x", weiterleitungAntwortMax), 0, weiterBeantwortet},
 		{"Rumpf ueber der Grenze", 200, strings.Repeat("x", weiterleitungAntwortMax+1), 0, weiterUnklar},
+		{"grosser Rumpf reisst ab", 200, strings.Repeat("x", weiterleitungAntwortKlein+5), weiterleitungAntwortKlein + 100, weiterUnklar},
 	} {
 		t.Run(f.name, func(t *testing.T) {
 			ziel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -123,6 +181,9 @@ func TestWeiterleitung_AusgangNachAntwort(t *testing.T) {
 			a := leiteWeiter(rec, httptest.NewRequest(http.MethodPost, "/rpc", nil), ziel.URL, []byte("x"))
 			if a != f.erwartet {
 				t.Fatalf("Ausgang %d, erwartet %d", a, f.erwartet)
+			}
+			if n := len(grosseAntwortPlaetze); n != 0 {
+				t.Fatalf("%d Plaetze fuer grosse Antworten bleiben belegt", n)
 			}
 			if a == weiterUnklar {
 				if rec.Body.Len() != 0 || len(rec.Header()) != 0 {

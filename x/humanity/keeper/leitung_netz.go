@@ -768,8 +768,43 @@ func weiterleitungUnklarAntwort(w http.ResponseWriter) {
 	io.WriteString(w, `{"error":"`+WeiterleitungUnklarText+`","message":"`+WeiterleitungUnklarText+`"}`)
 }
 
-// weiterleitungAntwortMax: so gross darf die Antwort des Ziels sein.
-const weiterleitungAntwortMax = 8 << 20
+const (
+	// weiterleitungAntwortMax: so gross darf die Antwort des Ziels sein.
+	weiterleitungAntwortMax = 8 << 20
+	// weiterleitungAntwortKlein: bis hierher haelt jede Weiterleitung ihre
+	// Antwort im Speicher; der Rumpf der Anfrage darf viermal so gross sein.
+	// 100 beantwortete Posten haben etwa 20 KB.
+	weiterleitungAntwortKlein = 256 << 10
+	// weiterleitungGrosseAntworten: so viele groessere haelt der Knoten zugleich.
+	weiterleitungGrosseAntworten = 16
+)
+
+// grosseAntwortPlaetze: je groessere Antwort ein Platz, bis der Client sie hat.
+var grosseAntwortPlaetze = make(chan struct{}, weiterleitungGrosseAntworten)
+
+// antwortGanzLesen liest die Antwort des Ziels. ok=false: Sie riss ab, ist
+// groesser als weiterleitungAntwortMax, oder sie ist groesser als
+// weiterleitungAntwortKlein und kein Platz frei. freigeben ist nie nil und
+// gehoert in ein defer.
+func antwortGanzLesen(rumpf io.Reader) (antwort []byte, freigeben func(), ok bool) {
+	freigeben = func() {}
+	antwort, err := io.ReadAll(io.LimitReader(rumpf, weiterleitungAntwortKlein+1))
+	if err != nil {
+		return nil, freigeben, false
+	}
+	if len(antwort) <= weiterleitungAntwortKlein {
+		return antwort, freigeben, true
+	}
+	select {
+	case grosseAntwortPlaetze <- struct{}{}:
+		freigeben = func() { <-grosseAntwortPlaetze }
+	default:
+		return nil, freigeben, false
+	}
+	rest, err := io.ReadAll(io.LimitReader(rumpf, int64(weiterleitungAntwortMax+1-len(antwort))))
+	antwort = append(antwort, rest...)
+	return antwort, freigeben, err == nil && len(antwort) <= weiterleitungAntwortMax
+}
 
 // vomZwischenrechner: ein Status, den kein Knoten auf eine weitergeleitete
 // Anfrage gibt, wohl aber ein Proxy vor ihm (Caddy), der seinen Knoten verloren
@@ -819,8 +854,9 @@ func leiteWeiterMit(w http.ResponseWriter, r *http.Request, ziel string, body []
 	defer resp.Body.Close()
 	// Erst ganz lesen, dann schreiben: Reisst die Verbindung mitten in der
 	// Antwort ab, bekaeme der Absender sonst 200 mit einem halben Rumpf.
-	antwort, err := io.ReadAll(io.LimitReader(resp.Body, weiterleitungAntwortMax+1))
-	if err != nil || len(antwort) > weiterleitungAntwortMax || vomZwischenrechner(resp.StatusCode) {
+	antwort, freigeben, ok := antwortGanzLesen(resp.Body)
+	defer freigeben()
+	if !ok || vomZwischenrechner(resp.StatusCode) {
 		leitungWeiterleitungFehler.Add(1)
 		return weiterUnklar
 	}
