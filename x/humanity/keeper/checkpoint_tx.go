@@ -283,6 +283,21 @@ func snapshotKonfigUebernehmen(key string, jetzt int64) bool {
 	return key != letzterCheckpointSchluessel || checkpointTxAktiv(jetzt)
 }
 
+// snapshotKonfigFremdeMelden schreibt ins Log, wie viele Schluessel aus
+// chain_config des Snapshots Import oder Resync nicht uebernehmen, etwa weil ihn
+// eine neuere Version geschrieben hat. Nur die Zahl: Die Namen kommen vom Peer.
+func snapshotKonfigFremdeMelden(konfig map[string]string, jetzt int64) {
+	n := 0
+	for key := range konfig {
+		if !snapshotKonfigUebernehmen(key, jetzt) {
+			n++
+		}
+	}
+	if n > 0 {
+		fmt.Printf("[SNAPSHOT] ⚠ %d chain_config-Schluessel des Snapshots nicht uebernommen: diese Version uebernimmt sie nicht\n", n)
+	}
+}
+
 // pruefeSnapshotKonfig: ein Wert aus dem Snapshot, den die StateRoot liest,
 // muss lesbar sein -- sonst verwirft der Import den Snapshot.
 func pruefeSnapshotKonfig(key, wert string) error {

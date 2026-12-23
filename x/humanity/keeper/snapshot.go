@@ -772,6 +772,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 			quantenRegisterLeer := cs.getConfigValue(quantenGeldKonfigSchluessel) == "" && len(cs.quantenGeldJetzt().Noten) == 0
 			// Import chain_config timing values. Do NOT overwrite if already set —
 			// the primary's live value takes precedence over the snapshot's snapshot-time value.
+			snapshotKonfigFremdeMelden(snap.ChainConfig, nowUnix())
 			for key, val := range snap.ChainConfig {
 				if err := pruefeSnapshotKonfig(key, val); err != nil {
 					return fmt.Errorf("snapshot config %s: %w", key, err)
@@ -1353,6 +1354,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 			return fail(fmt.Errorf("resync: could not clear %s: %w", quantenWKonfigSchluessel, err))
 		}
 	}
+	snapshotKonfigFremdeMelden(snap.ChainConfig, nowUnix())
 	for key, val := range snap.ChainConfig {
 		if err := pruefeSnapshotKonfig(key, val); err != nil {
 			return fail(fmt.Errorf("resync: config %q: %w", key, err))

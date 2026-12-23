@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,7 +107,7 @@ func TestFinalitaetBeimStart_AlterBlockEinesPeers_RealDB(t *testing.T) {
 func TestFinalitaetBeimStart_NichtLesbar_RealDB(t *testing.T) {
 	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
 	for k, gut := range map[string]string{"max_block_height": "5000", "finalized_height": "4900", "finalized_blue_score": "4800"} {
-		for _, v := range []string{"keine Zahl", "", " ", "-1", "12abc", "12 34", "1e3", "99999999999999999999"} {
+		for _, v := range []string{"keine Zahl", "", " ", "-1", "12abc", "12 34", " 12", "12 ", "1e3", "99999999999999999999"} {
 			if err := cs.setConfigValueDB(k, v); err != nil {
 				t.Fatal(err)
 			}
@@ -289,8 +290,7 @@ func TestNewBlockchain_FinalitaetImKindprozess_RealDB(t *testing.T) {
 // RefreshBootHeightAfterSnapshotImport nichts und meldet es.
 func TestRefreshBootHeight_NichtLesbar_RealDB(t *testing.T) {
 	cs, dag := finalitaetTestAufbau(t, "5000", "", "")
-	alt := cs.getConfigValueDB("snapshot_import_height")
-	t.Cleanup(func() { _ = cs.setConfigValueDB("snapshot_import_height", alt) })
+	configMerken(t, cs, "snapshot_import_height")
 	setze := func(k, v string) {
 		t.Helper()
 		if err := cs.setConfigValueDB(k, v); err != nil {
@@ -309,6 +309,16 @@ func TestRefreshBootHeight_NichtLesbar_RealDB(t *testing.T) {
 		}
 		setze(k, gut)
 	}
+	freigeben := vollerPool(t, cs)
+	<-innerhalb(t, "voller Pool", kontoAnsichtFrist-time.Second, kontoAnsichtFrist+3*time.Second, func() {
+		if err := dag.RefreshBootHeightAfterSnapshotImport(true); err == nil {
+			t.Error("voller Pool: kein Fehler")
+		}
+	})
+	if dag.blocks["alt"] == nil || dag.bootHeight != 0 || dag.height != 0 {
+		t.Errorf("voller Pool: trotzdem geaendert (bootHeight %d, Hoehe %d)", dag.bootHeight, dag.height)
+	}
+	freigeben()
 	if err := dag.RefreshBootHeightAfterSnapshotImport(false); err != nil {
 		t.Fatal(err)
 	}
@@ -346,9 +356,16 @@ func configMerken(t *testing.T, cs *ChainState, schluessel ...string) {
 
 // Missbrauch: Der Snapshot eines Peers schreibt in chain_config nur, was ein
 // Export enthaelt. Mit einem fremden Wert in den Schluesseln der Finalitaet
-// startete der Knoten sonst nicht mehr.
+// startete der Knoten sonst nicht mehr. Wie viele Schluessel wegfallen, steht im
+// Log, ihre Namen nicht. Die Liste steht hier ausgeschrieben: Fehlte im Export
+// einer, haette ein Knoten nach einem Import einen anderen Zustand.
 func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
 	jetzt := nowUnix()
+	soll := []string{"last_ubi_at", "last_validators_at", "last_lp_at", "last_treasury_at",
+		"letzter_checkpoint", "gleichgewicht_satz_plan", "verifier_register", "umzug_register", "mitbestimmung", "quanten_geld", "offline_bargeld"}
+	if !slices.Equal(snapshotKonfigListe, soll) {
+		t.Errorf("Export enthaelt %q, erwartet %q", snapshotKonfigListe, soll)
+	}
 	for _, k := range append([]string{quantenWKonfigSchluessel}, snapshotKonfigListe...) {
 		if k != letzterCheckpointSchluessel && !snapshotKonfigUebernehmen(k, jetzt) {
 			t.Errorf("%s steht im Export und wird nicht uebernommen", k)
@@ -365,13 +382,18 @@ func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
 			}
 			url, signer := signierterPeer(t, snapshotMitFremderKonfig())
 			var err error
-			if weg == "Import" {
-				err = cs.ImportSnapshotFromURL(url, signer)
-			} else {
-				err = cs.ResyncFromSnapshotURL(url, signer)
-			}
+			log := logVon(t, func() {
+				if weg == "Import" {
+					err = cs.ImportSnapshotFromURL(url, signer)
+				} else {
+					err = cs.ResyncFromSnapshotURL(url, signer)
+				}
+			})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if !strings.Contains(log, "[SNAPSHOT] ⚠ 5 chain_config-Schluessel des Snapshots nicht uebernommen") || strings.Contains(log, autoResyncPendingKey) {
+				t.Errorf("Log: %q", log)
 			}
 			if v := cs.getConfigValueDB("last_ubi_at"); v != "1700000000" {
 				t.Errorf("last_ubi_at %q: der Snapshot wurde nicht uebernommen", v)
