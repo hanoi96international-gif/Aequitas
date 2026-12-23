@@ -533,14 +533,22 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 			if !frei {
 				for i := 0; i < posten; i++ {
 					if rpcRateLimited(ip) {
-						writeError(w, -32005, "rate limited: too many requests, try again shortly", nil)
+						writeError(w, -32005, "rate limited: too many requests, try again shortly", anfrageID(body))
 						return
 					}
 				}
 			}
-			if leiteWeiter(w, r, ziel, body) {
+			switch leiteWeiter(w, r, ziel, body) {
+			case weiterBeantwortet:
 				handlerItems = 1
 				return
+			case weiterUnklar:
+				// Abfragen buchen nichts: die beantwortet dieser Knoten selbst.
+				if rpcKannUeberweisen(body) {
+					handlerItems = posten
+					schreibeWeiterleitungUnklar(w, body)
+					return
+				}
 			}
 		}
 	}
@@ -722,7 +730,7 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 						if overBudget[i] {
 							// Fail closed, exactly like the single-request path below:
 							// the item is answered, but never dispatched.
-							results[i] = errorResponse(nil, -32005, "rate limited: too many requests, try again shortly")
+							results[i] = errorResponse(anfrageID(batch[i]), -32005, "rate limited: too many requests, try again shortly")
 							continue
 						}
 						results[i] = s.handleSingle(batch[i], precomputed[i])
@@ -743,13 +751,13 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !frei && rpcRateLimited(ip) {
-		writeError(w, -32005, "rate limited: too many requests, try again shortly", nil)
+		writeError(w, -32005, "rate limited: too many requests, try again shortly", anfrageID(body))
 		return
 	}
 	// Auch der Einzelpfad zaehlt mit: eine Flut einzelner Anfragen fuellt
 	// dieselbe Warteschlange wie ein Buendel.
 	if !inflightEintritt(1) {
-		writeError(w, -32005, "server busy: too much work in flight, try again shortly", nil)
+		writeError(w, -32005, "server busy: too much work in flight, try again shortly", anfrageID(body))
 		return
 	}
 	defer inflightAustritt(1)
@@ -2437,14 +2445,34 @@ var nonceDBAbfragen atomic.Int64
 const rpcMaxBuendel = 100
 
 // schreibeBesetzt: -32005 fuer jeden Posten einer Anfrage (einzeln oder
-// Buendel), ohne sie zu dekodieren.
+// Buendel), ohne die Ueberweisungen zu dekodieren.
 func schreibeBesetzt(w http.ResponseWriter, body []byte, posten int) {
 	const text = "server busy: too much work in flight, try again shortly"
 	if len(body) > 0 && body[0] == '[' {
 		schreibeBesetztBuendel(w, posten, text)
 		return
 	}
-	writeError(w, -32005, text, nil)
+	writeError(w, -32005, text, anfrageID(body))
+}
+
+// schreibeWeiterleitungUnklar: WeiterleitungUnklarText fuer jeden Posten einer
+// Anfrage, die beim Ziel angekommen sein kann. -32603 (innerer Fehler), nicht
+// -32005: das hiesse "erneut versuchen".
+func schreibeWeiterleitungUnklar(w http.ResponseWriter, body []byte) {
+	if len(body) > 0 && body[0] == '[' {
+		var batch []json.RawMessage
+		if json.Unmarshal(body, &batch) != nil || len(batch) > rpcMaxBuendel {
+			writeError(w, -32603, WeiterleitungUnklarText, nil)
+			return
+		}
+		antworten := make([]rpcFehler, len(batch))
+		for i, p := range batch {
+			antworten[i] = errorResponse(anfrageID(p), -32603, WeiterleitungUnklarText)
+		}
+		json.NewEncoder(w).Encode(antworten)
+		return
+	}
+	writeError(w, -32603, WeiterleitungUnklarText, anfrageID(body))
 }
 
 func min4(a, b int) int {
