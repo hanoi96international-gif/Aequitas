@@ -359,7 +359,7 @@ type ChainState struct {
 	// to merge with peers. The columns only ever need creating once per process.
 	ghostdagColumnsOnce sync.Once
 	// replayedColumnOnce guards the one-time chain_blocks.replayed migration
-	// — same rationale as ghostdagColumnsOnce (avoid an ALTER TABLE on every
+	// — same rationale as ghostdagColumnsOnce (no extra round trip on every
 	// block save). See ensureReplayedColumn's own comment for what this
 	// column is for.
 	replayedColumnOnce sync.Once
@@ -1333,43 +1333,43 @@ is_human BOOLEAN NOT NULL DEFAULT false
 )`)
 	// tusd_balance added separately (ALTER instead of being in the original
 	// CREATE TABLE) so this upgrade doesn't require recreating the table on
-	// chains that already have chain_accounts from before this feature.
+	// chains that already have chain_accounts from before this feature. Tables
+	// that already have the column are left alone, without a lock (spalten.go).
 	// P2-3 fix: ADD COLUMN before ALTER TYPE — on a fresh DB the column must
-	// exist before we can change its type. IF NOT EXISTS makes both safe to run
-	// on existing DBs too.
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS tusd_balance FLOAT NOT NULL DEFAULT 0`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS lp_shares FLOAT NOT NULL DEFAULT 0`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS last_activity_at BIGINT NOT NULL DEFAULT 0`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS demurrage_14_day_warning_shown BOOLEAN NOT NULL DEFAULT false`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS faucet_claimed BOOLEAN NOT NULL DEFAULT false`)
+	// exist before we can change its type.
+	cs.spalteOderWarnung("chain_accounts", "tusd_balance", `FLOAT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "lp_shares", `FLOAT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "last_activity_at", `BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "demurrage_14_day_warning_shown", `BOOLEAN NOT NULL DEFAULT false`)
+	cs.spalteOderWarnung("chain_accounts", "faucet_claimed", `BOOLEAN NOT NULL DEFAULT false`)
 	// WP 2 (grant_staffel.go): drei Konsensfelder, ueberall null bis zur Aktivierung.
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS grant_staged_rest DOUBLE PRECISION NOT NULL DEFAULT 0`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS grant_staged_until BIGINT NOT NULL DEFAULT 0`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS liveness_renewed_at BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "grant_staged_rest", `DOUBLE PRECISION NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "grant_staged_until", `BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "liveness_renewed_at", `BIGINT NOT NULL DEFAULT 0`)
 	// Stufe 1.0 (signierte_ueberweisung.go): null bis zur Aktivierung.
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS naechste_nonce BIGINT NOT NULL DEFAULT 0`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS naechste_auftrag_nonce BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "naechste_nonce", `BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "naechste_auftrag_nonce", `BIGINT NOT NULL DEFAULT 0`)
 	// Lebensnachweis (lebensnachweis.go): null bis zum Stichtag.
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS lebensnachweis_am BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "lebensnachweis_am", `BIGINT NOT NULL DEFAULT 0`)
 	// Einspruch gegen die Staffel-Freigabe (staffel_einspruch.go): null bis zur Staffel.
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS staffel_einspruch_am BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "staffel_einspruch_am", `BIGINT NOT NULL DEFAULT 0`)
 	// Stufe 2 (vorbehalt.go): offene Vorbehalte, damit ein Leiter sie nach
 	// einem Neustart wiederfindet. Kein Konsens -- abgeleitet aus Bloecken,
 	// geschrieben in derselben Transaktion wie der Vorbehalt selbst.
 	dbExec(`CREATE TABLE IF NOT EXISTS vorbehalte_offen (konto TEXT PRIMARY KEY, wallet TEXT NOT NULL, art TEXT NOT NULL,
 		betrag DOUBLE PRECISION NOT NULL DEFAULT 0, betrag2 DOUBLE PRECISION NOT NULL DEFAULT 0, min_out DOUBLE PRECISION NOT NULL DEFAULT 0)`)
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "version", `BIGINT NOT NULL DEFAULT 0`)
 	// wal_seq (SCALING_ARCHITECTURE.md Phase 7, transfer_wal.go): the highest
 	// WAL sequence number this row's balance reflects. Only ever written by
 	// the WAL flush worker and only ever read during WAL crash recovery —
 	// every other existing read/write path in this file ignores it
 	// entirely, so this column is additive and cannot change behavior when
 	// AEQUITAS_WAL_ENABLED is unset (the default).
-	dbExec(`ALTER TABLE chain_accounts ADD COLUMN IF NOT EXISTS wal_seq BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("chain_accounts", "wal_seq", `BIGINT NOT NULL DEFAULT 0`)
 	// Upgrade balance columns to NUMERIC(20,6) for exact decimal storage.
-	dbExec(`ALTER TABLE chain_accounts ALTER COLUMN balance TYPE NUMERIC(20,6) USING balance::NUMERIC(20,6)`)
-	dbExec(`ALTER TABLE chain_accounts ALTER COLUMN tusd_balance TYPE NUMERIC(20,6) USING tusd_balance::NUMERIC(20,6)`)
-	dbExec(`ALTER TABLE chain_accounts ALTER COLUMN lp_shares TYPE NUMERIC(20,6) USING lp_shares::NUMERIC(20,6)`)
+	cs.betragSpalteOderWarnung("chain_accounts", "balance")
+	cs.betragSpalteOderWarnung("chain_accounts", "tusd_balance")
+	cs.betragSpalteOderWarnung("chain_accounts", "lp_shares")
 	// The chain's OWN biometric-hash index — see SaveBioHash for what it is
 	// and, explicitly, what it is not (the authoritative one-human-one-
 	// registration guarantee is the ZK nullifier, not this).
@@ -1425,10 +1425,11 @@ registered_at TIMESTAMP DEFAULT NOW()
 	// flow where the proof is generated on the website (after MetaMask
 	// supplies the real wallet), the app itself never computes a commitment
 	// and so can't poll by one. It only ever knows its own bio_hash.
-	dbExec(`ALTER TABLE bio_registrations ADD COLUMN IF NOT EXISTS bio_hash TEXT`)
+	cs.spalteOderWarnung("bio_registrations", "bio_hash", `TEXT`)
 	// FIX: old index only excluded NULL but not '' — multiple rows with
 	// bio_hash='' (block-replay without real bio_hash) all conflicted.
-	// Drop and recreate with the correct partial condition.
+	// Drop and recreate with the correct partial condition, unless the index
+	// already has it (bioHashIndexSicherstellen).
 	// FIX (AQT-NEW-P2-01): if a legacy DB already has duplicate non-empty
 	// bio_hash values, CREATE UNIQUE INDEX silently fails (initDB only
 	// warns) and the node starts without the index. Deduplicate first:
@@ -1477,8 +1478,7 @@ WHERE commitment IN (
   ) ranked
   WHERE rn > 1
 )`)
-	dbExec(`DROP INDEX IF EXISTS uidx_bio_registrations_bio_hash`)
-	dbExec(`CREATE UNIQUE INDEX IF NOT EXISTS uidx_bio_registrations_bio_hash ON bio_registrations(bio_hash) WHERE bio_hash IS NOT NULL AND bio_hash != ''`)
+	dbWarnung(bioHashIndexSicherstellen(context.Background(), cs.db))
 	// Scale indices for 8B registrations: fast lookup by wallet without full scans.
 	dbExec(`CREATE INDEX IF NOT EXISTS idx_bio_registrations_wallet ON bio_registrations(lower(wallet_address))`)
 	// Partial index on is_human lets distributeUBIPoolLocked enumerate all
@@ -1509,13 +1509,13 @@ reserve_aeq FLOAT NOT NULL DEFAULT 0,
 reserve_tusd FLOAT NOT NULL DEFAULT 0,
 total_lp_shares FLOAT NOT NULL DEFAULT 0
 )`)
-	dbExec(`ALTER TABLE liquidity_pool ADD COLUMN IF NOT EXISTS total_lp_shares FLOAT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("liquidity_pool", "total_lp_shares", `FLOAT NOT NULL DEFAULT 0`)
 	// Upgrade liquidity_pool columns to NUMERIC(20,6) for exact decimal storage
 	// (same migration applied to chain_accounts columns above). Must run AFTER the
 	// ADD COLUMN statements so that the column definitely exists before ALTER TYPE.
-	dbExec(`ALTER TABLE liquidity_pool ALTER COLUMN reserve_aeq TYPE NUMERIC(20,6) USING reserve_aeq::NUMERIC(20,6)`)
-	dbExec(`ALTER TABLE liquidity_pool ALTER COLUMN reserve_tusd TYPE NUMERIC(20,6) USING reserve_tusd::NUMERIC(20,6)`)
-	dbExec(`ALTER TABLE liquidity_pool ALTER COLUMN total_lp_shares TYPE NUMERIC(20,6) USING total_lp_shares::NUMERIC(20,6)`)
+	cs.betragSpalteOderWarnung("liquidity_pool", "reserve_aeq")
+	cs.betragSpalteOderWarnung("liquidity_pool", "reserve_tusd")
+	cs.betragSpalteOderWarnung("liquidity_pool", "total_lp_shares")
 	// nullifiers stores the one-way SHA256 derivative of each identity's bioHash.
 	// Checked at registration time to prevent the same biometric from registering
 	// with a second wallet. The nullifier itself never reveals the bioHash.
@@ -1626,11 +1626,11 @@ included_at BIGINT NOT NULL DEFAULT 0
 	// processing risk this closes — a failed ClearPendingTxs delete used to
 	// mean the row got loaded AGAIN by the next ProduceBlock call and
 	// included in a second block.
-	dbExec(`ALTER TABLE pending_txs ADD COLUMN IF NOT EXISTS included_at BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("pending_txs", "included_at", `BIGINT NOT NULL DEFAULT 0`)
 	// FIX (P1-01): track which block included each TX so ResetStaleIncludedPendingTxs
 	// can skip rows whose block is already in chain_blocks, preventing the crash
 	// window between SaveBlockToDB and ClearPendingTxs from causing double-inclusion.
-	dbExec(`ALTER TABLE pending_txs ADD COLUMN IF NOT EXISTS included_block_hash TEXT`)
+	cs.spalteOderWarnung("pending_txs", "included_block_hash", `TEXT`)
 	// FIX (AQT-NEW-P2-02): rows with corrupt tx_json loop forever if they stay
 	// in pending_txs — LoadPendingTxs unmarshal fails, ResetStaleIncludedPendingTxs
 	// requeues them, next cycle same error. Preserve them here for diagnosis.
@@ -1668,7 +1668,7 @@ included_at BIGINT NOT NULL DEFAULT 0
 	// siehe .github/pruefstand/.
 	dbExec(`DROP INDEX IF EXISTS idx_pending_txs_offen`)
 	// wal_seq: die Anwendungsreihenfolge -- siehe pending_reihenfolge.go.
-	dbExec(`ALTER TABLE pending_txs ADD COLUMN IF NOT EXISTS wal_seq BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("pending_txs", "wal_seq", `BIGINT NOT NULL DEFAULT 0`)
 	dbExec(`CREATE INDEX IF NOT EXISTS idx_pending_txs_offen_seq ON pending_txs (wal_seq, id) WHERE included_at = 0`)
 	// Vermerk je WAL-Satz: seine Ausgangszeile ist geschrieben -- in derselben
 	// Transaktion wie die Zeile (wal_ausgang.go). Der Wiederanlauf liest ihn
@@ -1756,8 +1756,8 @@ last_attempt_at TIMESTAMP DEFAULT NOW()
 	// timestamp after which the entry is eligible for retry (NULL = due now,
 	// for rows created before this migration). dead=TRUE means the entry
 	// has hit retryQueueMaxAttempts and requires manual intervention.
-	dbExec(`ALTER TABLE proof_server_sync_queue ADD COLUMN IF NOT EXISTS next_retry_at BIGINT`)
-	dbExec(`ALTER TABLE proof_server_sync_queue ADD COLUMN IF NOT EXISTS dead BOOLEAN NOT NULL DEFAULT FALSE`)
+	cs.spalteOderWarnung("proof_server_sync_queue", "next_retry_at", `BIGINT`)
+	cs.spalteOderWarnung("proof_server_sync_queue", "dead", `BOOLEAN NOT NULL DEFAULT FALSE`)
 
 	// FIX (audit 2026-06-28 recheck 4, P1-6): the writes of the EVM mirror
 	// slots (balanceOf/isHuman/lastActivity/lastDemurrage)
@@ -1776,8 +1776,8 @@ last_attempt_at TIMESTAMP DEFAULT NOW(),
 PRIMARY KEY (address, contract_addr)
 )`)
 	// Same P2-4 backoff columns as proof_server_sync_queue above.
-	dbExec(`ALTER TABLE evm_mirror_sync_queue ADD COLUMN IF NOT EXISTS next_retry_at BIGINT`)
-	dbExec(`ALTER TABLE evm_mirror_sync_queue ADD COLUMN IF NOT EXISTS dead BOOLEAN NOT NULL DEFAULT FALSE`)
+	cs.spalteOderWarnung("evm_mirror_sync_queue", "next_retry_at", `BIGINT`)
+	cs.spalteOderWarnung("evm_mirror_sync_queue", "dead", `BOOLEAN NOT NULL DEFAULT FALSE`)
 
 	// EVM transaction receipts — persisted so MetaMask can get correct
 	// receipts after a node restart (avoids "Senden fehlgeschlagen" for
@@ -1792,9 +1792,9 @@ created_at BIGINT NOT NULL
 	// FIX: contract_addr was never persisted, so getTransactionReceipt lost
 	// "contractAddress" for deployment TXs after every restart (deployedContracts
 	// is in-memory only) — MetaMask/explorers would then show a deployment
-	// receipt with contractAddress: null. ADD COLUMN IF NOT EXISTS is safe to
-	// run against an existing table created before this column existed.
-	dbExec(`ALTER TABLE evm_tx_receipts ADD COLUMN IF NOT EXISTS contract_addr TEXT`)
+	// receipt with contractAddress: null. The column is added to
+	// tables created before it existed.
+	cs.spalteOderWarnung("evm_tx_receipts", "contract_addr", `TEXT`)
 	// Keep only the last 10000 receipts to prevent unbounded growth.
 	// Old receipts are pruned in SaveTxReceipt.
 
@@ -1822,17 +1822,17 @@ operator_wallet TEXT PRIMARY KEY,
 signing_address TEXT NOT NULL,
 claimed_at TIMESTAMP DEFAULT NOW()
 )`)
-	dbExec(`ALTER TABLE validator_slots ADD COLUMN IF NOT EXISTS binding_signature TEXT DEFAULT ''`)
+	cs.spalteOderWarnung("validator_slots", "binding_signature", `TEXT DEFAULT ''`)
 	dbExec(`CREATE TABLE IF NOT EXISTS registered_nodes (
 wallet_address TEXT PRIMARY KEY,
 signing_address TEXT DEFAULT '',
 registered_at TIMESTAMP DEFAULT NOW(),
 blocks_produced BIGINT NOT NULL DEFAULT 0
 )`)
-	dbExec(`ALTER TABLE registered_nodes ADD COLUMN IF NOT EXISTS blocks_produced BIGINT NOT NULL DEFAULT 0`)
-	dbExec(`ALTER TABLE registered_nodes ADD COLUMN IF NOT EXISTS signing_address TEXT DEFAULT ''`)
+	cs.spalteOderWarnung("registered_nodes", "blocks_produced", `BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("registered_nodes", "signing_address", `TEXT DEFAULT ''`)
 
-	// Slashing tables — safe to call repeatedly (CREATE IF NOT EXISTS / ALTER IF NOT EXISTS).
+	// Slashing tables — safe to call repeatedly.
 	cs.initSlashingTables()
 	cs.backfillBioHashesOnce()
 	cs.wirtschaftInitDB()
@@ -4121,8 +4121,8 @@ signing_address TEXT DEFAULT '',
 registered_at TIMESTAMP DEFAULT NOW(),
 blocks_produced BIGINT NOT NULL DEFAULT 0
 )`)
-	cs.db.Exec(`ALTER TABLE registered_nodes ADD COLUMN IF NOT EXISTS blocks_produced BIGINT NOT NULL DEFAULT 0`)
-	cs.db.Exec(`ALTER TABLE registered_nodes ADD COLUMN IF NOT EXISTS signing_address TEXT DEFAULT ''`)
+	cs.spalteOderWarnung("registered_nodes", "blocks_produced", `BIGINT NOT NULL DEFAULT 0`)
+	cs.spalteOderWarnung("registered_nodes", "signing_address", `TEXT DEFAULT ''`)
 	// FIX (setup-simplification audit): used to read RELAYER_ADDRESS
 	// directly with no fallback, writing an EMPTY signing_address whenever
 	// an operator set RELAYER_PRIVATE_KEY + NODE_OPERATOR_WALLET but not

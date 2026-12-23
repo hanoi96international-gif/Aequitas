@@ -126,7 +126,7 @@ func (dag *BlockDAG) checkAndIndexEquivocation(block *Block) (conflict *Block, i
 }
 
 // initSlashingTables creates the tables equivocation slashing persists to.
-// Safe to call repeatedly (CREATE TABLE IF NOT EXISTS / ALTER TABLE IF NOT EXISTS).
+// Safe to call repeatedly (missing tables and columns are added, existing ones left alone).
 func (cs *ChainState) initSlashingTables() {
 	if cs.db == nil {
 		return
@@ -148,10 +148,10 @@ func (cs *ChainState) initSlashingTables() {
 		UNIQUE(block_a_hash, block_b_hash)
 	)`)
 	// Migration for nodes that already have the table without slash_applied.
-	cs.db.Exec(`ALTER TABLE equivocation_evidence ADD COLUMN IF NOT EXISTS slash_applied BOOLEAN NOT NULL DEFAULT FALSE`)
+	cs.spalteOderWarnung("equivocation_evidence", "slash_applied", `BOOLEAN NOT NULL DEFAULT FALSE`)
 	// strafe_abrechnung.go: ein zweites Vergehen ab registerLeserAb, dessen
 	// Geldstrafe slash_abrechnung spaeter bucht.
-	cs.db.Exec(`ALTER TABLE equivocation_evidence ADD COLUMN IF NOT EXISTS strafe_offen BOOLEAN NOT NULL DEFAULT FALSE`)
+	cs.spalteOderWarnung("equivocation_evidence", "strafe_offen", `BOOLEAN NOT NULL DEFAULT FALSE`)
 	// Self-heal for nodes poisoned by pre-activation offenses (see
 	// equivocationSlashingActivationUnix): any node that ran the pre-cutoff
 	// code while replaying history recorded suspensions/bans against the

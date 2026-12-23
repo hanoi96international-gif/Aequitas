@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	sql2 "database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -74,7 +75,10 @@ var (
 	txIndexLaeufe    atomic.Int64
 	txIndexLetzteMB  atomic.Int64
 	txIndexZeilen    atomic.Int64
+	hoehenIndexMu    sync.Mutex // legeHoehenIndexAn: ein Aufbau zur Zeit
 )
+
+var errHoehenIndexImBau = errors.New("ein anderer Durchgang baut ihn gerade")
 
 // txIndexBytesJeZeile ist die gemessene Groesse einer Zeile einschliesslich
 // ihres Indexanteils: 15 GB auf 51.155.972 Zeilen am 11.09.2026 auf C1.
@@ -124,7 +128,12 @@ func (cs *ChainState) pruneTxIndex() {
 	// Tabelle. Lieber gar nicht kuerzen als in ein Zeitlimit laufen und
 	// dabei "0 entfernt" melden -- genau diese stille Null hat den Fehler
 	// am 11.09.2026 einen Durchgang lang verdeckt.
-	if !cs.hoehenIndexDa() {
+	da, err := cs.hoehenIndexDa()
+	if err != nil {
+		fmt.Printf("[TX-INDEX] ⚠ Hoehenindex nicht nachsehbar, Begrenzung greift diesen Durchgang nicht: %v\n", err)
+		return
+	}
+	if !da {
 		if err := cs.legeHoehenIndexAn(); err != nil {
 			fmt.Printf("[TX-INDEX] ⚠ Hoehenindex fehlt und liess sich nicht anlegen, Begrenzung greift nicht: %v\n", err)
 			return
@@ -225,15 +234,13 @@ func TxIndexPruneStand() map[string]interface{} {
 	}
 }
 
-// hoehenIndexDa sagt, ob der Index auf block_height existiert.
-func (cs *ChainState) hoehenIndexDa() bool {
-	var da bool
-	if err := cs.db.QueryRow(
-		`SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_tx_block_index_hoehe')`,
-	).Scan(&da); err != nil {
-		return false
-	}
-	return da
+// hoehenIndexDa sagt, ob es den Index auf block_height gibt und er gueltig ist.
+// Ein abgebrochener Aufbau laesst einen ungueltigen zurueck, den keine Abfrage
+// benutzt; er zaehlt nicht.
+func (cs *ChainState) hoehenIndexDa() (da bool, err error) {
+	err = cs.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_index
+		WHERE indexrelid = to_regclass('idx_tx_block_index_hoehe') AND indisvalid)`).Scan(&da)
+	return da, err
 }
 
 // legeHoehenIndexAn baut den Index, ohne die Blockannahme anzuhalten.
@@ -246,11 +253,27 @@ func (cs *ChainState) hoehenIndexDa() bool {
 // bewaehrten SET LOCAL aus snapshot.go.
 //
 // Schlaegt der Aufbau fehl, bleibt in Postgres ein ungueltiger Index zurueck,
-// den ein zweiter Versuch nicht ueberschreiben wuerde; darum vorher raeumen.
+// den ein zweiter Versuch nicht ueberschreiben wuerde; darum vorher raeumen,
+// auch das CONCURRENTLY: Ein gewoehnliches DROP INDEX wartete auf jeden, der
+// die Tabelle liest, etwa eine Sicherung, und hielte solange alle auf, die
+// nach ihm kommen.
+//
+// Einer zur Zeit: Ein Index im Aufbau ist noch ungueltig. Ein zweiter
+// Durchgang (pruneTxIndex laeuft jede Minute und dazu, wenn die Platte knapp
+// wird) raeumte ihn weg, und Postgres braeche einen der beiden mit "deadlock
+// detected" ab. Der zweite wartet nicht, sondern bekommt errHoehenIndexImBau:
+// Nach ihm kommt im Notfall noch die Kuerzung der Transaktionspakete.
 func (cs *ChainState) legeHoehenIndexAn() error {
+	if !hoehenIndexMu.TryLock() {
+		return errHoehenIndexImBau
+	}
+	defer hoehenIndexMu.Unlock()
+	if da, err := cs.hoehenIndexDa(); err != nil || da {
+		return err // inzwischen gebaut
+	}
 	fmt.Println("[TX-INDEX] lege Hoehenindex an (im Hintergrund, ohne Schreibsperre) ...")
 	start := time.Now()
-	if _, err := cs.langeAnweisung(`DROP INDEX IF EXISTS idx_tx_block_index_hoehe`); err != nil {
+	if _, err := cs.langeAnweisung(`DROP INDEX CONCURRENTLY IF EXISTS idx_tx_block_index_hoehe`); err != nil {
 		return err
 	}
 	if _, err := cs.langeAnweisung(
@@ -268,7 +291,9 @@ func (cs *ChainState) legeHoehenIndexAn() error {
 // Auf einer EIGENEN Verbindung: ein SET auf cs.db traefe irgendeine
 // Verbindung aus dem Vorrat, und die naechste Anweisung liefe wieder mit
 // Zeitlimit. Die harte Obergrenze kommt stattdessen vom Kontext -- ohne sie
-// koennte eine entgleiste Anweisung hier ewig laufen.
+// koennte eine entgleiste Anweisung hier ewig laufen. Vor der Rueckgabe in den
+// Vorrat gilt das Zeitlimit wieder; sonst liefe jede spaetere Abfrage auf
+// dieser Verbindung ohne.
 func (cs *ChainState) langeAnweisung(sql string, args ...interface{}) (sql2.Result, error) {
 	ctx, abbruch := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer abbruch()
@@ -280,6 +305,7 @@ func (cs *ChainState) langeAnweisung(sql string, args ...interface{}) (sql2.Resu
 	if _, err := conn.ExecContext(ctx, `SET statement_timeout = 0`); err != nil {
 		return nil, err
 	}
+	defer conn.ExecContext(ctx, `RESET statement_timeout`) // nach Ablauf von ctx verwirft lib/pq die Verbindung selbst
 	return conn.ExecContext(ctx, sql, args...)
 }
 

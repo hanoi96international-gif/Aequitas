@@ -2146,7 +2146,7 @@ func (cs *ChainState) InitValidatorKeysTable() {
 	// Hier haengt er an derselben Doppelsignatur wie die Signieradresse: ein
 	// Mensch, ein Schluessel, on-chain nachpruefbar. Ein Proof-Server kann die
 	// Liste daraus lesen, statt sie gereicht zu bekommen.
-	cs.db.Exec(`ALTER TABLE validator_keys ADD COLUMN IF NOT EXISTS personhood_key TEXT`)
+	cs.spalteOderWarnung("validator_keys", "personhood_key", `TEXT`)
 	// Die Adresse des Vergleichsdienstes gehoert ebenfalls hierher.
 	//
 	// Der Coordinator hatte seine Validatoren in VALIDATOR_URLS fest
@@ -2156,7 +2156,7 @@ func (cs *ChainState) InitValidatorKeysTable() {
 	//
 	// Steht sie im Register, findet jeder Coordinator seine Validatoren
 	// selbst. Wer sich eintraegt, wird benutzt.
-	cs.db.Exec(`ALTER TABLE validator_keys ADD COLUMN IF NOT EXISTS matching_url TEXT`)
+	cs.spalteOderWarnung("validator_keys", "matching_url", `TEXT`)
 	// Add UNIQUE on human_wallet if the table already existed without it.
 	// Remove any existing duplicates first so the index creation succeeds.
 	cs.db.Exec(`DELETE FROM validator_keys vk1
@@ -3964,24 +3964,24 @@ func (cs *ChainState) LoadAndClearPendingTxs() []Transaction {
 // node that both produced a block and later re-receives it from a peer);
 // the row already reflects the same immutable content keyed by hash.
 // ensureGHOSTDAGColumns adds the three GHOSTDAG columns to chain_blocks if
-// they don't exist yet (one-time migration; idempotent via IF NOT EXISTS).
+// they don't exist yet (one-time migration).
 func (cs *ChainState) ensureGHOSTDAGColumns() {
 	if cs.db == nil {
 		return
 	}
-	// Run the ALTER TABLEs at most once per process — see ghostdagColumnsOnce's
-	// comment for why calling them on every block save was a major latency and
-	// lock-contention source over a remote DB. The columns are immutable once
-	// added, so a single successful pass is sufficient for the process lifetime.
+	// Look for the columns at most once per process — see ghostdagColumnsOnce's
+	// comment for why doing this on every block save was a major latency source
+	// over a remote DB. The columns are immutable once added, so a single
+	// successful pass is sufficient for the process lifetime.
 	cs.ghostdagColumnsOnce.Do(func() {
-		cs.db.Exec(`ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS selected_parent TEXT DEFAULT ''`)
-		cs.db.Exec(`ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS blue_score BIGINT DEFAULT 0`)
-		cs.db.Exec(`ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS blues TEXT DEFAULT '[]'`)
+		cs.spalteOderWarnung("chain_blocks", "selected_parent", `TEXT DEFAULT ''`)
+		cs.spalteOderWarnung("chain_blocks", "blue_score", `BIGINT DEFAULT 0`)
+		cs.spalteOderWarnung("chain_blocks", "blues", `TEXT DEFAULT '[]'`)
 		// transactions_z holds the gzip form of the same list. A row written
 		// with it leaves `transactions` empty; a row from before carries only
 		// `transactions`. See block_payload_codec.go for the measurement and
 		// for why enabling the write side is a one-way decision.
-		cs.db.Exec(`ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS transactions_z BYTEA`)
+		cs.spalteOderWarnung("chain_blocks", "transactions_z", `BYTEA`)
 		// FIX (2026-07-04 — Contabo 2 catch-up-vs-real-time-production
 		// starvation at faster BLOCK_TIME): LoadBlocksSinceFromDB (the query
 		// that answers every peer's /api/blocks?min_height= page request —
@@ -4004,17 +4004,9 @@ func (cs *ChainState) ensureGHOSTDAGColumns() {
 }
 
 // replayedSpalteSicherstellen legt chain_blocks.replayed an, wenn die Spalte
-// fehlt. Es sieht erst nach: ALTER TABLE braucht auch fuer eine vorhandene
-// Spalte die staerkste Sperre und wartet damit auf jeden, der die Tabelle
-// gerade liest, etwa auf eine Sicherung mit pg_dump.
+// fehlt.
 func replayedSpalteSicherstellen(ctx context.Context, db *sql.DB) error {
-	var da bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute
-		WHERE attrelid = 'chain_blocks'::regclass AND attname = 'replayed')`).Scan(&da); err != nil || da {
-		return err
-	}
-	_, err := db.ExecContext(ctx, `ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS replayed BOOLEAN NOT NULL DEFAULT true`)
-	return err
+	return spalteSicherstellen(ctx, db, "chain_blocks", "replayed", `BOOLEAN NOT NULL DEFAULT true`)
 }
 
 // ensureReplayedColumn adds chain_blocks.replayed if it doesn't exist yet.
@@ -4034,7 +4026,7 @@ func replayedSpalteSicherstellen(ctx context.Context, db *sql.DB) error {
 // human was permanently missing from chain_accounts, with total_humans
 // stuck one below Primary's and no error anywhere.
 //
-// DEFAULT TRUE on the ALTER TABLE (existing rows are presumed already
+// DEFAULT TRUE when the column is added (existing rows are presumed already
 // correctly applied — true for the overwhelming majority of chain
 // history); SaveBlockToDB explicitly inserts NEW rows as false, only
 // flipped to true by kopfAlsNachgespieltMarkieren once a replay actually
@@ -4046,7 +4038,7 @@ func (cs *ChainState) ensureReplayedColumn() {
 		return
 	}
 	cs.replayedColumnOnce.Do(func() {
-		_ = replayedSpalteSicherstellen(context.Background(), cs.db)
+		dbWarnung(replayedSpalteSicherstellen(context.Background(), cs.db))
 	})
 }
 
@@ -4077,8 +4069,8 @@ func (cs *ChainState) ensureReplayedColumn() {
 // Engpass ist. Der Gewinn faellt ohnehin dort an, wo er gebraucht wird: bei
 // den letzten Hoehen, die der Sync staendig wiederholt.
 // EIN FEHLSCHLAG DARF NICHT DAUERHAFT SEIN. Die aelteren Spaltenwaechter
-// hier nehmen ein sync.Once und verwerfen den Fehler -- fuer Spalten, die
-// beim Start einmal angelegt werden, traegt das. Diese hier wird von fuenf
+// hier nehmen ein sync.Once und melden den Fehler nur im Log -- fuer Spalten,
+// die beim Start einmal angelegt werden, traegt das. Diese hier wird von fuenf
 // Lesepfaden gebraucht, darunter der Seitenabfrage des Syncs: ginge das
 // ALTER einmal voruebergehend daneben (Sperre auf der Tabelle, Verbindung
 // weg), waere die Spalte fuer den Rest der Prozesslaufzeit nicht da, JEDE
@@ -4089,11 +4081,13 @@ func (cs *ChainState) ensureTxRootColumn() {
 	if cs.db == nil || cs.txRootSpalteDa.Load() {
 		return
 	}
-	// pq_stempel (pq_stempel.go) kommt mit derselben Anweisung: beide Spalten
-	// lesen dieselben Abfragen.
-	if _, err := cs.db.Exec(`ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS tx_root TEXT, ADD COLUMN IF NOT EXISTS pq_stempel TEXT`); err != nil {
-		fmt.Printf("[BLOCK] chain_blocks.tx_root konnte nicht angelegt werden (naechster Versuch beim naechsten Aufruf): %v\n", err)
-		return
+	// pq_stempel (pq_stempel.go) gehoert dazu: beide Spalten lesen dieselben
+	// Abfragen.
+	for _, spalte := range []string{"tx_root", "pq_stempel"} {
+		if err := spalteSicherstellen(context.Background(), cs.db, "chain_blocks", spalte, "TEXT"); err != nil {
+			fmt.Printf("[BLOCK] %v (naechster Versuch beim naechsten Aufruf)\n", err)
+			return
+		}
 	}
 	cs.txRootSpalteDa.Store(true)
 }

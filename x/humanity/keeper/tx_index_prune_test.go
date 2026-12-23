@@ -1,6 +1,8 @@
 package keeper
 
 import (
+	"database/sql"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -76,10 +78,176 @@ func TestTxIndexPrune_BautDenIndexOhneSchreibsperre(t *testing.T) {
 			"aufgehobenem Zeitlimit. Ein SET auf dem Verbindungsvorrat traefe irgendeine " +
 			"Verbindung, und der Indexaufbau liefe wieder in die fuenf Sekunden.")
 	}
-	if !strings.Contains(body, "DROP INDEX IF EXISTS idx_tx_block_index_hoehe") {
+	if !strings.Contains(body, "DROP INDEX CONCURRENTLY IF EXISTS idx_tx_block_index_hoehe") {
 		t.Error("ein fehlgeschlagener CONCURRENTLY-Aufbau hinterlaesst in Postgres einen " +
 			"ungueltigen Index, den der naechste Versuch nicht ueberschreibt. Ohne das " +
-			"vorherige Aufraeumen bliebe die Begrenzung dauerhaft aus.")
+			"vorherige Aufraeumen bliebe die Begrenzung dauerhaft aus. CONCURRENTLY, weil " +
+			"ein gewoehnliches DROP INDEX auf eine laufende Sicherung wartet und alle aufhaelt.")
+	}
+}
+
+// Ein ungueltiger Hoehenindex aus einem abgebrochenen Aufbau gilt als fehlend
+// und wird neu gebaut; ist nicht nachzusehen, gibt es einen Fehler statt eines
+// Neubaus.
+func TestTxIndexPrune_UngueltigerIndexWirdNeuGebaut_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.ensureTxBlockIndexTable()
+	da := func(soll bool, wann string) {
+		t.Helper()
+		if ist, err := cs.hoehenIndexDa(); err != nil || ist != soll {
+			t.Fatalf("%s: da=%v, %v", wann, ist, err)
+		}
+	}
+	hoehenIndexBauen(t, cs)
+	da(true, "gebaut")
+	if _, err := cs.db.Exec(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`); err != nil {
+		t.Fatal(err)
+	}
+	da(false, "ungueltig")
+	hoehenIndexBauen(t, cs)
+	da(true, "neu gebaut")
+
+	zu, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zu.Close()
+	if _, err := (&ChainState{db: zu}).hoehenIndexDa(); err == nil {
+		t.Error("nicht nachzusehen, aber kein Fehler")
+	}
+}
+
+// hoehenIndexBauen: wie legeHoehenIndexAn; baut gerade der Durchgang, den
+// NewChainState startet, wartet es ihn ab.
+func hoehenIndexBauen(t *testing.T, cs *ChainState) {
+	t.Helper()
+	for ende := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		err := cs.legeHoehenIndexAn()
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, errHoehenIndexImBau) || time.Now().After(ende) {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Zwei Durchgaenge zugleich: Einer baut, der andere fasst den Index im Aufbau
+// nicht an und wartet nicht. Danach genuegt der gebaute.
+func TestTxIndexPrune_EinAufbauZurZeit_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.ensureTxBlockIndexTable()
+	hoehenIndexBauen(t, cs)
+	stand := func() (oid int64, gueltig bool) {
+		t.Helper()
+		if err := cs.db.QueryRow(`SELECT indexrelid::bigint, indisvalid FROM pg_index WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`).Scan(&oid, &gueltig); err != nil {
+			t.Fatal(err)
+		}
+		return oid, gueltig
+	}
+	ungueltig := func() {
+		t.Helper()
+		if _, err := cs.db.Exec(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Ein Aufbau laeuft (die Sperre ist gehalten, der Index noch ungueltig).
+	for ende := time.Now().Add(time.Minute); !hoehenIndexMu.TryLock(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatal("der Aufbau im Hintergrund endet nicht")
+		}
+	}
+	ungueltig()
+	vorher, _ := stand()
+	fertig := make(chan error, 1)
+	go func() {
+		cs.pruneTxIndex()
+		fertig <- cs.legeHoehenIndexAn()
+	}()
+	select {
+	case err := <-fertig:
+		if !errors.Is(err, errHoehenIndexImBau) {
+			t.Errorf("zweiter Aufbau: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Error("der zweite Durchgang wartet auf den ersten")
+	}
+	if oid, gueltig := stand(); oid != vorher || gueltig {
+		t.Errorf("Index im Aufbau angefasst: %d -> %d, gueltig %v", vorher, oid, gueltig)
+	}
+	hoehenIndexMu.Unlock()
+
+	// Viele zugleich: kein Fehler ausser "wird gerade gebaut", am Ende gueltig.
+	fehler := make(chan error, 8)
+	for i := 0; i < cap(fehler); i++ {
+		go func() { fehler <- cs.legeHoehenIndexAn() }()
+	}
+	for i := 0; i < cap(fehler); i++ {
+		if err := <-fehler; err != nil && !errors.Is(err, errHoehenIndexImBau) {
+			t.Error(err)
+		}
+	}
+	gebaut, gueltig := stand()
+	if !gueltig {
+		t.Error("nach dem Aufbau ungueltig")
+	}
+	// Ist er da, baut ihn ein weiterer Aufruf nicht neu.
+	hoehenIndexBauen(t, cs)
+	if oid, _ := stand(); oid != gebaut {
+		t.Errorf("gueltiger Index neu gebaut: %d -> %d", gebaut, oid)
+	}
+}
+
+// Ein ungueltiger Index wird ersetzt. Scheitert das Nachsehen, gibt es einen
+// Fehler: CREATE INDEX IF NOT EXISTS hielte den ungueltigen sonst fuer fertig.
+func TestIndexNebenlaeufig_UngueltigerIndex_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.db.SetMaxOpenConns(1) // damit SET search_path fuer jede Anweisung gilt
+	tu := func(q string) {
+		t.Helper()
+		if _, err := cs.db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	tu(`DROP SCHEMA IF EXISTS index_probe CASCADE; CREATE SCHEMA index_probe;
+		CREATE TABLE index_probe.tabelle (a BIGINT); CREATE INDEX index_probe_a ON index_probe.tabelle (a);
+		UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'index_probe.index_probe_a'::regclass`)
+	t.Cleanup(func() { tu(`RESET search_path; DROP SCHEMA IF EXISTS index_probe CASCADE`) })
+	gueltig := func() (ja bool) {
+		t.Helper()
+		if err := cs.db.QueryRow(`SELECT indisvalid FROM pg_catalog.pg_index WHERE indexrelid = 'index_probe.index_probe_a'::regclass`).Scan(&ja); err != nil {
+			t.Fatal(err)
+		}
+		return ja
+	}
+	// Eine fremde Tabelle pg_index vor der echten: Das Nachsehen scheitert.
+	tu(`CREATE TABLE index_probe.pg_index (x INT); SET search_path = index_probe, pg_catalog`)
+	if err := cs.indexNebenlaeufigSicherstellen("index_probe_a", "index_probe.tabelle (a)"); err == nil || gueltig() {
+		t.Errorf("nicht nachzusehen: Fehler %v, Index gueltig %v", err, gueltig())
+	}
+	tu(`DROP TABLE index_probe.pg_index`)
+	if err := cs.indexNebenlaeufigSicherstellen("index_probe_a", "index_probe.tabelle (a)"); err != nil || !gueltig() {
+		t.Errorf("ungueltig: Fehler %v, Index gueltig %v", err, gueltig())
+	}
+}
+
+// Die Verbindung geht mit dem gewoehnlichen Zeitlimit in den Vorrat zurueck,
+// auch wenn die lange Anweisung scheitert.
+func TestLangeAnweisung_ZeitlimitGiltDanachWieder_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.db.SetMaxOpenConns(1) // dieselbe Verbindung
+	var vorher, nachher string
+	if err := cs.db.QueryRow(`SHOW statement_timeout`).Scan(&vorher); err != nil || vorher == "0" {
+		t.Fatalf("Zeitlimit vorher %q, %v", vorher, err)
+	}
+	for _, q := range []string{`SELECT 1`, `SELECT 1/0`} {
+		if _, err := cs.langeAnweisung(q); (err != nil) != (q == `SELECT 1/0`) {
+			t.Fatalf("%s: %v", q, err)
+		}
+		if err := cs.db.QueryRow(`SHOW statement_timeout`).Scan(&nachher); err != nil || nachher != vorher {
+			t.Errorf("nach %s: Zeitlimit %q statt %q, %v", q, nachher, vorher, err)
+		}
 	}
 }
 

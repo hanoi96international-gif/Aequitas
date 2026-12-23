@@ -1345,7 +1345,6 @@ func (cs *ChainState) wirtschaftInitDB() {
 		`CREATE TABLE IF NOT EXISTS wirtschaft_unternehmen (
 			address TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', kategorie TEXT NOT NULL DEFAULT '',
 			verantwortliche TEXT NOT NULL DEFAULT '', eroeffnet_at BIGINT NOT NULL DEFAULT 0, geschlossen_at BIGINT NOT NULL DEFAULT 0)`,
-		`ALTER TABLE wirtschaft_unternehmen ADD COLUMN IF NOT EXISTS verzeichnis TEXT NOT NULL DEFAULT ''`,
 		`CREATE TABLE IF NOT EXISTS wirtschaft_buch (address TEXT PRIMARY KEY, daten TEXT NOT NULL DEFAULT '{}')`,
 		`CREATE TABLE IF NOT EXISTS wirtschaft_meta (schluessel TEXT PRIMARY KEY, wert BIGINT NOT NULL DEFAULT 0)`,
 	} {
@@ -1353,6 +1352,7 @@ func (cs *ChainState) wirtschaftInitDB() {
 			fmt.Printf("[WIRTSCHAFT] Tabelle: %v\n", err)
 		}
 	}
+	cs.spalteOderWarnung("wirtschaft_unternehmen", "verzeichnis", `TEXT NOT NULL DEFAULT ''`)
 }
 
 func (cs *ChainState) speichereUnternehmen(ctx context.Context, e *unternehmenEintrag) error {

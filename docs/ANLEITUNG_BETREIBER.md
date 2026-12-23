@@ -729,7 +729,7 @@ Google prüft die Datenschutzseite.
    öffnen und freigeben (siehe „So gibst du einen Lauf frei“).
 2. Warten, bis er grün ist (wenige Minuten). Der Knoten startet dabei kurz neu.
 3. Dahinter wartet der Lauf der nächsten Kern-Änderung
-   ([51392512763](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51392512763) oder ein neuerer,
+   ([51411008185](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51411008185) oder ein neuerer,
    [alle Läufe](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/deploy-c1.yml)).
    Er prüft zuerst rund 30 Minuten und fragt dich dann genauso. Ein neuerer Lauf enthält alles davor.
 
