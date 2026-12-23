@@ -74,7 +74,7 @@ func richteProveHerkunftDBEin(db *sql.DB) {
 	}
 	// Die Bescheinigung zur Herkunft (bio_bescheinigung_konsens.go). Fehlt
 	// die Spalte, bleibt es beim Arbeitsspeicher -- wie bei der Tabelle.
-	if _, err := db.ExecContext(ctx, `ALTER TABLE prove_herkunft ADD COLUMN IF NOT EXISTS bescheinigung TEXT NOT NULL DEFAULT ''`); err != nil {
+	if err := spalteSicherstellen(ctx, db, "prove_herkunft", "bescheinigung", `TEXT NOT NULL DEFAULT ''`); err != nil {
 		fmt.Printf("[PROVE] Spalte bescheinigung nicht angelegt, nur Arbeitsspeicher: %v\n", err)
 		return
 	}

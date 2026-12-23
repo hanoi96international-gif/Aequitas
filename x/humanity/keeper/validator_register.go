@@ -265,8 +265,8 @@ func (cs *ChainState) InitValidatorRegisterTable() error {
 	)`); err != nil {
 		return fmt.Errorf("validator_register anlegen: %w", err)
 	}
-	if _, err := cs.db.Exec(`ALTER TABLE validator_register ADD COLUMN IF NOT EXISTS ueberholt BOOLEAN NOT NULL DEFAULT false`); err != nil {
-		return fmt.Errorf("validator_register ueberholt: %w", err)
+	if err := spalteSicherstellen(context.Background(), cs.db, "validator_register", "ueberholt", `BOOLEAN NOT NULL DEFAULT false`); err != nil {
+		return err
 	}
 	if _, err := cs.db.Exec(`CREATE INDEX IF NOT EXISTS validator_register_signing ON validator_register (signing_address)`); err != nil {
 		return fmt.Errorf("validator_register Index: %w", err)
