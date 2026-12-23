@@ -38,6 +38,9 @@ SH
 printf '#!/bin/sh\nexec %s 0.2\n' "$(command -v sleep)" > "$T/bin/sleep"
 chmod +x "$T/bin/"*; ALTPFAD="$PATH"; schnell() { PATH="$T/bin:$ALTPFAD" "$@"; }
 
+# Ein Bau mit "FROM" legt das Image nicht unter seinem Namen ab: selbst holen.
+docker image inspect "$BB" >/dev/null 2>&1 || docker pull -q "$BB" >/dev/null || fehl "$BB nicht zu holen"
+
 schritt "Repo mit Attrappen"
 git init -q --bare -b main "$T/origin.git"; git clone -q "$T/origin.git" "$T/bau" 2>/dev/null
 mkdir -p "$T/bau/deploy/validator"
