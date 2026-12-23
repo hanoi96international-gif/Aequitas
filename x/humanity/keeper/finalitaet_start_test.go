@@ -508,3 +508,108 @@ func TestResync_EigeneHoeheNichtLesbar_RealDB(t *testing.T) {
 		t.Errorf("mit lesbarer Hoehe: %v", err)
 	}
 }
+
+// Der Lauf von finishCheckpointWalkFromDB haelt kein Tor, ein Resync wartet also
+// nicht auf ihn. Missbrauch: Er begann vor dem Resync und endet waehrenddessen
+// oder danach. Der Checkpoint der alten Kette zaehlt dann nicht mehr: Nach einem
+// gescheiterten Resync steht in Speicher und Datenbank der Stand von davor, nach
+// einem gelungenen 0.
+func TestResync_AlterLaufAendertCheckpointNicht_RealDB(t *testing.T) {
+	for _, f := range []struct {
+		name, tu string
+		erwartet int64
+	}{
+		{"der Resync scheitert", `PERFORM pg_sleep(0.5); RAISE EXCEPTION 'gesperrt (Test)'`, 4900},
+		{"der Resync gelingt", `PERFORM pg_sleep(0.5)`, 0},
+	} {
+		t.Run(f.name, func(t *testing.T) {
+			cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+			configMerken(t, cs, "last_ubi_at", "snapshot_import_height")
+			initOrphanTracking(dag)
+			if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			alt := &Block{Hash: strings.Repeat("a1", 32), Height: 4950, BlueScore: 4850}
+			t.Cleanup(func() { _, _ = cs.db.Exec(`DELETE FROM chain_blocks WHERE hash = $1`, alt.Hash) })
+			if err := cs.SaveBlockToDB(alt, true); err != nil {
+				t.Fatal(err)
+			}
+			pruefe := func(wann string) {
+				t.Helper()
+				if h, _ := cs.GetFinalizedCheckpoint(); h != f.erwartet {
+					t.Errorf("%s: im Speicher %d, erwartet %d", wann, h, f.erwartet)
+				}
+				if h, _, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != f.erwartet {
+					t.Errorf("%s: in der Datenbank %d (%v), erwartet %d", wann, h, err, f.erwartet)
+				}
+			}
+			s := snapshotMitFremderKonfig()
+			s.Height = 5000
+			url, signer := signierterPeer(t, s)
+			configSchreibenAendern(t, cs, "finalized_hash", f.tu)
+			marke := cs.finalitaetMarke()
+			waehrend := make(chan bool, 1)
+			go func() {
+				ende := time.Now().Add(20 * time.Second)
+				for h, _ := cs.GetFinalizedCheckpoint(); h != 0; h, _ = cs.GetFinalizedCheckpoint() {
+					if time.Now().After(ende) {
+						waehrend <- false
+						return
+					}
+					time.Sleep(time.Millisecond)
+				}
+				dag.checkpointLaufAusDB(alt.Hash, 4850, marke)
+				waehrend <- true
+			}()
+			if err := cs.ResyncFromSnapshotURL(url, signer); (err != nil) != (f.erwartet != 0) {
+				t.Fatalf("Resync: %v", err)
+			}
+			if !<-waehrend {
+				t.Fatal("der Resync hat den Checkpoint nicht zurueckgesetzt")
+			}
+			pruefe("Lauf waehrend des Resync")
+			dag.checkpointLaufAusDB(alt.Hash, 4850, marke)
+			dag.checkpointLaufAusDB("fehlt", 4850, marke)
+			pruefe("Lauf nach dem Resync")
+			if offen := dag.PendingFetchHashes(); len(offen) != 0 {
+				t.Errorf("der alte Lauf fordert Bloecke an: %v", offen)
+			}
+			// Ein Lauf, der jetzt beginnt, zaehlt.
+			configSchreibenAendern(t, cs, "finalized_hash", `NULL`)
+			dag.finishCheckpointWalkFromDB(alt.Hash, 4850)
+			for ende := time.Now().Add(20 * time.Second); cs.getConfigValueDB("finalized_hash") != alt.Hash; time.Sleep(5 * time.Millisecond) {
+				if time.Now().After(ende) {
+					t.Fatal("ein neuer Lauf setzt den Checkpoint nicht")
+				}
+			}
+			if h, _ := cs.GetFinalizedCheckpoint(); h != alt.Height {
+				t.Errorf("neuer Lauf: %d, erwartet %d", h, alt.Height)
+			}
+		})
+	}
+}
+
+// Die Marke gilt ab dem Sichern, nicht erst ab dem Zuruecksetzen, und ein Lauf
+// senkt den Checkpoint nie.
+func TestFinalitaetVorruecken(t *testing.T) {
+	cs := newTestState()
+	cs.SetFinalizedCheckpoint("0xalt", 4900, 4800)
+	marke := cs.finalitaetMarke()
+	if cs.finalitaetVorruecken(marke, "0xgleich", 4900, 4850) || cs.finalitaetVorruecken(marke, "0xtiefer", 4899, 4850) {
+		t.Error("ein Lauf bis zur selben oder einer tieferen Hoehe aendert den Checkpoint")
+	}
+	if !cs.finalitaetVorruecken(marke, "0xneu", 4950, 4850) {
+		t.Error("ein hoeherer Checkpoint wird nicht gesetzt")
+	}
+	stand := cs.finalitaetSichern()
+	if want := (finalitaetStand{true, 4950, 4850, "0xneu"}); stand != want {
+		t.Errorf("gesichert %+v, erwartet %+v", stand, want)
+	}
+	if cs.finalitaetVorruecken(marke, "0xspaet", 4960, 4860) {
+		t.Error("ein Lauf von vor dem Sichern setzt den Checkpoint noch")
+	}
+	cs.finalitaetZuruecksetzenAuf(stand)
+	if got := cs.finalitaetSichern(); got != stand {
+		t.Errorf("zurueckgegeben %+v, erwartet %+v", got, stand)
+	}
+}

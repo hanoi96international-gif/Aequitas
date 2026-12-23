@@ -1011,9 +1011,9 @@ func (cs *ChainState) holeResyncSnapshot(peerURL, expectedSignerHex string) (*re
 // aufgerufen -- nach dem Abruf und unmittelbar vor dem Austausch --, weil die
 // lokale Hoehe waehrend des Abrufs weiterlaeuft.
 //
-// Die lokale Hoehe kommt aus der Datenbank, nicht aus dem BlockDAG: Beim Start
-// laeuft der Resync, bevor ChainState ihn kennt. max_block_height ist derselbe
-// Wert, aus dem NewBlockchain seine Hoehe nimmt. Ohne gespeicherte Hoehe (neuer
+// Die lokale Hoehe kommt aus der Datenbank, nicht aus dem BlockDAG: ChainState
+// kennt ihn nicht. max_block_height ist derselbe Wert, aus dem NewBlockchain
+// seine Hoehe nimmt. Ohne gespeicherte Hoehe (neuer
 // Knoten) weist die Schranke nichts ab; ist die Hoehe nicht zu lesen, gibt es
 // keinen Resync, auch nicht mit ALLOW_RESYNC_REGRESSION.
 func (cs *ChainState) pruefeResyncRueckschritt(peerURL string, snapHeight int64) error {

@@ -642,6 +642,7 @@ type ChainState struct {
 	finalizedHeightCache    int64
 	finalizedBlueScoreCache int64
 	finalizedHashCache      string
+	finalizedMarke          uint64 // steigt mit jedem Resync, siehe finalitaetVorruecken
 
 	// penaltyMu guards the in-memory validator_penalties cache (P0, cadence
 	// 2026-07-03 night) — see IsValidatorSuspended. Same design as the
