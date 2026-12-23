@@ -189,9 +189,9 @@ func TestStateRootBeobachtung_FremdeWerteWerdenGekappt(t *testing.T) {
 // Die Anzeige muss in /api/health/combined stehen, sonst sieht sie keiner.
 func TestStateRootBeobachtung_StehtImGesundheitsEndpunkt(t *testing.T) {
 	body := quelleLesen(t, "api.go")
-	i := strings.Index(body, "func (a *APIServer) handleCombinedHealth(")
+	i := strings.Index(body, "func (a *APIServer) healthBauen(")
 	if i < 0 {
-		t.Fatal("handleCombinedHealth nicht gefunden")
+		t.Fatal("healthBauen nicht gefunden")
 	}
 	rumpf := body[i:]
 	if j := strings.Index(rumpf[1:], "\nfunc "); j > 0 {

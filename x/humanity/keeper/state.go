@@ -2474,20 +2474,24 @@ func (cs *ChainState) SetNextUBIAt(unixTs int64) {
 // SecondsUntilNextUBI returns how many seconds until the next UBI distribution.
 // Reads "next_ubi_at" which main.go writes every time it schedules a run,
 // so the countdown is exact — not estimated from last_ubi_at + 24h.
-func (cs *ChainState) SecondsUntilNextUBI() int64 {
-	v := cs.getConfigValueDB("next_ubi_at")
+// Ist der Termin nicht zu lesen, ist das ein Fehler, nicht 0.
+func (cs *ChainState) SecondsUntilNextUBI(ctx context.Context) (int64, error) {
+	v, _, err := cs.getConfigValueExistsDBCtx(ctx, "next_ubi_at")
+	if err != nil {
+		return 0, err
+	}
 	if v == "" {
 		// Scheduler not yet started (non-primary node or fresh start before
 		// first goroutine tick). Show no countdown rather than a wrong value.
-		return 0
+		return 0, nil
 	}
 	var nextAt int64
 	fmt.Sscan(v, &nextAt)
 	secs := nextAt - time.Now().Unix()
 	if secs < 0 {
-		return 0
+		return 0, nil
 	}
-	return secs
+	return secs, nil
 }
 
 // maxInMemAccounts caps how many chain_accounts rows are preloaded into memory
@@ -8906,24 +8910,31 @@ type StatusMetrics struct {
 	PoolTreasury   float64
 }
 
-func (cs *ChainState) StatusMetrics() StatusMetrics {
+// StatusMetrics liest die Zahlen fuer /api/status. poolErr: Die vier Toepfe waren
+// bis zum Ende von ctx nicht zu lesen und sind nicht gueltig; alles andere ist es.
+func (cs *ChainState) StatusMetrics(ctx context.Context) (m StatusMetrics, poolErr error) {
 	// Pool balances first, without cs.mu: one DB round trip for all four.
 	pools := map[string]float64{}
 	if cs.db != nil {
-		rows, err := cs.db.Query(
-			`SELECT lower(address), balance FROM chain_accounts WHERE lower(address) = ANY($1)`,
-			pq.Array([]string{validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr}),
-		)
-		if err == nil {
+		poolErr = func() error {
+			rows, err := cs.db.QueryContext(ctx,
+				`SELECT lower(address), balance FROM chain_accounts WHERE lower(address) = ANY($1)`,
+				pq.Array([]string{validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr}),
+			)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
 			for rows.Next() {
 				var addr string
 				var bal float64
-				if rows.Scan(&addr, &bal) == nil {
-					pools[addr] = bal
+				if err := rows.Scan(&addr, &bal); err != nil {
+					return err
 				}
+				pools[addr] = bal
 			}
-			rows.Close()
-		}
+			return rows.Err()
+		}()
 	}
 
 	var humans int
@@ -8968,7 +8979,7 @@ func (cs *ChainState) StatusMetrics() StatusMetrics {
 		PoolLP:         pools[lpPoolAddr],
 		PoolUBI:        pools[ubiPoolAddr],
 		PoolTreasury:   pools[treasuryPoolAddr],
-	}
+	}, poolErr
 }
 
 func (cs *ChainState) CalcPhase() int {

@@ -20,7 +20,7 @@ func TestReadBuildGitCommit_NeverPanicsOrEmpty(t *testing.T) {
 }
 
 // TestBuildGitCommit_IsPackageLevelAndStable pins that the package-level
-// var (what handleStatus actually reads) is computed once at init and
+// var (what statusBauen actually reads) is computed once at init and
 // doesn't require a fresh call per request.
 func TestBuildGitCommit_IsPackageLevelAndStable(t *testing.T) {
 	if buildGitCommit == "" {

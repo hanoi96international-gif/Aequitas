@@ -19,7 +19,7 @@ import (
 //
 // # WARUM
 //
-// handleStatus braucht LatestBlock() und StatusMetrics(). Beide nehmen einen
+// /api/status braucht LatestBlock() und StatusMetrics(). Beide nehmen einen
 // RLock -- auf dag.mu beziehungsweise cs.mu. Waehrend ein Block-Burst
 // angewendet wird, haelt der Knoten die zugehoerige SCHREIBsperre, und Go's
 // RWMutex sperrt jeden ankommenden Leser aus, sobald ein Schreiber ansteht.
@@ -37,7 +37,9 @@ import (
 // sich anzustellen. Klappt es, wird die Antwort gebaut UND als letzter guter
 // Stand gemerkt. Klappt es nicht, wird dieser Stand ausgeliefert -- mit der
 // sperrfreien Hoehe aus dag.heightSchnell und einem ehrlichen Vermerk, dass
-// die Zahlen einen Moment alt sind.
+// die Zahlen einen Moment alt sind. Das gilt fuer dag.mu. Wartet der Bau auf cs.mu
+// oder auf die Datenbank, kommt derselbe Stand nach statusAntwortFrist
+// (antwort_gemeinsam.go).
 //
 // Eine veraltete Antwort ist einer ausbleibenden weit ueberlegen: sie sagt
 // "der Knoten lebt und ist beschaeftigt" statt gar nichts, und genau diese
@@ -80,7 +82,7 @@ func (l *letzterGuterStatus) holen(hoeheJetzt int64) (map[string]interface{}, bo
 	aus["height"] = hoeheJetzt
 	aus["stand_veraltet"] = true
 	aus["stand_alter_sekunden"] = int(time.Since(l.gebautAm).Seconds())
-	aus["stand_hinweis"] = "Der Knoten ist beschaeftigt (Block-Burst haelt die Schreibsperre). " +
+	aus["stand_hinweis"] = "Der Knoten ist beschaeftigt (eine Sperre oder die Datenbank antwortet nicht rechtzeitig). " +
 		"height ist aktuell, die uebrigen Zahlen sind vom letzten freien Zeitpunkt. " +
 		"Keine Antwort waere hier die schlechtere Auskunft"
 	return aus, true

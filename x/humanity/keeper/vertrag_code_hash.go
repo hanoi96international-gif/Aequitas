@@ -17,6 +17,7 @@ package keeper
 // hoechstens einmal je Minute in der Datenbank nachgesehen.
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
@@ -39,7 +40,7 @@ const codeHashNeuVersuch = time.Minute
 
 // vertragCodeHash: keccak256 des Laufzeit-Codes an addr und seine Laenge in
 // Byte. ("", 0), wenn dort (noch) kein Code liegt oder er nicht lesbar ist.
-func vertragCodeHash(cs *ChainState, addr string) (string, int) {
+func vertragCodeHash(ctx context.Context, cs *ChainState, addr string) (string, int) {
 	if cs == nil {
 		return "", 0
 	}
@@ -52,7 +53,7 @@ func vertragCodeHash(cs *ChainState, addr string) (string, int) {
 	}
 	codeHashMu.Unlock()
 
-	code, err := cs.LoadContract(addr)
+	code, err := cs.loadContractCtx(ctx, addr)
 	neu := codeHashEintrag{gefragt: time.Now()}
 	if err == nil && len(code) > 0 {
 		neu.hash = crypto.Keccak256Hash(code).Hex()
@@ -66,8 +67,8 @@ func vertragCodeHash(cs *ChainState, addr string) (string, int) {
 
 // vertragCodeStand fuer /api/status: null statt eines falschen Werts, wenn
 // kein Code da ist.
-func vertragCodeStand(cs *ChainState, addr string) map[string]interface{} {
-	h, n := vertragCodeHash(cs, addr)
+func vertragCodeStand(ctx context.Context, cs *ChainState, addr string) map[string]interface{} {
+	h, n := vertragCodeHash(ctx, cs, addr)
 	var hash interface{}
 	if h != "" {
 		hash = h

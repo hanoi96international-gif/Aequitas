@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Waechter: handleStatus hat zwei Wege, und beide muessen dieselbe Quelle
+// Waechter: statusBauen hat zwei Wege, und beide muessen dieselbe Quelle
 // nennen. Nimmt einer wieder latest.Height, springt die gemeldete Hoehe je
 // nach Sperrlage -- live gemessen als 41 Bloecke rueckwaerts auf dem Primary,
 // ohne dass im Konsens irgendetwas falsch war. Ein Explorer zeigt dann eine

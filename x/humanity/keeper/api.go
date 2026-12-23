@@ -50,6 +50,9 @@ type APIServer struct {
 	// is not one of the parties. Nil is the safe value: no MPC at all, rather
 	// than one machine performing a two-party protocol by itself.
 	mpc *mpcNode
+
+	// Je Auskunft ein Bau fuer alle, die zugleich fragen (antwort_gemeinsam.go).
+	statusAntwort, healthAntwort gemeinsameAntwort
 }
 
 // FIX (P2-7, beta-launch audit 2026-07-05): NewAPIServer used to also take a
@@ -468,15 +471,6 @@ func (a *APIServer) proofServerStatusRunde() {
 	}
 }
 
-// handleCombinedHealth answers audit 2026-06-28 full recheck, P2-4: there was
-// no single place to check whether BOTH halves of this system (chain node
-// and proof server) were actually healthy — an operator had to separately
-// curl /api/status here and /health on the proof server, then manually
-// reconcile two different response shapes. This reuses the existing
-// syncProofServerStatus() background poller (already running, already
-// caching the proof server's last known /health response every 30s) instead
-// of adding a second outbound HTTP call path; "proof_server_reachable"
-// reflects whether that cache currently holds anything.
 // handleStateRootComponents serves GET /api/debug/stateroot-components — the
 // per-component breakdown of what stateRootLocked hashes (see
 // StateRootComponents' own doc comment for why this exists and why it is
@@ -531,19 +525,31 @@ func (a *APIServer) handleStateRootComponents(w http.ResponseWriter, r *http.Req
 // verwirft lib/pq die Verbindung, und wer immer wieder auflegt, liesse den Pool
 // staendig neue aufbauen.
 //
-// Ohne Frist bleiben (docs/OFFEN.md Nr. 161): das Warten auf cs.mu, etwa in
-// TotalHumans, und eine Verbindung, auf der die Datenbank gar nicht mehr
-// antwortet -- lib/pq bittet beim Ablauf nur um den Abbruch und liest weiter.
+// Sie begrenzt nicht das Warten auf cs.mu, etwa in TotalHumans, und nicht eine
+// Verbindung, auf der die Datenbank gar nicht mehr antwortet -- lib/pq bittet
+// beim Ablauf nur um den Abbruch und liest weiter. Dafuer sorgt
+// healthAntwortFrist.
 const healthLeseFrist = 3 * time.Second
 
-// statusMessFrist: so lange wartet /api/status auf die Messung der Geldmenge.
+// statusMessFrist: so lange wartet /api/status hoechstens auf alle seine
+// Abfragen der Datenbank zusammen, zuletzt auf die Messung der Geldmenge.
 // Laenger als statement_timeout (5 s), damit auch eine langsame Summe schon in
 // der ersten Antwort steht: supply-drift-watch fragt nur einmal am Tag.
 const statusMessFrist = 6 * time.Second
 
-func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSONCORS(w)
-	ctx, abbruch := context.WithTimeout(context.WithoutCancel(r.Context()), healthLeseFrist)
+// healthBauen baut den Bericht fuer /api/health/combined.
+//
+// It answers audit 2026-06-28 full recheck, P2-4: there was
+// no single place to check whether BOTH halves of this system (chain node
+// and proof server) were actually healthy — an operator had to separately
+// curl /api/status here and /health on the proof server, then manually
+// reconcile two different response shapes. This reuses the existing
+// syncProofServerStatus() background poller (already running, already
+// caching the proof server's last known /health response every 30s) instead
+// of adding a second outbound HTTP call path; "proof_server_reachable"
+// reflects whether that cache currently holds anything.
+func (a *APIServer) healthBauen() map[string]interface{} {
+	ctx, abbruch := context.WithTimeout(context.Background(), healthLeseFrist)
 	defer abbruch()
 	// KEIN LatestBlock() mehr. Der Aufruf nimmt dag.mu.RLock() BLOCKIEREND und
 	// wurde hier nur fuer die Hoehe geholt -- damit hing die Gesundheitsauskunft
@@ -715,7 +721,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 			V7ContractVersion, v7SlotsVerifiedForVersion))
 	}
 
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	return map[string]interface{}{
 		// runtime is the answer to "why did the primary restart again?".
 		//
 		// The primary has restarted under load repeatedly, and every single
@@ -949,7 +955,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 			"finality_height_slack":         finalityHeightSlack,
 			"peers":                         a.blockchain.SyncDiagnostics(),
 		},
-	})
+	}
 }
 
 // menschenZaehlen zaehlt nullifiers und bio_hashes fuer die Anzeige. Eine Zahl,
@@ -1527,22 +1533,16 @@ func startPprofServer() {
 	})
 }
 
-func (a *APIServer) handleStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSONCORS(w)
+// statusBauen baut die Antwort fuer /api/status. Was aus der Datenbank nicht zu
+// lesen war, ist null, nie 0.
+func (a *APIServer) statusBauen() map[string]interface{} {
 	// Nicht anstellen. Ist die DAG-Sperre gerade von einem Block-Burst
 	// gehalten, liefern wir den letzten guten Stand mit aktueller Hoehe statt
 	// gar nichts -- siehe status_ohne_sperre.go fuer den Vorfall, der das
 	// noetig gemacht hat.
 	latest, frei := a.blockchain.TryLatestBlock()
 	if !frei || latest == nil {
-		if alt, da := statusZwischenspeicher.holen(a.blockchain.HeightSchnell()); da {
-			json.NewEncoder(w).Encode(alt)
-			return
-		}
-		// Noch nie einen vollstaendigen Stand gehabt (frisch gestartet):
-		// wenigstens die Hoehe, damit die Ueberwachung etwas sieht.
-		json.NewEncoder(w).Encode(statusNotstand(a.blockchain.HeightSchnell()))
-		return
+		return a.statusErsatz()
 	}
 	// Beide Wege dieser Funktion melden dieselbe Zahl. Der Vergleich daneben
 	// beantwortet, ob die Quellen ueberhaupt je auseinanderlaufen.
@@ -1557,14 +1557,33 @@ func (a *APIServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	// lock, via GetBalance's lazy account load. See StatusMetrics' comment
 	// for the live 11-second /api/status that motivated this, and for the
 	// peer-registration timeouts it was causing on the far side.
-	m := a.state.StatusMetrics()
+	lesen, abbruch := context.WithTimeout(context.Background(), statusMessFrist)
+	defer abbruch()
+	m, topfFehler := a.state.StatusMetrics(lesen)
+	if topfFehler != nil {
+		lesefehlerMelden(lesen, "[API] status: pools", topfFehler)
+	}
+	topf := func(v float64) interface{} {
+		if topfFehler != nil {
+			return nil
+		}
+		return fmt.Sprintf("%.4f", v)
+	}
+	// P3-3: compute next UBI based on last_ubi_at, not server uptime.
+	var nextUBISecs interface{}
+	sekunden, terminFehler := a.state.SecondsUntilNextUBI(lesen)
+	if terminFehler != nil {
+		lesefehlerMelden(lesen, "[API] status: next_ubi_at", terminFehler)
+	} else {
+		nextUBISecs = sekunden
+	}
+	registerCode, bioCode := vertragCodeStand(lesen, a.state, V7_CONTRACT_ADDR), vertragCodeStand(lesen, a.state, BIO_VERIFIER_ADDR)
+	// Zuletzt: Eine langsame Summe darf die uebrigen Angaben nicht kosten.
 	// Measured ledger total, published beside the rule — see supply_measured
 	// below. Cached for a minute inside MeasuredTotalAEQ, so this is one cheap
 	// read even though /api/status is polled from every open browser tab.
 	var supplyMeasured, supplyDifference, supplyMeasuredErr interface{}
-	messFrist, abbruch := context.WithTimeout(r.Context(), statusMessFrist)
-	defer abbruch()
-	if measured, ok, reason := a.state.MeasuredTotalAEQ(messFrist); ok {
+	if measured, ok, reason := a.state.MeasuredTotalAEQ(lesen); ok {
 		supplyMeasured = fmt.Sprintf("%.6f AEQ", measured)
 		supplyDifference = fmt.Sprintf("%+.6f AEQ", measured-m.Supply)
 	} else {
@@ -1575,10 +1594,6 @@ func (a *APIServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if growth > 100 {
 		growth = 100
 	}
-	// Calculate time until next UBI distribution (24h after server start)
-	// P3-3: compute next UBI based on last_ubi_at, not server uptime.
-	nextUBISecs := a.state.SecondsUntilNextUBI()
-
 	stand := map[string]interface{}{
 		"chain_id":   "aequitas-1",
 		"version":    "v0.3.0",
@@ -1635,8 +1650,8 @@ func (a *APIServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"register_contract": V7_CONTRACT_ADDR,
 		// Welcher Code dort liegt (vertrag_code_hash.go): mit dem eigenen
 		// Kompilat oder einem zweiten Knoten vergleichbar.
-		"register_contract_code": vertragCodeStand(a.state, V7_CONTRACT_ADDR),
-		"bio_verifier_code":      vertragCodeStand(a.state, BIO_VERIFIER_ADDR),
+		"register_contract_code": registerCode,
+		"bio_verifier_code":      bioCode,
 		"contract_v7":            V7_CONTRACT_ADDR,
 		// P3-8: V5/V6 legacy addresses removed from status — minimise attack surface.
 		"bio_verifier": BIO_VERIFIER_ADDR,
@@ -1677,10 +1692,10 @@ func (a *APIServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 		// Pool balances come from the same aggregated read (StatusMetrics) —
 		// they used to be four separate GetBalance calls, i.e. four
 		// acquisitions of the global state WRITE lock per status request.
-		"pool_validators":      fmt.Sprintf("%.4f", m.PoolValidators),
-		"pool_lp":              fmt.Sprintf("%.4f", m.PoolLP),
-		"pool_ubi":             fmt.Sprintf("%.4f", m.PoolUBI),
-		"pool_treasury":        fmt.Sprintf("%.4f", m.PoolTreasury),
+		"pool_validators":      topf(m.PoolValidators),
+		"pool_lp":              topf(m.PoolLP),
+		"pool_ubi":             topf(m.PoolUBI),
+		"pool_treasury":        topf(m.PoolTreasury),
 		"ubi_next_payout_secs": nextUBISecs,
 		// knightdag_activation_height: the AUTHORITATIVE, backend-configured
 		// height (KNIGHTDAG_ACTIVATION_HEIGHT env var, or the default — see
@@ -1703,8 +1718,10 @@ func (a *APIServer) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	// Als letzten guten Stand merken -- er wird ausgeliefert, wenn die
 	// Sperre beim naechsten Mal belegt ist (status_ohne_sperre.go).
-	statusZwischenspeicher.merken(stand)
-	json.NewEncoder(w).Encode(stand)
+	if topfFehler == nil && terminFehler == nil {
+		statusZwischenspeicher.merken(stand)
+	}
+	return stand
 }
 
 // sseConnections bounds concurrent /api/events streams — a long-lived

@@ -231,8 +231,8 @@ async function loadStatus() {
     document.getElementById('h-supply').textContent  = d.total_supply || '—';
     document.getElementById('h-index').textContent   = typeof d.index === 'number' ? d.index.toFixed(1) : '—';
     document.getElementById('h-gini').textContent    = typeof d.gini === 'number' ? d.gini.toFixed(4) : '—';
-    document.getElementById('h-pool-ubi').textContent        = (d.pool_ubi || '0') + ' AEQ';
-    document.getElementById('h-pool-validators').textContent = (d.pool_validators || '0') + ' AEQ';
+    document.getElementById('h-pool-ubi').textContent        = d.pool_ubi == null ? '—' : d.pool_ubi + ' AEQ';
+    document.getElementById('h-pool-validators').textContent = d.pool_validators == null ? '—' : d.pool_validators + ' AEQ';
     const phase = d.phase || 0;
     for (let i = 0; i <= 3; i++) {
       const el = document.getElementById('ph-' + i);
@@ -242,7 +242,7 @@ async function loadStatus() {
     document.getElementById('h-phase-desc').textContent = descs[phase] || '';
     if (d.ubi_next_payout_secs > 0) startUBITimer(d.ubi_next_payout_secs);
     const pct = Math.min(100, Math.max(0, (86400 - (d.ubi_next_payout_secs || 0)) / 86400 * 100));
-    document.getElementById('h-ubi-bar').style.width = pct.toFixed(1) + '%';
+    if (d.ubi_next_payout_secs != null) document.getElementById('h-ubi-bar').style.width = pct.toFixed(1) + '%';
   } catch(e) {}
 }
 

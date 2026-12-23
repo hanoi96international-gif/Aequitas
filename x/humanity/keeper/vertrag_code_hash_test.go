@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"testing"
@@ -34,7 +35,7 @@ func TestVertragCodeHashAusDerDatenbank_RealDB(t *testing.T) {
 	delete(codeHashCache, addr)
 	codeHashMu.Unlock()
 
-	if st := vertragCodeStand(cs, addr); st["code_keccak256"] != nil || st["code_bytes"] != 0 {
+	if st := vertragCodeStand(context.Background(), cs, addr); st["code_keccak256"] != nil || st["code_bytes"] != 0 {
 		t.Fatalf("ohne Code muss der Hash null sein: %v", st)
 	}
 	code := []byte{0x60, 0x80, 0x60, 0x40, 0x52}
@@ -45,7 +46,7 @@ func TestVertragCodeHashAusDerDatenbank_RealDB(t *testing.T) {
 	codeHashMu.Lock()
 	delete(codeHashCache, addr)
 	codeHashMu.Unlock()
-	h, n := vertragCodeHash(cs, addr)
+	h, n := vertragCodeHash(context.Background(), cs, addr)
 	if h != crypto.Keccak256Hash(code).Hex() || n != len(code) {
 		t.Fatalf("Hash %s/%d, erwartet %s/%d", h, n, crypto.Keccak256Hash(code).Hex(), len(code))
 	}

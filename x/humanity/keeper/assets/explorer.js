@@ -4958,8 +4958,8 @@ async function loadStatus() {
     document.getElementById('stat-humans').textContent = fmt(d.total_humans);
     document.getElementById('stat-supply').textContent = d.total_supply || '—';
 
-    // Pool balances — show 0.0000 instead of — when pool is empty
-    const fmtPool = v => (v || '0.0000') + ' AEQ';
+    // Pool balances: "0.0000" for an empty pool, "—" when the node could not read it (null)
+    const fmtPool = v => v == null ? '—' : v + ' AEQ';
     document.getElementById('pool-v').textContent = fmtPool(d.pool_validators);
     document.getElementById('pool-l').textContent = fmtPool(d.pool_lp);
     document.getElementById('pool-u').textContent = fmtPool(d.pool_ubi);
@@ -4976,7 +4976,7 @@ async function loadStatus() {
     const fillSecs = d.ubi_next_payout_secs || 0;
     const fillPct = Math.min(100, Math.max(0, (86400 - fillSecs) / 86400 * 100));
     const fillBar = document.getElementById('ubi-fill-bar');
-    if (fillBar) fillBar.style.width = fillPct.toFixed(1) + '%';
+    if (fillBar && d.ubi_next_payout_secs != null) fillBar.style.width = fillPct.toFixed(1) + '%';
     // Honesty: bar is time-until-20:00-Berlin, not pool fill. Empty pool after
     // daily payout should not read as "Accumulating" under a half-full bar.
     const heroSub = document.getElementById('ubi-hero-sub');
