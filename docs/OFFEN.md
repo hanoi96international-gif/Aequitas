@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 06:35 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 06:32 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -148,7 +148,8 @@ Was daraus folgt:
   von `torch`) nicht; pytest des Vergleichsdienstes läuft lokal mit einem Platzhalter für `torch`,
   echt nur in der CI. Laufen zwei Gruppen der Vier-Knoten-Tests zugleich gegen dasselbe Postgres,
   braucht jede ihr eigenes `AEQUITAS_VIER_DB_PRAEFIX`, sonst löschen sie einander die Datenbanken.
-- **Zuletzt gemergt:** am 23.12. Kern #837 (`8d4be331`, Nr. 162 und 114), #836 (`7a704b86`, Anleitung für den Betreiber und der lesende
+- **Zuletzt gemergt:** am 23.12. App #231 (`16f8791d`, QA1d Teil 1), Kern #837
+  (`8d4be331`, Nr. 162 und 114), #836 (`7a704b86`, Anleitung für den Betreiber und der lesende
   Lauf für A8 bis A10 und A16), App #230 (`501acb45`, Nr. 161 App-Teil), biometric #186
   (`6f3a3a66`, Nr. 157 Teil 2) und #185 (`9f3f21cd`, Nr. 157 Teil 1; neun PRs von Dependabot
   geschlossen), Kern #834 (`26299dd3`, Nr. 159); am 22.12. App #229 (`4cf2dd5f`,
@@ -161,11 +162,6 @@ Was daraus folgt:
   - **Kern #838, Nr. 163** (Posten vor der Weiterleitung richtig zählen), Zweig
     `claude/busy-gauss-rifp91`. Es fehlen: Prüfung, CI, Merge. Dieses Dokument ist bis zum Merge nur
     dort aktuell.
-  - **App #231, QA1d Teil 1** (Anlegen und Import richten den Tresor gleich ein). Geprüft
-    (6471754590: Mergen nein, zwei mittlere, zwei niedrige Befunde, zwei Hinweise), behoben
-    (Hinweis 6 ist Nr. 164). Nachgeprüft (6471988113: Mergen ja, zwei niedrige Befunde, zwei
-    Hinweise; 6472268234: Mergen ja, zwei Hinweise; 6474321875: Mergen ja, ohne Befund), alles im
-    selben PR behoben, N2 zu Nr. 164. Es fehlen: CI, Merge.
 - **Gebaut ohne PR,** nur im Container dieser Sitzung: Nr. 160 (15 Mutationen), Nr. 161 Kern-Teil
   (34 Mutationen) und Nr. 145 Schritt 1 (`swap.go`). Sie kommen nach Nr. 163 einzeln als PR, in
   dieser Reihenfolge; Nr. 105 Teil 3c vor Nr. 145.
@@ -440,7 +436,7 @@ Unterschriften heißen „quantensicher“ (`UEBERGANG.md` 6, `ANALYSE.md` 5d).
 
 | Nr. | Schritt | Stand | Wer |
 |---|---|---|---|
-| QA1 | Wallet mit zwei Fächern (App): Senden aus dem Tresor, Empfangen an den Tresor, das klassische Senden fällt in der Wallet der App weg; WalletConnect behält es vorerst, mit Hinweis zum Umzug. | **QA1a erledigt** (Senden aus dem Tresor sicher: App #183, #184, #185). **QA1b erledigt** 13.12.: Fach Konto im Wallet-Tab (Schritt 1, gemeinsamer Ablauf zum Senden aus dem Tresor: App #201, `ea9c3647`; Schritt 2a, Rechnung `lib/walletFaecher.ts`, `tresorAdresseGelesen` und Texte: App #202, `a0413db7`; Schritt 2b, das Fach im Tab: App #203, `3b7d7e64`, Prüfung ohne Befund, Kommentar 7671314027). **QA1c erledigt** 13.12.: Fach Token und ein Kontostand (App #206, `ad229239`, übernimmt App #205 und #204; die Befunde der Prüfung von #204 und der Nachprüfungen von #205 und #206 sind behoben, die zweite Nachprüfung von #206 ohne Befund, Kommentar 7674090869; aus `03fec03` von `claude/sharp-hamilton-u5hlfu` neu gebaut; Fach „unlesbar“: kein Senden; Render-Test). Dabei gefunden: Nr. 137, 138 und 139 (Abschnitt 7), vor QA1d. Offen: **QA1d** Tresor für jede Wallet der App, ohne alte Phrase eine eigene Tresor-Phrase, danach kein klassisches Senden mehr. Vorher Nr. 111 und 71. Einzelheiten zu QA1b/QA1c: `03fec03` liegt auf `claude/sharp-hamilton-u5hlfu` und nennt die Schritte noch A1b und A1c. | `session_0154SwcJVgakFw8gzxUfd9Fs` (QA1b, QA1c) |
+| QA1 | Wallet mit zwei Fächern (App): Senden aus dem Tresor, Empfangen an den Tresor, das klassische Senden fällt in der Wallet der App weg; WalletConnect behält es vorerst, mit Hinweis zum Umzug. | **QA1a erledigt** (Senden aus dem Tresor sicher: App #183, #184, #185). **QA1b erledigt** 13.12.: Fach Konto im Wallet-Tab (Schritt 1, gemeinsamer Ablauf zum Senden aus dem Tresor: App #201, `ea9c3647`; Schritt 2a, Rechnung `lib/walletFaecher.ts`, `tresorAdresseGelesen` und Texte: App #202, `a0413db7`; Schritt 2b, das Fach im Tab: App #203, `3b7d7e64`, Prüfung ohne Befund, Kommentar 7671314027). **QA1c erledigt** 13.12.: Fach Token und ein Kontostand (App #206, `ad229239`, übernimmt App #205 und #204; die Befunde der Prüfung von #204 und der Nachprüfungen von #205 und #206 sind behoben, die zweite Nachprüfung von #206 ohne Befund, Kommentar 7674090869; aus `03fec03` von `claude/sharp-hamilton-u5hlfu` neu gebaut; Fach „unlesbar“: kein Senden; Render-Test). Dabei gefunden: Nr. 137, 138 und 139 (Abschnitt 7), vor QA1d. Offen: **QA1d** Tresor für jede Wallet der App, ohne alte Phrase eine eigene Tresor-Phrase, danach kein klassisches Senden mehr. **Teil 1 erledigt** 23.12.: Anlegen und Import mit Phrase richten den Tresor gleich ein (App #231, `16f8791d`; Prüfungen 6471754590, 6471988113, 6472268234 und 6474321875, alle Befunde im selben PR behoben). Offen: Teil 2 (eigene Tresor-Phrase, mit Nr. 164) und Teil 3 (kein klassisches Senden in der Wallet der App). Vorher Nr. 111 und 71. Einzelheiten zu QA1b/QA1c: `03fec03` liegt auf `claude/sharp-hamilton-u5hlfu` und nennt die Schritte noch A1b und A1c. | `session_0154SwcJVgakFw8gzxUfd9Fs` (QA1b, QA1c) |
 | QA2 | Viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen. | offen | |
 | QA3 | Bezahlen und Empfangen mit Token (braucht QK3). Dabei auch Nr. 124 (Benachrichtigung, Hintergrund). | offen | |
 | QA4 | Umzug von WalletConnect in die Wallet der App. Behebt mit: 68. | offen | |
