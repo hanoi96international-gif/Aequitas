@@ -1836,36 +1836,12 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 	// bug this caused (a fresh-bootstrapped secondary's snapshot cutoff was
 	// reported far too low, so it still re-replayed — and double-applied —
 	// every block between the true height and the process-local one).
-	// FIX (audit 2026-06-28 recheck 4, P0-1): startup code, no lock held —
-	// must use the plain DB-only read.
-	if persisted := state.getConfigValueDB("max_block_height"); persisted != "" {
-		var h int64
-		fmt.Sscanf(persisted, "%d", &h)
-		if h > dag.height {
-			dag.setHeight(h)
-		}
-	}
-
-	// FIX (P0, 2026-07-02 recurrence): a finalized checkpoint can never
-	// legitimately sit above the height this node has actually synced —
-	// GHOSTDAG finality is always behind-or-equal to the local tip, never
-	// ahead of it. Confirmed live on Contabo: finalized_height=67293 while
-	// chain_blocks held zero rows and max_block_height=0, because the wipe
-	// that produced this ran under a binary predating a12009d's RESYNC-path
-	// reset (stale cached Docker layer — see the fork-flood incident notes).
-	// isFinalityViolation then rejects every block below the stale
-	// checkpoint forever, hanging the node in a permanent "added 0 of 500"
-	// loop that previously needed manual SQL surgery to clear. Checking the
-	// invariant here — the one place every boot already reads both values —
-	// makes the fix path-independent: it self-corrects no matter what caused
-	// the incoherence (stale image, crash mid-wipe, manual tampering, or a
-	// future bug), not just the one call site that caused it last time.
-	if finalizedHeight, _ := state.GetFinalizedCheckpoint(); checkpointIsIncoherent(finalizedHeight, dag.height) {
-		fmt.Printf("[FINALITY] ⚠ Stale checkpoint detected: finalized_height=%d exceeds synced height=%d — this is impossible under honest operation, auto-correcting to 0 so re-finalization can advance naturally as the node syncs.\n",
-			finalizedHeight, dag.height)
-		state.setConfigValueDB("finalized_height", "0")
-		state.setConfigValueDB("finalized_blue_score", "0")
-		state.setConfigValueDB("finalized_hash", "0")
+	//
+	// Dazu der Checkpoint der Finalitaet. Beides liest finalitaetBeimStart, und
+	// ohne beides startet der Knoten nicht (wie oben ohne chain_blocks).
+	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+		fmt.Printf("[BLOCK] ✗ FATAL: could not restore height and finality checkpoint from chain_config: %v — exiting so the process supervisor restarts cleanly instead of running without a finality checkpoint\n", err)
+		os.Exit(1)
 	}
 
 	// Captured ONCE, after the restoration above and before any block

@@ -125,7 +125,7 @@ func healthTestAufbau(t *testing.T) (*ChainState, *APIServer) {
 	messungVergessen()
 	t.Cleanup(messungVergessen)
 	a := &APIServer{state: cs, blockchain: nachspielDAG(cs)}
-	cs.GetFinalizedCheckpoint() // im Knoten laedt ihn NewBlockDAG, lange vor der ersten Anfrage
+	cs.GetFinalizedCheckpoint() // im Knoten laedt ihn finalitaetBeimStart, lange vor der ersten Anfrage
 	return cs, a
 }
 
