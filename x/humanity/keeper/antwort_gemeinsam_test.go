@@ -228,8 +228,9 @@ func TestStatus_VertragscodeNichtLesbar_RealDB(t *testing.T) {
 	if _, da := statusZwischenspeicher.holen(1); !da {
 		t.Error("ein vollstaendiger Stand wurde nicht gemerkt")
 	}
-	// Auch einer der beiden allein.
+	// Auch einer der beiden allein; der andere ist noch bekannt.
 	for _, addr := range []string{V7_CONTRACT_ADDR, BIO_VERIFIER_ADDR} {
+		statusAbfragen(t, a, context.Background())
 		codeHashMu.Lock()
 		delete(codeHashCache, strings.ToLower(addr))
 		codeHashMu.Unlock()

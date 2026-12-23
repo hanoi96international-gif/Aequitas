@@ -4909,10 +4909,12 @@ async function loadHealth() {
 }
 
 // stand_veraltet: the node is busy and answers with its last good state. Every
-// figure except the height is old then: grey it out and say how old.
+// figure except the height and the time to the next payout is old then: grey it
+// out and say how old.
 function markOldFigures(d) {
   const ids = ['chrome-humans', 'chrome-supply', 'chrome-gini', 'stat-humans', 'stat-supply', 'idx-score', 'idx-gini',
-    'idx-phase', 'idx-humans2', 'idx-supply2', 'pool-v', 'pool-l', 'pool-u'];
+    'idx-bar', 'idx-phase', 'idx-phase-desc', 'idx-humans2', 'idx-supply2', 'pool-v', 'pool-l', 'pool-u', 'pool-t', 's-uptime',
+    'live-cap-aeq', 'live-cap-avg', 'live-cap-mult'];
   const note = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
     ? 'Node busy — this figure is ' + d.stand_alter_sekunden + ' s old' : 'Node busy — figure not ready yet';
   for (const id of ids) {

@@ -7847,9 +7847,11 @@ async function loadPraeparatoren() {
 }
 
 // stand_veraltet: the node is busy and answers with its last good state. Every
-// figure except the height is old then: grey it out and say how old.
+// figure except the height and the time to the next payout is old then: grey it
+// out and say how old.
 function markOldFigures(d) {
-  const ids = ['stat-humans', 'stat-supply', 'stat-gini', 'tw-humans', 'tw-supply', 'tw-gini', 'ubi-pool'];
+  const ids = ['stat-humans', 'stat-supply', 'stat-gini', 'tw-humans', 'tw-supply', 'tw-gini', 'ubi-pool',
+    'val-aeq', 'bar-aeq'];
   const note = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
     ? 'Node busy — this figure is ' + d.stand_alter_sekunden + ' s old' : 'Node busy — figure not ready yet';
   for (const id of ids) {
