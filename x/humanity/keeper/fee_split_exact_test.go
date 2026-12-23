@@ -7,7 +7,7 @@ import (
 
 // The four-way pool split is the busiest money path in the system: every swap
 // fee, every demurrage settlement and every wealth-cap overflow goes through
-// distributeSwapFee. It used to compute {fee*0.40, fee*0.30, fee*0.20,
+// distributeSwapFeeCtx. It used to compute {fee*0.40, fee*0.30, fee*0.20,
 // fee*0.10} and round each independently, so the four credits did not have to
 // sum back to the fee that had already been debited. When they summed higher,
 // the difference was money that never existed.

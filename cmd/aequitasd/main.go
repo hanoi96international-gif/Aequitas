@@ -733,7 +733,7 @@ func main() {
 	resyncFertig()
 
 	// One-time cleanup: convert any tUSD stranded in the fee-distribution
-	// pool addresses (from swaps predating distributeSwapFee's tUSD->AEQ
+	// pool addresses (from swaps predating distributeSwapFeeCtx's tUSD->AEQ
 	// conversion step) into AEQ. See MigrateStrandedPoolTUsdFeesV1's own
 	// comment. Self-gating (chain_config flag + per-pool balance check), so
 	// safe to call unconditionally on every startup.

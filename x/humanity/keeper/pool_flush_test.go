@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func referenceAccountXORFromRange(cs *ChainState) [32]byte {
 // TestDistributeSwapFee_StateRootCorrectBeforeAnyFlush is the core
 // correctness proof for SCALING_ARCHITECTURE.md Phase 3: accountSetXOR (and
 // therefore StateRoot) must reflect a pool credit the INSTANT
-// distributeSwapFee applies it in memory, never waiting on the deferred
+// distributeSwapFeeCtx applies it in memory, never waiting on the deferred
 // Postgres flush -- consensus depends on this being true on every node
 // regardless of that node's own local flush timing. Also confirms the
 // Postgres write really IS deferred (not accidentally still synchronous),
@@ -37,23 +38,23 @@ func TestDistributeSwapFee_StateRootCorrectBeforeAnyFlush(t *testing.T) {
 
 	cs.mu.Lock()
 	before := readPoolBalanceFromDBLocked(t, cs, validatorsPoolAddr)
-	if err := cs.distributeSwapFee(10, true); err != nil {
+	if err := cs.distributeSwapFeeCtx(context.Background(), 10, true); err != nil {
 		cs.mu.Unlock()
-		t.Fatalf("distributeSwapFee: %v", err)
+		t.Fatalf("distributeSwapFeeCtx: %v", err)
 	}
 	// The DB row must NOT reflect the credit yet -- this is the entire
 	// point of deferring it. Read while still holding cs.mu so nothing else
 	// can race a flush in between (the flush worker itself needs cs.mu).
 	afterDBStillOld := readPoolBalanceFromDBLocked(t, cs, validatorsPoolAddr)
 	if afterDBStillOld != before {
-		t.Errorf("expected the Postgres row to be unchanged immediately after distributeSwapFee (deferred write), got %v -> %v", before, afterDBStillOld)
+		t.Errorf("expected the Postgres row to be unchanged immediately after distributeSwapFeeCtx (deferred write), got %v -> %v", before, afterDBStillOld)
 	}
 	// But accountSetXOR must ALREADY be correct -- a full recompute over
 	// cs.accounts (which DOES have the new in-memory balance) must match
 	// the live accumulator exactly, with zero dependency on any flush.
 	full := referenceAccountXORFromRange(cs)
 	if cs.accountSetXOR != full {
-		t.Fatal("accountSetXOR diverged from a full recompute immediately after distributeSwapFee, before any DB flush -- StateRoot would be wrong on any node that computes it before its own flush timer fires")
+		t.Fatal("accountSetXOR diverged from a full recompute immediately after distributeSwapFeeCtx, before any DB flush -- StateRoot would be wrong on any node that computes it before its own flush timer fires")
 	}
 	cs.mu.Unlock()
 
@@ -98,9 +99,9 @@ func TestPoolFlush_PersistsAccumulatedCreditsToDB(t *testing.T) {
 	const feePerCredit = 7.0
 	for i := 0; i < numCredits; i++ {
 		cs.mu.Lock()
-		if err := cs.distributeSwapFee(feePerCredit, true); err != nil {
+		if err := cs.distributeSwapFeeCtx(context.Background(), feePerCredit, true); err != nil {
 			cs.mu.Unlock()
-			t.Fatalf("distributeSwapFee %d: %v", i, err)
+			t.Fatalf("distributeSwapFeeCtx %d: %v", i, err)
 		}
 		cs.mu.Unlock()
 	}
@@ -129,14 +130,14 @@ func TestPoolFlush_NoOpWhenNotDirty(t *testing.T) {
 		t.Fatal("expected a live PostgreSQL connection")
 	}
 
-	// Never touched distributeSwapFee at all -- must not panic, must not
+	// Never touched distributeSwapFeeCtx at all -- must not panic, must not
 	// start a worker, must not error.
 	cs.FlushPoolAccountsNow()
 
 	cs.mu.Lock()
-	if err := cs.distributeSwapFee(3, true); err != nil {
+	if err := cs.distributeSwapFeeCtx(context.Background(), 3, true); err != nil {
 		cs.mu.Unlock()
-		t.Fatalf("distributeSwapFee: %v", err)
+		t.Fatalf("distributeSwapFeeCtx: %v", err)
 	}
 	cs.mu.Unlock()
 	cs.FlushPoolAccountsNow() // clears dirty
@@ -148,7 +149,7 @@ func TestPoolFlush_NoOpWhenNotDirty(t *testing.T) {
 
 // TestPoolFlush_ConcurrentCreditsNoLostUpdates is the -race regression guard
 // for the new mechanism: many goroutines credit the pools concurrently
-// (each holding cs.mu for its own distributeSwapFee call, exactly like real
+// (each holding cs.mu for its own distributeSwapFeeCtx call, exactly like real
 // concurrent transfers would), then one final flush -- the persisted DB
 // balance must equal the EXACT sum of every credit, proving the deferred
 // in-memory accumulation drops nothing under concurrency.
@@ -173,8 +174,8 @@ func TestPoolFlush_ConcurrentCreditsNoLostUpdates(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			cs.mu.Lock()
-			if err := cs.distributeSwapFee(feePerCredit, true); err != nil {
-				t.Errorf("distributeSwapFee: %v", err)
+			if err := cs.distributeSwapFeeCtx(context.Background(), feePerCredit, true); err != nil {
+				t.Errorf("distributeSwapFeeCtx: %v", err)
 			}
 			cs.mu.Unlock()
 		}()
@@ -209,7 +210,7 @@ func TestPoolFlush_ConcurrentCreditsNoLostUpdates(t *testing.T) {
 // is 90 days), so it cannot honestly be cited as evidence for this specific
 // change. This test measures the mechanism directly instead: N sequential
 // "credit + synchronous batch save" calls (reproducing exactly what
-// distributeSwapFee did before Phase 3) versus N sequential distributeSwapFee
+// distributeSwapFeeCtx did before Phase 3) versus N sequential distributeSwapFeeCtx
 // calls (which internally defer) plus one trailing flush, both against the
 // same real Postgres connection, same account set, same total work.
 func TestPoolFlush_ThroughputComparisonVsSynchronous(t *testing.T) {
@@ -226,9 +227,9 @@ func TestPoolFlush_ThroughputComparisonVsSynchronous(t *testing.T) {
 	// identical, already-loaded state (ensureAccountLoaded's one-time cold
 	// DB read shouldn't count against either side).
 	cs.mu.Lock()
-	if err := cs.distributeSwapFee(0.000001, true); err != nil {
+	if err := cs.distributeSwapFeeCtx(context.Background(), 0.000001, true); err != nil {
 		cs.mu.Unlock()
-		t.Fatalf("warmup distributeSwapFee: %v", err)
+		t.Fatalf("warmup distributeSwapFeeCtx: %v", err)
 	}
 	cs.mu.Unlock()
 	cs.FlushPoolAccountsNow()
@@ -240,7 +241,7 @@ func TestPoolFlush_ThroughputComparisonVsSynchronous(t *testing.T) {
 		{validatorsPoolAddr, 0.40}, {lpPoolAddr, 0.30}, {ubiPoolAddr, 0.30}, {treasuryPoolAddr, 0},
 	}
 
-	// Phase: N synchronous saves, reproducing pre-Phase-3 distributeSwapFee
+	// Phase: N synchronous saves, reproducing pre-Phase-3 distributeSwapFeeCtx
 	// exactly (mutate + saveAccountsToDBBatch on every single call).
 	syncStart := time.Now()
 	cs.mu.Lock()
@@ -260,13 +261,13 @@ func TestPoolFlush_ThroughputComparisonVsSynchronous(t *testing.T) {
 	syncElapsed := time.Since(syncStart)
 
 	// Phase: N deferred credits via the real Phase 3 path, one trailing
-	// flush -- exactly how live traffic calls distributeSwapFee today.
+	// flush -- exactly how live traffic calls distributeSwapFeeCtx today.
 	deferredStart := time.Now()
 	cs.mu.Lock()
 	for i := 0; i < n; i++ {
-		if err := cs.distributeSwapFee(feePerCredit, true); err != nil {
+		if err := cs.distributeSwapFeeCtx(context.Background(), feePerCredit, true); err != nil {
 			cs.mu.Unlock()
-			t.Fatalf("distributeSwapFee %d: %v", i, err)
+			t.Fatalf("distributeSwapFeeCtx %d: %v", i, err)
 		}
 	}
 	cs.mu.Unlock()

@@ -4283,34 +4283,6 @@ func (cs *ChainState) DeleteBlockFromDB(hash string) error {
 // des Pools und das Loeschen zusammen.
 const blockLoeschenFrist = 5 * time.Second
 
-// SaveGHOSTDAGState updates only the GHOSTDAG columns for an existing block.
-// Used by the startup migration and after local GHOSTDAG compute in AddPeerBlock (P1-03).
-func (cs *ChainState) SaveGHOSTDAGState(block *Block) error {
-	return cs.SaveGHOSTDAGStateCtx(context.Background(), block)
-}
-
-// SaveGHOSTDAGStateCtx ist die ctx-gefuehrte Fassung.
-//
-// HINWEIS: die Einzelfassung hat derzeit KEINEN Aufrufer -- der laufende Code
-// benutzt ausschliesslich SaveGHOSTDAGStateBatch. Sie bleibt (sie ist
-// exportiert), aber wer hier etwas aendert, aendert nichts Laufendes.
-func (cs *ChainState) SaveGHOSTDAGStateCtx(ctx context.Context, block *Block) error {
-	if cs.db == nil {
-		return nil
-	}
-	cs.ensureGHOSTDAGColumns()
-	cs.ensureTxRootColumn()
-	bluesJSON, err := json.Marshal(block.Blues)
-	if err != nil {
-		bluesJSON = []byte("[]")
-	}
-	_, err = cs.dbExecCtx(ctx).Exec(
-		`UPDATE chain_blocks SET selected_parent=$1, blue_score=$2, blues=$3 WHERE hash=$4`,
-		block.SelectedParent, block.BlueScore, string(bluesJSON), block.Hash,
-	)
-	return err
-}
-
 // SaveGHOSTDAGStateBatch persists GHOSTDAG columns for a slice of blocks in a
 // single DB transaction — used by the startup migration to collapse O(n)
 // round-trips into O(n/batchSize) commits (~100 UPDATEs each).

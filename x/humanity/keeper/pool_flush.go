@@ -21,7 +21,7 @@ const poolFlushInterval = 2 * time.Second
 // AccountState pointers in cs.accounts have a balance change not yet
 // written to Postgres, and lazily starts the background worker that will
 // eventually persist it. Caller must hold cs.mu (called from
-// distributeSwapFee, itself always invoked with cs.mu already held).
+// distributeSwapFeeCtx, itself always invoked with cs.mu already held).
 func (cs *ChainState) markPoolAccountsDirtyLocked() {
 	cs.poolFlushDirty.Store(true)
 	cs.ensurePoolFlushWorkerStarted()

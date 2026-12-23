@@ -1175,7 +1175,7 @@ type BlockDAG struct {
 	// degradedReason is set when a critical storage failure occurs after state
 	// has already been committed to memory (e.g. SaveBlockToDB fails for an
 	// accepted peer block, or — audit P1-01/P1-02 — DeleteBlockFromDB fails
-	// after a replay failure, or SaveGHOSTDAGState fails after a success).
+	// after a replay failure, or SaveGHOSTDAGStateBatch fails after a success).
 	// When non-empty, ProduceBlock returns nil immediately to halt production
 	// until the operator resolves the issue and restarts. Also surfaced via
 	// /api/health so it's visible without a log dive. Oeffentlich, darum ohne
@@ -3759,10 +3759,10 @@ func (dag *BlockDAG) ProduceBlock() *Block {
 	heightVal := dag.height
 	SafeGoroutine("ProduceBlock-post-persist", func() {
 		dag.state.IncrementBlockCount(proposer)
-		// setConfigValueDB, not setConfigValue: this goroutine holds neither
-		// cs.mu nor dag.mu, and setConfigValue's precondition (cs.mu held, so
+		// setConfigValueDB, not setConfigValueCtx: this goroutine holds neither
+		// cs.mu nor dag.mu, and setConfigValueCtx's precondition (cs.mu held, so
 		// cs.dbExec() reads cs.activeTx for this very operation) does not
-		// hold here — see setConfigValue's own doc comment. Unlocked,
+		// hold here — see setConfigValueCtx's own doc comment. Unlocked,
 		// dbExec() would only fall to the owner check in dbExecCtx: this
 		// goroutine never owns cs.activeTx, so it would get the pool plus a
 		// loud [DB-GUARD] log. setConfigValueDB writes to the pool directly.
@@ -6091,7 +6091,7 @@ func (dag *BlockDAG) AddPeerBlock(block *Block) bool {
 	if block.Height > dag.height {
 		dag.setHeight(block.Height)
 		// setConfigValueDB: this runs under dag.mu only, not cs.mu, so
-		// setConfigValue's cs.dbExec()/cs.activeTx precondition isn't met here
+		// setConfigValueCtx's cs.dbExec()/cs.activeTx precondition isn't met here
 		// (same reasoning as the ProduceBlock post-commit goroutine above).
 		dag.state.setConfigValueDB("max_block_height", fmt.Sprintf("%d", dag.height))
 	}
@@ -7651,7 +7651,7 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 
 	// FIX (audit 2026-06-28 full recheck, P0-4 — "Replay-Rollback ist nicht
 	// als DB-Transaktion isoliert"): every DB write this replay makes (via
-	// saveAccountToDB/savePoolToDB/setConfigValue, all routed through
+	// saveAccountToDB/savePoolToDB/setConfigValueCtx, all routed through
 	// cs.dbExec()) used to auto-commit immediately on its own, with
 	// rollbackSnap/restoreFromRollbackLocked emulating "undo" at the
 	// application level by recomputing and rewriting old values — not a

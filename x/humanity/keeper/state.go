@@ -348,7 +348,7 @@ type ChainState struct {
 	db       *sql.DB
 	useDB    bool
 	// ghostdagColumnsOnce guards the one-time chain_blocks GHOSTDAG-column
-	// migration. It used to run on EVERY SaveBlockToDB / SaveGHOSTDAGState call —
+	// migration. It used to run on EVERY SaveBlockToDB / GHOSTDAG write —
 	// three `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements each, i.e. six
 	// per accepted peer block. Even as no-ops those are six extra DB round trips
 	// AND six brief ACCESS EXCLUSIVE locks on chain_blocks, serialized against
@@ -595,7 +595,7 @@ type ChainState struct {
 	receiptRest      []pendingReceipt // gescheiterte Stuecke, aelteste zuerst (receipt_flush.go)
 	receiptFlushOnce sync.Once
 
-	// poolFlushDirty/poolFlushOnce back distributeSwapFee's deferred pool
+	// poolFlushDirty/poolFlushOnce back distributeSwapFeeCtx's deferred pool
 	// persistence (see pool_flush.go / SCALING_ARCHITECTURE.md Phase 3):
 	// with a real DB, a pool-address credit updates cs.accounts and
 	// cs.accountSetXOR immediately (in-memory only, cheap) but skips the
@@ -1089,7 +1089,7 @@ func NewChainState(dataFile string) *ChainState {
 		// stuck query. A single transient network hiccup against the remote
 		// Postgres (acela.proxy.rlwy.net — a Railway-managed proxy, not
 		// localhost) could hang a query indefinitely, and since DB writes like
-		// SaveGHOSTDAGState/SaveBlockToDB run WHILE dag.mu is held, that one
+		// SaveGHOSTDAGStateBatch/SaveBlockToDB run WHILE dag.mu is held, that one
 		// stuck connection silently froze the entire node: ProduceBlock,
 		// AddPeerBlock, and every dag.mu-dependent API endpoint (status,
 		// blocks, health) all queued behind it with zero log output and no
@@ -2167,7 +2167,7 @@ func (cs *ChainState) clearRegistrationsFromDB() {
 	os.Exit(0)
 }
 
-// setConfigValue persists a key/value pair to chain_config (upsert) and
+// setConfigValueCtx persists a key/value pair to chain_config (upsert) and
 // returns an error if the write failed.
 //
 // FIX (audit recheck3, P0 #2): this used to call cs.db.Exec directly instead
@@ -2186,20 +2186,13 @@ func (cs *ChainState) clearRegistrationsFromDB() {
 //
 // PRECONDITION (audit 2026-06-28 recheck 4, P0-1): same as getConfigValue —
 // caller must already hold cs.mu. Use setConfigValueDB outside any lock.
-// setConfigValue is the context.Background()-calling wrapper kept for
-// callers not yet migrated to thread ctx explicitly — see dbExecCtx's
-// comment for the migration this is part of.
-func (cs *ChainState) setConfigValue(key, value string) error {
-	return cs.setConfigValueCtx(context.Background(), key, value)
-}
-
 func (cs *ChainState) setConfigValueCtx(ctx context.Context, key, value string) error {
 	if cs.db == nil {
 		return nil
 	}
 	if _, err := cs.dbExecCtx(ctx).Exec(`INSERT INTO chain_config (key, value) VALUES ($1, $2)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value); err != nil {
-		fmt.Printf("[DB] Warning: setConfigValue(%q) failed: %v\n", key, err)
+		fmt.Printf("[DB] Warning: setConfigValueCtx(%q) failed: %v\n", key, err)
 		return fmt.Errorf("could not set config %q: %w", key, err)
 	}
 	return nil
@@ -2287,7 +2280,7 @@ func configWertOderFehlt(key, v string, err error) (string, bool, error) {
 // deleteConfigValueCtx removes key from chain_config entirely and returns an
 // error if the write failed. Used by restoreFromRollbackLockedCtx to undo a
 // block that set a StateRoot-relevant config key for the first time
-// (setConfigValue alone can't represent "this key must not exist" — see
+// (setConfigValueCtx alone can't represent "this key must not exist" — see
 // configValueSnapshot). Same cs.mu-held precondition as getConfigValue.
 //
 // Die Loeschung muss dieselbe Transaktion tragen wie die Aenderungen daneben
@@ -3405,7 +3398,7 @@ WHERE address = $1 AND version = $9`,
 // RowsAffected==0 check does for a single account.
 //
 // Intended for small, fixed sets of accounts mutated together
-// (distributeSwapFee's 4 pool addresses) — the query text grows linearly
+// (distributeSwapFeeCtx's 4 pool addresses) — the query text grows linearly
 // with len(accs), so this is not a substitute for saveAccountToDB at
 // arbitrary N.
 func (cs *ChainState) saveAccountsToDBBatch(accs []*AccountState) error {
@@ -3856,7 +3849,7 @@ func effectiveBalance(acc *AccountState) Decimal {
 // Returns an error (audit fresh-pass finding, 2026-06-30 — same class as
 // enforceWealthCapLocked's fix, see its comment) instead of just logging one:
 // it used to deduct the decay from acc.Balance FIRST and only THEN try to
-// credit the pools via distributeSwapFee, silently discarding the AEQ if
+// credit the pools via distributeSwapFeeCtx, silently discarding the AEQ if
 // that credit failed. Every call site already runs inside
 // runAtomicWithOutbox (directly or via its caller), so returning the error
 // here lets it reach that transaction's fn() and trigger a real rollback.
@@ -3916,7 +3909,7 @@ func (cs *ChainState) settleDemurrageLockedCtx(ctx context.Context, acc *Account
 // instant, which would otherwise decay them by the wrong amount entirely).
 // Caller must hold cs.mu (write lock).
 // FIX (audit 2026-06-30 monster audit, P1-02): used to swallow
-// distributeSwapFee's error as a warn-only log line — the same class of bug
+// distributeSwapFeeCtx's error as a warn-only log line — the same class of bug
 // already fixed for settleDemurrageLockedCtx and enforceWealthCapLocked (see
 // ApplyTransferDelta's comment). A failure here means acc.Balance was
 // already decremented in-memory but the matching pool credit never
@@ -4951,7 +4944,7 @@ func (cs *ChainState) bootstrapMultiplierLocked() float64 {
 // enforceWealthCapLocked caps acc's balance and redistributes the excess to
 // the pools. Returns an error (audit fresh-pass finding, 2026-06-30) instead
 // of just logging one: it used to deduct the excess from acc.Balance FIRST
-// and only THEN try to credit the pools via distributeSwapFee — if that
+// and only THEN try to credit the pools via distributeSwapFeeCtx — if that
 // credit failed (e.g. an optimistic-locking version conflict on a pool
 // address, which doesn't poison the enclosing DB transaction the way a hard
 // SQL error would, so runAtomicWithOutbox's eventual Commit would still
@@ -6428,7 +6421,7 @@ func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
 		// mutations are done, via ONE multi-row saveAccountsToDBBatchCtx
 		// call (same technique already proven for the WAL flush path —
 		// see flushWALBatch's own FIX comment — and already used elsewhere
-		// in this file for distributeSwapFee's 4 pool addresses). Every
+		// in this file for distributeSwapFeeCtx's 4 pool addresses). Every
 		// member's outbox row is similarly collected into ONE multi-row
 		// INSERT instead of one savePendingTxExec call each. This does not
 		// change the all-or-nothing contract described above: the first
@@ -7227,7 +7220,7 @@ const poolLeseFrist = 5 * time.Second
 
 // convertTUsdFeeToAEQLocked swaps a tUSD-denominated swap fee into AEQ through
 // the liquidity pool, so the four tokenomics pools only ever accumulate the AEQ
-// they actually pay out (see distributeSwapFee). It mirrors a tUSD->AEQ swap:
+// they actually pay out (see distributeSwapFeeCtx). It mirrors a tUSD->AEQ swap:
 // the fee's tUSD enters the pool's tUSD reserve and the corresponding AEQ leaves
 // its AEQ reserve. Fee-less — the user's swap already paid the 0.1%. Returns the
 // AEQ amount and true on success, or (0,false) if the pool can't price it (nil
@@ -7306,7 +7299,7 @@ func (cs *ChainState) liquidateLPSharesForEscrowLocked(ctx context.Context, acc 
 
 // convertTUsdForEscrowLocked converts up to tusdAmount of acc's TUsdBalance
 // into AEQ via the pool's standard AMM swap math (paying the normal
-// swapFeeBps fee, distributed the normal way via distributeSwapFee) — shared
+// swapFeeBps fee, distributed the normal way via distributeSwapFeeCtx) — shared
 // by checkAndMoveToEscrowLocked and applyEscrowMoveDeltaLocked for the same
 // determinism reason as liquidateLPSharesForEscrowLocked above.
 //
@@ -7339,7 +7332,7 @@ func (cs *ChainState) convertTUsdForEscrowLocked(ctx context.Context, acc *Accou
 	return outAEQ, true, nil
 }
 
-// distributeSwapFee splits the fee collected from a swap across the four
+// distributeSwapFeeCtx splits the fee collected from a swap across the four
 // tokenomics pools from the original design: 40% validators, 30% liquidity
 // providers, 20% UBI, 10% treasury — crediting each of the four real addresses
 // above. feeInAEQ is true when the fee was collected in AEQ (an AEQ->tUSD swap).
@@ -7353,12 +7346,6 @@ func (cs *ChainState) convertTUsdForEscrowLocked(ctx context.Context, acc *Accou
 // post-swap reserves), so it needs no separate transaction; if the pool can't
 // price the fee it falls back to crediting the raw tUSD, also deterministic.
 // Caller must hold cs.mu.
-func (cs *ChainState) distributeSwapFee(fee float64, feeInAEQ bool) error {
-	return cs.distributeSwapFeeCtx(context.Background(), fee, feeInAEQ)
-}
-
-// distributeSwapFeeCtx is distributeSwapFee's real implementation — see
-// dbExecCtx's comment for the migration this is part of.
 func (cs *ChainState) distributeSwapFeeCtx(ctx context.Context, fee float64, feeInAEQ bool) error {
 	return cs.verteileAnTopfeCtx(ctx, fee, feeInAEQ, swapGebuehrAnteile)
 }
@@ -7399,7 +7386,7 @@ func (cs *ChainState) verteileAnTopfeCtx(ctx context.Context, fee float64, feeIn
 			fee = aeqFee
 			feeInAEQ = true
 			if err := cs.savePoolToDBCtx(ctx); err != nil {
-				return fmt.Errorf("distributeSwapFee: could not persist fee conversion: %w", err)
+				return fmt.Errorf("distributeSwapFeeCtx: could not persist fee conversion: %w", err)
 			}
 		}
 	}
@@ -7489,7 +7476,7 @@ func (cs *ChainState) verteileAnTopfeCtx(ctx context.Context, fee float64, feeIn
 	if cs.useDB {
 		cs.markPoolAccountsDirtyLocked()
 	} else if err := cs.saveAccountsToDBBatchCtx(ctx, accs); err != nil {
-		return fmt.Errorf("distributeSwapFee: could not persist pool credits: %w", err)
+		return fmt.Errorf("distributeSwapFeeCtx: could not persist pool credits: %w", err)
 	}
 	currency := "tUSD"
 	if feeInAEQ {
@@ -7505,16 +7492,16 @@ func (cs *ChainState) verteileAnTopfeCtx(ctx context.Context, fee float64, feeIn
 
 // MigrateStrandedPoolTUsdFeesV1 is a one-time cleanup for tUSD that piled up
 // in the four fee-distribution pool addresses from swaps that predate
-// distributeSwapFee's tUSD->AEQ conversion step (convertTUsdFeeToAEQLocked)
+// distributeSwapFeeCtx's tUSD->AEQ conversion step (convertTUsdFeeToAEQLocked)
 // above: a tUSD->AEQ swap's fee used to credit the pool address directly in
 // tUSD, with no conversion, leaving balances that DistributeUBIPool/
 // Validators/LP never read (they only look at the AEQ balance) — see
-// distributeSwapFee's own comment. Confirmed live 2026-07-03: validators
+// distributeSwapFeeCtx's own comment. Confirmed live 2026-07-03: validators
 // 0.4, LP 0.3, UBI 0.2, treasury 0.1 tUSD, 0 AEQ each — the exact 40/30/20/10
 // split, confirming this is old stranded swap-fee residue, not user funds.
 //
 // Safe to call on every startup: each pool's CURRENT TUsdBalance is read
-// fresh and converted via the same AMM math distributeSwapFee already uses
+// fresh and converted via the same AMM math distributeSwapFeeCtx already uses
 // for ongoing fees, then zeroed — so a pool with nothing stranded (already
 // converted, or never had any) is a no-op, and there is no way to
 // double-convert even if this runs more than once (e.g. the chain_config
@@ -9060,7 +9047,7 @@ type blockRollbackSnapshot struct {
 	// before a block's transactions are replayed.
 	//
 	// FIX (audit3, P0 #2): this used to be entirely absent. ApplyUBIFinalizeDelta
-	// writes last_ubi_at directly via setConfigValue — bypassing
+	// writes last_ubi_at directly via setConfigValueCtx — bypassing
 	// cs.accounts/cs.pool entirely, so it was invisible to this rollback
 	// mechanism. If a block contains ubi_distribution_finalize AND a LATER
 	// transaction in that same block then genuinely hard-fails (or the
@@ -9540,7 +9527,7 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 	}
 	// FIX (audit3, P0 #2; audit recheck2, P0 #4): restore StateRoot-relevant
 	// chain_config too — see blockRollbackSnapshot.chainConfig's comment.
-	// setConfigValue/deleteConfigValue do their own blocking DB I/O, now run
+	// setConfigValueCtx/deleteConfigValue do their own blocking DB I/O, now run
 	// with cs.mu still held (see this function's doc comment for why that's
 	// now intentional, not the latency bug it would have been before audit
 	// recheck3). A key that didn't exist before this block must be DELETED,
@@ -9678,7 +9665,7 @@ func (cs *ChainState) applyTransferDeltaLockedSammelnd(ctx context.Context, from
 		return fmt.Errorf("from account not found: %s: %w", from, ErrZustandLehntAb)
 	}
 	// FIX: applyDemurrageLossLockedCtx mutates fromAcc.Balance AND credits the
-	// tokenomics pools (via distributeSwapFee, persisted to DB immediately)
+	// tokenomics pools (via distributeSwapFeeCtx, persisted to DB immediately)
 	// as a side effect — it used to run BEFORE this sufficiency check, so a
 	// transfer that turned out insufficient AFTER decay still left the pools
 	// permanently credited in the DB while the sender's matching decay was
@@ -10007,7 +9994,7 @@ func (cs *ChainState) addLiquidityDeltaLocked(ctx context.Context, wallet string
 	}
 	// FIX: same class of bug as ApplyTransferDelta — check against the
 	// post-decay balance before calling applyDemurrageLossLockedCtx (which has
-	// DB-persisted side effects via distributeSwapFee), so a failing
+	// DB-persisted side effects via distributeSwapFeeCtx), so a failing
 	// add-liquidity truly changes nothing instead of leaving a phantom pool
 	// credit committed.
 	if acc.Balance.Float()-demurrageLost < aeqAmount {
@@ -10102,7 +10089,7 @@ func (cs *ChainState) removeLiquidityDeltaLocked(ctx context.Context, wallet str
 	// FIX: same class of bug as ApplyTransferDelta — these two checks don't
 	// even depend on AEQ demurrage (they're about LP shares, not Balance),
 	// so there was never a reason for applyDemurrageLossLockedCtx's DB-persisted
-	// side effects (pool credits via distributeSwapFee) to run before them.
+	// side effects (pool credits via distributeSwapFeeCtx) to run before them.
 	// Moved below the checks so a failing remove-liquidity changes nothing.
 	if cs.pool == nil || cs.pool.TotalLPShares.Float() <= 0 {
 		return fmt.Errorf("liquidity pool is empty")
@@ -10685,7 +10672,7 @@ func (cs *ChainState) applyEscrowReleaseDeltaLocked(ctx context.Context, wallet 
 	if err := cs.treuhandZeileEntfernenLocked(ctx, wallet); err != nil {
 		return fmt.Errorf("escrow release: %w", err)
 	}
-	// FIX (Monster Audit 2026-07-12, P1): see distributeSwapFee's comment on
+	// FIX (Monster Audit 2026-07-12, P1): see distributeSwapFeeCtx's comment on
 	// the same pattern — a cold pool address must be loaded before a blank
 	// Version==0 AccountState is created for it, or the real DB balance gets
 	// silently overwritten.
