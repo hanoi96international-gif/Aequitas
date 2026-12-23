@@ -1659,9 +1659,9 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 	// entry) prevents re-replay of any block at or below the chain tip, so
 	// the full history need not be in memory.
 	startupMinH := int64(0)
-	tip, tipErr := state.maxBlockHeightLesen(context.Background())
+	tip, tipErr := state.ladefensterHoehe(context.Background())
 	if tipErr != nil {
-		fmt.Printf("[BLOCK] ✗ FATAL: could not read max_block_height from chain_config: %v — exiting so the process supervisor restarts cleanly; what to do: docs/KNOTEN_EINRICHTEN.md\n", tipErr)
+		fmt.Printf("[BLOCK] ✗ FATAL: could not read the stored height: %v — exiting so the process supervisor restarts cleanly; what to do: docs/KNOTEN_EINRICHTEN.md\n", tipErr)
 		os.Exit(1)
 	}
 	if tip > startupLoadWindow {

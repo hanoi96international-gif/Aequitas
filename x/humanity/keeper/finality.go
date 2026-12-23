@@ -466,6 +466,27 @@ func (cs *ChainState) maxBlockHeightLesen(ctx context.Context) (int64, error) {
 	return cs.configZahlDB(ctx, "max_block_height")
 }
 
+// ladefensterHoehe ist die Hoehe, an der NewBlockchain das Ladefenster
+// (startupLoadWindow) ausrichtet: max_block_height oder die hoechste Hoehe in
+// chain_blocks, wenn sie darueber liegt. Das ist sie nach einem Resync, zu dem
+// kein Checkpoint-Block zu holen war (SeedTrustedCheckpoint): max_block_height
+// steht dann auf 0, die Bloecke bis zur Hoehe des Snapshots sind noch da. Ohne
+// diese Hoehe laese der naechste Start alle gespeicherten Bloecke in den
+// Speicher. Wartet zusammen hoechstens kontoAnsichtFrist auf die Datenbank.
+func (cs *ChainState) ladefensterHoehe(ctx context.Context) (int64, error) {
+	ctx, abbrechen := context.WithTimeout(ctx, kontoAnsichtFrist)
+	defer abbrechen()
+	hoehe, err := cs.maxBlockHeightLesen(ctx)
+	if err != nil || cs.db == nil {
+		return hoehe, err
+	}
+	var gespeichert int64
+	if err := cs.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(height), 0) FROM chain_blocks`).Scan(&gespeichert); err != nil {
+		return 0, fmt.Errorf("highest block in chain_blocks: %w", err)
+	}
+	return max(hoehe, gespeichert), nil
+}
+
 // configZahlDB liest eine ganze Zahl ab 0 aus chain_config, nur ueber cs.db
 // (ohne cs.mu). Fehlt der Schluessel, ist sie 0; jeder andere Wert (leer,
 // negativ, mit angehaengtem Rest) ist ein Fehler. Der Knoten schreibt keinen
