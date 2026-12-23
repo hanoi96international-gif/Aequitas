@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -410,9 +411,12 @@ func (dag *BlockDAG) IsIsolatedFromPeers() bool {
 // post-commit bookkeeping comment), just in a path those commits didn't
 // touch. The checkpoint is only ever written by this process — through
 // SetFinalizedCheckpoint/ResetFinalizedCheckpoint below, both of which keep
-// this cache in sync — so a cache populated once at first use is always
-// current for the rest of the process's lifetime; no separate invalidation
-// path is needed.
+// this cache in sync — so a cache populated once is always current for the
+// rest of the process's lifetime; no separate invalidation path is needed.
+//
+// Im Knoten fuellt finalitaetBeimStart den Speicher. Nur ohne diesen Start
+// (Tests) liest der erste Aufruf hier selbst. Scheitert das, gilt fuer diesen
+// Aufruf 0, gemerkt wird es nicht: der naechste liest neu.
 func (cs *ChainState) GetFinalizedCheckpoint() (height int64, blueScore int64) {
 	cs.finalizedMu.RLock()
 	if cs.finalizedCacheLoaded {
@@ -428,12 +432,110 @@ func (cs *ChainState) GetFinalizedCheckpoint() (height int64, blueScore int64) {
 	if cs.finalizedCacheLoaded { // another goroutine won the race to load it
 		return cs.finalizedHeightCache, cs.finalizedBlueScoreCache
 	}
-	var h, s int64
-	fmt.Sscan(cs.getConfigValueDB("finalized_height"), &h)
-	fmt.Sscan(cs.getConfigValueDB("finalized_blue_score"), &s)
+	h, s, err := cs.finalizedCheckpointLesen(context.Background())
+	if err != nil {
+		lesefehlerMelden(context.Background(), "[FINALITY] checkpoint not readable", err)
+		return 0, 0
+	}
 	cs.finalizedHeightCache, cs.finalizedBlueScoreCache = h, s
 	cs.finalizedCacheLoaded = true
 	return h, s
+}
+
+// finalizedCheckpointLesen liest den gespeicherten Checkpoint, hoechstens
+// kontoAnsichtFrist lang. Nur ein fehlender Schluessel heisst 0 (noch nichts
+// final); ein Lesefehler oder ein Wert, der keine Zahl ist, ist ein Fehler.
+func (cs *ChainState) finalizedCheckpointLesen(ctx context.Context) (height, blueScore int64, err error) {
+	ctx, abbrechen := context.WithTimeout(ctx, kontoAnsichtFrist)
+	defer abbrechen()
+	if height, err = cs.configZahlDB(ctx, "finalized_height"); err != nil {
+		return 0, 0, err
+	}
+	if blueScore, err = cs.configZahlDB(ctx, "finalized_blue_score"); err != nil {
+		return 0, 0, err
+	}
+	return height, blueScore, nil
+}
+
+// maxBlockHeightLesen liest die gespeicherte Hoehe, hoechstens
+// kontoAnsichtFrist lang; 0 nur, wenn keine gespeichert ist.
+func (cs *ChainState) maxBlockHeightLesen(ctx context.Context) (int64, error) {
+	ctx, abbrechen := context.WithTimeout(ctx, kontoAnsichtFrist)
+	defer abbrechen()
+	return cs.configZahlDB(ctx, "max_block_height")
+}
+
+// configZahlDB liest eine ganze Zahl ab 0 aus chain_config, nur ueber cs.db
+// (ohne cs.mu). Fehlt der Schluessel, ist sie 0; jeder andere Wert (leer,
+// negativ, mit angehaengtem Rest) ist ein Fehler. Der Knoten schreibt keinen
+// davon.
+func (cs *ChainState) configZahlDB(ctx context.Context, key string) (int64, error) {
+	v, da, err := cs.getConfigValueExistsDBCtx(ctx, key)
+	if err != nil || !da {
+		return 0, err
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("config %q must be a whole number from 0, not %.40q", key, v)
+	}
+	return n, nil
+}
+
+// finalizedCheckpointNullenDB setzt den gespeicherten Checkpoint auf 0,
+// hoechstens kontoAnsichtFrist lang. Eine einzige Anweisung aendert alle drei
+// Schluessel: Scheitert sie, bleiben alle stehen. Fuer den Start, bevor andere
+// den Checkpoint schreiben; der Resync nimmt ResetFinalizedCheckpointCtx.
+func (cs *ChainState) finalizedCheckpointNullenDB(ctx context.Context) error {
+	ctx, abbrechen := context.WithTimeout(ctx, kontoAnsichtFrist)
+	defer abbrechen()
+	_, err := cs.db.ExecContext(ctx, `UPDATE chain_config SET value = '0'
+WHERE key IN ('finalized_height', 'finalized_blue_score', 'finalized_hash')`)
+	return err
+}
+
+// finalitaetBeimStart hebt die Hoehe auf max_block_height an und laedt den
+// Checkpoint der Finalitaet. NewBlockchain ruft es, nachdem die Bloecke geladen
+// sind und bevor ein Block verarbeitet wird; bei einem Fehler startet der Knoten
+// nicht. Mit einer zu kleinen Hoehe oder einem Checkpoint 0 liefe er ohne
+// Finalitaet weiter, bis er selbst wieder einen Checkpoint setzt.
+//
+// Ein Checkpoint ueber der eigenen Hoehe kann nicht ehrlich entstanden sein: die
+// Finalitaet liegt nie vor der Spitze. Auf Contabo stand finalized_height=67293
+// neben leerem chain_blocks und max_block_height=0, und isFinalityViolation wies
+// jeden Block darunter ab ("added 0 of 500"). Darum setzt der Start ihn auf 0,
+// im Speicher und in der Datenbank. Scheitert nur das Schreiben, gilt trotzdem
+// die 0 im Speicher; der naechste Start berichtigt die Datenbank erneut.
+func (dag *BlockDAG) finalitaetBeimStart(ctx context.Context) error {
+	cs := dag.state
+	h, err := cs.maxBlockHeightLesen(ctx)
+	if err != nil {
+		return err
+	}
+	if h > dag.height {
+		dag.setHeight(h)
+	}
+	height, blueScore, err := cs.finalizedCheckpointLesen(ctx)
+	if err != nil {
+		return err
+	}
+	unmoeglich := checkpointIsIncoherent(height, dag.height)
+	gilt, giltScore := height, blueScore
+	if unmoeglich {
+		gilt, giltScore = 0, 0
+	}
+	cs.finalizedMu.Lock()
+	cs.finalizedHeightCache, cs.finalizedBlueScoreCache = gilt, giltScore
+	cs.finalizedCacheLoaded = true
+	cs.finalizedMu.Unlock()
+	if !unmoeglich {
+		return nil
+	}
+	fmt.Printf("[FINALITY] ⚠ Stale checkpoint detected: finalized_height=%d exceeds synced height=%d — this is impossible under honest operation, auto-correcting to 0 so re-finalization can advance naturally as the node syncs.\n",
+		height, dag.height)
+	if err := cs.finalizedCheckpointNullenDB(ctx); err != nil {
+		fmt.Printf("[FINALITY] ⚠ Stale checkpoint is reset in memory only: %v — the next start corrects it again\n", err)
+	}
+	return nil
 }
 
 // SetFinalizedCheckpoint advances the in-memory checkpoint immediately —

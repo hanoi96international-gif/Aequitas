@@ -18,12 +18,8 @@ func TestWendeResyncSnapshotAn_RueckschrittGegenJetzigeHoehe_RealDB(t *testing.T
 	}
 	t.Cleanup(cs.erzeugerInstanzFreigeben)
 	t.Setenv("ALLOW_RESYNC_REGRESSION", "")
-	altMax := cs.getConfigValueDB("max_block_height")
+	configMerken(t, cs, "max_block_height", "snapshot_import_height")
 	altImport := cs.getConfigValueDB("snapshot_import_height")
-	t.Cleanup(func() {
-		_ = cs.setConfigValueDB("max_block_height", altMax)
-		_ = cs.setConfigValueDB("snapshot_import_height", altImport)
-	})
 
 	g := &resyncSnapshot{
 		snap:    &StateSnapshot{Timestamp: time.Now().Unix(), Height: 2000},

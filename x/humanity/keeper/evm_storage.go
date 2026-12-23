@@ -4530,16 +4530,6 @@ func (cs *ChainState) blockZeileArgs(block *Block) ([]interface{}, error) {
 // error (instead of a nil map a real "zero rows" case can't be told apart
 // from) if it still fails, so the caller can refuse to start rather than
 // silently behave as if a node with real history had none.
-// getMaxBlockHeightDB returns the max_block_height stored in chain_config,
-// or 0 if not set. Used by NewBlockchain to determine the startup load window
-// before dag.height is established.
-func (cs *ChainState) getMaxBlockHeightDB() int64 {
-	v := cs.getConfigValueDB("max_block_height")
-	var h int64
-	fmt.Sscanf(v, "%d", &h)
-	return h
-}
-
 // LoadBlocksFromDB loads blocks from chain_blocks into a hash→Block map.
 // minHeight filters to height >= minHeight; pass 0 to load all blocks.
 // On large chains, callers should pass (tipHeight - startupLoadWindow) to

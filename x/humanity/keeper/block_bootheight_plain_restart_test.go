@@ -21,7 +21,9 @@ func TestRefreshBootHeightAfterSnapshotImport_PlainRestartWithRealAnchorIsCheckp
 	dag.bootHeight = 500
 	dag.blocks["real-anchor"] = &Block{Hash: "real-anchor", Height: 500, Proposer: "0xhonest"}
 
-	dag.RefreshBootHeightAfterSnapshotImport(false) // plain restart, no resync
+	if err := dag.RefreshBootHeightAfterSnapshotImport(false); err != nil { // plain restart, no resync
+		t.Fatal(err)
+	}
 
 	if !dag.BootHeightCheckpointBacked() {
 		t.Fatal("a plain restart with a genuine block already in dag.blocks at bootHeight must be recognized as checkpoint-backed")
@@ -40,7 +42,9 @@ func TestRefreshBootHeightAfterSnapshotImport_PlainRestartWithoutRealAnchorStays
 	dag.bootHeight = 500
 	// dag.blocks deliberately has nothing at height 500.
 
-	dag.RefreshBootHeightAfterSnapshotImport(false)
+	if err := dag.RefreshBootHeightAfterSnapshotImport(false); err != nil {
+		t.Fatal(err)
+	}
 
 	if dag.BootHeightCheckpointBacked() {
 		t.Fatal("without a genuine block at bootHeight in dag.blocks, a plain restart must NOT be marked checkpoint-backed")
@@ -57,7 +61,9 @@ func TestRefreshBootHeightAfterSnapshotImport_SyntheticStubAtBootHeightDoesNotCo
 	dag.bootHeight = 500
 	dag.blocks["stub-hash"] = &Block{Hash: "stub-hash", Height: 500, Proposer: "synthetic-checkpoint"}
 
-	dag.RefreshBootHeightAfterSnapshotImport(false)
+	if err := dag.RefreshBootHeightAfterSnapshotImport(false); err != nil {
+		t.Fatal(err)
+	}
 
 	if dag.BootHeightCheckpointBacked() {
 		t.Fatal("a synthetic-checkpoint stub at bootHeight must not count as a genuine anchor")

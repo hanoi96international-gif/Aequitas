@@ -283,7 +283,7 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 	// above — this read must use the plain DB-only variant, never
 	// cs.dbExec()/cs.activeTx.
 	snap.ChainConfig = map[string]string{}
-	for _, key := range []string{"last_ubi_at", "last_validators_at", "last_lp_at", "last_treasury_at", letzterCheckpointSchluessel, satzKonfigSchluessel, verifierKonfigSchluessel, umzugKonfigSchluessel, mitbestimmungKonfigSchluessel, quantenGeldKonfigSchluessel, offlineKonfigSchluessel} {
+	for _, key := range snapshotKonfigListe {
 		if val := cs.getConfigValueDB(key); val != "" {
 			snap.ChainConfig[key] = val
 		}
@@ -770,6 +770,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 			// Vor der Schleife: hatte der Knoten schon ein Quantengeld-Register?
 			// (Saetze in chain_config oder Noten in der Tabelle.)
 			quantenRegisterLeer := cs.getConfigValue(quantenGeldKonfigSchluessel) == "" && len(cs.quantenGeldJetzt().Noten) == 0
+			snapshotKonfigFremdeMelden(snap.ChainConfig, nowUnix())
 			// Import chain_config timing values. Do NOT overwrite if already set —
 			// the primary's live value takes precedence over the snapshot's snapshot-time value.
 			for key, val := range snap.ChainConfig {
@@ -1353,6 +1354,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 			return fail(fmt.Errorf("resync: could not clear %s: %w", quantenWKonfigSchluessel, err))
 		}
 	}
+	snapshotKonfigFremdeMelden(snap.ChainConfig, nowUnix())
 	for key, val := range snap.ChainConfig {
 		if err := pruefeSnapshotKonfig(key, val); err != nil {
 			return fail(fmt.Errorf("resync: config %q: %w", key, err))

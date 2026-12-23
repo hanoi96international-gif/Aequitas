@@ -490,7 +490,15 @@ func (dag *BlockDAG) PerformResync(bootstrapURL, signer, primaryURL string) erro
 	// Best-effort: falls back to a full genesis replay internally if this
 	// fails, never blocks or fails the resync itself (see its own comment).
 	dag.SeedTrustedCheckpoint(primaryURL)
-	dag.RefreshBootHeightAfterSnapshotImport(true)
+	if err := dag.RefreshBootHeightAfterSnapshotImport(true); err != nil {
+		// Die Datenbank traegt schon den neuen Zustand, der Block-Graph im
+		// Speicher noch den alten. Nach dem Neustart kommt beides aus der
+		// Datenbank.
+		fmt.Printf("[RESYNC] ✗ Hoehe nach dem Resync nicht zu lesen (%v); Neustart, siehe docs/KNOTEN_EINRICHTEN.md\n", err)
+		os.Stdout.Sync()
+		atomicNeustart(9)
+		return fmt.Errorf("resync: height: %w", err) // nur erreicht, wenn atomicNeustart im Test ersetzt ist
+	}
 	if primaryURL != "" {
 		dag.BridgeHistoricalGap([]string{primaryURL})
 	}
