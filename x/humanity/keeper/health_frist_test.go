@@ -583,12 +583,14 @@ func TestLesefehlerMelden_Gedrosselt(t *testing.T) {
 
 // Ein Grund fuer degraded ist oeffentlich, auch ueber die uebersprungene
 // Tagesrunde (N1 der Pruefung von #833). Kein Aufrufer setzt einen Fehler im
-// Wortlaut ein, auch nicht auf dem Umweg ueber eine Variable.
+// Wortlaut ein. Der Test kennt dafuer nur die Namen im Grund: Ein unbekannter
+// faellt auf; was in einem bekannten steht, prueft er nicht.
 func TestDegraded_GruendeOhneFehlerImWortlaut(t *testing.T) {
-	setzt := regexp.MustCompile(`SetBootstrapDegraded\(|degradedReason = |const reason = `)
+	setzt := regexp.MustCompile(`SetBootstrapDegraded\(|degradedReason \+?= |const reason = `)
 	fehler := regexp.MustCompile(`(?i)err\b|%v|%w|\.Error\(`)
 	text := regexp.MustCompile("`[^`]*`" + `|"(?:[^"\\]|\\.)*"`)
 	name := regexp.MustCompile(`[A-Za-z_]\w*`)
+	reasonGesetzt := regexp.MustCompile(`\breason [:+]?= `)
 	// Was ausser festem Text in einem Grund stehen darf: Hoehe, Nummer, Wallet,
 	// Hash und beleg (ein fester Text aus evmBelegtRegistrierung). Ein neuer Name
 	// kommt erst nach einem Blick auf seine Herkunft hierher.
@@ -627,9 +629,12 @@ func TestDegraded_GruendeOhneFehlerImWortlaut(t *testing.T) {
 				t.Errorf("%s: %s", f, a)
 			}
 			// "reason" ist der Parameter von SetBootstrapDegraded selbst oder ein
-			// "const reason", das der Test als eigene Stelle findet.
+			// "const reason", das der Test als eigene Stelle findet und das bis
+			// hierher nichts verdeckt.
+			davor := src[max(0, o[0]-400):bis]
+			_, seither, konstant := strings.Cut(davor, "const reason = ")
 			erlaubt["reason"] = strings.HasPrefix(a, "SetBootstrapDegraded(reason string)") ||
-				strings.Contains(src[max(0, o[0]-400):bis], "const reason = ")
+				konstant && !reasonGesetzt.MatchString(seither)
 			for _, n := range name.FindAllString(text.ReplaceAllString(a, ""), -1) {
 				if !erlaubt[n] {
 					t.Errorf("%s: %s im Grund, Herkunft ungeprueft: %s", f, n, a)
