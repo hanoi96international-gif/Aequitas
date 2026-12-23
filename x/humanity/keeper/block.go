@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -446,7 +447,8 @@ type BlockDAG struct {
 	// caller), captured ONCE and never updated again. Used by
 	// replayTransactions to recognize "ancestor catch-up" blocks: cs.accounts
 	// is loaded fully from the DB at startup and already reflects every
-	// block up to and including bootHeight, but dag.blocks/dag.tips are
+	// block up to and including bootHeight (except blocks whose replay a crash
+	// cut short, see unfertige_bloecke.go), but dag.blocks/dag.tips are
 	// purely in-memory and start empty on every restart — so the node must
 	// still fetch and insert those ancestor blocks for hash-chain/tips
 	// bookkeeping, WITHOUT re-applying their transactions (already accounted
@@ -1655,7 +1657,7 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 	// still have them; the counter-only fallback further down only recovers
 	// the height NUMBER, not the actual block data.
 	// Load only the most-recent startupLoadWindow blocks into dag.blocks to
-	// bound startup RAM. bootHeight (set below: the highest loaded block or
+	// bound startup RAM. bootHeight (set below: the highest replayed block or
 	// max_block_height; RefreshBootHeightAfterSnapshotImport raises it to
 	// snapshot_import_height) prevents re-replay of any block at or below the
 	// chain tip, so the full history need not be in memory.
@@ -1706,6 +1708,9 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 			// unreplayedAtBoot here — LoadUnreplayedBlocksFromDB below finds
 			// every such row directly, unbounded by this loop's startupLoadWindow
 			// (a repair candidate can be arbitrarily far behind the current tip).
+			if !b.Replayed {
+				continue // zaehlt noch nicht fuer Spitzen und Hoehe (unfertige_bloecke.go)
+			}
 			for _, ph := range b.ParentHashes {
 				referenced[ph] = true
 			}
@@ -1718,8 +1723,8 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 				delete(dag.tips, hash)
 			}
 		}
-		for hash := range loaded {
-			if !referenced[hash] {
+		for hash, b := range loaded {
+			if b.Replayed && !referenced[hash] {
 				dag.tips[hash] = true
 			}
 		}
@@ -1959,9 +1964,9 @@ func relayerAddressFromEnv() string {
 // dag.height/dag.bootHeight from whatever max_block_height already exists
 // in the DB) BEFORE RESYNC_FROM_SNAPSHOT/BOOTSTRAP_SNAPSHOT_URL ever runs.
 // On a freshly wiped DB, that means dag.height/dag.bootHeight are captured
-// as 0 — and bootHeight, not just height, matters here: replayTransactions'
-// skipHeight check (see its own comment) takes max(dag.bootHeight,
-// snapshot_import_height read live from DB), so in principle the live DB
+// as 0 — and bootHeight, not just height, matters here: replayTransactions
+// (zustandEnthaelt) checks dag.bootHeight and snapshot_import_height, read
+// live from DB, so in principle the live DB
 // read alone should have been enough. In practice dag.height itself (the
 // sync frontier doSyncOnce pages forward from) stayed frozen at 0, so the
 // node still had to fetch, hash-verify, and insert into dag.blocks/dag.tips
@@ -2128,7 +2133,7 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) e
 	}
 
 	// bootHeight = max(max_block_height, snapshot_import_height): controls
-	// replayTransactions' skipHeight so we never re-apply state that the
+	// replayTransactions (zustandEnthaelt) so we never re-apply state that the
 	// snapshot already encodes.
 	if bootH := max(maxH, importH); bootH > dag.bootHeight {
 		// FIX (P0, 2026-07-04): this ratchet pushes bootHeight to a bare
@@ -2168,7 +2173,7 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) e
 	// degrade again after the NEXT ordinary restart.
 	if !dag.bootHeightCheckpointBacked {
 		for _, b := range dag.blocks {
-			if b.Height == dag.bootHeight && b.Proposer != "synthetic-checkpoint" {
+			if b.Height == dag.bootHeight && b.Proposer != "synthetic-checkpoint" && dag.nachAussen(b) {
 				dag.bootHeightCheckpointBacked = true
 				fmt.Printf("[BOOT] ✓ bootHeight %d is backed by a real block already in dag.blocks from the normal startup load — no resync needed for this guarantee.\n", dag.bootHeight)
 				break
@@ -4907,7 +4912,9 @@ func (dag *BlockDAG) notifyNewBlock(block *Block) {
 // der Block selbst wird Spitze -- ausser er stand schon im Speicher und ein
 // Kind fuehrt ihn als Elternteil.
 //
-// hatKindLocked: fuehrt irgendein Block im Speicher-DAG hash als Elternteil?
+// hatKindLocked: fuehrt irgendein nachgespielter Block im Speicher-DAG hash als
+// Elternteil? Ein unfertiges Kind (nachAussen) zaehlt nicht: Scheitert es,
+// fehlte sonst die Spitze.
 // Aufrufer haelt dag.mu. Linear ueber dag.blocks -- nur fuer den seltenen Fall,
 // dass ein Block beim Einhaengen schon im Speicher stand (spitzeNurOhneKind).
 //
@@ -4945,7 +4952,7 @@ func (dag *BlockDAG) spitzeEinhaengenLocked(block *Block, vorherImSpeicher bool)
 func (dag *BlockDAG) hatKindLocked(hash string) bool {
 	for _, b := range dag.blocks {
 		for _, ph := range b.ParentHashes {
-			if ph == hash {
+			if ph == hash && dag.nachAussen(b) {
 				return true
 			}
 		}
@@ -7240,12 +7247,12 @@ func replayBackoffFor(failCount int) time.Duration {
 
 // replayTransactions applies block's transactions to chain_accounts. force
 // must be true ONLY from repairUnreplayedBlocks: it bypasses the
-// skipHeight/bootHeight "already covered by the loaded snapshot" guard
-// below, which would otherwise silently no-op the very repair this exists
-// for — a block being repaired is, by construction, always at or below the
-// CURRENT bootHeight (it's history from before this restart), so without
-// force it would always hit that guard and never actually re-derive the
-// missing effects. Every other caller (the live AddPeerBlock/
+// bootHeight guard below (zustandEnthaelt), which would otherwise silently
+// no-op the very repair this exists for — a block being repaired can lie
+// below the CURRENT bootHeight (it's history from before this restart), so
+// without force it would hit that guard and never actually re-derive the
+// missing effects. It does not bypass snapshot_import_height: a snapshot
+// already contains the block. Every other caller (the live AddPeerBlock/
 // replayInCanonicalOrder path) must keep passing false — see
 // ensureReplayedColumn's comment for the incident this parameter closes.
 //
@@ -7446,18 +7453,6 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// the primary, exactly matching one historical transfer being replayed
 	// twice. Mark the block as replayed (so dedup/tips/hash-chain
 	// bookkeeping in the caller proceeds normally) without touching state.
-	skipHeight := dag.bootHeight
-	// FIX (audit 2026-06-28 recheck 4, P0-1): this runs before
-	// dag.state.mu.Lock() is taken further down in this function — must use
-	// the plain DB-only read, never cs.dbExec()/cs.activeTx, or this could
-	// race against a concurrent atomic operation's in-flight transaction.
-	if heightStr := dag.state.getConfigValueDB("snapshot_import_height"); heightStr != "" {
-		var snapshotHeight int64
-		fmt.Sscanf(heightStr, "%d", &snapshotHeight)
-		if snapshotHeight > skipHeight {
-			skipHeight = snapshotHeight
-		}
-	}
 	// FIX (audit recheck 2, P0 #1 follow-up): bootHeight covers the more
 	// general case the snapshot_import_height guard above was written for
 	// — ANY node whose cs.accounts already reflects history that its
@@ -7470,15 +7465,15 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// each ancestor block's claimed StateRoot reflects state as of THAT
 	// historical height — comparing "now" against "back then" was always
 	// going to mismatch, with no real divergence involved. Below
-	// skipHeight, the block is still fetched and inserted into
+	// either height, the block is still fetched and inserted into
 	// dag.blocks/dag.tips (hash-chain/tips bookkeeping needs it as a valid
 	// parent for later blocks) but neither its transactions nor its
 	// StateRoot claim are touched.
 	// FIX (audit recheck2, P2 #4): naming this explicitly, since it's a real
 	// trust boundary, not just a performance shortcut. Every block ABOVE
-	// skipHeight is independently re-verified by replaying its transactions
+	// both heights is independently re-verified by replaying its transactions
 	// and checking the resulting StateRoot — this node never just trusts a
-	// peer's claim. Every block AT OR BELOW skipHeight is "snapshot trust
+	// peer's claim. Every block AT OR BELOW one of them is "snapshot trust
 	// mode": this node accepts cs.accounts' already-loaded state (from its
 	// own DB, or from a signed snapshot import) as correct for that range
 	// without re-deriving it from block history, because re-deriving it
@@ -7490,7 +7485,14 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// mandatory ECDSA signature check against BOOTSTRAP_SIGNER — this skip
 	// doesn't grant any trust itself, it just avoids re-deriving what that
 	// signature check already vouched for.
-	if !force && skipHeight > 0 && block.Height <= skipHeight {
+	//
+	// The rule itself, including the blocks whose replay a crash cut short, is
+	// zustandEnthaelt (unfertige_bloecke.go). It runs before dag.state.mu.Lock()
+	// further down and reads the plain DB only, never cs.dbExec()/cs.activeTx.
+	if enthalten, err := dag.zustandEnthaelt(block, force); err != nil {
+		fmt.Printf("[REPLAY] ✗ Hoehe des Snapshots nicht lesbar, Block #%d nicht angewandt (spaeter erneut): %v\n", block.Height, err)
+		return false
+	} else if enthalten {
 		dag.nachgespieltMerken(block.Hash)
 		return true
 	}
@@ -10880,6 +10882,9 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 		if !dag.replayTransactions(anc, false) {
 			return false
 		}
+		if anc.NichtNachgespielt {
+			dag.unfertigenEinhaengen(anc)
+		}
 	}
 	return dag.replayTransactions(block, false)
 }
@@ -10901,10 +10906,12 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 // resolves the same way replayInCanonicalOrder already guarantees for live
 // blocks. A block that still fails to replay here stays false in
 // chain_blocks and is retried again on the next restart — never silently
-// dropped. Fehlt sein Kopf beim Markieren, weil eine scheiternde Zustellung
-// desselben Blocks ihn inzwischen geloescht hat (kopfGespeichert, OFFEN
-// Nr. 141), rollt das Nachspielen zurueck; dann steht keine Zeile mehr fuer
-// den naechsten Start, und der Block kommt wieder von den Peers.
+// dropped; its unreplayed descendants wait with it. A repaired block enters
+// tips and height only now (unfertigenEinhaengen). Fehlt sein Kopf beim
+// Markieren, weil eine scheiternde Zustellung desselben Blocks ihn inzwischen
+// geloescht hat (kopfGespeichert, OFFEN Nr. 141), rollt das Nachspielen
+// zurueck; dann steht keine Zeile mehr fuer den naechsten Start, und der Block
+// kommt wieder von den Peers.
 func (dag *BlockDAG) repairUnreplayedBlocks() {
 	// defer reicht: Unter der Sperre stehen nur eine Zuweisung und ein
 	// Leeren, ohne halben Zwischenstand.
@@ -10936,7 +10943,15 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 	// Verlaesst das Nachspielen replayMu durch eine Panik oder
 	// runtime.Goexit, Neustart unter der Sperre (nachspielSperre), wie in
 	// AddPeerBlock.
+	offen := make(map[string]bool) // in diesem Durchgang gescheitert
 	for _, b := range gap {
+		// Wie replayInCanonicalOrder: kein Block ohne seinen Elternblock.
+		if slices.ContainsFunc(b.ParentHashes, func(ph string) bool { return offen[ph] }) {
+			offen[b.Hash] = true
+			failed++
+			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) waits for a parent that failed to replay — will retry again on next restart\n", b.Height, b.Hash[:min(16, len(b.Hash))])
+			continue
+		}
 		ok := func() bool {
 			nachspiel := &nachspielSperre{dag: dag, wo: fmt.Sprintf("Reparatur Block #%d", b.Height)}
 			dag.replayMu.Lock()
@@ -10945,12 +10960,16 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 			// Markieren, rollt das Nachspielen zurueck (OFFEN Nr. 141).
 			b.kopfGespeichert = true
 			ok := dag.replayTransactions(b, true)
+			if ok {
+				dag.unfertigenEinhaengen(b)
+			}
 			nachspiel.entsperren()
 			return ok
 		}()
 		if ok {
 			repaired++
 		} else {
+			offen[b.Hash] = true
 			failed++
 			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) still failed to replay — will retry again on next restart\n", b.Height, b.Hash[:min(16, len(b.Hash))])
 		}

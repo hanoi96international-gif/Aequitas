@@ -725,13 +725,16 @@ Google prüft die Datenschutzseite.
 
 ### E28 – Deploy der letzten Kern-Änderungen freigeben
 
-1. [Lauf 51208904988](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51208904988)
-   öffnen und freigeben (siehe „So gibst du einen Lauf frei“).
+Den ersten Lauf (#834) hast du am 23.12. freigegeben, er ist auf C1.
+
+1. [Lauf 51432570846](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51432570846)
+   öffnen und freigeben (siehe „So gibst du einen Lauf frei“). Er prüft zuerst rund 30 Minuten; vorher
+   gibt es nichts freizugeben.
 2. Warten, bis er grün ist (wenige Minuten). Der Knoten startet dabei kurz neu.
 3. Dahinter wartet der Lauf der nächsten Kern-Änderung
-   ([51432570846](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51432570846) oder ein neuerer,
+   ([51449402930](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51449402930) oder ein neuerer,
    [alle Läufe](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/deploy-c1.yml)).
-   Er prüft zuerst rund 30 Minuten und fragt dich dann genauso. Ein neuerer Lauf enthält alles davor.
+   Er prüft und fragt dich genauso. Ein neuerer Lauf enthält alles davor.
 
 **Sag mir** nichts, ich sehe das Ergebnis selbst. Ist er rot, schick mir den Link.
 

@@ -112,13 +112,16 @@ func TestNewBlockchain_LadefensterNachResync_RealDB(t *testing.T) {
 	} {
 		pruefen("gewoehnlich", f)
 	}
-	// Weit ueber der Kette liegt ein Block, dessen Nachspielen ein Absturz
-	// abgebrochen hat: Das Fenster enthaelt trotzdem die eigene Kette.
+	// Direkt ueber der Spitze und weit ueber der Kette liegt je ein Block,
+	// dessen Nachspielen ein Absturz abgebrochen hat. Beide sind geladen, aber
+	// Hoehe, bootHeight und Spitzen bleiben bei der eigenen Kette (OFFEN Nr. 171).
 	fern := oben + 2*startupLoadWindow
-	ladefensterBloecke(t, cs, fern)
-	ladefensterOffen(t, cs, fern)
-	for _, hoehe := range []string{"0", fmt.Sprint(oben)} {
-		pruefen("abgebrochen", fall{hoehe, 3, fern, fmt.Sprintf("[%d %d %d]", unten, oben, fern)})
+	for i, offen := range []int64{oben + 1, fern} {
+		ladefensterBloecke(t, cs, offen)
+		ladefensterOffen(t, cs, offen)
+		for _, hoehe := range []string{"0", fmt.Sprint(oben)} {
+			pruefen("abgebrochen", fall{hoehe, 3 + i, oben, beide})
+		}
 	}
 	aus, err := start("ohne-bloecke")
 	if _, zurueck := cs.db.Exec(`ALTER TABLE chain_blocks_weg RENAME TO chain_blocks`); zurueck != nil {
