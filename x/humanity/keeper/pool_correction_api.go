@@ -106,7 +106,7 @@ func (a *APIServer) handlePoolCorrection(w http.ResponseWriter, r *http.Request)
 	vorherAEQ, vorherTUSD := a.state.GetPoolReserves()
 
 	if err := a.state.CorrectPhantomSupplyAtomic(req.BurnAEQ, req.BurnTUSD); err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusConflict)
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, stateErrorText("pool correction", "pool", err)), http.StatusConflict)
 		return
 	}
 

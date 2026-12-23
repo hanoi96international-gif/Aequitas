@@ -167,6 +167,22 @@ func TestPeerLagBremse_BlockiertNichtUnterGehaltenerDagSperre(t *testing.T) {
 	}
 }
 
+// TestReglerZuruecksetzen_AuchDieEigenlast: Ein vorher gesenkter Deckel der
+// Eigenlast-Bremse gilt nach reglerZuruecksetzen nicht mehr.
+func TestReglerZuruecksetzen_AuchDieEigenlast(t *testing.T) {
+	defer reglerZuruecksetzen(0)
+	eigenlastCap.Store(5000)
+	eigenlastLetzteDauerNs.Store(int64(time.Hour))
+	eigenlastLangsamFolge.Store(eigenlastFolgeGrenze)
+	reglerZuruecksetzen(0)
+
+	dag := &BlockDAG{}
+	dag.setHeight(5000)
+	if g := dag.blockTxCap(); g != maxTxsPerBlock {
+		t.Fatalf("Grenze nach dem Zuruecksetzen %d, erwartet %d", g, maxTxsPerBlock)
+	}
+}
+
 // Dasselbe fuer syncPeerMu: auch die darf die Produktion nicht anhalten.
 func TestPeerLagBremse_BlockiertNichtBeiBelegtemSyncPeerMu(t *testing.T) {
 	reglerZuruecksetzen(0)
@@ -195,12 +211,17 @@ func TestPeerLagBremse_BlockiertNichtBeiBelegtemSyncPeerMu(t *testing.T) {
 	}
 }
 
+const gesetzterBoden = 500
+
 // reglerZuruecksetzen stellt den Zustand des Regelkreises her, damit Tests
 // unabhaengig voneinander sind -- er ist bewusst zustandsbehaftet, und ohne
 // das traegt ein Test die Drosselung des vorigen mit.
-const gesetzterBoden = 500
-
+//
+// Auch die Eigenlast-Bremse: Ihr Deckel ist gemeinsamer Zustand des ganzen
+// Testlaufs. Lief vorher ein Test mit drei langsamen Bloecken in Folge, waere
+// die Grenze hier sonst schon gesenkt.
 func reglerZuruecksetzen(blockgroesse int64) {
+	eigenlastZuruecksetzen()
 	// Die Vorgabe ist AUS -- die Tests pruefen das Verhalten im
 	// eingeschalteten Zustand und setzen den Boden deshalb selbst.
 	os.Setenv(peerLagBodenEnv, "500")

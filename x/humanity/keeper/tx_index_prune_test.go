@@ -199,6 +199,59 @@ func TestTxIndexPrune_EinAufbauZurZeit_RealDB(t *testing.T) {
 	}
 }
 
+// Wird der Platz knapp, kuerzt der Knoten die Transaktionspakete, auch wenn
+// der Hoehenindex fehlt und sein Aufbau haengt.
+func TestNotfallKuerzung_WartetNichtAufDenHoehenindex_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.ensureTxBlockIndexTable()
+	bis := func(was string, wahr func() bool) {
+		t.Helper()
+		for ende := time.Now().Add(20 * time.Second); !wahr(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(ende) {
+				t.Fatal(was)
+			}
+		}
+	}
+	// Die Durchgaenge beim Start des Prozesses vorbeilassen: Baute einer von
+	// ihnen den Index, wartete die Notfallkuerzung ohnehin nicht.
+	bis("keine Durchgaenge beim Start", func() bool { return txIndexLaeufe.Load() > 0 && txBatchPruneRuns.Load() > 0 })
+	time.Sleep(200 * time.Millisecond)
+	hoehenIndexBauen(t, cs)
+	if _, err := cs.db.Exec(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`); err != nil {
+		t.Fatal(err)
+	}
+	// Eine offene Transaktion, die in die Tabelle schreibt: Der Aufbau wartet.
+	schreibt, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer schreibt.Rollback()
+	if _, err := schreibt.Exec(`LOCK TABLE chain_tx_block_index IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	vorher := txBatchPruneRuns.Load()
+	fertig := make(chan struct{})
+	go func() {
+		defer close(fertig)
+		plattenNotfallKuerzer.Load().(func())()
+	}()
+	bis("der Aufbau des Hoehenindex wartet nicht: Der Test prueft nichts", func() (wartet bool) {
+		if err := cs.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND query LIKE 'DROP INDEX CONCURRENTLY%hoehe%')`).Scan(&wartet); err != nil {
+			t.Fatal(err)
+		}
+		return wartet
+	})
+	bis("die Transaktionspakete warten auf den Hoehenindex", func() bool { return txBatchPruneRuns.Load() > vorher })
+	schreibt.Rollback()
+	select {
+	case <-fertig:
+	case <-time.After(30 * time.Second):
+		t.Fatal("die Kuerzung endet nicht")
+	}
+	bis("der Hoehenindex steht danach nicht", func() bool { da, err := cs.hoehenIndexDa(); return err == nil && da })
+}
+
 // Ein ungueltiger Index wird ersetzt. Scheitert das Nachsehen, gibt es einen
 // Fehler: CREATE INDEX IF NOT EXISTS hielte den ungueltigen sonst fuer fertig.
 func TestIndexNebenlaeufig_UngueltigerIndex_RealDB(t *testing.T) {

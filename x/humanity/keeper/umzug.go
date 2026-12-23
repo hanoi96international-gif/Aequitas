@@ -1311,14 +1311,14 @@ func (a *APIServer) handleUmzugAntrag(w http.ResponseWriter, r *http.Request) {
 	for _, e := range req.Eintraege {
 		if strings.Contains(e, ",") || (!strings.HasPrefix(e, bescheinigungV3Praefix) && !strings.HasPrefix(e, bescheinigungBindungPraefix) &&
 			!strings.HasPrefix(e, pqFeldPraefix)) {
-			jsonError(w, "bescheinigung: only v3:, v3k: and pq: entries", http.StatusBadRequest)
+			jsonError(w, "bescheinigung: only entries starting with v3:, v3k: or pq:", http.StatusBadRequest)
 			return
 		}
 	}
 	feld := strings.Join(req.Eintraege, ",")
 	pq, pqOk := pqEintraegeAusFeld(feld)
 	if !pqOk {
-		jsonError(w, "bescheinigung: pq: entries malformed or too many", http.StatusBadRequest)
+		jsonError(w, "bescheinigung: malformed or too many pq entries", http.StatusBadRequest)
 		return
 	}
 	_, unterschriften, roheBindungen := teileBescheinigungsfeldMitBindungen(feld)

@@ -157,7 +157,7 @@ func (a *APIServer) handleSwap(w http.ResponseWriter, r *http.Request) {
 	// same signature — only one can win the atomic increment; the other gets
 	// "already used" before the swap even runs, preventing double-execution.
 	if err := a.state.ConsumeSwapNonce(wallet, req.Nonce); err != nil {
-		json.NewEncoder(w).Encode(SwapResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(SwapResponse{Success: false, Message: stateErrorText("swap", wallet, err)})
 		return
 	}
 
@@ -185,7 +185,7 @@ func (a *APIServer) handleSwap(w http.ResponseWriter, r *http.Request) {
 		id, err := a.state.VorbehaltAtomic(pendingTxTemplate, req.MinAmountOut)
 		if err != nil {
 			a.state.RestoreSwapNonce(wallet, req.Nonce)
-			json.NewEncoder(w).Encode(SwapResponse{Success: false, Message: err.Error()})
+			json.NewEncoder(w).Encode(SwapResponse{Success: false, Message: stateErrorText("swap", wallet, err)})
 			return
 		}
 		json.NewEncoder(w).Encode(SwapResponse{Success: true, Message: "swap reserved " + id + " -- executed with the next block (Tausch vorgemerkt)",
@@ -196,7 +196,7 @@ func (a *APIServer) handleSwap(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Swap failed — restore nonce so user can retry with the same nonce.
 		a.state.RestoreSwapNonce(wallet, req.Nonce)
-		json.NewEncoder(w).Encode(SwapResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(SwapResponse{Success: false, Message: stateErrorText("swap", wallet, err)})
 		return
 	}
 	json.NewEncoder(w).Encode(SwapResponse{
@@ -276,7 +276,7 @@ func (a *APIServer) handleAddLiquidity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.state.ConsumeSwapNonce(wallet, req.Nonce); err != nil {
-		json.NewEncoder(w).Encode(AddLiquidityResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(AddLiquidityResponse{Success: false, Message: stateErrorText("add-liquidity", wallet, err)})
 		return
 	}
 	// FIX (atomic outbox): AddLiquidityAtomic commits the state mutation and
@@ -293,7 +293,7 @@ func (a *APIServer) handleAddLiquidity(w http.ResponseWriter, r *http.Request) {
 		id, err := a.state.VorbehaltAtomic(pendingTxTemplate, 0)
 		if err != nil {
 			a.state.RestoreSwapNonce(wallet, req.Nonce)
-			json.NewEncoder(w).Encode(AddLiquidityResponse{Success: false, Message: err.Error()})
+			json.NewEncoder(w).Encode(AddLiquidityResponse{Success: false, Message: stateErrorText("add-liquidity", wallet, err)})
 			return
 		}
 		json.NewEncoder(w).Encode(AddLiquidityResponse{Success: true, Message: "liquidity reserved " + id + " -- added with the next block"})
@@ -302,7 +302,7 @@ func (a *APIServer) handleAddLiquidity(w http.ResponseWriter, r *http.Request) {
 	_, err = a.state.AddLiquidityAtomic(wallet, req.AmountAEQ, req.AmountTUSD, pendingTxTemplate)
 	if err != nil {
 		a.state.RestoreSwapNonce(wallet, req.Nonce)
-		json.NewEncoder(w).Encode(AddLiquidityResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(AddLiquidityResponse{Success: false, Message: stateErrorText("add-liquidity", wallet, err)})
 		return
 	}
 	json.NewEncoder(w).Encode(AddLiquidityResponse{Success: true, Message: "liquidity added"})
@@ -377,7 +377,7 @@ func (a *APIServer) handleRemoveLiquidity(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := a.state.ConsumeSwapNonce(wallet, req.Nonce); err != nil {
-		json.NewEncoder(w).Encode(RemoveLiquidityResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(RemoveLiquidityResponse{Success: false, Message: stateErrorText("remove-liquidity", wallet, err)})
 		return
 	}
 	// FIX (atomic outbox): RemoveLiquidityAtomic commits the state mutation
@@ -394,7 +394,7 @@ func (a *APIServer) handleRemoveLiquidity(w http.ResponseWriter, r *http.Request
 		id, err := a.state.VorbehaltAtomic(pendingTxTemplate, 0)
 		if err != nil {
 			a.state.RestoreSwapNonce(wallet, req.Nonce)
-			json.NewEncoder(w).Encode(RemoveLiquidityResponse{Success: false, Message: err.Error()})
+			json.NewEncoder(w).Encode(RemoveLiquidityResponse{Success: false, Message: stateErrorText("remove-liquidity", wallet, err)})
 			return
 		}
 		json.NewEncoder(w).Encode(RemoveLiquidityResponse{Success: true, Message: "withdrawal reserved " + id + " -- executed with the next block"})
@@ -403,7 +403,7 @@ func (a *APIServer) handleRemoveLiquidity(w http.ResponseWriter, r *http.Request
 	outAEQ, outTUSD, _, err := a.state.RemoveLiquidityAtomic(wallet, req.SharesToBurn, pendingTxTemplate)
 	if err != nil {
 		a.state.RestoreSwapNonce(wallet, req.Nonce)
-		json.NewEncoder(w).Encode(RemoveLiquidityResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(RemoveLiquidityResponse{Success: false, Message: stateErrorText("remove-liquidity", wallet, err)})
 		return
 	}
 	json.NewEncoder(w).Encode(RemoveLiquidityResponse{
@@ -523,7 +523,7 @@ func (a *APIServer) handleFaucet(w http.ResponseWriter, r *http.Request) {
 	pendingTx := Transaction{Type: "faucet", Wallet: wallet, Amount: tusdFaucetAmount,
 		Nachweis: nachweisFuerAnnahme(Auftragsnachweis{Sig: req.Signature, Zeit: req.Timestamp})}
 	if err := a.state.ClaimTUsdFaucetAtomic(wallet, pendingTx); err != nil {
-		json.NewEncoder(w).Encode(FaucetResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(FaucetResponse{Success: false, Message: stateErrorText("faucet", wallet, err)})
 		return
 	}
 	json.NewEncoder(w).Encode(FaucetResponse{Success: true, Message: "faucet claimed", Granted: tusdFaucetAmount})

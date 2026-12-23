@@ -177,7 +177,7 @@ func coordinatorWacheStand() (string, bool) {
 		if errors.As(err, &dnsErr) {
 			return "", false
 		}
-		return err.Error(), false
+		return "antwortet nicht", false // oeffentlich: ohne Adresse im eigenen Netz
 	}
 	defer resp.Body.Close()
 	var body struct {
@@ -189,7 +189,7 @@ func coordinatorWacheStand() (string, bool) {
 		return fmt.Sprintf("HTTP %d", resp.StatusCode), false
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
-		return "unlesbare Antwort: " + err.Error(), false
+		return "unlesbare Antwort", false
 	}
 	if body.Status != "ok" {
 		return "status=" + body.Status, false

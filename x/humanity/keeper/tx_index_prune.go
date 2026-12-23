@@ -261,8 +261,7 @@ func (cs *ChainState) hoehenIndexDa() (da bool, err error) {
 // Einer zur Zeit: Ein Index im Aufbau ist noch ungueltig. Ein zweiter
 // Durchgang (pruneTxIndex laeuft jede Minute und dazu, wenn die Platte knapp
 // wird) raeumte ihn weg, und Postgres braeche einen der beiden mit "deadlock
-// detected" ab. Der zweite wartet nicht, sondern bekommt errHoehenIndexImBau:
-// Nach ihm kommt im Notfall noch die Kuerzung der Transaktionspakete.
+// detected" ab. Der zweite wartet nicht, sondern bekommt errHoehenIndexImBau.
 func (cs *ChainState) legeHoehenIndexAn() error {
 	if !hoehenIndexMu.TryLock() {
 		return errHoehenIndexImBau

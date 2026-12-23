@@ -254,9 +254,7 @@ func (a *APIServer) handleCheckpoint(w http.ResponseWriter, r *http.Request) {
 	leiter, _ := l.Leiter()
 	antw, status, err := a.blockchain.checkpointEmpfangen(m, leiter, l.Term(), time.Now().Unix())
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		jsonError(w, err.Error(), status)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -164,10 +165,11 @@ func writeJSONCORS(w http.ResponseWriter) {
 
 // jsonError writes a properly JSON-marshaled error response, preventing JSON
 // injection via concatenated error strings that may contain quote characters.
+// A message with the driver's text in it does not leave (publicErrorText).
 func jsonError(w http.ResponseWriter, msg string, code int) {
 	writeJSON(w)
 	w.WriteHeader(code)
-	enc, _ := json.Marshal(map[string]string{"error": msg})
+	enc, _ := json.Marshal(map[string]string{"error": publicErrorText(msg)})
 	w.Write(enc)
 }
 
@@ -191,19 +193,58 @@ func jsonError(w http.ResponseWriter, msg string, code int) {
 // are still passed through verbatim: they are the caller's business, they carry
 // nothing internal, and existing clients display them.
 func jsonStateError(w http.ResponseWriter, what, subject string, err error) {
+	code := http.StatusBadRequest
 	if isInternalError(err) {
-		// Server-side only — the operator needs the detail, the caller does not.
-		fmt.Printf("[API] %s failed for %s: %v\n", what, subject, err)
-		jsonError(w, "internal error, please retry shortly", http.StatusInternalServerError)
-		return
+		code = http.StatusInternalServerError
 	}
-	jsonError(w, err.Error(), http.StatusBadRequest)
+	jsonError(w, stateErrorText(what, subject, err), code)
+}
+
+// All a caller learns about an infrastructure failure. A commit whose outcome is
+// unknown restarts the node before anyone gets an answer (commitOderNeustart);
+// should its error ever arrive here, it must not say "retry".
+const (
+	internalErrorText   = "internal error, please retry shortly"
+	internalUnknownText = "outcome unknown: internal error while saving. It may have been booked -- check balance and nonce before sending again"
+)
+
+// stateErrorText is what the caller of a state-layer operation may read: the
+// message of a validation error as it is, a fixed text for everything from the
+// infrastructure. The operator finds the detail in the log.
+func stateErrorText(what, subject string, err error) string {
+	if !isInternalError(err) {
+		return err.Error()
+	}
+	fmt.Printf("[API] %s failed for %s: %v\n", what, subject, err)
+	return textForInternal(err.Error())
+}
+
+func textForInternal(msg string) string {
+	if strings.Contains(msg, "outcome unknown") {
+		return internalUnknownText
+	}
+	return internalErrorText
+}
+
+// publicErrorText is the last gate of the shared error writers (jsonError,
+// mpcJSONError and the JSON-RPC errorResponse): a message that carries the
+// driver's or the network's own text is replaced and logged instead, on one line
+// and cut. It sees only the text; a handler that has the error itself uses
+// stateErrorText, which also recognises types and names the operation.
+func publicErrorText(msg string) string {
+	if !infrastructureText.MatchString(msg) {
+		return msg
+	}
+	fmt.Printf("[API] kept from the caller: %.500q\n", msg)
+	return textForInternal(msg)
 }
 
 // isInternalError reports whether err came from infrastructure (database,
 // driver, cancelled context) rather than from this project's own validation.
 // Detected through the wrap chain, so a validation error that merely happens to
-// wrap one still counts as internal — the conservative direction.
+// wrap one still counts as internal — the conservative direction. Errors without
+// a type or sentinel of their own, and those flattened into text with %v, are
+// recognised by the driver's own prefixes (infrastructureText).
 func isInternalError(err error) bool {
 	if err == nil {
 		return false
@@ -223,8 +264,14 @@ func isInternalError(err error) bool {
 	// Not every driver failure is one of the sentinels above (a dial failure is
 	// a plain *net.OpError, and it carries the host being connected to).
 	var netErr net.Error
-	return errors.As(err, &netErr)
+	var pathErr *fs.PathError // names a file of this machine
+	return errors.As(err, &netErr) || errors.As(err, &pathErr) || infrastructureText.MatchString(err.Error())
 }
+
+// infrastructureText: lib/pq, database/sql and the TLS packages start every
+// message of theirs with one of these words; a dial or lookup names the host.
+// The word must stand alone: "bescheinigung.pq: ..." is one of our own.
+var infrastructureText = regexp.MustCompile(`(^|[\s(])((pq|sql|driver|x509|tls): |(dial|read|write) (tcp|udp|unix)\b|lookup \S+( on \S+)?: )`)
 
 // readBodyLimited reads r.Body capped at maxBytes.
 //
@@ -4679,7 +4726,7 @@ func (a *APIServer) handleConfirmAlive(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "invalid guardian signature or expired ts", 400)
 			return
 		}
-		jsonError(w, err.Error(), 400)
+		jsonStateError(w, "confirm-alive", wallet, err)
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{

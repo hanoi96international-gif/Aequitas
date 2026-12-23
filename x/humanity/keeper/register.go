@@ -464,7 +464,7 @@ func (a *APIServer) handleRegister(w http.ResponseWriter, r *http.Request) {
 	txHash, err := a.registerOnV7(evmRPC, wallet, req)
 	if err != nil {
 		fmt.Printf("[REGISTER] V7 registerWithSig failed: %v\n", err)
-		json.NewEncoder(w).Encode(RegisterResponse{Success: false, Message: err.Error()})
+		json.NewEncoder(w).Encode(RegisterResponse{Success: false, Message: stateErrorText("register", wallet, err)})
 		return
 	}
 
