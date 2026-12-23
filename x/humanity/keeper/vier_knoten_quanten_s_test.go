@@ -654,16 +654,23 @@ func TestQsKettenSichtPruefen(t *testing.T) {
 // qsAufKnoten wartet, bis der Token auf dem Knoten von h steht und fertig(Stand)
 // gilt. Jede Rolle wartet nur auf ihren eigenen Knoten; der einer anderen Rolle
 // kann einen Block zurueckliegen, etwa wenn er einen Push mit "busy" abwies und
-// den Block erst mit dem naechsten Abgleich holt.
+// den Block erst mit dem naechsten Abgleich holt. Dauert es ueber 5 s oder
+// scheitert eine Abfrage, steht das im Protokoll des Tests.
 func qsAufKnoten(t *testing.T, h *quantenSHTTP, K, was string, fertig func(map[string]interface{}) bool) {
 	t.Helper()
-	bis := time.Now().Add(2 * time.Minute)
+	start, fehler := time.Now(), 0
 	for {
 		st, err := h.stand(context.Background(), K)
 		if err == nil && st != nil && fertig(st) {
+			if d := time.Since(start); d > 5*time.Second || fehler > 0 {
+				t.Logf("%s stand erst nach %s auf %s (%d gescheiterte Abfragen)", was, d.Round(time.Millisecond), h.basis, fehler)
+			}
 			return
 		}
-		if time.Now().After(bis) {
+		if err != nil {
+			fehler++
+		}
+		if time.Since(start) > 2*time.Minute {
 			t.Fatalf("%s steht nach 2 min nicht auf %s: %v %v", was, h.basis, st, err)
 		}
 		time.Sleep(100 * time.Millisecond)

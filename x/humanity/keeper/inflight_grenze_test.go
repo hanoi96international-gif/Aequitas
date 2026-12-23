@@ -11,6 +11,7 @@ import (
 func TestInflight_LehntUeberDerGrenzeAb(t *testing.T) {
 	t.Setenv(inflightGrenzeEnv, "10")
 	inflightZuruecksetzen()
+	t.Cleanup(inflightZuruecksetzen)
 
 	if !inflightEintritt(6) {
 		t.Fatal("6 von 10 muessen durchgehen")
@@ -56,6 +57,7 @@ func TestInflight_TippfehlerSchaltetNichtAb(t *testing.T) {
 		t.Fatalf("eine ausdrueckliche 0 muss abschalten, ist aber %d", got)
 	}
 	inflightZuruecksetzen()
+	t.Cleanup(inflightZuruecksetzen)
 	if !inflightEintritt(1 << 30) {
 		t.Fatal("abgeschaltet darf nichts abgelehnt werden")
 	}
@@ -66,6 +68,7 @@ func TestInflight_TippfehlerSchaltetNichtAb(t *testing.T) {
 func TestInflight_ZaehltNebenlaeufigRichtig(t *testing.T) {
 	t.Setenv(inflightGrenzeEnv, "1000000")
 	inflightZuruecksetzen()
+	t.Cleanup(inflightZuruecksetzen)
 
 	var wg sync.WaitGroup
 	for i := 0; i < 64; i++ {
@@ -92,6 +95,7 @@ func TestInflight_ZaehltNebenlaeufigRichtig(t *testing.T) {
 func TestInflight_576SenderWerdenAbgelehntStattAngenommen(t *testing.T) {
 	t.Setenv(inflightGrenzeEnv, "8000")
 	inflightZuruecksetzen()
+	t.Cleanup(inflightZuruecksetzen)
 
 	angenommen, abgelehnt := 0, 0
 	for i := 0; i < 576; i++ {
