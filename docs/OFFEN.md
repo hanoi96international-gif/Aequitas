@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 15:49 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 15:54 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -156,12 +156,12 @@ Was daraus folgt:
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #841“ und „Prüfung App #235“):
   - **Kern #841, Nr. 161** (`/api/status` und `/api/health/combined`: ein gemeinsamer Bau mit
-    Frist, nicht gelesen heißt `null`), Zweig `claude/busy-gauss-rifp91`. Zwei Prüfungen gepostet
-    (6481993324, 6482379432), alles im PR behoben. Es fehlen: letzte Nachprüfung, CI, Merge.
+    Frist, nicht gelesen heißt `null`), Zweig `claude/busy-gauss-rifp91`. Drei Prüfungen gepostet
+    (6481993324, 6482379432, 6482501194), alles im PR behoben. Es fehlen: letzte Nachprüfung, CI, Merge.
     Dieses Dokument ist bis zum Merge nur dort aktuell.
   - **App #235, QA1d Teil 2b, Schritt 2** (Anzeige einer neuen Phrase als eigene Komponente),
-    derselbe Zweig. Drei Prüfungen gepostet (6481905498, 6482128714, 6482305479), alles
-    behoben außer Nr. 168. Es fehlen: letzte Nachprüfung, CI, Merge.
+    derselbe Zweig. Vier Prüfungen gepostet (6481905498, 6482128714, 6482305479,
+    6482461056), alles behoben außer Nr. 168 oder als Grenze im PR-Text. Es fehlen: CI, Merge.
 - **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR, in dieser Reihenfolge.
   App nach #235: Teil 2b, Schritt 3 (eigene Tresor-Phrase auf der Tresor-Seite), dann Teil 3 (kein
   klassisches Senden in der Wallet der App). Kern nach #841: Nr. 105 Teil 3c (toter Code), Nr. 167

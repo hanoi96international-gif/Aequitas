@@ -4914,7 +4914,7 @@ async function loadHealth() {
 function markOldFigures(d) {
   const ids = ['chrome-humans', 'chrome-supply', 'chrome-gini', 'stat-humans', 'stat-supply', 'idx-score', 'idx-gini',
     'idx-bar', 'idx-phase', 'idx-phase-desc', 'idx-humans2', 'idx-supply2', 'pool-v', 'pool-l', 'pool-u', 'pool-t', 's-uptime',
-    'live-cap-aeq', 'live-cap-avg', 'live-cap-mult'];
+    'live-cap-aeq'];
   const note = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
     ? 'Node busy — this figure is ' + d.stand_alter_sekunden + ' s old' : 'Node busy — figure not ready yet';
   for (const id of ids) {
