@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 17:50 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 18:14 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 172.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 173.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -156,12 +156,12 @@ Was daraus folgt:
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
   - **Kern #843, Nr. 167** (Ladefenster beim Start), Zweig `claude/busy-gauss-rifp91`. Erste
-    Prüfung 6483992790 gepostet, Befund und Hinweise im PR behoben. Es fehlen: Nachprüfung, CI,
-    Merge. Dieses Dokument ist bis zum Merge nur dort aktuell.
+    Prüfung 6483992790 und Nachprüfung 6484433304 gepostet, alle Befunde im PR behoben. Es fehlen:
+    zweite Nachprüfung, CI, Merge. Dieses Dokument ist bis zum Merge nur dort aktuell.
   - **App #237, QA1d Teil 3** (kein klassisches Senden in der Wallet der App), derselbe Zweig. Es
-    fehlen: Prüfung, CI, Merge.
+    fehlen: Nachprüfung (die erste, 6484345790, ist gepostet und umgesetzt), CI, Merge.
 - **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR. App nach #237:
-  Nr. 168 (Entwurf des nativen Moduls). Kern nach #843: Nr. 145 (ganz, in einem PR).
+  Nr. 168 und 169 (natives Modul `phrasen-schutz`). Kern nach #843: Nr. 145 (ganz, in einem PR).
 - **Fällig:** E7 (Umzug von C1 am 23.12.; Ziel-PR spätestens am 22.12.;
   `docs/UMZUG_C1_2026-12-23.md`). **Stand 23.12.: Der 23.12. ist so nicht zu halten.** Der neue
   Server ist nicht bekannt (keine IP, kein Fingerabdruck), `neuer-c1-pruefen.yml` und
@@ -170,7 +170,7 @@ Was daraus folgt:
   nächsten Deploy des Vergleichsdienstes: `/root/.aequitas-matching.env` ohne
   `REQUIRE_ACOUSTIC_LIVENESS` (Nr. 152).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): in der App QA1d, dann Nr. 168 und 169; im Kern
-  Nr. 167, dann Nr. 145 und Nr. 171, daneben Nr. 170 (kein Kern); in biometric Nr. 155 Teil 3
+  Nr. 167, dann Nr. 172, Nr. 145 und Nr. 171, daneben Nr. 170 (kein Kern); in biometric Nr. 155 Teil 3
   (`torch`), dann Nr. 62.
 - **Wartet:** QK4 auf die Messung Nr. 112. Der Ziel-PR von E7 auf IP und Fingerabdruck des
   Host-Schlüssels des neuen Servers (Schritte 2 und 3 im Plan, nur der Betreiber).
@@ -588,6 +588,7 @@ Lücken“.
 | 169 | **Neu 23.12. (App, Prüfung 6482723992 von App #236, schon vorher vorhanden):** Die Seiten, die eine Phrase zeigen (Onboarding, Tresor), sind nicht gegen Bildschirmfotos und die Vorschau in der App-Übersicht geschützt (kein `FLAG_SECURE`, kein `expo-screen-capture`). Schwere **N** (die Person macht das Bild selbst; eine andere App braucht dafür eine Freigabe). Fix: zusammen mit Nr. 168 im selben kleinen nativen Modul, auf Android `FLAG_SECURE`, solange eine Phrase zu sehen ist; auf iOS die Phrase verdecken, wenn die App nicht vorn ist. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 170 | **Neu 23.12. (Hinweis H3 der Prüfung 6483095359 von #842, schon vorher vorhanden):** In `build/` liegen 14 Python-Skripte, die einmal den Quelltext umgeschrieben haben (`apply_audit_fixes.py`, `audit5_fixes.py`, `comprehensive_cleanup.py`, `fix_website.py`, `patch_*.py`, `remaining_fixes.py`), dazu alte Ausgaben (`AequitasV7_sol_*`, `bio_deployed.txt`, `patch_wealth_cap_errors.txt`). Kein Code, kein Workflow und keine Doku nennt sie; ihre Suchtexte gibt es im Quelltext teils nicht mehr. Wer eines startet, ändert den heutigen Code an zufälligen Stellen. Schwere **N**. Fix: jede Datei einzeln prüfen und löschen, was niemand braucht (eigener kleiner PR, kein Kern); `node_guide.py` und `node_guide_pdf.cjs` bleiben. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 171 | **Neu 23.12. (Kern, Hinweis H1 der Prüfung 6483992790 von #843, schon vorher vorhanden):** Beim Start hebt jeder geladene Block die Höhe und damit `bootHeight`, auch einer, dessen Nachspielen ein Absturz abgebrochen hat. Läge ein solcher Block weit über der eigenen Kette, hielte der Knoten die Höhen dazwischen für schon angewandt. `AddPeerBlock` lässt eine abweichende Höhe nur zu, wenn ein Elternteil ein Platzhalter ist, und der Prozess müsste genau während dieses Nachspielens enden; die Prüfung hat das gelesen, nicht nachgestellt. Schwere **N** (sehr selten). Seit #843 enthält das Ladefenster die eigene Kette auch dann. Fix: Höhe und `bootHeight` nur aus nachgespielten Blöcken; vorher prüfen, was `repairUnreplayedBlocks` und der gewöhnliche Absturz einen Block über der Spitze davon brauchen. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 172 | **Neu 23.12. (Kern, Nachprüfung 6484433304 von #843 und beim Beheben gefunden, schon vorher vorhanden):** `ALTER TABLE … ADD COLUMN IF NOT EXISTS` braucht die stärkste Sperre, auch wenn die Spalte schon da ist, und wartet damit auf eine laufende Sicherung (`pg_dump` hält `chain_blocks` mit `ACCESS SHARE`, bis sie fertig ist). Solange das `ALTER` wartet (bis zur Frist von 5 s), wartet auch jede andere Abfrage auf die Tabelle. `ensureGHOSTDAGColumns` versucht es einmal je Prozess (vier Anweisungen), `ensureTxRootColumn` nach einem Fehlschlag bei jedem Aufruf neu, auch in der Abfrage hinter `/api/blocks`. Startet der Knoten während einer Sicherung neu, dauert der Start 45 s (nachgestellt), und bis zur Sicherung zu Ende ist, kommen Blöcke und Abgleich nur stockend voran. Danach geht es von allein. Schwere **N** (nur Neustart und Sicherung zugleich). Fix: wie `replayedSpalteSicherstellen` seit #843 erst nachsehen, nur bei fehlender Spalte anlegen. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 

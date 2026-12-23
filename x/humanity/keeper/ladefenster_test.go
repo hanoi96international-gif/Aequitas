@@ -150,6 +150,29 @@ func TestLadefensterHoehe_OhneSpalteReplayed_RealDB(t *testing.T) {
 	}
 }
 
+// Eine Sicherung (pg_dump) haelt chain_blocks mit ACCESS SHARE, bis sie fertig
+// ist. Der Knoten startet trotzdem: Das Lesen der Hoehe wartet nicht auf sie.
+func TestLadefensterHoehe_WaehrendEinerSicherung_RealDB(t *testing.T) {
+	cs, _ := finalitaetTestAufbau(t, "5000", "", "")
+	const oben = int64(900_005_000)
+	ladefensterBloecke(t, cs, oben)
+	sicherung, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sicherung.Rollback()
+	if _, err := sicherung.Exec(`LOCK TABLE chain_blocks IN ACCESS SHARE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	<-innerhalb(t, "Sicherung laeuft", 0, kontoAnsichtFrist-time.Second, func() {
+		if h, err := cs.ladefensterHoehe(context.Background()); err != nil || h != oben {
+			t.Errorf("Hoehe %d, %v, erwartet %d", h, err, oben)
+		}
+		neu := &ChainState{db: cs.db}
+		neu.ensureReplayedColumn()
+	})
+}
+
 // Ist eine der beiden Hoehen nicht zu lesen, ist das ein Fehler, nie die andere
 // Hoehe allein, und zwar begrenzt.
 func TestLadefensterHoehe_NichtLesbar_RealDB(t *testing.T) {
@@ -164,34 +187,45 @@ func TestLadefensterHoehe_NichtLesbar_RealDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Beide Tabellen sind gesperrt, chain_config nur die ersten drei Sekunden:
-	// Die Frist gilt fuer beide Abfragen zusammen, nicht fuer jede neu.
-	sperren := map[string]*sql.Tx{"chain_config": nil, "chain_blocks": nil}
-	for tabelle := range sperren {
-		tx, err := cs.db.Begin()
-		if err != nil {
+	// Die Frist gilt fuer alle Abfragen zusammen, nicht fuer jede neu. Mit der
+	// Spalte replayed wartet das Lesen der Hoehe, ohne sie schon ihr Anlegen.
+	for _, name := range []string{"Spalte da", "Spalte fehlt"} {
+		if name == "Spalte fehlt" {
+			if _, err := cs.db.Exec(`ALTER TABLE chain_blocks RENAME COLUMN replayed TO replayed_weg`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sperren := map[string]*sql.Tx{"chain_config": nil, "chain_blocks": nil}
+		for tabelle := range sperren {
+			tx, err := cs.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback()
+			if _, err := tx.Exec(`LOCK TABLE ` + tabelle + ` IN ACCESS EXCLUSIVE MODE`); err != nil {
+				t.Fatal(err)
+			}
+			sperren[tabelle] = tx
+		}
+		gesperrt := innerhalb(t, "chain_blocks gesperrt, "+name, kontoAnsichtFrist-time.Second, kontoAnsichtFrist+2*time.Second, func() {
+			if h, err := cs.ladefensterHoehe(context.Background()); err == nil {
+				t.Errorf("chain_blocks gesperrt, %s: Hoehe %d ohne Fehler", name, h)
+			}
+		})
+		time.Sleep(3 * time.Second)
+		if err := sperren["chain_config"].Rollback(); err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback()
-		if _, err := tx.Exec(`LOCK TABLE ` + tabelle + ` IN ACCESS EXCLUSIVE MODE`); err != nil {
+		<-gesperrt
+		if err := sperren["chain_blocks"].Rollback(); err != nil {
 			t.Fatal(err)
 		}
-		sperren[tabelle] = tx
 	}
-	gesperrt := innerhalb(t, "chain_blocks gesperrt", kontoAnsichtFrist-time.Second, kontoAnsichtFrist+2*time.Second, func() {
-		if h, err := cs.ladefensterHoehe(context.Background()); err == nil {
-			t.Errorf("chain_blocks gesperrt: Hoehe %d ohne Fehler", h)
-		}
-	})
-	time.Sleep(3 * time.Second)
-	if err := sperren["chain_config"].Rollback(); err != nil {
+	if _, err := cs.db.Exec(`ALTER TABLE chain_blocks RENAME COLUMN replayed_weg TO replayed`); err != nil {
 		t.Fatal(err)
 	}
-	<-gesperrt
-	if err := sperren["chain_blocks"].Rollback(); err != nil {
-		t.Fatal(err)
-	}
-	// Ohne die Tabelle scheitert schon das Anlegen der Spalte replayed, ohne die
-	// Spalte height erst die Abfrage.
+	// Ohne die Tabelle scheitert schon das Nachsehen nach der Spalte replayed,
+	// ohne die Spalte height erst die Abfrage.
 	for name, s := range map[string][2]string{
 		"Tabelle weg": {`ALTER TABLE chain_blocks RENAME TO chain_blocks_weg`, `ALTER TABLE chain_blocks_weg RENAME TO chain_blocks`},
 		"Spalte weg":  {`ALTER TABLE chain_blocks RENAME COLUMN height TO height_weg`, `ALTER TABLE chain_blocks RENAME COLUMN height_weg TO height`},

@@ -472,10 +472,10 @@ func (cs *ChainState) maxBlockHeightLesen(ctx context.Context) (int64, error) {
 // sie nach einem Resync, zu dem kein Checkpoint-Block zu holen war
 // (SeedTrustedCheckpoint): max_block_height steht dann auf 0, die Bloecke bis
 // zur Hoehe des Snapshots sind noch da. Ohne diese Hoehe laese der naechste
-// Start alle gespeicherten Bloecke in den Speicher. Ein Block, dessen Nachspielen ein Absturz abgebrochen hat, zaehlt
-// nicht: Laege er weit ueber der eigenen Kette, fehlte sie im Fenster. Geladen
-// wird er trotzdem. Wartet zusammen hoechstens kontoAnsichtFrist auf die
-// Datenbank.
+// Start alle gespeicherten Bloecke in den Speicher. Ein Block, dessen
+// Nachspielen ein Absturz abgebrochen hat, zaehlt nicht: Laege er weit ueber
+// der eigenen Kette, fehlte sie im Fenster. Geladen wird er trotzdem. Wartet
+// zusammen hoechstens kontoAnsichtFrist auf die Datenbank.
 func (cs *ChainState) ladefensterHoehe(ctx context.Context) (int64, error) {
 	ctx, abbrechen := context.WithTimeout(ctx, kontoAnsichtFrist)
 	defer abbrechen()
@@ -484,7 +484,7 @@ func (cs *ChainState) ladefensterHoehe(ctx context.Context) (int64, error) {
 		return hoehe, err
 	}
 	// Eine neue Datenbank hat die Spalte noch nicht.
-	if _, err := cs.db.ExecContext(ctx, replayedSpalteAnlegen); err != nil {
+	if err := replayedSpalteSicherstellen(ctx, cs.db); err != nil {
 		return 0, fmt.Errorf("highest block in chain_blocks: %w", err)
 	}
 	var gespeichert int64

@@ -9664,7 +9664,8 @@ func (dag *BlockDAG) pruneBuffer() int64 {
 
 // startupLoadWindow: on startup, load only the most-recent N blocks from
 // chain_blocks into dag.blocks. bootHeight (never below the highest of
-// those blocks, see NewBlockchain) guards against re-replay of older blocks even though they are not in memory.  2000 >> dagPruneBuffer so the live
+// those blocks, see NewBlockchain) guards against re-replay of older blocks
+// even though they are not in memory. 2000 >> dagPruneBuffer so the live
 // pruning loop is the binding constraint, not the startup load.
 const startupLoadWindow = 2000
 

@@ -4003,7 +4003,19 @@ func (cs *ChainState) ensureGHOSTDAGColumns() {
 	})
 }
 
-const replayedSpalteAnlegen = `ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS replayed BOOLEAN NOT NULL DEFAULT true`
+// replayedSpalteSicherstellen legt chain_blocks.replayed an, wenn die Spalte
+// fehlt. Es sieht erst nach: ALTER TABLE braucht auch fuer eine vorhandene
+// Spalte die staerkste Sperre und wartet damit auf jeden, der die Tabelle
+// gerade liest, etwa auf eine Sicherung mit pg_dump.
+func replayedSpalteSicherstellen(ctx context.Context, db *sql.DB) error {
+	var da bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_attribute
+		WHERE attrelid = 'chain_blocks'::regclass AND attname = 'replayed')`).Scan(&da); err != nil || da {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS replayed BOOLEAN NOT NULL DEFAULT true`)
+	return err
+}
 
 // ensureReplayedColumn adds chain_blocks.replayed if it doesn't exist yet.
 //
@@ -4034,7 +4046,7 @@ func (cs *ChainState) ensureReplayedColumn() {
 		return
 	}
 	cs.replayedColumnOnce.Do(func() {
-		cs.db.Exec(replayedSpalteAnlegen)
+		_ = replayedSpalteSicherstellen(context.Background(), cs.db)
 	})
 }
 
