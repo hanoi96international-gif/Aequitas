@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -1011,9 +1010,18 @@ func (cs *ChainState) holeResyncSnapshot(peerURL, expectedSignerHex string) (*re
 // pruefeResyncRueckschritt: die Rueckschritt-Schranke (siehe oben). Zweimal
 // aufgerufen -- nach dem Abruf und unmittelbar vor dem Austausch --, weil die
 // lokale Hoehe waehrend des Abrufs weiterlaeuft.
+//
+// Die lokale Hoehe kommt aus der Datenbank, nicht aus dem BlockDAG: Beim Start
+// laeuft der Resync, bevor ChainState ihn kennt. max_block_height ist derselbe
+// Wert, aus dem NewBlockchain seine Hoehe nimmt. Ohne gespeicherte Hoehe (neuer
+// Knoten) weist die Schranke nichts ab; ist die Hoehe nicht zu lesen, gibt es
+// keinen Resync, auch nicht mit ALLOW_RESYNC_REGRESSION.
 func (cs *ChainState) pruefeResyncRueckschritt(peerURL string, snapHeight int64) error {
-	if localHeight := cs.localChainHeightForResync(); localHeight > 0 &&
-		snapHeight+resyncBackwardsTolerance < localHeight {
+	localHeight, err := cs.maxBlockHeightLesen(context.Background())
+	if err != nil {
+		return fmt.Errorf("refusing resync: own height not readable: %w", err)
+	}
+	if snapHeight+resyncBackwardsTolerance < localHeight {
 		if os.Getenv("ALLOW_RESYNC_REGRESSION") != "true" {
 			return fmt.Errorf("%s", resyncRegressionMessage(peerURL, snapHeight, localHeight))
 		}
@@ -1106,6 +1114,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		backupNullifiers[k] = v
 	}
 	backupRegister := cs.registerSicherungLocked()
+	backupFinalitaet := cs.finalitaetSichern()
 	restoreInMemory := func() {
 		cs.accounts = backupAccounts
 		cs.pool = backupPool
@@ -1113,6 +1122,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		cs.nullifiers = backupNullifiers
 		cs.nullifiersMu.Unlock()
 		cs.registerSicherungZurueckLocked(backupRegister)
+		cs.finalitaetZuruecksetzenAuf(backupFinalitaet)
 	}
 
 	cs.setActiveTx(tx)
@@ -1834,30 +1844,6 @@ func (cs *ChainState) replaceInMemoryFromSnapshotLocked(snap *StateSnapshot) {
 // than any real fetch needs, and still nowhere near the millions that separate a
 // healthy validator from an empty one.
 const resyncBackwardsTolerance = 1000
-
-// localChainHeightForResync reports this node's own chain height from durable
-// state, for the regression guard above.
-//
-// Deliberately read from the DB rather than the BlockDAG: this runs during
-// startup resync, before the DAG is loaded, and ChainState has no handle on it
-// anyway. max_block_height is the same counter NewBlockchain uses to establish
-// bootHeight, so it is exactly "what this node believes it already has".
-// Returns 0 when it cannot be determined, which disables the guard rather than
-// blocking a legitimate first-time bootstrap on a node that has no height yet.
-func (cs *ChainState) localChainHeightForResync() int64 {
-	if cs.db == nil {
-		return 0
-	}
-	raw := cs.getConfigValueDB("max_block_height")
-	if raw == "" {
-		return 0
-	}
-	h, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil || h < 0 {
-		return 0
-	}
-	return h
-}
 
 // resyncRegressionMessage is the refusal an operator actually reads. Split out
 // so its content can be pinned by a test: meeting this at 3am, the numbers and

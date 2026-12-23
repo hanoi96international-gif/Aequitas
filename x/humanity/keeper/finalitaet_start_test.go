@@ -445,3 +445,66 @@ func TestPerformResync_HoeheNichtLesbarStartetNeu_RealDB(t *testing.T) {
 		t.Errorf("Neustart mit Code %d, erwartet 9", *code)
 	}
 }
+
+// Scheitert ein Resync, nachdem er den Checkpoint im Speicher zurueckgesetzt hat,
+// steht danach wieder der alte, wie in der Datenbank. Missbrauch: Ein Block weit
+// darunter wird weiter abgewiesen.
+func TestResync_GescheitertBehaeltCheckpoint_RealDB(t *testing.T) {
+	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	configMerken(t, cs, "last_ubi_at", "snapshot_import_height")
+	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	cs.SetFinalizedCheckpoint("0xneu", 4950, 4850)
+	// Das Speichern laeuft im Hintergrund, finalized_hash zuletzt.
+	for ende := time.Now().Add(20 * time.Second); cs.getConfigValueDB("finalized_hash") != "0xneu"; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatal("der Checkpoint wurde nicht gespeichert")
+		}
+	}
+	s := snapshotMitFremderKonfig()
+	s.Height = 5000
+	url, signer := signierterPeer(t, s)
+	configSchreibenAendern(t, cs, "finalized_hash", `RAISE EXCEPTION 'gesperrt (Test)'`)
+	if err := cs.ResyncFromSnapshotURL(url, signer); err == nil || !strings.Contains(err.Error(), "could not reset finalized checkpoint") {
+		t.Fatalf("Resync: %v, erwartet ein Fehler beim Zuruecksetzen des Checkpoints", err)
+	}
+	if got, want := cs.finalitaetSichern(), (finalitaetStand{true, 4950, 4850, "0xneu"}); got != want {
+		t.Errorf("im Speicher %+v, erwartet %+v", got, want)
+	}
+	if h, s, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 4950 || s != 4850 {
+		t.Errorf("in der Datenbank %d/%d (%v), erwartet 4950/4850", h, s, err)
+	}
+	if !dag.isFinalityViolation(&Block{Hash: "0xb", Height: 1}) {
+		t.Error("nach dem gescheiterten Resync gilt ein alter Block nicht mehr als Verstoss")
+	}
+}
+
+// Ist die eigene Hoehe nicht zu lesen, gibt es keinen Resync: Sonst fiele die
+// Schranke gegen einen aelteren Snapshot weg. Vor dem Abruf und unmittelbar vor
+// dem Austausch.
+func TestResync_EigeneHoeheNichtLesbar_RealDB(t *testing.T) {
+	cs, _ := finalitaetTestAufbau(t, "kaputt", "", "")
+	configMerken(t, cs, "last_ubi_at", "snapshot_import_height")
+	t.Setenv("ALLOW_RESYNC_REGRESSION", "true")
+	s := snapshotMitFremderKonfig()
+	url, signer := signierterPeer(t, s)
+	const text = `refusing resync: own height not readable: config "max_block_height"`
+	if _, err := cs.holeResyncSnapshot(url, signer); err == nil || !strings.Contains(err.Error(), text) {
+		t.Errorf("Abruf: %v", err)
+	}
+	g := &resyncSnapshot{snap: s, peerURL: url, signer: signer}
+	if err := cs.wendeResyncSnapshotAn(g); err == nil || !strings.Contains(err.Error(), text) {
+		t.Errorf("Austausch: %v", err)
+	}
+	if _, da := cs.accounts.Get(s.Accounts[0].Address); da {
+		t.Error("der Snapshot wurde trotzdem angewendet")
+	}
+	// Mit lesbarer Hoehe geht derselbe Weg.
+	if err := cs.setConfigValueDB("max_block_height", "5000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cs.wendeResyncSnapshotAn(g); err != nil {
+		t.Errorf("mit lesbarer Hoehe: %v", err)
+	}
+}

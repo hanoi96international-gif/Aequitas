@@ -567,6 +567,28 @@ func (cs *ChainState) SetFinalizedCheckpoint(hash string, height, blueScore int6
 	})
 }
 
+// finalitaetStand: der Checkpoint im Speicher, wie finalitaetSichern ihn vor dem
+// Resync festhaelt. Scheitert der Resync, stellt finalitaetZuruecksetzenAuf ihn
+// wieder her: Die Datenbank rollt zurueck, und mit der 0 im Speicher wiese der
+// Knoten bis zum naechsten eigenen Checkpoint keinen zu alten Block ab.
+type finalitaetStand struct {
+	geladen           bool
+	height, blueScore int64
+	hash              string
+}
+
+func (cs *ChainState) finalitaetSichern() finalitaetStand {
+	cs.finalizedMu.RLock()
+	defer cs.finalizedMu.RUnlock()
+	return finalitaetStand{cs.finalizedCacheLoaded, cs.finalizedHeightCache, cs.finalizedBlueScoreCache, cs.finalizedHashCache}
+}
+
+func (cs *ChainState) finalitaetZuruecksetzenAuf(s finalitaetStand) {
+	cs.finalizedMu.Lock()
+	defer cs.finalizedMu.Unlock()
+	cs.finalizedCacheLoaded, cs.finalizedHeightCache, cs.finalizedBlueScoreCache, cs.finalizedHashCache = s.geladen, s.height, s.blueScore, s.hash
+}
+
 // ResetFinalizedCheckpoint clears the finalized checkpoint back to its
 // zero state (chain_config value "0" for all three keys, matching how a
 // fresh node reads before any checkpoint has ever been set). Used only by

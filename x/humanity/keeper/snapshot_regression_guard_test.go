@@ -45,8 +45,8 @@ func TestResyncGuard_RefusesASnapshotFarBehindLocalHeight(t *testing.T) {
 // not be blocked by its own protection.
 func TestResyncGuard_DisabledWhenLocalHeightUnknown(t *testing.T) {
 	cs := newTestState() // no DB configured
-	if h := cs.localChainHeightForResync(); h != 0 {
-		t.Fatalf("local height without a database = %d, want 0 (guard disabled)", h)
+	if err := cs.pruefeResyncRueckschritt("http://peer:8080/api/snapshot", 1); err != nil {
+		t.Fatalf("a node without a stored height must accept a snapshot: %v", err)
 	}
 }
 
