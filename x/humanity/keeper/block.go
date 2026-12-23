@@ -1175,7 +1175,8 @@ type BlockDAG struct {
 	// degradedReason is set when a critical storage failure occurs after state
 	// has already been committed to memory (e.g. SaveBlockToDB fails for an
 	// accepted peer block, or — audit P1-01/P1-02 — DeleteBlockFromDB fails
-	// after a replay failure, or SaveGHOSTDAGStateBatch fails after a success).
+	// after a replay failure, or the GHOSTDAG migration at startup cannot
+	// persist a batch).
 	// When non-empty, ProduceBlock returns nil immediately to halt production
 	// until the operator resolves the issue and restarts. Also surfaced via
 	// /api/health so it's visible without a log dive. Oeffentlich, darum ohne

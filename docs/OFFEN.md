@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 16:22 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 16:54 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -155,11 +155,12 @@ Was daraus folgt:
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #842“ und „Prüfung App #236“):
-  - **Kern #842, Nr. 105 Teil 3c** (toter Code), Zweig `claude/busy-gauss-rifp91`. Es fehlen:
-    Prüfung, CI, Merge. Dieses Dokument ist bis zum Merge nur dort aktuell.
+  - **Kern #842, Nr. 105 Teil 3c** (toter Code), Zweig `claude/busy-gauss-rifp91`. Prüfung
+    gepostet (6483095359, Mergen: ja), ihre Hinweise zu Kommentaren sind im PR behoben. Es fehlen:
+    Nachprüfung, CI, Merge. Dieses Dokument ist bis zum Merge nur dort aktuell.
   - **App #236, QA1d Teil 2b, Schritt 3** (eigene Tresor-Phrase auf der Tresor-Seite), derselbe
-    Zweig. Erste Prüfung gepostet (6482723992, ein Befund und acht Hinweise), alles im PR behoben.
-    Es fehlen: Nachprüfung, CI, Merge.
+    Zweig. Drei Prüfungen gepostet (6482723992, 6482994386, 6483215815), alle Befunde und Hinweise
+    im PR behoben. Es fehlen: letzte Nachprüfung, CI, Merge.
 - **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR, in dieser Reihenfolge.
   App nach #236: Teil 3 (kein klassisches Senden in der Wallet der App). Kern nach #842: Nr. 167
   (8 Mutationen), dann Nr. 145 (ganz, in einem PR).
@@ -587,6 +588,7 @@ Lücken“.
 | 167 | **Neu 23.12. (Kern, Hinweis 3 der Prüfung 6476706549 von #839, schon vorher vorhanden):** Findet `SeedTrustedCheckpoint` (`snapshot.go`) nach einem Resync keinen Block für den Checkpoint, steht `max_block_height` auf 0, die Blöcke bis zur Höhe des Snapshots bleiben aber in `chain_blocks`. Startet der Knoten dann neu, hat das Ladefenster in `NewBlockchain` (`startupLoadWindow`) keine Untergrenze, und `LoadBlocksFromDB` liest alle gespeicherten Blöcke in den Speicher. Bei einer langen Kette kann das an der Zeitgrenze oder am Speicher scheitern, bei jedem Start wieder. Die Prüfung hat das Laden aller Blöcke nachgestellt (6477197325), das Scheitern an Zeitgrenze oder Speicher nicht. Schwere **N** (braucht einen Resync ohne Checkpoint-Block und danach einen Neustart). Fix: das Ladefenster nach der höchsten gespeicherten Höhe begrenzen, wenn `max_block_height` darunter liegt, oder das Laden selbst; vorher prüfen, was das Nachspielen von Genesis an aus `chain_blocks` braucht. Missbrauchstest mit einer Kette über dem Fenster. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 168 | **Neu 23.12. (App, Hinweis 7 der Prüfung 6481905498 von App #235, schon vorher vorhanden):** Kopiert die Person ihre Phrase, kann die App die Kopie weder auf Android als vertraulich kennzeichnen (`EXTRA_IS_SENSITIVE`) noch auf iOS auf das Gerät beschränken (`localOnly`) oder mit einem Ablauf versehen: `expo-clipboard` bietet das für SDK 54 nicht an. Vorschauen und Verläufe des Systems und die gemeinsame Zwischenablage von iOS können die Phrase deshalb zeigen oder weitergeben, bis die App sie nach 45 s leert; ein Verlauf behält sie womöglich länger. Seit #235 sagt ein Hinweis nach dem Kopieren, dass andere Apps sie dort lesen können. Schwere **N** (die Person kopiert selbst; das Aufschreiben ist der vorgesehene Weg). Fix: prüfen, ob eine gepflegte Bibliothek oder ein kleines eigenes natives Modul beides kann, sonst das Kopieren der Phrase weglassen; danach auf echten Geräten prüfen. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 169 | **Neu 23.12. (App, Prüfung 6482723992 von App #236, schon vorher vorhanden):** Die Seiten, die eine Phrase zeigen (Onboarding, Tresor), sind nicht gegen Bildschirmfotos und die Vorschau in der App-Übersicht geschützt (kein `FLAG_SECURE`, kein `expo-screen-capture`). Schwere **N** (die Person macht das Bild selbst; eine andere App braucht dafür eine Freigabe). Fix: zusammen mit Nr. 168 im selben kleinen nativen Modul, auf Android `FLAG_SECURE`, solange eine Phrase zu sehen ist; auf iOS die Phrase verdecken, wenn die App nicht vorn ist. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 170 | **Neu 23.12. (Hinweis H3 der Prüfung 6483095359 von #842, schon vorher vorhanden):** In `build/` liegen 14 Python-Skripte, die einmal den Quelltext umgeschrieben haben (`apply_audit_fixes.py`, `audit5_fixes.py`, `comprehensive_cleanup.py`, `fix_website.py`, `patch_*.py`, `remaining_fixes.py`), dazu alte Ausgaben (`AequitasV7_sol_*`, `bio_deployed.txt`, `patch_wealth_cap_errors.txt`). Kein Code, kein Workflow und keine Doku nennt sie; ihre Suchtexte gibt es im Quelltext teils nicht mehr. Wer eines startet, ändert den heutigen Code an zufälligen Stellen. Schwere **N**. Fix: jede Datei einzeln prüfen und löschen, was niemand braucht (eigener kleiner PR, kein Kern); `node_guide.py` und `node_guide_pdf.cjs` bleiben. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 

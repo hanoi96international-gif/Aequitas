@@ -1088,8 +1088,8 @@ func NewChainState(dataFile string) *ChainState {
 		// *Context variants), so nothing in this codebase could ever cancel a
 		// stuck query. A single transient network hiccup against the remote
 		// Postgres (acela.proxy.rlwy.net — a Railway-managed proxy, not
-		// localhost) could hang a query indefinitely, and since DB writes like
-		// SaveGHOSTDAGStateBatch/SaveBlockToDB run WHILE dag.mu is held, that one
+		// localhost) could hang a query indefinitely, and since block and
+		// GHOSTDAG writes then still ran WHILE dag.mu was held, that one
 		// stuck connection silently froze the entire node: ProduceBlock,
 		// AddPeerBlock, and every dag.mu-dependent API endpoint (status,
 		// blocks, health) all queued behind it with zero log output and no
@@ -2292,7 +2292,7 @@ func (cs *ChainState) deleteConfigValueCtx(ctx context.Context, key string) erro
 		return nil
 	}
 	if _, err := cs.dbExecCtx(ctx).Exec(`DELETE FROM chain_config WHERE key = $1`, key); err != nil {
-		fmt.Printf("[DB] Warning: deleteConfigValue(%q) failed: %v\n", key, err)
+		fmt.Printf("[DB] Warning: deleteConfigValueCtx(%q) failed: %v\n", key, err)
 		return fmt.Errorf("could not delete config %q: %w", key, err)
 	}
 	return nil
@@ -3622,8 +3622,7 @@ SELECT address, version FROM upd UNION ALL SELECT address, version FROM ins`
 // (Wörgl's 1932 experiment used 1%/month; the long-running Chiemgauer
 // uses roughly 2%/quarter ≈ 0.66%/month) — 0.5%/month here is a
 // deliberately moderate starting point, slightly gentler than either.
-// Lost AEQ is distributed across the same four tokenomics pools as the
-// swap fee (40% validators / 30% LPs / 20% UBI / 10% treasury), not
+// Lost AEQ goes entirely to the UBI pool (umverteilenAnAlleCtx), not
 // burned — it stays circulating in the system rather than vanishing
 // from total supply. Only AEQ decays this way; tUSD (a simulated test
 // currency, not the real UBI-grant currency) is unaffected.
@@ -3849,7 +3848,7 @@ func effectiveBalance(acc *AccountState) Decimal {
 // Returns an error (audit fresh-pass finding, 2026-06-30 — same class as
 // enforceWealthCapLocked's fix, see its comment) instead of just logging one:
 // it used to deduct the decay from acc.Balance FIRST and only THEN try to
-// credit the pools via distributeSwapFeeCtx, silently discarding the AEQ if
+// credit the pools, silently discarding the AEQ if
 // that credit failed. Every call site already runs inside
 // runAtomicWithOutbox (directly or via its caller), so returning the error
 // here lets it reach that transaction's fn() and trigger a real rollback.
@@ -4875,8 +4874,8 @@ func (cs *ChainState) getAverageBalanceLocked() float64 {
 
 // enforceWealthCapLocked checks acc's balance against the current
 // wealth cap (wealthCapMultiplier * average human balance) and, if it's
-// over, skims the excess into the four tokenomics pools — the same
-// 40/30/20/10 split used for swap fees and demurrage. This is called
+// over, skims the excess into the UBI pool, like demurrage
+// (umverteilenAnAlleCtx). This is called
 // after AEQ arrives in an account (registration, receiving a transfer,
 // a tusd->aeq swap, or removing liquidity), never on amounts already
 // sitting in a balance from before the cap existed or before the
@@ -7333,9 +7332,9 @@ func (cs *ChainState) convertTUsdForEscrowLocked(ctx context.Context, acc *Accou
 }
 
 // distributeSwapFeeCtx splits the fee collected from a swap across the four
-// tokenomics pools from the original design: 40% validators, 30% liquidity
-// providers, 20% UBI, 10% treasury — crediting each of the four real addresses
-// above. feeInAEQ is true when the fee was collected in AEQ (an AEQ->tUSD swap).
+// tokenomics pools: 40% validators, 30% liquidity providers, 30% UBI; the
+// treasury only gets the rounding remainder (swapGebuehrAnteile, since
+// 24.09.2026). feeInAEQ is true when the fee was collected in AEQ (an AEQ->tUSD swap).
 // A fee collected in tUSD (feeInAEQ=false, a tUSD->AEQ buy) is first converted
 // to AEQ via convertTUsdFeeToAEQLocked so the pools only ever hold the AEQ they
 // distribute — without this, tUSD fees pile up in pool addresses that
@@ -7408,8 +7407,8 @@ func (cs *ChainState) verteileAnTopfeCtx(ctx context.Context, fee float64, feeIn
 	//
 	// Integer allocation makes the identity exact by construction: the first
 	// three shares floor, and the treasury takes whatever is left, so the four
-	// always sum to feeMicro and never to feeMicro±1. Treasury absorbs at most
-	// 3 micro-AEQ more than its nominal 10%, deterministically, on every node.
+	// always sum to feeMicro and never to feeMicro±1. Treasury absorbs less than
+	// 3 micro-AEQ on top of its nominal share, deterministically, on every node.
 	//
 	// feeMicro*40 overflows int64 only above ~2.3e11 AEQ in a single fee, which
 	// is seven orders of magnitude beyond the entire supply.
@@ -9527,7 +9526,7 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 	}
 	// FIX (audit3, P0 #2; audit recheck2, P0 #4): restore StateRoot-relevant
 	// chain_config too — see blockRollbackSnapshot.chainConfig's comment.
-	// setConfigValueCtx/deleteConfigValue do their own blocking DB I/O, now run
+	// setConfigValueCtx/deleteConfigValueCtx do their own blocking DB I/O, now run
 	// with cs.mu still held (see this function's doc comment for why that's
 	// now intentional, not the latency bug it would have been before audit
 	// recheck3). A key that didn't exist before this block must be DELETED,
@@ -9665,7 +9664,7 @@ func (cs *ChainState) applyTransferDeltaLockedSammelnd(ctx context.Context, from
 		return fmt.Errorf("from account not found: %s: %w", from, ErrZustandLehntAb)
 	}
 	// FIX: applyDemurrageLossLockedCtx mutates fromAcc.Balance AND credits the
-	// tokenomics pools (via distributeSwapFeeCtx, persisted to DB immediately)
+	// UBI pool (umverteilenAnAlleCtx; at the time persisted to DB immediately)
 	// as a side effect — it used to run BEFORE this sufficiency check, so a
 	// transfer that turned out insufficient AFTER decay still left the pools
 	// permanently credited in the DB while the sender's matching decay was
@@ -9944,8 +9943,8 @@ func (cs *ChainState) applySwapDeltaLockedMitAbgabe(ctx context.Context, wallet 
 				return err
 			}
 		}
-		// Distribute swap fee to the 4 tokenomics pools (40% validators /
-		// 30% LP / 20% UBI / 10% treasury) — mirrors swapLocked() on primary.
+		// Distribute swap fee to the tokenomics pools (swapGebuehrAnteile)
+		// — mirrors swapLocked() on primary.
 		// Without this the fee-pool addresses stay at 0 on secondaries,
 		// causing StateRoot divergence (pool addresses are included in the hash).
 		if err := cs.distributeSwapFeeCtx(ctx, fee, aeqToTusd); err != nil {
@@ -9994,7 +9993,7 @@ func (cs *ChainState) addLiquidityDeltaLocked(ctx context.Context, wallet string
 	}
 	// FIX: same class of bug as ApplyTransferDelta — check against the
 	// post-decay balance before calling applyDemurrageLossLockedCtx (which has
-	// DB-persisted side effects via distributeSwapFeeCtx), so a failing
+	// side effects on the UBI pool via umverteilenAnAlleCtx), so a failing
 	// add-liquidity truly changes nothing instead of leaving a phantom pool
 	// credit committed.
 	if acc.Balance.Float()-demurrageLost < aeqAmount {
@@ -10088,8 +10087,8 @@ func (cs *ChainState) removeLiquidityDeltaLocked(ctx context.Context, wallet str
 	}
 	// FIX: same class of bug as ApplyTransferDelta — these two checks don't
 	// even depend on AEQ demurrage (they're about LP shares, not Balance),
-	// so there was never a reason for applyDemurrageLossLockedCtx's DB-persisted
-	// side effects (pool credits via distributeSwapFeeCtx) to run before them.
+	// so there was never a reason for applyDemurrageLossLockedCtx's
+	// side effects (credit to the UBI pool via umverteilenAnAlleCtx) to run before them.
 	// Moved below the checks so a failing remove-liquidity changes nothing.
 	if cs.pool == nil || cs.pool.TotalLPShares.Float() <= 0 {
 		return fmt.Errorf("liquidity pool is empty")

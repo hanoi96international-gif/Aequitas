@@ -20,8 +20,7 @@ const poolFlushInterval = 2 * time.Second
 // markPoolAccountsDirtyLocked records that the four tokenomics-pool
 // AccountState pointers in cs.accounts have a balance change not yet
 // written to Postgres, and lazily starts the background worker that will
-// eventually persist it. Caller must hold cs.mu (called from
-// distributeSwapFeeCtx, itself always invoked with cs.mu already held).
+// eventually persist it. Caller must hold cs.mu.
 func (cs *ChainState) markPoolAccountsDirtyLocked() {
 	cs.poolFlushDirty.Store(true)
 	cs.ensurePoolFlushWorkerStarted()

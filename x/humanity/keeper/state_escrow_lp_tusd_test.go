@@ -98,7 +98,7 @@ func TestConvertTUsdForEscrowLocked_ConvertsAtAMMRate(t *testing.T) {
 	if cs.pool.ReserveAEQ.Float() >= 10000 {
 		t.Errorf("want ReserveAEQ to decrease, got %v", cs.pool.ReserveAEQ.Float())
 	}
-	// Swap fee (40/30/20/10 split) lands in AEQ here: distributeSwapFeeCtx
+	// Swap fee (swapGebuehrAnteile) lands in AEQ here: distributeSwapFeeCtx
 	// converts a tUSD-denominated fee to AEQ via convertTUsdFeeToAEQLocked
 	// whenever the pool can price it, which this well-liquidified pool can.
 	if vAcc, ok := cs.accounts.Get(validatorsPoolAddr); !ok || vAcc.Balance.Float() <= 0 {
