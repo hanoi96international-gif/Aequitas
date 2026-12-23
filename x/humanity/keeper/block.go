@@ -497,7 +497,7 @@ type BlockDAG struct {
 	// live incident). Populated once during the load loop in NewBlockchain,
 	// consumed and cleared by repairUnreplayedBlocks() once dag.evm is
 	// available (verifyZKProof needs it, and EVM isn't wired up until after
-	// NewBlockchain returns — see NewEVMRPCServer's call site).
+	// NewBlockchain returns — see UnfertigeBloeckeNachholen).
 	unreplayedAtBoot     []*Block
 	pendingTxs           []Transaction
 	txMu                 sync.Mutex
@@ -1828,11 +1828,13 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 	// diagnosed, well outside the RAM-bounded recent-blocks load). See
 	// repairUnreplayedBlocks' own comment for why this can't run yet
 	// (dag.evm isn't set until after NewBlockchain returns).
-	if unrep, err := state.LoadUnreplayedBlocksFromDB(); err != nil {
-		fmt.Printf("[BLOCK] Warning: could not check for unreplayed blocks: %v\n", err)
-	} else if len(unrep) > 0 {
-		dag.unreplayedAtBoot = unrep
+	unrep, err := state.LoadUnreplayedBlocksFromDB()
+	if err != nil {
+		// Ohne die Liste fehlte die Wirkung dieser Bloecke, ohne Meldung.
+		fmt.Printf("[BLOCK] ✗ FATAL: could not read which blocks are not replayed yet: %v — exiting so the process supervisor restarts cleanly\n", err)
+		os.Exit(1)
 	}
+	dag.unreplayedAtBoot = unrep
 
 	// FIX (double-apply): dag.height/dag.blocks/dag.tips used to be purely
 	// in-memory — ReconstructState is a no-op when using Postgres, so they
@@ -2132,10 +2134,16 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) e
 		}
 	}
 
-	// bootHeight = max(max_block_height, snapshot_import_height): controls
-	// replayTransactions (zustandEnthaelt) so we never re-apply state that the
-	// snapshot already encodes.
-	if bootH := max(maxH, importH); bootH > dag.bootHeight {
+	// bootHeight controls replayTransactions (zustandEnthaelt) so we never
+	// re-apply state that the snapshot already encodes. After an ordinary start
+	// NewBlockchain has set it from max_block_height; a block pushed to the API
+	// may have raised max_block_height since, and its siblings are not part of
+	// the state.
+	bootH := importH
+	if resyncHappened {
+		bootH = max(maxH, importH)
+	}
+	if bootH > dag.bootHeight {
 		// FIX (P0, 2026-07-04): this ratchet pushes bootHeight to a bare
 		// persisted NUMBER, not a height any checkpoint-seeding actually
 		// stored a block for — whatever checkpoint-backed guarantee held a
@@ -2247,10 +2255,15 @@ func (dag *BlockDAG) uebernimmEigeneBloeckeDesVorgaengers(proposer string) {
 	// zweiten Instanz unterscheidet, ist die Zeit: seine Bloecke sind aelter
 	// als dieser Prozess. Alles, was nach dem eigenen Start entsteht, hat
 	// dieser Prozess nicht geschrieben.
+	//
+	// NUR NACHGESPIELTE. Ein eigener Block kommt nach einem Resync von einem
+	// Peer zurueck. Endet der Prozess beim Nachspielen, ist er unfertig und keine
+	// Spitze (unfertige_bloecke.go): Ein neuer Block auf dieselben Eltern waere
+	// eine Doppelsignatur. Bis er nachgespielt ist, wartet die Produktion.
 	bis := dag.heightSchnell.Load()
 	boot := dag.bootTime.Unix()
 	rows, err := dag.state.db.Query(
-		`SELECT height FROM chain_blocks WHERE lower(proposer) = lower($1) AND timestamp < $2 AND height > $3 - 100000`,
+		`SELECT height FROM chain_blocks WHERE lower(proposer) = lower($1) AND timestamp < $2 AND height > $3 - 100000 AND replayed`,
 		proposer, boot, bis)
 	if err != nil {
 		// Ohne die Uebernahme greift die Pruefung wie bisher -- lieber einmal
@@ -7421,9 +7434,16 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 	// swaps included, not just distribution TXs. The durable column is the
 	// backstop for exactly the window the cache cannot cover. Checked only on
 	// a cache MISS, so this adds no cost to the common hit path.
-	if cs := dag.state; cs != nil && cs.IsBlockReplayedInDB(block.Hash) {
-		dag.nachgespieltMerken(block.Hash) // repopulate so the next delivery hits the fast path
-		return true
+	if cs := dag.state; cs != nil {
+		schon, err := cs.IsBlockReplayedInDB(block.Hash)
+		if err != nil {
+			fmt.Printf("[REPLAY] ✗ Nicht lesbar, ob Block #%d schon nachgespielt ist, nicht angewandt (spaeter erneut): %v\n", block.Height, err)
+			return false
+		}
+		if schon {
+			dag.nachgespieltMerken(block.Hash) // repopulate so the next delivery hits the fast path
+			return true
+		}
 	}
 	// Backoff guard (see replayFailures' own comment): force=true is ONLY
 	// repairUnreplayedBlocks, a deliberate, operator-relevant, once-per-restart
@@ -10850,16 +10870,19 @@ func (dag *BlockDAG) collectUnreplayedAncestors(target *Block) []*Block {
 		defer dag.replayedMu.Unlock()
 		dfs(target)
 	}()
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Height != result[j].Height {
-			return result[i].Height < result[j].Height
-		}
-		if result[i].BlueScore != result[j].BlueScore {
-			return result[i].BlueScore > result[j].BlueScore // heavier chain first
-		}
-		return result[i].Hash < result[j].Hash
-	})
+	sort.Slice(result, func(i, j int) bool { return nachspielReihenfolge(result[i], result[j]) })
 	return result
+}
+
+// nachspielReihenfolge: a vor b, wie collectUnreplayedAncestors oben sagt.
+func nachspielReihenfolge(a, b *Block) bool {
+	if a.Height != b.Height {
+		return a.Height < b.Height
+	}
+	if a.BlueScore != b.BlueScore {
+		return a.BlueScore > b.BlueScore // heavier chain first
+	}
+	return a.Hash < b.Hash
 }
 
 // replayInCanonicalOrder replays all unreplayed ancestors of block in canonical
@@ -10879,6 +10902,9 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 		starteSignaturVorpruefung(anc)
 	}
 	for _, anc := range ancestors {
+		if anc.NichtNachgespielt {
+			anc.kopfGespeichert = true // aus chain_blocks geladen, wie in der Reparatur
+		}
 		if !dag.replayTransactions(anc, false) {
 			return false
 		}
@@ -10898,8 +10924,10 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 // chain_accounts with no error anywhere).
 //
 // Must be called after dag.evm is set (verifyZKProof needs it for
-// register_human TXs) — NewEVMRPCServer calls this right after wiring up
-// the EVM engine, since dag.evm is nil for the whole of NewBlockchain.
+// register_human TXs) and after the boot-time import or resync —
+// UnfertigeBloeckeNachholen. Each block passes the resync gate (resync_tor.go):
+// a resync on the running node replaces the state either before or after it,
+// never while the block waits for cs.mu.
 // Safe to call with an empty list (the overwhelmingly common case): this is
 // a no-op then. Processes in ascending height order so any genuine
 // dependency between them (e.g. a balance a later TX in the gap spends)
@@ -10925,7 +10953,7 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 	if len(gap) == 0 {
 		return
 	}
-	sort.Slice(gap, func(i, j int) bool { return gap[i].Height < gap[j].Height })
+	sort.Slice(gap, func(i, j int) bool { return nachspielReihenfolge(gap[i], gap[j]) })
 	fmt.Printf("[REPAIR] Found %d block(s) saved but never confirmed replayed (likely a past crash mid-replay) — repairing in the background\n", len(gap))
 	started := time.Now()
 	repaired, failed := 0, 0
@@ -10945,21 +10973,22 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 	// AddPeerBlock.
 	offen := make(map[string]bool) // in diesem Durchgang gescheitert
 	for _, b := range gap {
-		// Wie replayInCanonicalOrder: kein Block ohne seinen Elternblock.
-		if slices.ContainsFunc(b.ParentHashes, func(ph string) bool { return offen[ph] }) {
-			offen[b.Hash] = true
-			failed++
-			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) waits for a parent that failed to replay — will retry again on next restart\n", b.Height, b.Hash[:min(16, len(b.Hash))])
-			continue
-		}
 		ok := func() bool {
+			torOffen, torVerlassen := dag.resyncTorAbwarten(reparaturTorFrist)
+			if !torOffen {
+				return false
+			}
+			defer torVerlassen()
 			nachspiel := &nachspielSperre{dag: dag, wo: fmt.Sprintf("Reparatur Block #%d", b.Height)}
 			dag.replayMu.Lock()
 			defer nachspiel.beiPanikNachspiel()
 			// Der Block kommt aus chain_blocks: Fehlt sein Kopf beim
 			// Markieren, rollt das Nachspielen zurueck (OFFEN Nr. 141).
 			b.kopfGespeichert = true
-			ok := dag.replayTransactions(b, true)
+			// Wie replayInCanonicalOrder: kein Block ohne seinen Elternblock, auch
+			// wenn dessen Zeile nicht zu lesen war und er darum in gap fehlt.
+			ok := !slices.ContainsFunc(b.ParentHashes, func(ph string) bool { return offen[ph] }) &&
+				!dag.elternteilUnfertig(b) && dag.replayTransactions(b, true)
 			if ok {
 				dag.unfertigenEinhaengen(b)
 			}
@@ -10971,7 +11000,7 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 		} else {
 			offen[b.Hash] = true
 			failed++
-			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) still failed to replay — will retry again on next restart\n", b.Height, b.Hash[:min(16, len(b.Hash))])
+			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) still failed to replay or waits for its parent — will retry again on next restart\n", b.Height, b.Hash[:min(16, len(b.Hash))])
 		}
 	}
 	fmt.Printf("[REPAIR] Done: %d block(s) repaired, %d failed, in %s\n", repaired, failed, time.Since(started).Round(time.Second))

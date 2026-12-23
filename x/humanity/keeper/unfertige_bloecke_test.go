@@ -3,6 +3,7 @@ package keeper
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -244,4 +245,320 @@ func TestUnfertig_BelegtBootHeightNicht_RealDB(t *testing.T) {
 			t.Errorf("nachgespielt %v: bootHeight belegt %v", fertig, u.dag.bootHeightCheckpointBacked)
 		}
 	}
+}
+
+// MISSBRAUCH, Doppelsignatur: Ein eigener Block kam von einem Peer zurueck, und
+// der Prozess endete beim Nachspielen. Der Knoten signiert keinen zweiten auf
+// dieselben Eltern; nach der Reparatur baut er darueber weiter. Dasselbe gilt,
+// solange chain_blocks nicht zu lesen ist.
+func TestUnfertig_KeinZweiterEigenerBlock_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 715)
+	selbst := "0x00000000000000000000000000000000000000b9"
+	u.dag.selfProposer, u.dag.nodeID = selbst, selbst
+	u.dag.bootTime = time.Now()
+	loeschen := func() { u.cs.db.Exec(`DELETE FROM chain_blocks WHERE lower(proposer) = $1`, selbst) }
+	loeschen()
+	t.Cleanup(loeschen)
+	offen := u.block("offen", "basis", 11, 10, true)
+	if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET proposer = $2, timestamp = $3 WHERE hash = $1`, offen.Hash, selbst, time.Now().Unix()-60); err != nil {
+		t.Fatal(err)
+	}
+	keinBlock := func(wo string) {
+		t.Helper()
+		produktionLetzterGrnd.Store("")
+		if b := u.dag.ProduceBlock(); b != nil {
+			t.Fatalf("%s: eigener Block #%d auf %v", wo, b.Height, b.ParentHashes)
+		}
+		if grund, _ := produktionLetzterGrnd.Load().(string); grund != "zweite_instanz_gleiche_hoehe" {
+			t.Fatalf("%s: Grund %q", wo, grund)
+		}
+	}
+	keinBlock("vor der Reparatur")
+	u.dag.repairUnreplayedBlocks()
+	u.pruefen("nach der Reparatur", 10, 11, "offen")
+	func() {
+		if _, err := u.cs.db.Exec(`ALTER TABLE chain_blocks RENAME TO chain_blocks_weg`); err != nil {
+			t.Fatal(err)
+		}
+		defer u.cs.db.Exec(`ALTER TABLE chain_blocks_weg RENAME TO chain_blocks`)
+		keinBlock("chain_blocks nicht lesbar")
+	}()
+	produktionLetzterGrnd.Store("")
+	b := u.dag.ProduceBlock()
+	if b == nil || b.Height != 12 || !slices.Equal(b.ParentHashes, []string{offen.Hash}) {
+		t.Fatalf("nach der Reparatur kein Block darueber: %+v (%v)", b, produktionLetzterGrnd.Load())
+	}
+}
+
+// MISSBRAUCH, doppelte Anwendung: Waehrend der Reparatur ersetzt ein Resync den
+// Zustand, und der neue enthaelt den Block schon. Die Reparatur wartet am Tor und
+// wendet ihn danach nicht an; geht das Tor nicht auf, bleibt er liegen.
+func TestUnfertig_ResyncWaehrendDerReparatur_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 717)
+	alt := reparaturTorFrist
+	t.Cleanup(func() { reparaturTorFrist = alt })
+	offen := u.block("offen", "basis", 11, 10, true)
+	nochmal := slices.Clone(u.dag.unreplayedAtBoot)
+
+	oeffnen := u.dag.resyncTorSchliessen()
+	reparaturTorFrist = 50 * time.Millisecond
+	u.dag.repairUnreplayedBlocks()
+	u.pruefen("Tor bleibt zu", 0, 10, "basis")
+	u.zeile(offen, false)
+
+	reparaturTorFrist = time.Minute
+	u.dag.unreplayedAtBoot = nochmal
+	fertig := make(chan struct{})
+	go func() {
+		defer close(fertig)
+		u.dag.repairUnreplayedBlocks()
+	}()
+	select {
+	case <-fertig:
+		t.Error("die Reparatur wartet nicht auf das Tor")
+	case <-time.After(300 * time.Millisecond):
+	}
+	u.konfig("snapshot_import_height", "11")
+	oeffnen()
+	<-fertig
+	u.pruefen("nach dem Resync", 0, 11, "offen")
+	u.zeile(offen, true)
+	if n := u.dag.resyncTorDrin.Load(); n != 0 {
+		t.Errorf("%d Durchgaenge gelten noch als hinter dem Tor", n)
+	}
+}
+
+// MISSBRAUCH, Mischung alter und neuer Zustand: Solange die Reparatur einen Block
+// anwendet, tauscht kein Resync den Zustand.
+func TestUnfertig_ReparaturHaeltDasTor_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 731)
+	u.block("offen", "basis", 11, 10, true)
+	u.cs.mu.Lock()
+	fertig := make(chan struct{})
+	go func() {
+		defer close(fertig)
+		u.dag.repairUnreplayedBlocks()
+	}()
+	for ende := time.Now().Add(20 * time.Second); u.dag.resyncTorDrin.Load() == 0 && time.Now().Before(ende); {
+		time.Sleep(time.Millisecond)
+	}
+	oeffnen := u.dag.resyncTorSchliessen()
+	err := u.dag.warteBisResyncTorLeer(100 * time.Millisecond)
+	u.cs.mu.Unlock()
+	if err == nil {
+		t.Error("das Tor gilt als leer, waehrend die Reparatur einen Block anwendet")
+	}
+	if err := u.dag.warteBisResyncTorLeer(20 * time.Second); err != nil {
+		t.Error(err)
+	}
+	oeffnen()
+	<-fertig
+	u.pruefen("danach", 10, 11, "offen")
+}
+
+// NewEVMRPCServer startet die Reparatur nicht (sie kaeme vor Import und Resync);
+// UnfertigeBloeckeNachholen startet sie, und nur mit EVM.
+func TestUnfertig_StartErstNachDemImport_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 733)
+	offen := u.block("offen", "basis", 11, 10, true)
+	liegen := func() int {
+		u.dag.mu.RLock()
+		defer u.dag.mu.RUnlock()
+		return len(u.dag.unreplayedAtBoot)
+	}
+	u.dag.evm = nil
+	u.dag.UnfertigeBloeckeNachholen()
+	NewEVMRPCServer(u.dag, u.cs)
+	if u.dag.evm == nil {
+		t.Fatal("Testaufbau: keine EVM")
+	}
+	time.Sleep(200 * time.Millisecond)
+	if liegen() != 1 {
+		t.Error("die Reparatur laeuft schon")
+	}
+	u.dag.UnfertigeBloeckeNachholen()
+	for ende := time.Now().Add(20 * time.Second); !u.dag.nachgespieltImSpeicher(offen.Hash); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatal("die Reparatur startet nicht")
+		}
+	}
+	u.dag.replayMu.Lock() // das Einhaengen abwarten
+	u.dag.replayMu.Unlock()
+	u.pruefen("danach", 10, 11, "offen")
+}
+
+// Ein unfertiger Block weit unter der Spitze behaelt seinen Rumpf, bis er
+// nachgespielt ist: Sonst liefe er leer durch, und seine Ueberweisung fehlte.
+func TestUnfertig_WirdNichtAusgeduennt_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 719)
+	offen := u.block("offen", "basis", 11, 10, true)
+	offen.TxRoot = "wurzel"
+	u.dag.setHeight(11 + ausduennAbHoehen + 1)
+	u.konfig("max_block_height", fmt.Sprint(u.dag.height))
+	u.dag.ausduennenEinmal()
+	if offen.ausgeduennt || len(offen.Transactions) != 1 {
+		t.Fatal("der unfertige Block hat keinen Rumpf mehr")
+	}
+	if !u.dag.replayInCanonicalOrder(u.block("kind", "offen", 12, 5, false)) {
+		t.Fatal("Kind nicht nachgespielt")
+	}
+	u.pruefen("Kind", 15, u.dag.height, "offen")
+	u.dag.ausduennenEinmal()
+	if !offen.ausgeduennt {
+		t.Error("nachgespielt, aber nicht ausgeduennt")
+	}
+}
+
+// Nach einem gewoehnlichen Start hebt ein Block, der vor
+// RefreshBootHeightAfterSnapshotImport dazukommt, bootHeight nicht: Sein
+// Geschwister steht nicht im Zustand und wird angewandt.
+func TestUnfertig_NeuerBlockHebtBootHeightNicht_RealDB(t *testing.T) {
+	for _, reparaturZuerst := range []bool{false, true} {
+		u := unfertigAufbau(t, 721)
+		u.block("offen", "basis", 11, 10, true)
+		if reparaturZuerst {
+			u.dag.repairUnreplayedBlocks()
+		}
+		if err := u.dag.RefreshBootHeightAfterSnapshotImport(false); err != nil {
+			t.Fatal(err)
+		}
+		if !reparaturZuerst {
+			u.dag.repairUnreplayedBlocks()
+		}
+		if u.dag.bootHeight != 10 {
+			t.Errorf("Reparatur zuerst %v: bootHeight %d", reparaturZuerst, u.dag.bootHeight)
+		}
+		if !u.dag.replayInCanonicalOrder(u.block("geschwister", "basis", 11, 5, false)) {
+			t.Fatal("Geschwister nicht angenommen")
+		}
+		u.pruefen(fmt.Sprintf("Reparatur zuerst %v", reparaturZuerst), 15, 11, "offen")
+	}
+}
+
+// Die Zeile eines unfertigen Elternblocks ist nicht zu lesen, er fehlt also in
+// der Reparatur. Sein Kind wartet, ausser der Snapshot enthaelt den Elternblock.
+func TestUnfertig_ElternblockUnlesbar_RealDB(t *testing.T) {
+	for _, imSnapshot := range []bool{false, true} {
+		u := unfertigAufbau(t, 723)
+		eltern := u.block("eltern", "basis", 11, 10, true)
+		kind := u.block("kind", "eltern", 12, 5, true)
+		delete(u.dag.blocks, eltern.Hash)
+		if imSnapshot {
+			u.konfig("snapshot_import_height", "11")
+		}
+		if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET parent_hashes = 'kaputt' WHERE hash = $1`, eltern.Hash); err != nil {
+			t.Fatal(err)
+		}
+		geladen, err := u.cs.LoadUnreplayedBlocksFromDB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.dag.unreplayedAtBoot = slices.DeleteFunc(geladen, func(b *Block) bool { return !strings.HasSuffix(b.Hash, u.marke) })
+		if len(u.dag.unreplayedAtBoot) != 1 {
+			t.Fatalf("%d Bloecke geladen, erwartet nur das Kind", len(u.dag.unreplayedAtBoot))
+		}
+		u.dag.repairUnreplayedBlocks()
+		if imSnapshot {
+			u.pruefen("im Snapshot", 5, 12, "basis", "kind")
+		} else {
+			u.pruefen("Elternblock fehlt", 0, 10, "basis")
+		}
+		u.zeile(kind, imSnapshot)
+	}
+}
+
+// Bricht das Lesen der unfertigen Bloecke ab, ist das ein Fehler und keine
+// kuerzere Liste.
+func TestLoadUnreplayedBlocks_AbbruchIstFehler_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 725)
+	u.block("eins", "basis", 11, 10, true)
+	u.block("zwei", "eins", 12, 5, true)
+	for _, q := range []string{`ALTER TABLE chain_blocks RENAME TO chain_blocks_echt`,
+		`CREATE VIEW chain_blocks AS SELECT * FROM chain_blocks_echt WHERE height = 11
+			UNION ALL SELECT * FROM chain_blocks_echt WHERE height = 12 AND 1 / (height - 12) > 0`} {
+		if _, err := u.cs.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() {
+		for _, q := range []string{`DROP VIEW chain_blocks`, `ALTER TABLE chain_blocks_echt RENAME TO chain_blocks`} {
+			if _, err := u.cs.db.Exec(q); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	if bloecke, err := u.cs.LoadUnreplayedBlocksFromDB(); err == nil || !strings.Contains(err.Error(), "rows broke off") {
+		t.Errorf("%d Bloecke, Fehler %v", len(bloecke), err)
+	}
+}
+
+// Ist nicht zu lesen, ob ein Block schon nachgespielt ist, wird er nicht
+// angewandt. Bei vollem Pool endet jede Abfrage der Hoehe nach ihrer Frist.
+func TestUnfertig_NichtLesbarHeisstNichtAnwenden_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 727)
+	b := u.block("neu", "basis", 11, 10, false)
+	func() {
+		if _, err := u.cs.db.Exec(`ALTER TABLE chain_blocks RENAME COLUMN replayed TO replayed_weg`); err != nil {
+			t.Fatal(err)
+		}
+		defer u.cs.db.Exec(`ALTER TABLE chain_blocks RENAME COLUMN replayed_weg TO replayed`)
+		if _, err := u.cs.IsBlockReplayedInDB(b.Hash); err == nil {
+			t.Error("kein Fehler")
+		}
+		if u.dag.replayTransactions(b, true) || u.dag.nachgespieltImSpeicher(b.Hash) {
+			t.Error("angewandt, obwohl unbekannt ist, ob er schon angewandt ist")
+		}
+		if !u.dag.elternteilUnfertig(b) {
+			t.Error("Elternblock nicht lesbar, gilt aber als fertig")
+		}
+	}()
+	u.pruefen("nicht lesbar", 0, 10, "basis")
+	freigeben := vollerPool(t, u.cs)
+	<-innerhalb(t, "zustandEnthaelt", kontoAnsichtFrist-time.Second, kontoAnsichtFrist+3*time.Second, func() {
+		if _, err := u.dag.zustandEnthaelt(b, false); err == nil {
+			t.Error("voller Pool: kein Fehler")
+		}
+	})
+	freigeben()
+}
+
+// Ein unfertiger Vorfahr, dessen Zeile inzwischen fehlt, wird wie in der
+// Reparatur nicht angewandt (OFFEN Nr. 141). Geschwister laufen auf beiden Wegen
+// in derselben Reihenfolge.
+func TestUnfertig_VorfahrOhneZeileUndReihenfolge_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 729)
+	offen := u.block("offen", "basis", 11, 10, true)
+	if err := u.cs.DeleteBlockFromDB(offen.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if u.dag.replayInCanonicalOrder(u.block("kind", "offen", 12, 5, false)) {
+		t.Error("Kind angenommen, obwohl der Kopf seines Elternblocks fehlt")
+	}
+	u.pruefen("ohne Zeile", 0, 10, "basis")
+
+	bloecke := []*Block{{Hash: "d", Height: 3}, {Hash: "b", Height: 2, BlueScore: 1}, {Hash: "a", Height: 2, BlueScore: 1}, {Hash: "c", Height: 2, BlueScore: 5}}
+	slices.SortFunc(bloecke, func(a, b *Block) int {
+		if nachspielReihenfolge(a, b) {
+			return -1
+		}
+		return 1
+	})
+	reihe := ""
+	for _, b := range bloecke {
+		reihe += b.Hash
+	}
+	if reihe != "cabd" {
+		t.Errorf("Reihenfolge %s, erwartet cabd", reihe)
+	}
+}
+
+// Zwei unfertige Geschwister, die der Sender nicht beide decken kann: Die
+// Reparatur nimmt wie replayInCanonicalOrder das schwerere zuerst.
+func TestUnfertig_ReparaturInKanonischerReihenfolge_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 735)
+	u.block("leicht", "basis", 11, 80, true)
+	u.block("schwer", "basis", 11, 70, true)
+	u.dag.unreplayedAtBoot[1].BlueScore = 5
+	u.dag.repairUnreplayedBlocks()
+	u.pruefen("nach der Reparatur", 70, 11, "leicht", "schwer")
 }

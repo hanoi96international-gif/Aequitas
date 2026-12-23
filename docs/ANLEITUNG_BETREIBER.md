@@ -728,8 +728,7 @@ Google prüft die Datenschutzseite.
 Den ersten Lauf (#834) hast du am 23.12. freigegeben, er ist auf C1.
 
 1. [Lauf 51432570846](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51432570846)
-   öffnen und freigeben (siehe „So gibst du einen Lauf frei“). Er prüft zuerst rund 30 Minuten; vorher
-   gibt es nichts freizugeben.
+   öffnen und freigeben (siehe „So gibst du einen Lauf frei“). Er wartet seit dem 23.12., 22:25 UTC.
 2. Warten, bis er grün ist (wenige Minuten). Der Knoten startet dabei kurz neu.
 3. Dahinter wartet der Lauf der nächsten Kern-Änderung
    ([51449402930](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51449402930) oder ein neuerer,

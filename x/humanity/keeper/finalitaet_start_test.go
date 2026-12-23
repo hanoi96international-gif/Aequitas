@@ -355,6 +355,15 @@ func TestRefreshBootHeight_NichtLesbar_RealDB(t *testing.T) {
 	if dag.bootHeight != 7000 || dag.height != 5000 {
 		t.Errorf("bootHeight %d, Hoehe %d; erwartet 7000 und 5000", dag.bootHeight, dag.height)
 	}
+	// Nach einem Resync zaehlt auch eine hoehere max_block_height, zu der kein
+	// Block in chain_blocks steht.
+	setze("max_block_height", "900000009")
+	if err := dag.RefreshBootHeightAfterSnapshotImport(true); err != nil {
+		t.Fatal(err)
+	}
+	if dag.bootHeight != 900000009 {
+		t.Errorf("nach einem Resync: bootHeight %d, erwartet 900000009", dag.bootHeight)
+	}
 }
 
 // snapshotMitFremderKonfig enthaelt auch Schluessel, die nur dem empfangenden

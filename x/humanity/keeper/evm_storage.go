@@ -4164,13 +4164,19 @@ func (cs *ChainState) kopfAlsNachgespieltMarkieren(ctx context.Context, hash str
 // account writes replay already performs per block. Called only on an
 // in-memory cache MISS, never on the (overwhelmingly common) hit path, so it
 // adds no cost to blocks the fast path already recognizes.
-func (cs *ChainState) IsBlockReplayedInDB(hash string) bool {
+//
+// An unreadable row is an error, not "not replayed": the caller must not apply
+// the block then.
+func (cs *ChainState) IsBlockReplayedInDB(hash string) (bool, error) {
 	if cs.db == nil {
-		return false
+		return false, nil
 	}
 	var replayed bool
 	err := cs.db.QueryRow(`SELECT replayed FROM chain_blocks WHERE hash = $1`, hash).Scan(&replayed)
-	return err == nil && replayed
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return replayed, err
 }
 
 // SaveBlockToDB persists a block header, with replayed marking whether its
@@ -4665,6 +4671,9 @@ func (cs *ChainState) LoadUnreplayedBlocksFromDB() ([]*Block, error) {
 		b.Replayed = false
 		blocks = append(blocks, &b)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("LoadUnreplayedBlocksFromDB: rows broke off: %w", err)
+	}
 	return blocks, nil
 }
 
@@ -4772,15 +4781,19 @@ func (cs *ChainState) loadBlockFromDBByHeight(height int64, nurNachgespielt bool
 // lookups, the wrong one here), this checks specifically for THIS
 // validator's own row, since two different validators legitimately sharing
 // a height is normal GHOSTDAG operation, not the case this guards against.
+// Unreadable counts as yes: without an answer this node signs no second block.
 func (cs *ChainState) HasBlockFromProposerAtHeight(proposer string, height int64) bool {
 	if cs.db == nil {
 		return false
 	}
 	var exists bool
-	cs.db.QueryRow(
+	if err := cs.db.QueryRow(
 		`SELECT EXISTS(SELECT 1 FROM chain_blocks WHERE height = $1 AND lower(proposer) = lower($2))`,
 		height, proposer,
-	).Scan(&exists)
+	).Scan(&exists); err != nil {
+		fmt.Printf("[BLOCK] ⚠ cannot read whether this validator already has a block at height %d: %v\n", height, err)
+		return true
+	}
 	return exists
 }
 

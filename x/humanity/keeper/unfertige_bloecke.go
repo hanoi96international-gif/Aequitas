@@ -3,14 +3,32 @@ package keeper
 import (
 	"context"
 	"fmt"
+
+	"github.com/lib/pq"
 )
 
 // Unfertige Bloecke (OFFEN Nr. 171 und 173): Ihr Kopf steht mit
-// replayed = false in chain_blocks, das Nachspielen hat ein Absturz
-// abgebrochen. Der Start laedt sie in dag.blocks, damit ihre Kinder sie finden.
-// Fuer Hoehe, bootHeight und Spitzen zaehlen sie erst, wenn ihr Zustand
-// festgeschrieben ist: ueber repairUnreplayedBlocks oder als Vorfahr eines
-// neuen Blocks (replayInCanonicalOrder).
+// replayed = false in chain_blocks. Meist hat ein Absturz das Nachspielen
+// abgebrochen; auch ein Geschwister, das unter bootHeight ankam und darum
+// uebersprungen wurde, bleibt so stehen (OFFEN Nr. 174). Der Start laedt sie in
+// dag.blocks, damit ihre Kinder sie finden. Fuer Hoehe, bootHeight und Spitzen
+// zaehlen sie erst, wenn ihr Zustand festgeschrieben ist: ueber
+// repairUnreplayedBlocks oder als Vorfahr eines neuen Blocks
+// (replayInCanonicalOrder). Scheitert einer bei jedem Versuch, bleiben er und
+// seine Nachfahren liegen, und der Knoten bleibt vor ihm stehen, statt ohne
+// seine Wirkung weiterzurechnen.
+
+// UnfertigeBloeckeNachholen startet repairUnreplayedBlocks im Hintergrund:
+// Einzelne Bloecke koennen Minuten dauern, und der Knoten soll solange
+// erreichbar sein (am 25.07.2026 antwortete er 35 Minuten lang mit 502). main
+// ruft es einmal, nach NewAPIServer (setzt dag.evm) und nach Import, Resync und
+// RefreshBootHeightAfterSnapshotImport: Vorher traefe die Reparatur einen
+// Zustand und eine Hoehe, die gleich ersetzt werden.
+func (dag *BlockDAG) UnfertigeBloeckeNachholen() {
+	if dag.evm != nil {
+		SafeGoroutine("repairUnreplayedBlocks", dag.repairUnreplayedBlocks)
+	}
+}
 
 // zustandEnthaelt sagt, ob der geladene Zustand die Wirkung von block schon
 // enthaelt, so dass er nicht nachgespielt wird:
@@ -59,4 +77,26 @@ func (dag *BlockDAG) unfertigenEinhaengen(block *Block) {
 		}
 	}
 	einhaengen.entsperren()
+}
+
+// elternteilUnfertig: Steht ein Elternblock noch unfertig in chain_blocks? Bis
+// zur Hoehe des Snapshots zaehlt er nicht, der Zustand enthaelt ihn. Nicht lesbar
+// heisst ja: Dann wartet der Block auf den naechsten Start.
+func (dag *BlockDAG) elternteilUnfertig(block *Block) bool {
+	if len(block.ParentHashes) == 0 || dag.state.db == nil {
+		return false
+	}
+	ctx, abbrechen := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbrechen()
+	snapshot, err := dag.state.configZahlDB(ctx, "snapshot_import_height")
+	unfertig := true
+	if err == nil {
+		err = dag.state.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM chain_blocks WHERE hash = ANY($1) AND NOT replayed AND height > $2)`,
+			pq.Array(block.ParentHashes), snapshot).Scan(&unfertig)
+	}
+	if err != nil {
+		fmt.Printf("[REPAIR] Elternbloecke von Block #%d nicht lesbar: %v\n", block.Height, err)
+		return true
+	}
+	return unfertig
 }
