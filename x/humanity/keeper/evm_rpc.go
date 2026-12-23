@@ -60,6 +60,9 @@ type rpcRateLimitEntry struct {
 
 const rpcRateLimitWindow = 10 * time.Second
 
+// rpcUhr: die Uhr der Ratenbegrenzung. Nur Tests stellen sie um.
+var rpcUhr = time.Now
+
 // rpcRateLimitMax is the per-IP request ceiling within rpcRateLimitWindow.
 // 200 (i.e. 20 requests/s) is generous headroom for a busy dashboard polling
 // several endpoints, while still bounding worst-case newStateDB() reload spam
@@ -132,15 +135,15 @@ func rpcRateLimitMaxFromEnv() int {
 // rpcRateLimited reports whether ip has exceeded rpcRateLimitMax requests
 // within the current rpcRateLimitWindow, incrementing its counter either way.
 func rpcRateLimited(ip string) bool {
-	v, ok := rpcRateLimit.LoadOrStore(ip, &rpcRateLimitEntry{windowStart: time.Now()})
+	v, ok := rpcRateLimit.LoadOrStore(ip, &rpcRateLimitEntry{windowStart: rpcUhr()})
 	if !ok {
 		return true // voll, auch je Netz: ein neuer Absender wird begrenzt (begrenzte_karte.go)
 	}
 	entry := v.(*rpcRateLimitEntry)
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	if time.Since(entry.windowStart) > rpcRateLimitWindow {
-		entry.windowStart = time.Now()
+	if jetzt := rpcUhr(); jetzt.Sub(entry.windowStart) > rpcRateLimitWindow {
+		entry.windowStart = jetzt
 		entry.count = 0
 	}
 	entry.count++
@@ -157,7 +160,7 @@ func rpcRateLimitErreicht(ip string) bool {
 	entry := v.(*rpcRateLimitEntry)
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	return time.Since(entry.windowStart) <= rpcRateLimitWindow && entry.count >= rpcRateLimitMax
+	return rpcUhr().Sub(entry.windowStart) <= rpcRateLimitWindow && entry.count >= rpcRateLimitMax
 }
 
 // rpcRateLimitAufraeumen: Eintraege, deren Fenster seit zwei Fenstern vorbei
@@ -525,10 +528,15 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 	// stellt die Validatoren frei (sie leiten fuer viele Menschen weiter),
 	// und ohne diese Pruefung waere jeder Folger ein Umweg um jede Grenze.
 	// Ist sie schon erreicht oder das Buendel zu gross, geht es unten weiter:
-	// Dort lehnt dieser Knoten ab, ohne eine Signatur wiederherzustellen.
-	posten := 0
-	if s.state != nil && rpcSchreibt(body) && s.state.weiterleitungDenkbar(r) && (frei || !rpcRateLimitErreicht(ip)) {
-		posten = rpcPostenZahl(body)
+	// Dort lehnt dieser Knoten ab, ohne eine Signatur wiederherzustellen. War
+	// die Grenze hier erreicht (ueberGrenze), gilt das unten auch dann, wenn
+	// das Fenster inzwischen ablief; sonst antwortete er aus seinem eigenen,
+	// womoeglich aelteren Stand.
+	posten, ueberGrenze := 0, false
+	if s.state != nil && rpcSchreibt(body) && s.state.weiterleitungDenkbar(r) {
+		if ueberGrenze = !frei && rpcRateLimitErreicht(ip); !ueberGrenze {
+			posten = rpcPostenZahl(body)
+		}
 	}
 	if posten > 0 && posten <= rpcMaxBuendel {
 		// Voll? Dann abweisen, BEVOR rpcKonten jede Signatur wiederherstellt.
@@ -635,7 +643,7 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 		// endpoint.
 		overBudget := make([]bool, len(batch))
 		for i := range batch {
-			overBudget[i] = !frei && rpcRateLimited(ip)
+			overBudget[i] = !frei && (rpcRateLimited(ip) || ueberGrenze)
 		}
 
 		// Weist die Annahme gerade ohnehin ab (admissionRefusalReason:
@@ -765,7 +773,7 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !frei && rpcRateLimited(ip) {
+	if !frei && (rpcRateLimited(ip) || ueberGrenze) {
 		writeError(w, -32005, "rate limited: too many requests, try again shortly", anfrageID(body))
 		return
 	}

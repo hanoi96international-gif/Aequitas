@@ -64,7 +64,7 @@ func TestHandlePeerRegister_AuthenticatedRateLimitStillWorks(t *testing.T) {
 
 	// Unique address per test run so this test's own rate-limit state can
 	// never collide with the unauthenticated test above or a prior run.
-	const addr = "0x00000000000000000000000000000000abcdef"
+	addr := neuerTestSchluessel(t).addr
 	body := `{"url":"","signing_address":"` + addr + `","signature":"","peer_secret":"test-secret-for-rate-limit-check","node_operator_wallet":"","operator_binding_signature":""}`
 
 	req1 := httptest.NewRequest("POST", "/api/peers/register", strings.NewReader(body))
@@ -101,6 +101,11 @@ func TestHandlePeerRegister_JeAbsenderBegrenzt(t *testing.T) {
 		rec := httptest.NewRecorder()
 		a.handlePeerRegister(rec, req)
 		return rec.Code
+	}
+	for _, ip := range []string{"203.0.113.77", "203.0.113.78"} {
+		k := "peer-register:" + ip
+		burstKarte(k).Delete(k)
+		t.Cleanup(func() { burstKarte(k).Delete(k) })
 	}
 	for i := 0; i < burstPeerRegisterJeIP; i++ {
 		if c := senden("203.0.113.77", i); c == 429 {

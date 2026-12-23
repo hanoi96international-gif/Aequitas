@@ -134,6 +134,42 @@ func TestRatenbegrenzung_ErreichtKostetKeineWiederherstellung(t *testing.T) {
 	}
 }
 
+// Missbrauch: Laeuft das Fenster zwischen der Vorabfrage und dem Zaehlen ab,
+// lehnt der Folger trotzdem ab, statt aus seinem eigenen Stand zu antworten. Jeder
+// Posten zaehlt im neuen Fenster.
+func TestRatenbegrenzung_FensterendeWaehrendDerAnfrage(t *testing.T) {
+	const ip = "203.0.113.168"
+	rufe, posten := folgerMitLeiter(t, ip)
+	p := fmt.Sprintf(`{"id":1,"method":"eth_getTransactionCount","params":["%s","pending"]}`, testRecipientHex)
+	defer func() { rpcUhr = time.Now }()
+	for _, fall := range []struct {
+		name, body string
+		zahl       int
+	}{{"Buendel", "[" + p + "," + p + "," + p + "]", 3}, {"einzeln", p, 1}} {
+		rpcUhr = time.Now
+		rpcRateLimit.Delete(ip)
+		for !rpcRateLimitErreicht(ip) {
+			rpcRateLimited(ip)
+		}
+		// Die Vorabfrage liest die Uhr als Erste; danach ist das Fenster vorbei.
+		gelesen := 0
+		rpcUhr = func() time.Time {
+			if gelesen++; gelesen == 1 {
+				return time.Now()
+			}
+			return time.Now().Add(2 * rpcRateLimitWindow)
+		}
+		a := rufe(fall.body)
+		if strings.Count(a, "rate limited") != fall.zahl || strings.Contains(a, `"result"`) || posten.Load() != 0 {
+			t.Fatalf("%s: %d Posten beim Leiter, Antwort %.300s", fall.name, posten.Load(), a)
+		}
+		v, _ := rpcRateLimit.Load(ip)
+		if n := v.(*rpcRateLimitEntry).count; n != fall.zahl {
+			t.Fatalf("%s: %d im neuen Fenster gezaehlt, erwartet %d", fall.name, n, fall.zahl)
+		}
+	}
+}
+
 // rpcRateLimitErreicht sagt voraus, was rpcRateLimited gleich antwortet, und
 // zaehlt selbst nicht. Ist das Fenster vorbei, ist die Grenze nicht erreicht.
 func TestRpcRateLimitErreicht(t *testing.T) {

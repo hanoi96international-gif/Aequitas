@@ -651,6 +651,25 @@ func TestQsKettenSichtPruefen(t *testing.T) {
 	}
 }
 
+// qsAufKnoten wartet, bis der Token auf dem Knoten von h steht und fertig(Stand)
+// gilt. Jede Rolle wartet nur auf ihren eigenen Knoten; der einer anderen Rolle
+// kann einen Block zurueckliegen, etwa wenn er einen Push mit "busy" abwies und
+// den Block erst mit dem naechsten Abgleich holt.
+func qsAufKnoten(t *testing.T, h *quantenSHTTP, K, was string, fertig func(map[string]interface{}) bool) {
+	t.Helper()
+	bis := time.Now().Add(2 * time.Minute)
+	for {
+		st, err := h.stand(context.Background(), K)
+		if err == nil && st != nil && fertig(st) {
+			return
+		}
+		if time.Now().After(bis) {
+			t.Fatalf("%s steht nach 2 min nicht auf %s: %v %v", was, h.basis, st, err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 // qsRollenVierKnoten: der Lauf mit getrennten Rollen ueber echtes HTTP.
 // Jede Uebergabe (Bestellung, Paket, Vorlage) geht durch JSON wie eine Datei.
 func qsRollenVierKnoten(t *testing.T, netz *vierKnotenNetz, leiter int, ausgeber testSchluessel, adressen []string, netze []*quantenSHTTP,
@@ -719,6 +738,7 @@ func qsRollenVierKnoten(t *testing.T, netz *vierKnotenNetz, leiter int, ausgeber
 	// und jeden Abschnitt direkt vom Validator, prueft alles und liest x --
 	// das Paket des Ausgebers braucht sie nicht.
 	inh := api(knInhaberin)
+	qsAufKnoten(t, inh, paket.K, "die Ausgabe", func(map[string]interface{}) bool { return true })
 	inhNetz := &quantenSMehrNetz{quantenSHTTP: inh, validatoren: netze}
 	vonKette, err := quantenSPaketVonKette(ctx, inhNetz, paket.K, adressen)
 	if err != nil {
@@ -737,6 +757,9 @@ func qsRollenVierKnoten(t *testing.T, netz *vierKnotenNetz, leiter int, ausgeber
 	}
 	var vorlage QuantenSVorlage
 	durch("Vorlage", vl, &vorlage)
+	qsAufKnoten(t, api(knStellen), paket.K, "Bindung und Wahl", func(st map[string]interface{}) bool {
+		return st["gebunden"] == true && st["gewaehlt"] == true
+	})
 	// Die boese Inhaberin unterschreibt selbst eine Vorlage fuer die andere
 	// Stelle (ihr Werkzeug verweigert das).
 	key, _ := dat.schluessel()
