@@ -60,6 +60,9 @@ type rpcRateLimitEntry struct {
 
 const rpcRateLimitWindow = 10 * time.Second
 
+// rpcUhr: die Uhr der Ratenbegrenzung. Nur Tests stellen sie um.
+var rpcUhr = time.Now
+
 // rpcRateLimitMax is the per-IP request ceiling within rpcRateLimitWindow.
 // 200 (i.e. 20 requests/s) is generous headroom for a busy dashboard polling
 // several endpoints, while still bounding worst-case newStateDB() reload spam
@@ -132,19 +135,32 @@ func rpcRateLimitMaxFromEnv() int {
 // rpcRateLimited reports whether ip has exceeded rpcRateLimitMax requests
 // within the current rpcRateLimitWindow, incrementing its counter either way.
 func rpcRateLimited(ip string) bool {
-	v, ok := rpcRateLimit.LoadOrStore(ip, &rpcRateLimitEntry{windowStart: time.Now()})
+	v, ok := rpcRateLimit.LoadOrStore(ip, &rpcRateLimitEntry{windowStart: rpcUhr()})
 	if !ok {
 		return true // voll, auch je Netz: ein neuer Absender wird begrenzt (begrenzte_karte.go)
 	}
 	entry := v.(*rpcRateLimitEntry)
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	if time.Since(entry.windowStart) > rpcRateLimitWindow {
-		entry.windowStart = time.Now()
+	if jetzt := rpcUhr(); jetzt.Sub(entry.windowStart) > rpcRateLimitWindow {
+		entry.windowStart = jetzt
 		entry.count = 0
 	}
 	entry.count++
 	return entry.count > rpcRateLimitMax
+}
+
+// rpcRateLimitErreicht: Lehnt rpcRateLimited die naechste Anfrage von ip ab?
+// Zaehlt nichts. Fuer Arbeit, die vor dem Zaehlen teuer waere (rpcKonten).
+func rpcRateLimitErreicht(ip string) bool {
+	v, ok := rpcRateLimit.Load(ip)
+	if !ok {
+		return false
+	}
+	entry := v.(*rpcRateLimitEntry)
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	return rpcUhr().Sub(entry.windowStart) <= rpcRateLimitWindow && entry.count >= rpcRateLimitMax
 }
 
 // rpcRateLimitAufraeumen: Eintraege, deren Fenster seit zwei Fenstern vorbei
@@ -511,11 +527,18 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 	// Die Ratenbegrenzung gilt HIER, vor der Weiterleitung -- der Leiter
 	// stellt die Validatoren frei (sie leiten fuer viele Menschen weiter),
 	// und ohne diese Pruefung waere jeder Folger ein Umweg um jede Grenze.
+	// Ist sie schon erreicht oder das Buendel zu gross, geht es unten weiter:
+	// Dort lehnt dieser Knoten ab, ohne eine Signatur wiederherzustellen. War
+	// die Grenze hier erreicht (ueberGrenze), gilt das unten auch dann, wenn
+	// das Fenster inzwischen ablief; sonst antwortete er aus seinem eigenen,
+	// womoeglich aelteren Stand.
+	posten, ueberGrenze := 0, false
 	if s.state != nil && rpcSchreibt(body) && s.state.weiterleitungDenkbar(r) {
-		posten := bytes.Count(body, []byte(`"method"`))
-		if posten < 1 {
-			posten = 1
+		if ueberGrenze = !frei && rpcRateLimitErreicht(ip); !ueberGrenze {
+			posten = rpcPostenZahl(body)
 		}
+	}
+	if posten > 0 && posten <= rpcMaxBuendel {
 		// Voll? Dann abweisen, BEVOR rpcKonten jede Signatur wiederherstellt.
 		// Gemessen am 01.10.2026 (C1-Pruefstand, 4.000 Konten, CPU-Profil):
 		// rpcKonten kostete 46 % der CPU, davon die Wiederherstellung 25 % --
@@ -620,7 +643,7 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 		// endpoint.
 		overBudget := make([]bool, len(batch))
 		for i := range batch {
-			overBudget[i] = !frei && rpcRateLimited(ip)
+			overBudget[i] = !frei && (rpcRateLimited(ip) || ueberGrenze)
 		}
 
 		// Weist die Annahme gerade ohnehin ab (admissionRefusalReason:
@@ -750,7 +773,7 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !frei && rpcRateLimited(ip) {
+	if !frei && (rpcRateLimited(ip) || ueberGrenze) {
 		writeError(w, -32005, "rate limited: too many requests, try again shortly", anfrageID(body))
 		return
 	}
@@ -2443,6 +2466,36 @@ var nonceDBAbfragen atomic.Int64
 
 // rpcMaxBuendel: hoechstens so viele Posten je Buendel (handleRPC, rpcKonten).
 const rpcMaxBuendel = 100
+
+// rpcPostenZahl: wie viele Posten ein RPC-Koerper hat. Zaehlt die Kommas der
+// aeussersten Liste, ohne etwas zu dekodieren, und hoert ueber rpcMaxBuendel
+// auf. Fuer gueltiges JSON ist das die Zahl, die encoding/json liest, gleich
+// wie die Schluessel geschrieben sind (FuzzRpcPostenZahl); ungueltiges lehnt
+// jeder Knoten als Ganzes ab, ebenso eine Liste mit Leerraum davor. Eine
+// einzelne Anfrage und [] zaehlen als einer.
+func rpcPostenZahl(body []byte) int {
+	if len(body) == 0 || body[0] != '[' {
+		return 1
+	}
+	n, tiefe, imText := 1, 0, false
+	for i := 0; i < len(body) && n <= rpcMaxBuendel; i++ {
+		c := body[i]
+		switch {
+		case imText && c == '\\':
+			i++ // das naechste Zeichen gehoert zum Escape, auch ein "
+		case c == '"':
+			imText = !imText
+		case imText:
+		case c == '[' || c == '{':
+			tiefe++
+		case c == ']' || c == '}':
+			tiefe--
+		case c == ',' && tiefe == 1:
+			n++
+		}
+	}
+	return n
+}
 
 // schreibeBesetzt: -32005 fuer jeden Posten einer Anfrage (einzeln oder
 // Buendel), ohne die Ueberweisungen zu dekodieren.
