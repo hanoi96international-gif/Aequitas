@@ -131,7 +131,9 @@ schritt "Neuer Server: bereit?"
 server_leeren
 rm -f /root/.umzug/gestoppt
 git clone -q "$T/origin.git" /root/Aequitas
-bereit() { MODUS=bereit COMMIT="${2:-$COMMIT}" ABBILDER="$1" bash deploy/umzug-starten.sh >"$T/log" 2>&1; }
+# Nur die Ports, die der Test selbst braucht: Auf manchen CI-Rechnern hoert
+# schon etwas auf 443.
+bereit() { MODUS=bereit PORTS="8080 4001" COMMIT="${2:-$COMMIT}" ABBILDER="$1" bash deploy/umzug-starten.sh >"$T/log" 2>&1; }
 bereit "$LISTE" && fehl "bereit ohne Images"
 MODUS=abbilder bash deploy/umzug-auspacken.sh < "$T/bilder.age" 2>/dev/null || fehl "Images laden"
 echo "$LISTE" > /root/.umzug/abbilder
@@ -154,6 +156,13 @@ grep -q 'proof-fremd: nicht nachgebaute Einstellungen: Hostname' "$T/log" || feh
 docker rmi umzug/proof-fremd:stand >/dev/null
 [ "$(docker ps -aq | wc -l)" = "$VORHER" ] || fehl "die Pruefung hat Container angelegt"
 PLATZ_GB=9999999 bereit "$LISTE" && fehl "bereit ohne Platz"
+grep -q 'GB frei' "$T/log" || fehl "falsche Meldung (Platz)"
+python3 -c 'import socket,time; s=socket.socket(); s.setsockopt(1,2,1); s.bind(("0.0.0.0",4001)); s.listen(); time.sleep(60)' & HOERER=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do ss -Hltn 'sport = :4001' | grep -q . && break; sleep 0.3; done
+bereit "$LISTE" && fehl "bereit mit belegtem Port"
+grep -q 'Port 4001 ist belegt (python3' "$T/log" || fehl "falsche Meldung (Port)"
+kill $HOERER; wait $HOERER 2>/dev/null || true
+bereit "$LISTE" || fehl "nicht bereit, nachdem der Port frei ist"
 
 schritt "Starten: Sperren"
 echo "$STAND" > /root/.umzug/alt-stand

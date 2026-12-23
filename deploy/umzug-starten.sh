@@ -49,8 +49,9 @@ case "${MODUS:-}" in
     commit_da "${COMMIT:-}" >/dev/null || halt "Commit ${COMMIT:-?} des laufenden Knotens liegt nicht auf main"
     # Beim Auspacken liegen die Daten kurz doppelt (Zwischenstand und Ziel).
     [ "$(df -Pk / | awk 'NR==2{print $4}')" -ge "$((${PLATZ_GB:-15} * 1048576))" ] || halt "weniger als ${PLATZ_GB:-15} GB frei"
-    for p in 80 443 8080 4001; do
-      ss -Hltn "sport = :$p" | grep -q . && halt "Port $p ist belegt"
+    for p in ${PORTS:-80 443 8080 4001}; do
+      W="$(ss -Hltnp "sport = :$p")"
+      [ -z "$W" ] || halt "Port $p ist belegt ($(grep -oE '\(\("[^"]+"' <<<"$W" | tr -d '("' | sort -u | tr '\n' ' '))"
     done
     echo "bereit: $(wc -l <<<"$ABBILDER") Images wie auf dem alten Server, Commit $COMMIT da, Ports frei"
     ;;
