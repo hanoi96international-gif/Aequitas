@@ -770,9 +770,9 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 			// Vor der Schleife: hatte der Knoten schon ein Quantengeld-Register?
 			// (Saetze in chain_config oder Noten in der Tabelle.)
 			quantenRegisterLeer := cs.getConfigValue(quantenGeldKonfigSchluessel) == "" && len(cs.quantenGeldJetzt().Noten) == 0
+			snapshotKonfigFremdeMelden(snap.ChainConfig, nowUnix())
 			// Import chain_config timing values. Do NOT overwrite if already set —
 			// the primary's live value takes precedence over the snapshot's snapshot-time value.
-			snapshotKonfigFremdeMelden(snap.ChainConfig, nowUnix())
 			for key, val := range snap.ChainConfig {
 				if err := pruefeSnapshotKonfig(key, val); err != nil {
 					return fmt.Errorf("snapshot config %s: %w", key, err)

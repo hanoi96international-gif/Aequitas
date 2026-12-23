@@ -359,6 +359,9 @@ func configMerken(t *testing.T, cs *ChainState, schluessel ...string) {
 // startete der Knoten sonst nicht mehr. Wie viele Schluessel wegfallen, steht im
 // Log, ihre Namen nicht. Die Liste steht hier ausgeschrieben: Fehlte im Export
 // einer, haette ein Knoten nach einem Import einen anderen Zustand.
+//
+// Import und Resync laufen in einem eigenen Prozess: So liest der Test das Log,
+// ohne os.Stdout zu tauschen, waehrend der Knoten im Hintergrund schreibt.
 func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
 	jetzt := nowUnix()
 	soll := []string{"last_ubi_at", "last_validators_at", "last_lp_at", "last_treasury_at",
@@ -371,6 +374,27 @@ func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
 			t.Errorf("%s steht im Export und wird nicht uebernommen", k)
 		}
 	}
+	const kind = "FREMDE_KONFIG_KIND"
+	if os.Getenv(kind) != "1" {
+		if os.Getenv("AEQUITAS_TPS_BENCH") != "1" {
+			t.Skip("Import und Resync brauchen AEQUITAS_TPS_BENCH=1 und DATABASE_URL")
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestSnapshotImport_FremdeKonfigSchluessel_RealDB$", "-test.v", "-test.timeout=2m")
+		cmd.Env = append(os.Environ(), kind+"=1")
+		aus, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, aus)
+		}
+		const zeile = "[SNAPSHOT] ⚠ 5 chain_config-Schluessel des Snapshots nicht uebernommen"
+		for _, weg := range []string{"Import", "Resync"} {
+			_, log, da := strings.Cut(string(aus), "BEGINN "+weg)
+			log, _, ende := strings.Cut(log, "ENDE "+weg)
+			if !da || !ende || strings.Count(log, zeile) != 1 || strings.Contains(log, autoResyncPendingKey) {
+				t.Errorf("Log beim %s: %q", weg, log)
+			}
+		}
+		return
+	}
 	for _, weg := range []string{"Import", "Resync"} {
 		t.Run(weg, func(t *testing.T) {
 			cs, _ := finalitaetTestAufbau(t, "", "", "")
@@ -381,19 +405,15 @@ func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
 				}
 			}
 			url, signer := signierterPeer(t, snapshotMitFremderKonfig())
-			var err error
-			log := logVon(t, func() {
-				if weg == "Import" {
-					err = cs.ImportSnapshotFromURL(url, signer)
-				} else {
-					err = cs.ResyncFromSnapshotURL(url, signer)
-				}
-			})
+			holen := cs.ImportSnapshotFromURL
+			if weg == "Resync" {
+				holen = cs.ResyncFromSnapshotURL
+			}
+			fmt.Println("BEGINN " + weg)
+			err := holen(url, signer)
+			fmt.Println("ENDE " + weg)
 			if err != nil {
 				t.Fatal(err)
-			}
-			if !strings.Contains(log, "[SNAPSHOT] ⚠ 5 chain_config-Schluessel des Snapshots nicht uebernommen") || strings.Contains(log, autoResyncPendingKey) {
-				t.Errorf("Log: %q", log)
 			}
 			if v := cs.getConfigValueDB("last_ubi_at"); v != "1700000000" {
 				t.Errorf("last_ubi_at %q: der Snapshot wurde nicht uebernommen", v)
