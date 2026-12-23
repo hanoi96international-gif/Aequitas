@@ -7846,10 +7846,25 @@ async function loadPraeparatoren() {
   }
 }
 
+// stand_veraltet: the node is busy and answers with its last good state. Every
+// figure except the height is old then: grey it out and say how old.
+function markOldFigures(d) {
+  const ids = ['stat-humans', 'stat-supply', 'stat-gini', 'tw-humans', 'tw-supply', 'tw-gini', 'ubi-pool'];
+  const note = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
+    ? 'Node busy — this figure is ' + d.stand_alter_sekunden + ' s old' : 'Node busy — figure not ready yet';
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.style.opacity = note ? '0.45' : '';
+    el.title = note;
+  }
+}
+
 async function loadStats() {
   try {
     const d = await fetch('/api/status').then(r => r.json());
     setHealthBadge(true, 'Node answering — height ' + (d.height !== undefined ? d.height.toLocaleString() : '?'));
+    markOldFigures(d);
 
     for (const p of ['stat', 'tw']) {
       if (d.total_humans !== undefined) setText(p + '-humans', d.total_humans.toLocaleString());

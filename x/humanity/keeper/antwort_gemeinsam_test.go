@@ -6,6 +6,7 @@ package keeper
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -179,7 +180,8 @@ func TestStatusMetrics_AbbruchMittenInDenToepfen_RealDB(t *testing.T) {
 	}
 }
 
-// Der Code der Register-Vertraege wird mit derselben Frist gelesen.
+// Der Code der Register-Vertraege wird mit derselben Frist gelesen. Ein
+// Lesefehler gilt nicht eine Minute lang als "kein Code".
 func TestVertragCodeHash_VollerPool_RealDB(t *testing.T) {
 	cs, _ := statusTestAufbau(t)
 	freigeben := vollerPool(t, cs)
@@ -187,10 +189,76 @@ func TestVertragCodeHash_VollerPool_RealDB(t *testing.T) {
 	ctx, abbruch := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer abbruch()
 	fertigInnerhalb(t, "Vertragscode bei vollem Pool", 2*time.Second, func() {
-		if h, n := vertragCodeHash(ctx, cs, V7_CONTRACT_ADDR); h != "" || n != 0 {
-			t.Errorf("Code ohne Verbindung: %q, %d", h, n)
+		if h, n, err := vertragCodeHash(ctx, cs, V7_CONTRACT_ADDR); h != "" || n != 0 || err == nil {
+			t.Errorf("Code ohne Verbindung: %q, %d, %v", h, n, err)
 		}
 	})
+	if e, da := codeHashCache[strings.ToLower(V7_CONTRACT_ADDR)]; da {
+		t.Errorf("der Lesefehler wurde festgehalten: %+v", e)
+	}
+}
+
+// Ist der Vertragscode nicht lesbar, sind Hash und Laenge null, nicht "kein
+// Code", der Grund steht im Log, und der Stand gilt nicht als guter.
+func TestStatus_VertragscodeNichtLesbar_RealDB(t *testing.T) {
+	cs, a := statusTestAufbau(t)
+	code := func(s map[string]any, feld string) map[string]any { m, _ := s[feld].(map[string]any); return m }
+	zurueck := sichtStatt(t, cs, "evm_contracts", `WHERE 1/(SELECT 0) = 1`)
+	lesefehlerVergessen()
+	var s map[string]any
+	log := logVon(t, func() { s = statusAbfragen(t, a, context.Background()) })
+	zurueck()
+	for _, feld := range []string{"register_contract_code", "bio_verifier_code"} {
+		if c := code(s, feld); c["adresse"] == nil || c["code_keccak256"] != nil || c["code_bytes"] != nil {
+			t.Errorf("nicht lesbar: %s = %v", feld, c)
+		}
+	}
+	if !strings.Contains(log, "[API] status: contract code: ") {
+		t.Errorf("kein Grund im Log: %q", log)
+	}
+	if _, da := statusZwischenspeicher.holen(1); da {
+		t.Error("ein Stand ohne Vertragscode wurde gemerkt")
+	}
+	s = statusAbfragen(t, a, context.Background())
+	for _, feld := range []string{"register_contract_code", "bio_verifier_code"} {
+		if c := code(s, feld); c["code_bytes"] == nil {
+			t.Errorf("wieder lesbar: %s = %v", feld, c)
+		}
+	}
+	if _, da := statusZwischenspeicher.holen(1); !da {
+		t.Error("ein vollstaendiger Stand wurde nicht gemerkt")
+	}
+	// Auch einer der beiden allein.
+	for _, addr := range []string{V7_CONTRACT_ADDR, BIO_VERIFIER_ADDR} {
+		codeHashMu.Lock()
+		delete(codeHashCache, strings.ToLower(addr))
+		codeHashMu.Unlock()
+		statusZwischenspeicher.vergessen()
+		zurueck := sichtStatt(t, cs, "evm_contracts", `WHERE 1/(SELECT 0) = 1`)
+		statusAbfragen(t, a, context.Background())
+		zurueck()
+		if _, da := statusZwischenspeicher.holen(1); da {
+			t.Errorf("ein Stand ohne den Code von %s wurde gemerkt", addr)
+		}
+	}
+}
+
+// Wartet ein Bau nach dem Lesen der Toepfe auf cs.mu, sind seine Zahlen so alt
+// wie sein Beginn, nicht so alt wie sein Ende.
+func TestStatus_AlterZaehltAbDemLesen_RealDB(t *testing.T) {
+	cs, a := statusTestAufbau(t)
+	cs.mu.Lock()
+	loslassen := sync.OnceFunc(cs.mu.Unlock)
+	t.Cleanup(loslassen)
+	aufgelegt, auflegen := context.WithCancel(context.Background())
+	auflegen()
+	statusAbfragen(t, a, aufgelegt) // der Bau beginnt und wartet
+	time.Sleep(1200 * time.Millisecond)
+	loslassen()
+	bauFertig(t, &a.statusAntwort)
+	if s, da := statusZwischenspeicher.holen(1); !da || s["stand_alter_sekunden"].(int64) < 1 {
+		t.Errorf("gemerkt %v, Alter %v, der Bau begann vor ueber 1 s", da, s["stand_alter_sekunden"])
+	}
 }
 
 // Missbrauch: Haelt jemand cs.mu fest, kommen beide Auskuenfte trotzdem, mit der
@@ -209,7 +277,8 @@ func TestStatusUndHealth_GehalteneZustandssperre_RealDB(t *testing.T) {
 		a.handleCombinedHealth(rec, httptest.NewRequest("GET", "/api/health/combined", nil))
 		var b struct{ Chain map[string]any }
 		if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || rec.Code != http.StatusServiceUnavailable ||
-			b.Chain["height"] != 4711.0 || b.Chain["healthy"] != false || b.Chain["status"] != "unhealthy" {
+			b.Chain["height"] != 4711.0 || b.Chain["healthy"] != false || b.Chain["status"] != "unhealthy" ||
+			!strings.Contains(rec.Body.String(), "see the node log") {
 			t.Errorf("%s: /api/health/combined: %d %s", wo, rec.Code, rec.Body)
 		}
 	}
@@ -364,6 +433,16 @@ func TestGemeinsameAntwort(t *testing.T) {
 		}
 	})
 
+	// Laesst sich eine Antwort nicht darstellen, fehlt sie, und der Grund steht im Log.
+	lesefehlerVergessen()
+	if log := logVon(t, func() {
+		if a := p.holen(bg, "test", lang, func() map[string]any { return map[string]any{"gini": math.NaN()} }); a != nil {
+			t.Errorf("Antwort mit NaN: %s", a)
+		}
+	}); !strings.Contains(log, "[API] test: answer: json: unsupported value: NaN") {
+		t.Errorf("kein Grund im Log: %q", log)
+	}
+
 	if statusAntwortFrist <= statusMessFrist || healthAntwortFrist <= healthLeseFrist || healthAntwortFrist >= 5*time.Second {
 		t.Errorf("Fristen: Status %v/%v, Health %v/%v (deploy-c1.sh wartet 5 s)", statusAntwortFrist, statusMessFrist, healthAntwortFrist, healthLeseFrist)
 	}
@@ -374,11 +453,13 @@ func TestGemeinsameAntwort(t *testing.T) {
 	}
 }
 
-// Website und Explorer zeigen einen Topf, der nicht zu lesen war, nicht als leer.
+// Website und Explorer zeigen einen Topf, der nicht zu lesen war, nicht als leer,
+// und kennzeichnen einen alten Stand.
 func TestStatus_SeitenZeigenNullNichtAlsLeer(t *testing.T) {
 	for datei, stellen := range map[string][]string{
-		"assets/explorer.js": {"const fmtPool = v => v == null ? '—' :", "fillBar && d.ubi_next_payout_secs != null"},
-		"assets/dapp.js":     {"d.pool_ubi == null ? '—' :", "d.pool_validators == null ? '—' :", "if (d.ubi_next_payout_secs != null) document.getElementById('h-ubi-bar')"},
+		"assets/explorer.js": {"const fmtPool = v => v == null ? '—' :", "fillBar && d.ubi_next_payout_secs != null", "    markOldFigures(d);\n"},
+		"assets/landing.js":  {"    markOldFigures(d);\n"},
+		"assets/dapp.js":     {"d.pool_ubi == null ? '—' :", "d.pool_validators == null ? '—' :", "if (d.ubi_next_payout_secs != null) document.getElementById('h-ubi-bar')", "nodeBusyNote = !d.stand_veraltet ? '' :"},
 	} {
 		roh, err := os.ReadFile(datei)
 		if err != nil {

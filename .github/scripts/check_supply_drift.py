@@ -1,8 +1,13 @@
 """Compare one node's published supply difference against the baseline.
 
 Reads /api/status JSON on stdin, takes the tolerated difference as argv[1], and
-exits non-zero when the ledger and the protocol rule have drifted apart further
-than they had.
+exits 1 when the ledger and the protocol rule have drifted apart further than
+they had, or when the answer cannot be judged at all.
+
+Exits 2 when the answer holds no measurement of now: the node was busy and sent
+its last good state (stand_veraltet), or it could not take the sum in time
+(supply_difference is null). The caller asks again; still 2 at the end is red.
+An old difference must never pass as today's.
 
 Kept as a file rather than inline in the workflow so it can be run by hand
 against a node, and so the failure messages stay readable.
@@ -25,7 +30,18 @@ def main() -> int:
         print(f"  /api/status did not return JSON: {exc}")
         return 1
 
+    if not isinstance(status, dict):
+        print("  /api/status is not a JSON object")
+        return 1
+    # Fail closed: anything but a missing field or a plain false counts as old.
+    if status.get("stand_veraltet", False) is not False:
+        print(f"  the node was busy: this state is {status.get('stand_alter_sekunden', '?')!r} s old, not a measurement of now")
+        return 2
+
     raw = status.get("supply_difference")
+    if raw is None and "supply_difference" in status:
+        print(f"  the node could not take the sum: {status.get('supply_measured_error')!r}")
+        return 2
     if raw is None:
         print("  /api/status does not publish supply_difference.")
         print("  That field is the only independent signal that the ledger matches")

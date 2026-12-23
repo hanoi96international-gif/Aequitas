@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/subtle"
@@ -1536,6 +1537,7 @@ func startPprofServer() {
 // statusBauen baut die Antwort fuer /api/status. Was aus der Datenbank nicht zu
 // lesen war, ist null, nie 0.
 func (a *APIServer) statusBauen() map[string]interface{} {
+	beginn := time.Now()
 	// Nicht anstellen. Ist die DAG-Sperre gerade von einem Block-Burst
 	// gehalten, liefern wir den letzten guten Stand mit aktueller Hoehe statt
 	// gar nichts -- siehe status_ohne_sperre.go fuer den Vorfall, der das
@@ -1577,7 +1579,12 @@ func (a *APIServer) statusBauen() map[string]interface{} {
 	} else {
 		nextUBISecs = sekunden
 	}
-	registerCode, bioCode := vertragCodeStand(lesen, a.state, V7_CONTRACT_ADDR), vertragCodeStand(lesen, a.state, BIO_VERIFIER_ADDR)
+	registerCode, registerFehler := vertragCodeStand(lesen, a.state, V7_CONTRACT_ADDR)
+	bioCode, bioFehler := vertragCodeStand(lesen, a.state, BIO_VERIFIER_ADDR)
+	codeFehler := cmp.Or(registerFehler, bioFehler)
+	if codeFehler != nil {
+		lesefehlerMelden(lesen, "[API] status: contract code", codeFehler)
+	}
 	// Zuletzt: Eine langsame Summe darf die uebrigen Angaben nicht kosten.
 	// Measured ledger total, published beside the rule — see supply_measured
 	// below. Cached for a minute inside MeasuredTotalAEQ, so this is one cheap
@@ -1717,9 +1724,12 @@ func (a *APIServer) statusBauen() map[string]interface{} {
 		"latency": a.blockchain.GetLatencyTelemetry(),
 	}
 	// Als letzten guten Stand merken -- er wird ausgeliefert, wenn die
-	// Sperre beim naechsten Mal belegt ist (status_ohne_sperre.go).
-	if topfFehler == nil && terminFehler == nil {
-		statusZwischenspeicher.merken(stand)
+	// Sperre beim naechsten Mal belegt ist (status_ohne_sperre.go). Gut heisst:
+	// Toepfe, Termin und Vertragscode waren lesbar. Die gemessene Geldmenge darf
+	// fehlen (null, mit Grund in supply_measured_error): Dauert sie auf einem
+	// grossen Netz immer zu lang, gaebe es sonst nie einen Ersatz.
+	if topfFehler == nil && terminFehler == nil && codeFehler == nil {
+		statusZwischenspeicher.merken(stand, beginn)
 	}
 	return stand
 }

@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 15:15 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 15:39 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 168.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 169.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -156,10 +156,12 @@ Was daraus folgt:
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #841“ und „Prüfung App #235“):
   - **Kern #841, Nr. 161** (`/api/status` und `/api/health/combined`: ein gemeinsamer Bau mit
-    Frist, nicht gelesen heißt `null`), Zweig `claude/busy-gauss-rifp91`. Es fehlen: Prüfung, CI,
-    Merge. Dieses Dokument ist bis zum Merge nur dort aktuell.
+    Frist, nicht gelesen heißt `null`), Zweig `claude/busy-gauss-rifp91`. Erste Prüfung gepostet
+    (6481993324: B1 und sieben Hinweise, alle im PR behoben). Es fehlen: Nachprüfung, CI, Merge.
+    Dieses Dokument ist bis zum Merge nur dort aktuell.
   - **App #235, QA1d Teil 2b, Schritt 2** (Anzeige einer neuen Phrase als eigene Komponente),
-    derselbe Zweig. Es fehlen: Prüfung, CI, Merge.
+    derselbe Zweig. Zwei Prüfungen gepostet (6481905498, 6482128714), alles behoben außer Nr. 168.
+    Es fehlen: Nachprüfung, CI, Merge.
 - **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR, in dieser Reihenfolge.
   App nach #235: Teil 2b, Schritt 3 (eigene Tresor-Phrase auf der Tresor-Seite), dann Teil 3 (kein
   klassisches Senden in der Wallet der App). Kern nach #841: Nr. 105 Teil 3c (toter Code), Nr. 167
@@ -171,7 +173,7 @@ Was daraus folgt:
   Spielt der neue Server die Kette nach, braucht er Nr. 143 (auf C1 seit 14.12.). Vor dem
   nächsten Deploy des Vergleichsdienstes: `/root/.aequitas-matching.env` ohne
   `REQUIRE_ACOUSTIC_LIVENESS` (Nr. 152).
-- **Als Nächstes** (der Reihe nach, Abschnitt 3): in der App QA1d; im Kern
+- **Als Nächstes** (der Reihe nach, Abschnitt 3): in der App QA1d, dann Nr. 168; im Kern
   Nr. 161, Nr. 105 Teil 3c, Nr. 167, dann Nr. 145; in biometric Nr. 155 Teil 3
   (`torch`), dann Nr. 62.
 - **Wartet:** QK4 auf die Messung Nr. 112. Der Ziel-PR von E7 auf IP und Fingerabdruck des
@@ -586,6 +588,7 @@ Lücken“.
 | 165 | **Neu 23.12. (Kern-Test, gefunden in der CI von #838, H4 der Prüfung 6474787097, schon vorher vorhanden):** Die Vier-Knoten-Tests mit getrennten Rollen (`qsRollenVierKnoten`) lasen den Token auf dem Knoten der Inhaberin, sobald ihn der Knoten des Ausgebers hatte. Weist ein Knoten einen Block mit „busy“ ab, holt er ihn erst mit dem nächsten Abgleich, und der Test bricht mit „der Token steht nicht auf der Kette“ ab. Dieselbe Annahme galt für Bindung und Wahl auf dem Knoten der Annahmestellen. Kein Fehler der Kette: Die Werkzeuge melden es, und die Person wiederholt den Schritt. Fix: begrenzt warten (2 min), bis der Knoten der jeweiligen Rolle so weit ist (`qsAufKnoten`). Mit einem 3 s zurückliegenden Knoten nachgestellt: ohne Warten 2 von 2 rot, mit Warten 2 von 2 grün. Aus der Nachprüfung 6475279327 dazu: langes Warten steht im Protokoll, und die Tests der Warteschlange (`inflight_grenze_test.go`) setzen ihren Zähler auch am Ende zurück; in anderer Reihenfolge scheiterten danach drei RPC-Tests an „server busy“. **Erledigt 23.12.2026** mit #838 (`bfa90a5d`). | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 166 | **Neu 23.12. (Kern, N1 der Prüfung 6476013344 von #839, schon vorher vorhanden):** Ein Resync setzt den Checkpoint der Finalität im Speicher sofort auf 0, in der Datenbank erst mit seiner Transaktion. Scheitert er danach, rollt die Datenbank zurück, `restoreInMemory` (`snapshot.go`) stellt aber nur Konten, Pool, Nullifier und Register wieder her. Der Knoten läuft dann bis zum nächsten eigenen Checkpoint oder Neustart ohne diese Grenze. Von der Prüfung nachgestellt; einen Weg, auf dem ein Peer das auslöst, fand sie nicht. An derselben Stelle liest `localChainHeightForResync` die eigene Höhe ohne Fehler: Ist sie nicht zu lesen, gilt die Schranke gegen einen älteren Snapshot als nicht vorhanden (gelesen, nicht nachgestellt). Schwere **N** (braucht einen Fehler der eigenen Datenbank während eines Resync). Fix: den Checkpoint in `restoreInMemory` mitsichern; die Höhe mit Fehler lesen und den Resync dann abweisen; Missbrauchstests für beide. **Gebaut 23.12.2026**, PR #840, 34 Mutationen rot. Aus der Prüfung 6480318181 (B1) dazu: Der Lauf im Hintergrund, der den Checkpoint aus der Datenbank sucht, zählt nicht mehr, sobald ein Resync begonnen hat; sonst konnte nach einem gelungenen Resync der Checkpoint der alten Kette über der neuen stehen. Aus 6480542997 dazu (beides schon vorher so): Auch der Resync im Start läuft jetzt hinter dem Tor (N1), und den Checkpoint speichert höchstens eine Goroutine, immer mit dem geltenden Stand (N2), alle drei Werte oder keinen (6481069800, H5). Letzte Nachprüfung 6481331261 ohne Befund. **Erledigt 23.12.2026** mit #840 (`b5b605dc`); mit dem Deploy (E28) auf C1. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 167 | **Neu 23.12. (Kern, Hinweis 3 der Prüfung 6476706549 von #839, schon vorher vorhanden):** Findet `SeedTrustedCheckpoint` (`snapshot.go`) nach einem Resync keinen Block für den Checkpoint, steht `max_block_height` auf 0, die Blöcke bis zur Höhe des Snapshots bleiben aber in `chain_blocks`. Startet der Knoten dann neu, hat das Ladefenster in `NewBlockchain` (`startupLoadWindow`) keine Untergrenze, und `LoadBlocksFromDB` liest alle gespeicherten Blöcke in den Speicher. Bei einer langen Kette kann das an der Zeitgrenze oder am Speicher scheitern, bei jedem Start wieder. Die Prüfung hat das Laden aller Blöcke nachgestellt (6477197325), das Scheitern an Zeitgrenze oder Speicher nicht. Schwere **N** (braucht einen Resync ohne Checkpoint-Block und danach einen Neustart). Fix: das Ladefenster nach der höchsten gespeicherten Höhe begrenzen, wenn `max_block_height` darunter liegt, oder das Laden selbst; vorher prüfen, was das Nachspielen von Genesis an aus `chain_blocks` braucht. Missbrauchstest mit einer Kette über dem Fenster. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 168 | **Neu 23.12. (App, Hinweis 7 der Prüfung 6481905498 von App #235, schon vorher vorhanden):** Kopiert die Person ihre Phrase, kann die App die Kopie weder auf Android als vertraulich kennzeichnen (`EXTRA_IS_SENSITIVE`) noch auf iOS auf das Gerät beschränken (`localOnly`) oder mit einem Ablauf versehen: `expo-clipboard` bietet das für SDK 54 nicht an. Vorschauen und Verläufe des Systems und die gemeinsame Zwischenablage von iOS können die Phrase deshalb zeigen oder weitergeben, bis die App sie nach 45 s leert; ein Verlauf behält sie womöglich länger. Seit #235 sagt ein Hinweis nach dem Kopieren, dass andere Apps sie dort lesen können. Schwere **N** (die Person kopiert selbst; das Aufschreiben ist der vorgesehene Weg). Fix: prüfen, ob eine gepflegte Bibliothek oder ein kleines eigenes natives Modul beides kann, sonst das Kopieren der Phrase weglassen; danach auf echten Geräten prüfen. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 

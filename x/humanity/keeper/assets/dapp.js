@@ -179,13 +179,18 @@ window.ethereum && window.ethereum.on('accountsChanged', accs => {
 // normal); require a couple of consecutive failures first.
 let apiFailStreak = 0;
 const API_STALE_THRESHOLD = 2;
+// Not empty while /api/status answers with the node's last good state instead of
+// a fresh one (stand_veraltet).
+let nodeBusyNote = '';
 
 function setChainConnectionStatus(ok) {
   const dot = document.getElementById('chain-status-dot');
   const note = document.getElementById('chain-stale-note');
   if (!dot || !note) return;
-  dot.className = ok ? 'dot-green' : 'dot-stale';
-  note.style.display = ok ? 'none' : 'inline';
+  const text = ok ? nodeBusyNote : 'connection lost — retrying…';
+  dot.className = text ? 'dot-stale' : 'dot-green';
+  note.textContent = text;
+  note.style.display = text ? 'inline' : 'none';
 }
 
 async function api(path) {
@@ -215,6 +220,9 @@ function fmtAEQ(v) {
 async function loadStatus() {
   try {
     const d = await api('/status');
+    nodeBusyNote = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
+      ? 'node busy — figures ' + d.stand_alter_sekunden + ' s old' : 'node busy — figures not ready yet';
+    setChainConnectionStatus(true);
     document.getElementById('h-height').textContent  = d.height ? '#' + d.height.toLocaleString() : '—';
     // Die Chain-ID, die der Knoten meldet -- nur eine der beiden des Netzes.
     const cidEl = document.getElementById('h-chainid');

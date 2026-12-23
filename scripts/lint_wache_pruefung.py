@@ -17,6 +17,8 @@ Frage 5) und haelt fest:
   5. Rot, wenn liquidity_pool zuletzt nicht lesbar war
      (pool_lesen.fehler_in_folge > 0) oder das Feld keine Ganzzahl ab 0 ist;
      fehlt es (Knoten vor dem Deploy von #823), nur ein Hinweis.
+  6. Rot mit dem Grund des Knotens, wenn dieser seinen Bericht nicht bauen
+     konnte (503, nur "chain"); dann steht nichts Falsches ueber die Tore da.
 """
 import json
 import os
@@ -67,6 +69,18 @@ FAELLE = [
 ]
 
 
+# Die Antwort, wenn der Bericht nicht fertig wurde: Name, Antwort, was in der
+# Ausgabe stehen muss und was nicht.
+GRUND = "health report not ready in time"
+OHNE_BERICHT = [
+    ("Bericht nicht fertig", {"chain": {"status": "unhealthy", "notes": [GRUND]}}, GRUND, "Proof-Server"),
+    ("Grund mit Zeilenumbruch", {"chain": {"status": "unhealthy", "notes": "x\n::notice::gruen"}}, "Bericht nicht bauen", "\n::"),
+    ("Grund fehlt", {"chain": {"status": "unhealthy"}}, "Bericht nicht bauen", "Proof-Server"),
+    ("nur chain, aber gesund", {"chain": {"status": "healthy"}}, "Proof-Server nicht erreichbar", "Bericht nicht bauen"),
+    ("kranker Knoten mit vollem Bericht", box(chain={"status": "unhealthy", "dag_degraded": True}, prove_herkunft=None), "/prove-Herkunft", "Bericht nicht bauen"),
+]
+
+
 def main():
     fehler = []
     for name, d, erwartet in FAELLE:
@@ -74,10 +88,14 @@ def main():
         r = subprocess.run([sys.executable, str(SKRIPT)], input=json.dumps(d), text=True, capture_output=True, env=env)
         if r.returncode != erwartet:
             fehler.append(f"{name}: Exit {r.returncode}, erwartet {erwartet}\n{r.stdout}{r.stderr}")
+    for name, d, da, weg in OHNE_BERICHT:
+        r = subprocess.run([sys.executable, str(SKRIPT)], input=json.dumps(d), text=True, capture_output=True, env=dict(os.environ, WACHE_JETZT=str(JETZT)))
+        if r.returncode != 1 or da not in r.stdout or weg in r.stdout:
+            fehler.append(f"{name}: Exit {r.returncode}\n{r.stdout}{r.stderr}")
     for f in fehler:
         print("✗ " + f)
     if not fehler:
-        print(f"✓ wache_pruefung.py: {len(FAELLE)} Faelle, rot genau dann, wenn ein Tor offen ist, die Blockzeit haengt oder der Pool zuletzt nicht lesbar war")
+        print(f"✓ wache_pruefung.py: {len(FAELLE) + len(OHNE_BERICHT)} Faelle, rot genau dann, wenn ein Tor offen ist, die Blockzeit haengt, der Pool zuletzt nicht lesbar war oder der Bericht fehlt")
     sys.exit(1 if fehler else 0)
 
 

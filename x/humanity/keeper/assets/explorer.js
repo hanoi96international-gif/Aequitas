@@ -4908,12 +4908,28 @@ async function loadHealth() {
   }
 }
 
+// stand_veraltet: the node is busy and answers with its last good state. Every
+// figure except the height is old then: grey it out and say how old.
+function markOldFigures(d) {
+  const ids = ['chrome-humans', 'chrome-supply', 'chrome-gini', 'stat-humans', 'stat-supply', 'idx-score', 'idx-gini',
+    'idx-phase', 'idx-humans2', 'idx-supply2', 'pool-v', 'pool-l', 'pool-u'];
+  const note = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
+    ? 'Node busy — this figure is ' + d.stand_alter_sekunden + ' s old' : 'Node busy — figure not ready yet';
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.style.opacity = note ? '0.45' : '';
+    el.title = note;
+  }
+}
+
 let loadStatusSeq = 0;
 async function loadStatus() {
   const mySeq = ++loadStatusSeq;
   try {
     const d = await (await fetch('/api/status')).json();
     if (mySeq !== loadStatusSeq) return;
+    markOldFigures(d);
     // Cache the true chain height so the block list's "N blocks" stat can
     // show it directly instead of a deduped count of whatever page of
     // blocks happens to be locally fetched (see loadBlocks).

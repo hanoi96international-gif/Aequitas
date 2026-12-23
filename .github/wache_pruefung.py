@@ -8,6 +8,13 @@ def g(*ks, default=None):
         if not isinstance(o, dict) or k not in o: return default
         o = o[k]
     return o
+# Seit 23.12.2026 (antwort_gemeinsam.go): Wird der Bericht nicht rechtzeitig
+# fertig, besteht die Antwort (503) nur aus "chain". Alles andere ist dann
+# unbekannt, nicht "aus": rot mit dem Grund des Knotens. %r, damit kein
+# Zeilenumbruch darin zu einer eigenen Zeile im Log des Workflows wird.
+if isinstance(d, dict) and set(d) == {"chain"} and g("chain", "status") == "unhealthy":
+    print("✗ Knoten konnte seinen Bericht nicht bauen, Tore und Zustand unbekannt: %r" % (str(g("chain", "notes"))[:500],))
+    sys.exit(1)
 if not g("proof_server", "reachable"): rot.append("Proof-Server nicht erreichbar -- keine Registrierung moeglich")
 # Seit 13.09.2026: das Tor muss ZU sein. "optional"/"off" heisst Registrierung ohne
 # Gesichtspruefung -- an dem Tag stand es 14 Stunden so, ohne dass jemand es sah.

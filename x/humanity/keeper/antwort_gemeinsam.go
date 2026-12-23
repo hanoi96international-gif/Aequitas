@@ -30,7 +30,7 @@ const (
 type antwortBau struct {
 	beginn  time.Time
 	fertig  chan struct{}
-	antwort []byte // nil nach einer Panik
+	antwort []byte // nil nach einer Panik oder wenn sie kein JSON ergibt
 }
 
 // holen liefert die Antwort des laufenden Baus; laeuft keiner oder haengt er
@@ -55,9 +55,12 @@ func (g *gemeinsameAntwort) holen(ctx context.Context, was string, frist time.Du
 				g.mu.Unlock()
 				close(neu.fertig)
 			}()
-			if roh, err := json.Marshal(bauen()); err == nil {
-				neu.antwort = append(roh, '\n')
+			roh, err := json.Marshal(bauen())
+			if err != nil {
+				lesefehlerMelden(context.Background(), "[API] "+was+": answer", err)
+				return
 			}
+			neu.antwort = append(roh, '\n')
 		})
 	}
 	g.mu.Unlock()
@@ -117,7 +120,7 @@ func (a *APIServer) handleCombinedHealth(w http.ResponseWriter, r *http.Request)
 			"status":  "unhealthy",
 			"healthy": false,
 			"height":  a.blockchain.HeightSchnell(),
-			"notes":   []string{"health report not ready in time — a state lock or the database is not answering; everything except height is unknown"},
+			"notes":   []string{"health report not ready in time (a state lock or the database is not answering) or it failed (see the node log); everything except height is unknown"},
 		},
 	})
 }

@@ -14,7 +14,8 @@ package keeper
 //
 // Begrenzt: Vertragscode aendert sich nach dem Deploy nicht. Der Hash wird
 // beim ersten Fund festgehalten; solange es noch keinen Code gibt, wird
-// hoechstens einmal je Minute in der Datenbank nachgesehen.
+// hoechstens einmal je Minute in der Datenbank nachgesehen. Ein Lesefehler
+// wird nicht festgehalten: Er sagt nicht, dass dort kein Code liegt.
 
 import (
 	"context"
@@ -39,39 +40,45 @@ var (
 const codeHashNeuVersuch = time.Minute
 
 // vertragCodeHash: keccak256 des Laufzeit-Codes an addr und seine Laenge in
-// Byte. ("", 0), wenn dort (noch) kein Code liegt oder er nicht lesbar ist.
-func vertragCodeHash(ctx context.Context, cs *ChainState, addr string) (string, int) {
+// Byte. ("", 0, nil), wenn dort (noch) kein Code liegt.
+func vertragCodeHash(ctx context.Context, cs *ChainState, addr string) (string, int, error) {
 	if cs == nil {
-		return "", 0
+		return "", 0, nil
 	}
 	addr = strings.ToLower(addr)
 	codeHashMu.Lock()
 	e, ok := codeHashCache[addr]
 	if ok && (e.hash != "" || time.Since(e.gefragt) < codeHashNeuVersuch) {
 		codeHashMu.Unlock()
-		return e.hash, e.laenge
+		return e.hash, e.laenge, nil
 	}
 	codeHashMu.Unlock()
 
 	code, err := cs.loadContractCtx(ctx, addr)
+	if err != nil {
+		return "", 0, err
+	}
 	neu := codeHashEintrag{gefragt: time.Now()}
-	if err == nil && len(code) > 0 {
+	if len(code) > 0 {
 		neu.hash = crypto.Keccak256Hash(code).Hex()
 		neu.laenge = len(code)
 	}
 	codeHashMu.Lock()
 	codeHashCache[addr] = neu
 	codeHashMu.Unlock()
-	return neu.hash, neu.laenge
+	return neu.hash, neu.laenge, nil
 }
 
-// vertragCodeStand fuer /api/status: null statt eines falschen Werts, wenn
-// kein Code da ist.
-func vertragCodeStand(ctx context.Context, cs *ChainState, addr string) map[string]interface{} {
-	h, n := vertragCodeHash(ctx, cs, addr)
-	var hash interface{}
+// vertragCodeStand fuer /api/status: Liegt kein Code da, ist der Hash null und
+// die Laenge 0; war er nicht zu lesen, ist beides null.
+func vertragCodeStand(ctx context.Context, cs *ChainState, addr string) (map[string]interface{}, error) {
+	h, n, err := vertragCodeHash(ctx, cs, addr)
+	var hash, laenge interface{}
 	if h != "" {
 		hash = h
 	}
-	return map[string]interface{}{"adresse": addr, "code_keccak256": hash, "code_bytes": n}
+	if err == nil {
+		laenge = n
+	}
+	return map[string]interface{}{"adresse": addr, "code_keccak256": hash, "code_bytes": laenge}, err
 }
