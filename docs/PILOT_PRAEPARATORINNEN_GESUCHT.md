@@ -63,6 +63,8 @@ your IBM key and CRN. It is a pilot: tested, but never run with many people on r
 
 ## Teil 2 — Checkliste des Betreibers
 
+0. **Erst nach der Antwort der Kanzlei (`docs/OFFEN.md`, C3) registrieren lassen.** Mitmachen setzt
+   die Gesichtsprüfung voraus. Bis dahin nur Interessierte sammeln.
 1. **Wer mitmacht, ist ein eigener Mensch** mit eigener Gesichtsprüfung, eigenem Handy und eigenem
    IBM-Konto. Ein Mensch mit mehreren Handys zählt nicht mehrfach (die Kette lost je Mensch).
 2. **Zählen:** Die App zeigt beim Bestellen, wie viele im Los wären und wie viele für das gewählte v

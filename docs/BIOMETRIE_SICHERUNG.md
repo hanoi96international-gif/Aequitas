@@ -114,9 +114,10 @@ Auf einem eigenen Rechner mit Docker, nicht auf C1:
      echo "$f: $(sqlite3 "$f" 'PRAGMA integrity_check')"
    done
    ```
-7. Aufräumen. Der Klartext darf nicht liegen bleiben:
+7. Aufräumen. Der Klartext darf nicht liegen bleiben. Ohne `-v` bliebe das Volume mit
+   den Datenbanken stehen:
    ```
-   docker rm -f bio-uebung && rm -rf uebung
+   docker rm -f -v bio-uebung && rm -rf uebung
    ```
 8. Datum und Zählungen der Übung in `docs/BETA_BEREITSCHAFT.md` bei Punkt 5 eintragen.
 

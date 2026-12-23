@@ -30,6 +30,9 @@ jobs:
           cp ~/.ssh/kh1 ~/.ssh/known_hosts
       - name: C1 lesen
         run: ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@$NEU 'bash -s' < deploy/lage-lesen.sh
+      # Punkte aus docs/OFFEN.md, die nur hier zu sehen sind (A8 bis A10, A16).
+      - name: Betreiberpunkte lesen
+        run: ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@$NEU 'bash -s' < deploy/betreiberpunkte-lesen.sh
   aussen:
     runs-on: ubuntu-latest
     steps:
