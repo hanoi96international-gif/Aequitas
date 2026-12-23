@@ -40,7 +40,7 @@ type rpcFehler struct {
 }
 
 func errorResponse(id interface{}, code int, message string) rpcFehler {
-	return rpcFehler{JSONRPC: "2.0", ID: id, Error: rpcFehlerObjekt{Code: code, Message: message}}
+	return rpcFehler{JSONRPC: "2.0", ID: id, Error: rpcFehlerObjekt{Code: code, Message: publicErrorText(message)}}
 }
 
 func erfolgResponse(id interface{}, result interface{}) rpcErfolg {

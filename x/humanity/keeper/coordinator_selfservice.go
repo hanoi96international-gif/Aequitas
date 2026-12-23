@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -77,6 +78,22 @@ func coordinatorProofURL(basis, wallet string) (string, error) {
 	return basis + "/besitznachweis?wallet=" + url.QueryEscape(strings.ToLower(wallet)), nil
 }
 
+// nichtErreichbarFehler: Die Adresse kommt vom Aufrufer. Warum sie nicht antwortet,
+// steht nur im Log -- sonst liesse sich ueber diesen Knoten erfragen, wohin ein
+// Name in seinem Netz aufloest und was dort lauscht.
+type nichtErreichbarFehler struct {
+	text  string
+	grund error
+}
+
+func (e *nichtErreichbarFehler) Error() string { return e.text }
+func (e *nichtErreichbarFehler) Unwrap() error { return e.grund }
+
+func nichtErreichbar(was, adresse string, err error) error {
+	fmt.Printf("[API] %s not reachable at %.200q: %.500q\n", was, adresse, err.Error())
+	return &nichtErreichbarFehler{text: was + " not reachable at " + adresse, grund: err}
+}
+
 // holeBesitznachweis fragt den Coordinator nach seinem eigenen Nachweis.
 func holeBesitznachweis(basis, wallet string) (pub string, sig string, err error) {
 	abfrage, err := coordinatorProofURL(basis, wallet)
@@ -85,7 +102,7 @@ func holeBesitznachweis(basis, wallet string) (pub string, sig string, err error
 	}
 	resp, err := fremdKlient(12 * time.Second).Get(abfrage)
 	if err != nil {
-		return "", "", fmt.Errorf("coordinator not reachable at %s: %w", basis, err)
+		return "", "", nichtErreichbar("coordinator", basis, err)
 	}
 	defer resp.Body.Close()
 	return besitznachweisAusAntwort(resp.StatusCode, resp.Body)
@@ -105,7 +122,7 @@ const besitznachweisAntwortMax = 16 << 10
 func besitznachweisAusAntwort(status int, body io.Reader) (pub string, sig string, err error) {
 	roh, err := io.ReadAll(io.LimitReader(body, besitznachweisAntwortMax+1))
 	if err != nil {
-		return "", "", fmt.Errorf("could not read the coordinator's answer: %w", err)
+		return "", "", errors.New("the coordinator's answer broke off")
 	}
 	if status != http.StatusOK {
 		return "", "", fmt.Errorf("the coordinator refused (HTTP %d) -- is COORDINATOR_SIGNING_KEY set there, "+
@@ -142,7 +159,7 @@ func (a *APIServer) reicheEintragungWeiter(nutzlast []byte) []map[string]interfa
 		req, err := http.NewRequest(http.MethodPost,
 			strings.TrimRight(p, "/")+"/api/register-coordinator-key", strings.NewReader(string(nutzlast)))
 		if err != nil {
-			eintrag["error"] = err.Error()
+			eintrag["error"] = nichtErreichbar("node", p, err).Error()
 			aus = append(aus, eintrag)
 			continue
 		}
@@ -151,7 +168,7 @@ func (a *APIServer) reicheEintragungWeiter(nutzlast []byte) []map[string]interfa
 		req.Header.Set("X-Aequitas-Forwarded", "1")
 		resp, err := client.Do(req)
 		if err != nil {
-			eintrag["error"] = err.Error()
+			eintrag["error"] = nichtErreichbar("node", p, err).Error()
 			aus = append(aus, eintrag)
 			continue
 		}

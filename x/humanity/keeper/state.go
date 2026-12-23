@@ -1276,9 +1276,11 @@ func NewChainState(dataFile string) *ChainState {
 				// groessere Verbraucher war eine Tabelle, nicht eine Datei.
 				// Wird der Platz knapp, sind zehn Minuten bis zum naechsten
 				// planmaessigen Durchgang zu lang.
+				// Die Transaktionspakete zuerst: Fehlt der Hoehenindex, baut
+				// pruneTxIndex ihn erst auf, und das kann Minuten dauern.
 				RegistriereNotfallKuerzung(func() {
-					cs.pruneTxIndex()
 					cs.pruneTxBatches()
+					cs.pruneTxIndex()
 				})
 				return cs
 			}

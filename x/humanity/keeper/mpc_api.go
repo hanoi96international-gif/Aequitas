@@ -133,7 +133,14 @@ func (s *mpcSubmission) decodeRow() (mpc.PartyTemplate, error) {
 func mpcJSONError(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(map[string]interface{}{"error": msg})
+	json.NewEncoder(w).Encode(map[string]interface{}{"error": publicErrorText(msg)})
+}
+
+// mpcRefuse answers with a fixed text. The reason goes to the log only: it can
+// name a file of this machine or the address of another party.
+func mpcRefuse(w http.ResponseWriter, code int, msg string, reason error) {
+	fmt.Printf("[MPC] %s: %.1000q\n", msg, reason.Error())
+	mpcJSONError(w, code, msg)
 }
 
 func readMPCSubmission(w http.ResponseWriter, r *http.Request) (*mpcSubmission, bool) {
@@ -244,7 +251,7 @@ func (a *APIServer) handleMPCCheck(w http.ResponseWriter, r *http.Request) {
 		}
 		triples, err := a.mpcTriples(sub.Session, mpc.TriplesForManyComparison(len(row), len(rows)))
 		if err != nil {
-			mpcJSONError(w, http.StatusServiceUnavailable, err.Error())
+			mpcRefuse(w, http.StatusServiceUnavailable, "no multiplication triples for this comparison", err)
 			return
 		}
 		matcher := &mpc.DistributedMatcher{
@@ -259,8 +266,7 @@ func (a *APIServer) handleMPCCheck(w http.ResponseWriter, r *http.Request) {
 			// Refuse the attempt, do not approve it. A comparison that could
 			// not run says nothing about whether this person is already
 			// registered, and guessing "no" is the irreversible mistake.
-			mpcJSONError(w, http.StatusServiceUnavailable,
-				"the duplicate check could not complete, please try again: "+err.Error())
+			mpcRefuse(w, http.StatusServiceUnavailable, "the duplicate check could not complete, please try again", err)
 			return
 		}
 		for i, res := range results {

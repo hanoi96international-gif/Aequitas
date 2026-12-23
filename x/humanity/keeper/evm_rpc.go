@@ -1669,7 +1669,7 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 			if istWiederholbareAnnahmeAblehnung(err) {
 				return nil, &RPCError{Code: -32005, Message: err.Error()}
 			}
-			return nil, &RPCError{Code: -32603, Message: "Transfer failed: " + err.Error()}
+			return nil, &RPCError{Code: -32603, Message: failedTransferText(senderAddr, err)}
 		}
 		// Letzter unvermessener Aufruf dieser Funktion. Er gilt als billig
 		// ("markiert nur den Spiegel, ein Arbeiter leert ihn"), und genau
@@ -1736,7 +1736,7 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 			if istWiederholbareAnnahmeAblehnung(err) {
 				return nil, &RPCError{Code: -32005, Message: err.Error()}
 			}
-			return nil, &RPCError{Code: -32603, Message: "Transfer failed: " + err.Error()}
+			return nil, &RPCError{Code: -32603, Message: failedTransferText(senderAddr, err)}
 		}
 		s.state.SyncBalancesToEVM(V7_CONTRACT_ADDR, senderAddr, toAddr)
 		fmt.Printf("[RPC] ✓ Token transfer %.4f AEQ (with V7 fee): %s → %s\n", amountFloat, senderAddr, toAddr)

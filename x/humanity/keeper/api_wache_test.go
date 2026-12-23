@@ -66,6 +66,11 @@ func TestCoordinatorWacheStand(t *testing.T) {
 		t.Fatal("status != ok muss rot sein")
 	}
 
+	antwort = `{"status":`
+	if stand, ok := coordinatorWacheStand(); ok || stand != "unlesbare Antwort" {
+		t.Fatalf("abgebrochene Antwort: got %q %v", stand, ok)
+	}
+
 	// Abgeschaltet: kein Befund, kein Fehler.
 	t.Setenv("AEQUITAS_WACHE_COORDINATOR_URL", "aus")
 	if stand, ok := coordinatorWacheStand(); ok || stand != "" {
@@ -78,12 +83,12 @@ func TestCoordinatorWacheStand(t *testing.T) {
 		t.Fatalf("unbekannter Host: got %q %v", stand, ok)
 	}
 
-	// Es gibt ihn, er antwortet nicht (Port zu): rot mit Grund.
+	// Es gibt ihn, er antwortet nicht (Port zu): rot mit Grund, ohne Adresse.
 	tot := httptest.NewServer(http.NotFoundHandler())
 	url := tot.URL
 	tot.Close()
 	t.Setenv("AEQUITAS_WACHE_COORDINATOR_URL", url+"/health")
-	if stand, ok := coordinatorWacheStand(); ok || stand == "" {
+	if stand, ok := coordinatorWacheStand(); ok || stand != "antwortet nicht" {
 		t.Fatalf("Verbindung verweigert muss rot sein: got %q %v", stand, ok)
 	}
 }

@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,12 +15,19 @@ func TestFremdKlient_HostnameAufLoopbackAbgewiesen(t *testing.T) {
 		t.Skip("isAllowedPeerURL weist localhost bereits als Zeichenkette ab")
 	}
 	_, _, err := holeBezeugungsnachweis("https://localhost:1", "0x"+strings.Repeat("a", 40))
-	if err == nil || !strings.Contains(err.Error(), "private/loopback") {
+	if grund := errors.Unwrap(err); grund == nil || !strings.Contains(grund.Error(), "private/loopback") {
 		t.Fatalf("matching_url auf localhost muss vom Dialer abgewiesen werden, Fehler: %v", err)
 	}
+	// Der Aufrufer erfaehrt nicht, wohin der Name aufloest.
+	if err.Error() != "matching service not reachable at https://localhost:1" {
+		t.Errorf("matching_url: %v", err)
+	}
 	_, _, err = holeBesitznachweis("https://localhost:1", "0x"+strings.Repeat("a", 40))
-	if err == nil || !strings.Contains(err.Error(), "private/loopback") {
+	if grund := errors.Unwrap(err); grund == nil || !strings.Contains(grund.Error(), "private/loopback") {
 		t.Fatalf("coordinator_url auf localhost muss vom Dialer abgewiesen werden, Fehler: %v", err)
+	}
+	if err.Error() != "coordinator not reachable at https://localhost:1" {
+		t.Errorf("coordinator_url: %v", err)
 	}
 }
 
