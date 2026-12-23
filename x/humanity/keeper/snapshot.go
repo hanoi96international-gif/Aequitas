@@ -1329,7 +1329,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	}
 	// Authoritative: every StateRoot-relevant config key takes the
 	// snapshot's value unconditionally, unlike ImportSnapshotFromURL's
-	// merge mode which never overwrites an existing key. setConfigValue now
+	// merge mode which never overwrites an existing key. setConfigValueCtx now
 	// routes through cs.dbExec() too (audit recheck3, P0 #2), so this joins
 	// the same transaction instead of auto-committing separately.
 	// Der letzte Checkpoint geht in die StateRoot: fehlt er im Snapshot,
@@ -1458,7 +1458,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		// maybeAdvanceFinalizedCheckpoint as the node re-syncs the canonical chain.
 		//
 		// FIX (P0, 2026-07-03 night): this used to write "0" via the plain
-		// setConfigValue calls below directly — which only ever touch chain_config
+		// setConfigValueCtx calls below directly — which only ever touch chain_config
 		// in the DB, never GetFinalizedCheckpoint's in-memory cache
 		// (finalizedHeightCache/finalizedCacheLoaded, added by the same night's
 		// earlier cadence fix). NewBlockchain's own startup incoherence check
@@ -1472,7 +1472,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		// the exact stale pre-resync value, permanently deadlocking catch-up
 		// again, the identical failure mode this whole reset exists to prevent,
 		// just relocated from the DB layer to the cache layer that didn't exist
-		// when this code was first written. ResetFinalizedCheckpoint resets both
+		// when this code was first written. ResetFinalizedCheckpointCtx resets both
 		// atomically; use it instead of reimplementing half of it here.
 		if err := cs.ResetFinalizedCheckpointCtx(withTx(context.Background(), tx)); err != nil {
 			return fail(fmt.Errorf("resync: could not reset finalized checkpoint: %w", err))

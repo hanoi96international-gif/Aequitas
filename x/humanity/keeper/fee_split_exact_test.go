@@ -5,9 +5,10 @@ import (
 	"testing"
 )
 
-// The four-way pool split is the busiest money path in the system: every swap
-// fee, every demurrage settlement and every wealth-cap overflow goes through
-// distributeSwapFee. It used to compute {fee*0.40, fee*0.30, fee*0.20,
+// The pool split is the busiest money path in the system: every swap fee goes
+// through distributeSwapFeeCtx, every demurrage settlement and wealth-cap
+// overflow through umverteilenAnAlleCtx, both through verteileAnTopfeCtx. The
+// split used to compute {fee*0.40, fee*0.30, fee*0.20,
 // fee*0.10} and round each independently, so the four credits did not have to
 // sum back to the fee that had already been debited. When they summed higher,
 // the difference was money that never existed.
@@ -19,8 +20,8 @@ import (
 // The property is exact, so it is tested exactly: the four shares must sum to
 // the fee in micro-AEQ, with no epsilon anywhere.
 func TestFeeSplit_SumsToExactlyTheFee(t *testing.T) {
-	// Values chosen so that 40/30/20/10 percent each land on a different side
-	// of a micro-AEQ boundary — the shapes that used to drift.
+	// Values chosen so that the shares land on different sides of a micro-AEQ
+	// boundary — the shapes that used to drift.
 	fees := []float64{
 		0.000001, 0.000003, 0.000007, 0.000011, 0.000013,
 		0.0000001, // below one micro entirely
@@ -80,9 +81,9 @@ func TestFeeSplit_SumsToExactlyTheFee_TUsd(t *testing.T) {
 	}
 }
 
-// The split must stay recognisably 40/30/20/10 — exactness must not have been
-// bought by dumping everything into one pool. The treasury absorbs the integer
-// remainder, so it may exceed its nominal share by at most three micro-AEQ.
+// The split must stay recognisably 40/30/30 (swapGebuehrAnteile) — exactness
+// must not have been bought by dumping everything into one pool. The treasury
+// only gets the integer remainder.
 func TestFeeSplit_KeepsTheIntendedProportions(t *testing.T) {
 	const fee = 1000.0
 	cs := newTestState()

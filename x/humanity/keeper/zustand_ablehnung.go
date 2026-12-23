@@ -186,8 +186,8 @@ func (cs *ChainState) uebersprungeneSichern(ctx context.Context, imBlock int) {
 // ausschliesslich an das Ende eines Resyncs -- das ist der Vorgang, der die
 // Divergenz behebt, die der Zaehler meldet.
 //
-// setConfigValueDB, nicht setConfigValue: beide Aufrufstellen im Resync
-// (snapshot.go) halten cs.mu NICHT, und setConfigValue liest cs.activeTx --
+// setConfigValueDB, nicht setConfigValueCtx: beide Aufrufstellen im Resync
+// (snapshot.go) halten cs.mu NICHT, und setConfigValueCtx liest cs.activeTx --
 // ein Feld, das allein von cs.mu synchronisiert wird. Ohne die Sperre koennte
 // dieser Schreibvorgang in der laufenden Transaktion eines fremden Vorgangs
 // landen. Genau davor warnt getConfigValue in seiner eigenen Vorbedingung.

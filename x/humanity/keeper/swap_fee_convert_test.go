@@ -1,6 +1,9 @@
 package keeper
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 var feePoolAddrs = []string{validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr}
 
@@ -11,8 +14,8 @@ func TestSwapFee_TUsdConvertedToAEQ(t *testing.T) {
 	cs := newTestState()
 	cs.pool = &PoolState{ReserveAEQ: NewDecimal(1000), ReserveTUSD: NewDecimal(1000), TotalLPShares: NewDecimal(0)}
 
-	if err := cs.distributeSwapFee(10, false); err != nil { // 10 tUSD fee (a tUSD->AEQ buy)
-		t.Fatalf("distributeSwapFee: %v", err)
+	if err := cs.distributeSwapFeeCtx(context.Background(), 10, false); err != nil { // 10 tUSD fee (a tUSD->AEQ buy)
+		t.Fatalf("distributeSwapFeeCtx: %v", err)
 	}
 
 	var totalAEQ float64
@@ -60,7 +63,7 @@ func TestSwapFee_TUsdConvertedToAEQ(t *testing.T) {
 // TestSwapFee_ConversionDeterministic proves the conversion reaches bit-
 // identical state from identical inputs — the property that keeps the primary
 // (swapLocked) and a replaying secondary (applySwapDeltaLocked) in consensus,
-// since both call distributeSwapFee with the pool reserves in the same state.
+// since both call distributeSwapFeeCtx with the pool reserves in the same state.
 func TestSwapFee_ConversionDeterministic(t *testing.T) {
 	mk := func() *ChainState {
 		cs := newTestState()
@@ -68,10 +71,10 @@ func TestSwapFee_ConversionDeterministic(t *testing.T) {
 		return cs
 	}
 	a, b := mk(), mk()
-	if err := a.distributeSwapFee(7, false); err != nil {
+	if err := a.distributeSwapFeeCtx(context.Background(), 7, false); err != nil {
 		t.Fatalf("a: %v", err)
 	}
-	if err := b.distributeSwapFee(7, false); err != nil {
+	if err := b.distributeSwapFeeCtx(context.Background(), 7, false); err != nil {
 		t.Fatalf("b: %v", err)
 	}
 	if a.pool.ReserveAEQ != b.pool.ReserveAEQ || a.pool.ReserveTUSD != b.pool.ReserveTUSD {
@@ -92,8 +95,8 @@ func TestSwapFee_EmptyPoolFallsBackToTUsd(t *testing.T) {
 	cs := newTestState()
 	cs.pool = &PoolState{} // zero reserves — cannot price a swap
 
-	if err := cs.distributeSwapFee(10, false); err != nil {
-		t.Fatalf("distributeSwapFee: %v", err)
+	if err := cs.distributeSwapFeeCtx(context.Background(), 10, false); err != nil {
+		t.Fatalf("distributeSwapFeeCtx: %v", err)
 	}
 	var totalTUsd, totalAEQ float64
 	for _, addr := range feePoolAddrs {
@@ -118,8 +121,8 @@ func TestSwapFee_AEQFeeCreditedDirectly(t *testing.T) {
 	cs := newTestState()
 	cs.pool = &PoolState{ReserveAEQ: NewDecimal(1000), ReserveTUSD: NewDecimal(1000), TotalLPShares: NewDecimal(0)}
 
-	if err := cs.distributeSwapFee(10, true); err != nil { // AEQ fee
-		t.Fatalf("distributeSwapFee: %v", err)
+	if err := cs.distributeSwapFeeCtx(context.Background(), 10, true); err != nil { // AEQ fee
+		t.Fatalf("distributeSwapFeeCtx: %v", err)
 	}
 	if cs.pool.ReserveAEQ.Float() != 1000 || cs.pool.ReserveTUSD.Float() != 1000 {
 		t.Errorf("an AEQ fee must not touch reserves, got AEQ=%v tUSD=%v", cs.pool.ReserveAEQ.Float(), cs.pool.ReserveTUSD.Float())
@@ -133,12 +136,12 @@ func TestSwapFee_AEQFeeCreditedDirectly(t *testing.T) {
 }
 
 // TestSaveAccountsToDBBatch_MatchesSequentialSaveAccountToDB is the direct
-// regression guard for distributeSwapFee's batching (performance audit
+// regression guard for distributeSwapFeeCtx's batching (performance audit
 // 2026-07-06): saveAccountsToDBBatch must produce EXACTLY the same
 // accountSetXOR and per-account Version as calling saveAccountToDB once per
 // account sequentially — accountSetXOR feeds the state root, so any
 // divergence here would be the same class of bug behind both incidents
-// earlier today. Uses 4 pre-existing accounts (matching distributeSwapFee's
+// earlier today. Uses 4 pre-existing accounts (matching distributeSwapFeeCtx's
 // real usage) with distinct balances so the leaf-hash XOR-out/XOR-in step
 // actually has a real prior leaf to cancel, not just XOR-in against zero.
 func TestSaveAccountsToDBBatch_MatchesSequentialSaveAccountToDB(t *testing.T) {

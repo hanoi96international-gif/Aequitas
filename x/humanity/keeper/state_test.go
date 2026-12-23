@@ -523,7 +523,7 @@ func TestApplyUBIFinalizeDelta_ZeroesPool(t *testing.T) {
 	cs := newTestState()
 	cs.accounts.Set(ubiPoolAddr, &AccountState{Address: ubiPoolAddr, Balance: NewDecimal(33)})
 
-	// setConfigValue/getConfigValue are no-ops without cs.db (newTestState
+	// setConfigValueCtx/getConfigValue are no-ops without cs.db (newTestState
 	// has none) — this test only verifies the pool-zeroing half; last_ubi_at
 	// persistence is exercised against a real DB in production.
 	cs.ApplyUBIFinalizeDelta(123456789)

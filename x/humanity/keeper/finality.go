@@ -411,7 +411,7 @@ func (dag *BlockDAG) IsIsolatedFromPeers() bool {
 // post-commit bookkeeping comment), just in a path those commits didn't
 // touch. The checkpoint is only ever written by this process, and every writer
 // (finalitaetBeimStart, SetFinalizedCheckpoint, finalitaetVorruecken,
-// ResetFinalizedCheckpoint, finalitaetZuruecksetzenAuf) sets this cache first —
+// ResetFinalizedCheckpointCtx, finalitaetZuruecksetzenAuf) sets this cache first —
 // so a cache populated once is always current for the rest of the process's
 // lifetime; no separate invalidation path is needed.
 //
@@ -678,7 +678,7 @@ func (cs *ChainState) finalitaetVorruecken(marke uint64, hash string, height, bl
 	return true
 }
 
-// ResetFinalizedCheckpoint clears the finalized checkpoint back to its
+// ResetFinalizedCheckpointCtx clears the finalized checkpoint back to its
 // zero state (chain_config value "0" for all three keys, matching how a
 // fresh node reads before any checkpoint has ever been set). Used only by
 // ResyncFromSnapshotURL when chain_blocks is wiped for a clean re-sync — a
@@ -687,16 +687,10 @@ func (cs *ChainState) finalitaetVorruecken(marke uint64, hash string, height, bl
 // synchronously and returns any error: it runs during an already-slow,
 // rare bootstrap path where correctness and error visibility matter more
 // than shaving a few round trips. Caller must hold cs.mu (same precondition
-// as the setConfigValue calls inside).
-func (cs *ChainState) ResetFinalizedCheckpoint() error {
-	return cs.ResetFinalizedCheckpointCtx(context.Background())
-}
-
-// ResetFinalizedCheckpointCtx ist die ctx-gefuehrte Fassung. Der Resync ruft
-// sie mitten in seiner Transaktion; ihr eigener Kommentar dort sagt, dass beide
-// Seiten -- Zwischenspeicher und Datenbank -- ATOMAR zuruecckgesetzt werden
-// muessen. Ueber den stillen Rueckfall auf cs.activeTx war das bisher der Fall;
-// jetzt steht es im Aufruf.
+// as the setConfigValueCtx calls inside).
+//
+// Der Resync ruft sie mitten in seiner Transaktion und gibt sie mit ctx mit;
+// die Zeilen in chain_config gehen in diese Transaktion.
 func (cs *ChainState) ResetFinalizedCheckpointCtx(ctx context.Context) error {
 	cs.finalizedMu.Lock()
 	cs.finalizedHeightCache = 0

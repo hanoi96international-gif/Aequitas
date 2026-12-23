@@ -39,7 +39,7 @@ func zaehlerTestKette(t *testing.T) *ChainState {
 	uebersprungeneUeberweisungen.Store(0)
 	t.Cleanup(func() {
 		uebersprungeneUeberweisungen.Store(0)
-		cs.setConfigValue(uebersprungenConfigKey, "0")
+		cs.setConfigValueCtx(context.Background(), uebersprungenConfigKey, "0")
 	})
 	return cs
 }
@@ -111,8 +111,8 @@ func TestUebersprungen_KaputterWertStartetTrotzdem_RealDB(t *testing.T) {
 	cs := zaehlerTestKette(t)
 
 	for _, kaputt := range []string{"keine Zahl", "-5", ""} {
-		if err := cs.setConfigValue(uebersprungenConfigKey, kaputt); err != nil {
-			t.Fatalf("setConfigValue: %v", err)
+		if err := cs.setConfigValueCtx(context.Background(), uebersprungenConfigKey, kaputt); err != nil {
+			t.Fatalf("setConfigValueCtx: %v", err)
 		}
 		uebersprungeneUeberweisungen.Store(7)
 		cs.uebersprungeneLaden() // darf nicht in Panik geraten

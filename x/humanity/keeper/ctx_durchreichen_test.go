@@ -30,7 +30,7 @@ import (
 //
 // Gemessen wurden vier solche Pfade, alle im Nachspielen:
 // applyTransferDeltaLocked (zweimal), applyTransferBatchParallel und
-// ResetFinalizedCheckpoint. Drei Lastlaeufe haben sie gefunden. Pfade, die
+// der Resync ueber den damaligen Mantel ResetFinalizedCheckpoint. Drei Lastlaeufe haben sie gefunden. Pfade, die
 // seltener laufen -- die taegliche Verteilung, eine Registrierung, ein Swap,
 // der Guardian -- laufen bei leeren Toepfen gar nicht und sind auf diesem Weg
 // NICHT pruefbar. Dieser Test prueft sie trotzdem, weil er den Quelltext liest
