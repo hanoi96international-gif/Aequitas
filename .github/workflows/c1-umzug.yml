@@ -24,8 +24,8 @@ name: C1-Umzug (Inventar, Bereitstellen, Umziehen, Starten, Zurueck)
 #   starten    nur der zweite Teil von umziehen, falls das Starten scheiterte.
 #              Bestaetigung "C1 STARTEN". Beliebig oft. Gibt es den alten
 #              Server nicht mehr (Abo beendet): "C1 STARTEN ALT WEG".
-#   alt-aus    den alten Server herunterfahren, sobald der neue Bloecke
-#              erzeugt. Bestaetigung "ALT AUS". Vor dem Ziel-PR.
+#   alt-aus    den alten Server herunterfahren, sobald starten auf dem neuen
+#              ganz durchlief und er Bloecke erzeugt. Bestaetigung "ALT AUS". Vor dem Ziel-PR.
 #   zurueck    Rueckweg: alles auf dem neuen Server anhalten, dann auf dem
 #              alten wieder starten, was vorher lief. Bestaetigung "ZURUECK".
 #   aufraeumen Umzugsschluessel und container.json auf dem neuen Server
@@ -148,14 +148,22 @@ jobs:
       - name: Inventar (nur lesend)
         if: env.PHASE == 'inventar'
         run: ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@$C1 'bash -s' < deploy/umzug-inventar.sh
-      - name: Neuen Server vorbereiten (startet nichts)
-        if: env.PHASE == 'vorbereiten' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
+      - name: Neuer Server -- Anmeldung geht, dort laeuft noch nichts
+        if: env.PHASE == 'vorbereiten' || env.PHASE == 'abbilder' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
         run: |
           set -eu
-          if ! ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 root@$NEU true; then
+          S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20"
+          if ! $S root@$NEU true; then
             echo "::error::Anmeldung per Schluessel scheitert. Beim Anbieter den SSH-Schluessel 'Aequitas' hinterlegen."
             exit 1
           fi
+          # Nach dem Umzug nicht noch einmal: Pakete, Repo und Marken der
+          # Images gehoeren dann dem laufenden Knoten.
+          L="$($S root@$NEU 'if command -v docker >/dev/null; then docker ps -q; fi')"
+          [ -z "$L" ] || { echo "::error::Auf dem neuen Server laufen schon Container -- hier wird nichts mehr vorbereitet"; exit 1; }
+      - name: Neuen Server vorbereiten (startet nichts)
+        if: env.PHASE == 'vorbereiten' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
+        run: |
           ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 root@$NEU 'OHNE_BAU=ja bash -s' < deploy/server-vorbereiten.sh
       - name: Images der laufenden Container uebertragen
         if: env.PHASE == 'abbilder' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
@@ -174,6 +182,9 @@ jobs:
           $S root@$C1 "MODUS=einstellungen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
             | $S root@$NEU "MODUS=nachbaubar bash /root/.umzug/auspacken.sh"
           printf '%s\n' "$LISTE"
+      - name: Transport-Probe (C1 laeuft weiter)
+        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
+        run: MODUS=probe bash deploy/umzug-transport.sh
       - name: Ruhige Zeit, kein anderer Lauf an den Servern
         if: env.PHASE == 'umziehen' || env.PHASE == 'komplett'
         env:
@@ -202,6 +213,13 @@ jobs:
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
           STAND="$(curl -fsS -m 20 "http://$C1:8080/api/status" | jq -r '"\(.git_commit) \(.height) \(.validator_address | ascii_downcase)"')"
           [[ "$STAND" =~ ^[0-9a-f]{7,40}\ [1-9][0-9]*\ 0x[0-9a-f]{40}$ ]] || { echo "::error::Stand des alten Knotens nicht lesbar -- nichts angehalten"; exit 1; }
+          # Was still steht, startet auch drueben nicht: erst hier in Ordnung bringen.
+          DA="$($S root@$C1 'docker ps -a --format "{{.Names}} {{.State}}"')"
+          STILL="$(awk '$2 != "running" {print $1}' <<<"$DA" | tr '\n' ' ')"
+          [ -z "$STILL" ] || { echo "::error::Auf dem alten Server laeuft nicht: $STILL-- nichts angehalten"; exit 1; }
+          for c in aequitas-node aequitas-postgres aequitas-caddy aequitas-coordinator aequitas-matching proof-postgres proof-server; do
+            grep -qx "$c running" <<<"$DA" || { echo "::error::Auf dem alten Server fehlt $c -- nichts angehalten"; exit 1; }
+          done
           LISTE="$($S root@$C1 "MODUS=liste bash -s" < deploy/umzug-abbilder.sh)"
           [[ "$LISTE" =~ ^[a-zA-Z0-9_.:\ -]+($'\n'[a-zA-Z0-9_.:\ -]+)*$ ]] || { echo "::error::Liste der Images unlesbar -- nichts angehalten"; exit 1; }
           EMPF="$($S root@$NEU "MODUS=schluessel bash -s" < deploy/umzug-auspacken.sh | tail -1)"
@@ -216,27 +234,9 @@ jobs:
             | $S root@$NEU "MODUS=nachbaubar bash /root/.umzug/auspacken.sh"
           $S root@$NEU 'cat > /root/.umzug/alt-stand' <<<"$STAND"
           echo "Stand des alten Knotens (Commit, Hoehe, Adresse): $STAND"
-      - name: Packen (alt) und Auspacken (neu)
-        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'umziehen' || env.PHASE == 'komplett'
-        run: |
-          set -euo pipefail
-          S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
-          # komplett probt den Weg erst mit laufender Kette, dann im Ernst.
-          case "$PHASE" in
-            probe|bereitstellen) M=probe ;;
-            umziehen) M=ernst ;;
-            komplett) M="probe ernst" ;;
-            *) echo "::error::Phase $PHASE packt nichts"; exit 1 ;;
-          esac
-          EMPF="$($S root@$NEU "MODUS=schluessel bash -s" < deploy/umzug-auspacken.sh | tail -1)"
-          [[ "$EMPF" =~ ^age1[a-z0-9]{58}$ ]] || { echo "::error::neuer Server lieferte keinen age-Schluessel"; exit 1; }
-          echo "Empfaenger (oeffentlich): ${EMPF:0:12}..."
-          # Das Skript wird zuerst auf die Box kopiert, weil stdin den Datenstrom traegt.
-          $S root@$NEU 'mkdir -p /root/.umzug && cat > /root/.umzug/auspacken.sh' < deploy/umzug-auspacken.sh
-          for MODUS in $M; do
-            $S root@$C1 "MODUS=$MODUS EMPF=$EMPF bash -s" < deploy/umzug-packen.sh \
-              | $S root@$NEU "MODUS=$MODUS bash /root/.umzug/auspacken.sh"
-          done
+      - name: Umziehen -- alt anhalten und packen, neu auspacken
+        if: env.PHASE == 'umziehen' || env.PHASE == 'komplett'
+        run: MODUS=ernst bash deploy/umzug-transport.sh
       - name: Alter Knoten schweigt (vor dem Starten)
         if: env.PHASE == 'umziehen' || env.PHASE == 'komplett' || env.PHASE == 'starten'
         run: |
@@ -265,6 +265,7 @@ jobs:
         run: |
           set -euo pipefail
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
+          $S root@$NEU 'test -s /root/.umzug/fertig' || { echo "::error::Auf dem neuen Server ist das Starten nicht zu Ende gelaufen -- erst phase starten"; exit 1; }
           hoehe() { curl -fsS -m 10 "http://$NEU:8080/api/status" | jq -r '.height | numbers'; }
           A="$(hoehe)"; sleep 30; B="$(hoehe)"
           [ -n "$A" ] && [ -n "$B" ] && [ "$B" -gt "$A" ] || { echo "::error::Der neue Knoten erzeugt keine Bloecke -- der alte Server bleibt an"; exit 1; }

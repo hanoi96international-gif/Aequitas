@@ -132,21 +132,41 @@ for zustand in ("queued", "in_progress", "waiting", "pending", "requested"):
 r = lauf(S, [uhr("1000"), ("^gh ", [(1, "")])])
 pruefe("GitHub antwortet nicht: trotzdem weiter", r[0] != 0, r)
 
-# --- Packen ----------------------------------------------------------------
-S = "Packen (alt) und Auspacken (neu)"
-packen = lambda phase, extra=(): lauf(S, [*extra, ("MODUS=schluessel", [(0, EMPF + "\n")]), ("^ssh ", [(0, "")])], PHASE=phase)
+# --- Neuer Server: Anmeldung, nichts laeuft ----------------------------------
+S = "Neuer Server -- Anmeldung geht, dort laeuft noch nichts"
+for text, regeln, gut in (("leer", [("^ssh ", [(0, "")])], True), ("Anmeldung scheitert", [("^ssh ", [(255, "")])], False),
+                          ("Container laufen", [("docker ps", [(0, "abc\n")]), ("^ssh ", [(0, "")])], False), ("docker antwortet nicht", [("docker ps", [(1, "")]), ("^ssh ", [(0, "")])], False)):
+    r = lauf(S, regeln)
+    pruefe(f"Neuer Server ({text}): falsch entschieden", (r[0] == 0) == gut, r)
+
+# --- Vor dem Anhalten ----------------------------------------------------------
+S = "Vor dem Anhalten -- liegt auf dem neuen Server alles bereit?"
+SIEBEN = "".join(f"{c} running\n" for c in ("aequitas-caddy", "aequitas-coordinator", "aequitas-matching", "aequitas-node", "aequitas-postgres", "proof-postgres", "proof-server"))
+STATUS = json.dumps({"git_commit": "34ceda18", "height": 5, "validator_address": "0x" + "a" * 40})
+def vorher(da=SIEBEN, status=STATUS, liste="aequitas-node sha256:ab\nproof-server sha256:cd\n", empf=EMPF, groesse="4294967296\n", bereit=0, nachbaubar=0):
+    return lauf(S, [("^curl ", [(0, status)]), ("docker ps -a", [(0, da)]), ("MODUS=liste", [(0, liste)]), ("MODUS=schluessel", [(0, empf + "\n")]), ("MODUS=messen", [(0, groesse)]),
+                    ("MODUS=bereit", [(bereit, "")]), ("MODUS=nachbaubar", [(nachbaubar, "")]), ("^ssh ", [(0, "")])])
+r = vorher()
+pruefe("bereit: gut", r[0] == 0 and "PLATZ_GB=13 " in r[1] and "COMMIT=34ceda18 " in r[1], r)
+for text, kw in (("Dienst steht still", {"da": SIEBEN.replace("matching running", "matching exited")}), ("Dienst fehlt", {"da": SIEBEN.replace("proof-server running\n", "")}),
+                 ("Status leer", {"status": "{}"}), ("Commit unlesbar", {"status": STATUS.replace("34ceda18", "x;id")}), ("Liste unlesbar", {"liste": "a'; id; '\n"}),
+                 ("kein Empfaenger", {"empf": "age1x"}), ("Groesse leer", {"groesse": "\n"}), ("neuer Server nicht bereit", {"bereit": 1}), ("nicht nachbaubar", {"nachbaubar": 1})):
+    r = vorher(**kw)
+    pruefe(f"bereit ({text}): trotzdem weiter", r[0] != 0, r)
+
+# --- Transport -------------------------------------------------------------------
+PROBE, ERNST = "Transport-Probe (C1 laeuft weiter)", "Umziehen -- alt anhalten und packen, neu auspacken"
+packen = lambda s, *extra: lauf(s, [*extra, ("MODUS=schluessel", [(0, EMPF + "\n")]), ("^ssh ", [(0, "")])])
 modi = lambda r: re.findall(r"root@" + re.escape(ALT) + r" MODUS=(\w+)", r[1])
-for p, soll in (("probe", ["probe"]), ("bereitstellen", ["probe"]), ("umziehen", ["ernst"]), ("komplett", ["probe", "ernst"])):
-    r = packen(p)
-    pruefe(f"Packen bei {p}: {modi(r)}", r[0] == 0 and modi(r) == soll, r)
-r = packen("starten")
-pruefe("Packen bei starten", r[0] != 0 and not modi(r), r)
-r = packen("komplett", [("MODUS=probe bash", [(1, "")])])
-pruefe("Packen: Probe scheitert, trotzdem angehalten", r[0] != 0 and "ernst" not in modi(r), r)
-r = packen("umziehen", [("MODUS=ernst EMPF", [(1, "")])])
-pruefe("Packen scheitert auf dem alten Server, Schritt trotzdem gruen", r[0] != 0, r)
-r = lauf(S, [("MODUS=schluessel", [(0, "age1" + "q" * 50 + "$(id);x")]), ("^ssh ", [(0, "")])], PHASE="umziehen")
-pruefe("Packen: ungueltiger Empfaenger", r[0] != 0 and not modi(r), r)
+for s, soll in ((PROBE, ["probe"]), (ERNST, ["ernst"])):
+    r = packen(s)
+    pruefe(f"{s}: {modi(r)}", r[0] == 0 and modi(r) == soll and re.search(re.escape(NEU) + rf" MODUS={soll[0]} bash", r[1]), r)
+    r = packen(s, (rf"{re.escape(ALT)} MODUS=", [(1, "")]))
+    pruefe(f"{s}: Packen scheitert auf dem alten Server, Schritt trotzdem gruen", r[0] != 0, r)
+    r = packen(s, (rf"{re.escape(NEU)} MODUS={soll[0]} ", [(1, "")]))
+    pruefe(f"{s}: Auspacken scheitert, Schritt trotzdem gruen", r[0] != 0, r)
+    r = lauf(s, [("MODUS=schluessel", [(0, "age1" + "q" * 50 + "$(id);x")]), ("^ssh ", [(0, "")])])
+    pruefe(f"{s}: ungueltiger Empfaenger", r[0] != 0 and not modi(r), r)
 
 # --- Alter Knoten schweigt --------------------------------------------------
 S = "Alter Knoten schweigt (vor dem Starten)"
@@ -156,6 +176,7 @@ for text, regeln, gut in (("still", [("^ssh ", [(0, "")]), STUMM], True), ("Cont
                           ("Knoten antwortet", [("^ssh ", [(0, "")]), ("^curl ", [(0, "{}")])], False)):
     r = lauf(S, regeln)
     pruefe(f"schweigt ({text}): falsch entschieden", (r[0] == 0) == gut, r)
+    pruefe("schweigt: fragt Sperre und Container nicht ab", "/deploy/validator/.env ]" in r[1] and "docker ps -q" in r[1], r)
 r = lauf(S, [("^curl ", [(0, "{}")])], ALT_WEG="ja")
 pruefe("schweigt: ALT WEG, aber der Knoten antwortet", r[0] != 0, r)
 r = lauf(S, [STUMM], ALT_WEG="ja")
@@ -164,15 +185,16 @@ pruefe("schweigt: ALT WEG", r[0] == 0 and "ssh" not in r[1], r)
 # --- Alten Server herunterfahren ---------------------------------------------
 S = "Alten Server herunterfahren"
 hoehe = lambda *h: ("^curl ", [(0, json.dumps({"height": x})) if x else (7, "") for x in h])
+FERTIG = ("umzug/fertig", [(0, "")])
 KEINE, AUS = ("docker ps", [(0, "")]), ("shutdown", [(0, "")])
-for text, regeln in (("Hoehe steht", [hoehe(5, 5), KEINE, AUS]), ("neuer Knoten stumm", [hoehe(0), KEINE, AUS]), ("neuer Knoten faellt aus", [hoehe(5, 0), KEINE, AUS]),
+for text, regeln in (("Starten nicht zu Ende", [("umzug/fertig", [(1, "")]), hoehe(5, 9), KEINE, AUS]), ("Hoehe steht", [hoehe(5, 5), KEINE, AUS]), ("neuer Knoten stumm", [hoehe(0), KEINE, AUS]), ("neuer Knoten faellt aus", [hoehe(5, 0), KEINE, AUS]),
                      ("Container auf dem alten", [hoehe(5, 9), ("docker ps", [(0, "abc\n")]), AUS]), ("docker scheitert", [hoehe(5, 9), ("docker ps", [(1, "")]), AUS])):
-    r = lauf(S, regeln)
+    r = lauf(S, [*regeln, FERTIG])
     pruefe(f"alt-aus ({text}): trotzdem heruntergefahren", r[0] != 0 and "shutdown" not in r[1], r)
-r = lauf(S, [hoehe(5, 9), KEINE, AUS, ("^ssh-keyscan", [DA, WEG, DA, WEG])])
+r = lauf(S, [FERTIG, hoehe(5, 9), KEINE, AUS, ("^ssh-keyscan", [DA, WEG, DA, WEG])])
 pruefe("alt-aus: gut", r[0] == 0 and "shutdown" in r[1] and r[1].count("ssh-keyscan") == 6, r)
 pruefe("alt-aus: faehrt den falschen Server herunter", not re.search(re.escape(NEU) + r"[^\n]*shutdown", r[1]), r)
-r = lauf(S, [hoehe(5, 9), KEINE, AUS, ("^ssh-keyscan", [DA])])
+r = lauf(S, [FERTIG, hoehe(5, 9), KEINE, AUS, ("^ssh-keyscan", [DA])])
 pruefe("alt-aus: Server antwortet weiter, Schritt gruen", r[0] != 0, r)
 
 # --- Zurueck -------------------------------------------------------------------
@@ -186,11 +208,11 @@ r = lauf(S, [("^ssh ", [(0, "")]), (f"^curl .*{re.escape(NEU)}", [(7, "")]), (f"
 pruefe("zurueck: gut", r[0] == 0 and r[1].index("MODUS=anhalten") < r[1].index(f"root@{ALT}"), r)
 
 # --- Welche Phase laeuft durch welche Schritte, in welcher Reihenfolge ------------
-VOR = ["Neuen Server vorbereiten (startet nichts)", "Images der laufenden Container uebertragen"]
+LEER, VOR, BILD = ["Neuer Server -- Anmeldung geht, dort laeuft noch nichts"], ["Neuen Server vorbereiten (startet nichts)"], ["Images der laufenden Container uebertragen"]
 WACHE = ["Ruhige Zeit, kein anderer Lauf an den Servern", "Vor dem Anhalten -- liegt auf dem neuen Server alles bereit?"]
-PACK, ENDE = ["Packen (alt) und Auspacken (neu)"], ["Alter Knoten schweigt (vor dem Starten)", "Auf dem neuen Server starten"]
-soll = {"inventar": ["Inventar (nur lesend)"], "bereitstellen": VOR + PACK, "vorbereiten": VOR[:1], "abbilder": VOR[1:], "probe": PACK, "umziehen": WACHE + PACK + ENDE,
-        "komplett": VOR + WACHE + PACK + ENDE, "starten": ENDE, "alt-aus": ["Alten Server herunterfahren"], "zurueck": ["Zurueck (neu anhalten, alt starten)"],
+ENDE = [ERNST, "Alter Knoten schweigt (vor dem Starten)", "Auf dem neuen Server starten"]
+soll = {"inventar": ["Inventar (nur lesend)"], "bereitstellen": LEER + VOR + BILD + [PROBE], "vorbereiten": LEER + VOR, "abbilder": LEER + BILD, "probe": [PROBE], "umziehen": WACHE + ENDE,
+        "komplett": LEER + VOR + BILD + [PROBE] + WACHE + ENDE, "starten": ENDE[1:], "alt-aus": ["Alten Server herunterfahren"], "zurueck": ["Zurueck (neu anhalten, alt starten)"],
         "aufraeumen": ["Aufraeumen (neuer Server)"]}
 pruefe(f"Phasen im Workflow: {alle}", sorted(alle) == sorted(soll))
 IMMER = NAMEN[:2]

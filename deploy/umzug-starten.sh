@@ -37,6 +37,9 @@ commit_da() {  # voller Commit zu $1, nur wenn er auf main liegt
   git -C "$WURZEL" merge-base --is-ancestor "$voll" origin/main || return 1
   echo "$voll"
 }
+# Immer nur ein Umzugsschritt auf diesem Server: Bricht die Verbindung des
+# Runners ab, laeuft ein Skript hier kurz weiter; der naechste Schritt wartet.
+sperre() { exec 9>"$U/sperre"; flock -w "${SPERRE_S:-300}" 9 || halt "hier laeuft noch ein anderer Umzugsschritt"; }
 laeuft() { docker ps --format '{{.Names}}' | grep -qx "$1"; }
 
 case "${MODUS:-}" in
@@ -65,6 +68,7 @@ case "${MODUS:-}" in
     ;;
 
   starten)
+    sperre
     [[ "${ALT_IP:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ && "${NEU_IP:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ && "$ALT_IP" != "$NEU_IP" ]] || halt "ALT_IP/NEU_IP"
     [ -s "$U/ausgepackt" ] || halt "hier ist noch nichts ausgepackt (erst phase umziehen)"
     read -r COMMIT HOEHE ADRESSE < "$U/alt-stand" || halt "$U/alt-stand fehlt"
@@ -72,6 +76,7 @@ case "${MODUS:-}" in
     VOLL="$(commit_da "$COMMIT")" || halt "Commit $COMMIT liegt nicht auf main"
     # Die alte IP, nur als ganze Adresse (nicht als Teil einer laengeren Zahl).
     M="(^|[^0-9.])${ALT_IP//./\\.}([^0-9]|\$)"
+    rm -f "$U/fertig"
     if laeuft aequitas-node; then
       [ "$(docker inspect aequitas-node --format '{{.Image}}')" = "$(docker image inspect umzug/aequitas-node:stand --format '{{.Id}}')" ] || halt "hier laeuft schon ein Knoten mit anderem Stand"
       echo "Der Knoten laeuft hier schon und bleibt unberuehrt."
@@ -91,6 +96,8 @@ case "${MODUS:-}" in
       # Speichergrenze des Knotens: hoechstens 60 % dieses Servers. Der alte hatte
       # mehr Speicher; mit seiner Grenze koennte das System den Knoten beenden.
       MIB="$(awk '/^MemTotal/{print int($2/1024*6/10)}' "${MEMINFO:-/proc/meminfo}")"
+      # Ohne Eintrag gilt die Vorgabe aus docker-compose.yml: 5 GiB.
+      grep -q '^GOMEMLIMIT=' .env || printf '\nGOMEMLIMIT=5GiB\n' >> .env
       G="$(sed -nE 's/^GOMEMLIMIT=([0-9]+)GiB$/\1/p' .env | tail -1)"
       if [ -n "$G" ] && [ "$((G * 1024))" -gt "$MIB" ]; then
         sed -E -i "s/^GOMEMLIMIT=.*/GOMEMLIMIT=${MIB}MiB/" .env
@@ -149,10 +156,12 @@ case "${MODUS:-}" in
     done
     docker ps --format '  {{.Names}}  {{.Status}}'
     [ "$fehlt" = 0 ] || halt "die Kette laeuft, aber nicht jeder Dienst antwortet (siehe oben; phase starten wiederholen)"
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$U/fertig"  # verlangt c1-umzug.yml phase alt-aus
     echo "Alles laeuft auf dem neuen Server."
     ;;
 
   anhalten)
+    sperre
     A="$(docker ps -a --format '{{.Names}}')" || halt "docker antwortet nicht"
     for c in $A; do docker update --restart=no "$c" >/dev/null || true; done
     for c in $(docker ps --format '{{.Names}}'); do docker stop -t 60 "$c" >/dev/null || true; done
@@ -160,7 +169,7 @@ case "${MODUS:-}" in
     [ -z "$L" ] || halt "hier laufen noch Container -- den alten Server NICHT starten"
     # Erst die Marke, dann ungueltig machen: danach verweigert starten.
     date -u +%Y-%m-%dT%H:%M:%SZ > "$U/zurueckgegeben"
-    rm -f "$U/ausgepackt"
+    rm -f "$U/ausgepackt" "$U/fertig"
     if [ -e "$VAL/.env" ]; then mv "$VAL/.env" "$VAL/.env.zurueckgegeben"; fi
     curl -fsS -m 3 http://127.0.0.1:8080/api/status >/dev/null 2>&1 && halt "der Knoten hier antwortet noch"
     echo "Hier laeuft nichts mehr, und starten ist gesperrt."

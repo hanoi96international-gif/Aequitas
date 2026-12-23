@@ -6,6 +6,9 @@
 set -euo pipefail
 L=/root/.umzug/gestoppt
 [ -s "$L" ] || { echo "keine Liste $L -- nichts zu starten" >&2; exit 1; }
+# Ein abgebrochenes Packen kann hier kurz weiterlaufen und noch anhalten.
+exec 9>/root/.umzug/sperre
+flock -w "${SPERRE_S:-300}" 9 || { echo "hier laeuft noch ein anderer Umzugsschritt -- nichts gestartet" >&2; exit 1; }
 # Datenbank zuerst, Knoten zuletzt (er braucht sie beim Start).
 sortiert="$(grep -E '^[A-Za-z0-9_.-]+ [a-z-]*$' "$L" | awk '{o=2} /postgres/{o=1} /^aequitas-node /{o=3} {print o, $0}' | sort -n | cut -d' ' -f2-)"
 [ -n "$sortiert" ] || { echo "$L hat keine gueltige Zeile" >&2; exit 1; }

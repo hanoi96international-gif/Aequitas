@@ -59,6 +59,10 @@ case "$MODUS" in
     [ -s "$SCHL" ] || { echo "kein Umzugsschluessel (erst MODUS=schluessel)" >&2; exit 1; }
     age_da
     if [ "$MODUS" = ernst ]; then
+      # Dieselbe Sperre wie umzug-starten.sh: Dieses Auspacken darf nicht erst
+      # fertig werden, wenn der Rueckweg hier schon alles ungueltig gemacht hat.
+      exec 9>/root/.umzug/sperre
+      flock -w "${SPERRE_S:-300}" 9 || { echo "hier laeuft noch ein anderer Umzugsschritt -- Abbruch" >&2; exit 1; }
       LAUFEND="$(docker ps -q)" || { echo "docker antwortet nicht -- Abbruch" >&2; exit 1; }
       [ -z "$LAUFEND" ] || { echo "Hier laufen schon Container -- Abbruch (nie zwei Knoten mit demselben Schluessel)" >&2; exit 1; }
       [ -e /root/.umzug/ausgepackt ] && { echo "Hier wurde schon ein Umzug ausgepackt ($(cat /root/.umzug/ausgepackt)) -- Abbruch" >&2; exit 1; }

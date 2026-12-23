@@ -57,6 +57,9 @@ trap 'rm -rf "$ARBEIT"' EXIT
 V=/root/Aequitas/deploy/validator
 ALLE="$(docker ps -a --format '{{.Names}}' | sort)"
 if [ "$MODUS" = ernst ]; then
+  # Der Rueckweg (umzug-zurueck.sh) wartet, bis dieses Skript zu Ende ist.
+  exec 9>/root/.umzug/sperre
+  flock -w "${SPERRE_S:-300}" 9 || { echo "hier laeuft noch ein anderer Umzugsschritt -- Abbruch" >&2; exit 1; }
   # Laeuft nichts, waere die Liste fuer den Rueckweg leer ueberschrieben: Nach
   # einem abgebrochenen Umzug erst phase=zurueck, dann neu umziehen.
   [ -n "$(docker ps -q)" ] || { echo "Hier laeuft kein Container -- erst phase zurueck" >&2; exit 1; }
