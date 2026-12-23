@@ -633,16 +633,16 @@ type ChainState struct {
 
 	// finalizedMu guards the in-memory finalized-checkpoint cache (P0,
 	// cadence audit 2026-07-03) — see GetFinalizedCheckpoint's comment.
-	// This is the only place finalized_height/finalized_blue_score/
-	// finalized_hash are read from or written to; every writer
-	// (SetFinalizedCheckpoint, ResetFinalizedCheckpoint) keeps it in sync,
-	// so it is always current for the lifetime of this process.
+	// Every writer listed there sets it before the database, so it is always
+	// current for the lifetime of this process.
 	finalizedMu             sync.RWMutex
 	finalizedCacheLoaded    bool
 	finalizedHeightCache    int64
 	finalizedBlueScoreCache int64
 	finalizedHashCache      string
 	finalizedMarke          uint64 // steigt mit jedem Resync, siehe finalitaetVorruecken
+	finalizedOffen          bool   // noch zu speichern, siehe finalitaetSpeichernLocked
+	finalizedSpeichert      bool   // eine Goroutine speichert gerade
 
 	// penaltyMu guards the in-memory validator_penalties cache (P0, cadence
 	// 2026-07-03 night) — see IsValidatorSuspended. Same design as the
@@ -2343,10 +2343,14 @@ func (cs *ChainState) getConfigValueExistsDBCtx(ctx context.Context, key string)
 // precondition comment for why joining a transaction without holding cs.mu
 // would be unsafe).
 func (cs *ChainState) setConfigValueDB(key, value string) error {
+	return cs.setConfigValueDBCtx(context.Background(), key, value)
+}
+
+func (cs *ChainState) setConfigValueDBCtx(ctx context.Context, key, value string) error {
 	if cs.db == nil {
 		return nil
 	}
-	if _, err := cs.db.Exec(`INSERT INTO chain_config (key, value) VALUES ($1, $2)
+	if _, err := cs.db.ExecContext(ctx, `INSERT INTO chain_config (key, value) VALUES ($1, $2)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value); err != nil {
 		fmt.Printf("[DB] Warning: setConfigValueDB(%q) failed: %v\n", key, err)
 		return fmt.Errorf("could not set config %q: %w", key, err)

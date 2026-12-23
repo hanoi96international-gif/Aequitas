@@ -2,11 +2,14 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -33,6 +36,7 @@ func finalitaetTestAufbau(t *testing.T, hoehe, final, score string) (*ChainState
 	}
 	aufraeumen()
 	t.Cleanup(aufraeumen)
+	t.Cleanup(func() { checkpointGespeichert(t, cs) }) // laeuft vor aufraeumen
 	for k, v := range schluessel {
 		if v == "" {
 			continue
@@ -42,6 +46,32 @@ func finalitaetTestAufbau(t *testing.T, hoehe, final, score string) (*ChainState
 		}
 	}
 	return cs, nachspielDAG(cs)
+}
+
+// checkpointGespeichert wartet, bis im Hintergrund kein Checkpoint mehr
+// gespeichert wird.
+func checkpointGespeichert(t *testing.T, cs *ChainState) {
+	t.Helper()
+	for ende := time.Now().Add(20 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		cs.finalizedMu.RLock()
+		laeuft := cs.finalizedSpeichert
+		cs.finalizedMu.RUnlock()
+		if !laeuft {
+			return
+		}
+		if time.Now().After(ende) {
+			t.Fatal("der Checkpoint ist nach 20 s nicht gespeichert")
+		}
+	}
+}
+
+// resyncGanz: ein Resync, nach dem das Tor gleich wieder aufgeht.
+func resyncGanz(dag *BlockDAG, url, signer string) error {
+	fertig, err := dag.ResyncFromSnapshotURL(url, signer)
+	if err == nil {
+		fertig()
+	}
+	return err
 }
 
 func TestFinalitaetBeimStart_RealDB(t *testing.T) {
@@ -397,7 +427,7 @@ func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
 	}
 	for _, weg := range []string{"Import", "Resync"} {
 		t.Run(weg, func(t *testing.T) {
-			cs, _ := finalitaetTestAufbau(t, "", "", "")
+			cs, dag := finalitaetTestAufbau(t, "", "", "")
 			configMerken(t, cs, "last_ubi_at", "snapshot_import_height", autoResyncPendingKey)
 			for _, k := range []string{"last_ubi_at", "snapshot_import_height", "finalized_hash", autoResyncPendingKey} {
 				if _, err := cs.db.Exec(`DELETE FROM chain_config WHERE key = $1`, k); err != nil {
@@ -407,7 +437,7 @@ func TestSnapshotImport_FremdeKonfigSchluessel_RealDB(t *testing.T) {
 			url, signer := signierterPeer(t, snapshotMitFremderKonfig())
 			holen := cs.ImportSnapshotFromURL
 			if weg == "Resync" {
-				holen = cs.ResyncFromSnapshotURL
+				holen = func(url, signer string) error { return resyncGanz(dag, url, signer) }
 			}
 			fmt.Println("BEGINN " + weg)
 			err := holen(url, signer)
@@ -456,17 +486,12 @@ func TestResync_GescheitertBehaeltCheckpoint_RealDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs.SetFinalizedCheckpoint("0xneu", 4950, 4850)
-	// Das Speichern laeuft im Hintergrund, finalized_hash zuletzt.
-	for ende := time.Now().Add(20 * time.Second); cs.getConfigValueDB("finalized_hash") != "0xneu"; time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(ende) {
-			t.Fatal("der Checkpoint wurde nicht gespeichert")
-		}
-	}
+	checkpointGespeichert(t, cs)
 	s := snapshotMitFremderKonfig()
 	s.Height = 5000
 	url, signer := signierterPeer(t, s)
 	configSchreibenAendern(t, cs, "finalized_hash", `RAISE EXCEPTION 'gesperrt (Test)'`)
-	if err := cs.ResyncFromSnapshotURL(url, signer); err == nil || !strings.Contains(err.Error(), "could not reset finalized checkpoint") {
+	if err := resyncGanz(dag, url, signer); err == nil || !strings.Contains(err.Error(), "could not reset finalized checkpoint") {
 		t.Fatalf("Resync: %v, erwartet ein Fehler beim Zuruecksetzen des Checkpoints", err)
 	}
 	if got, want := cs.finalitaetSichern(), (finalitaetStand{true, 4950, 4850, "0xneu"}); got != want {
@@ -561,7 +586,7 @@ func TestResync_AlterLaufAendertCheckpointNicht_RealDB(t *testing.T) {
 				dag.checkpointLaufAusDB(alt.Hash, 4850, marke)
 				waehrend <- true
 			}()
-			if err := cs.ResyncFromSnapshotURL(url, signer); (err != nil) != (f.erwartet != 0) {
+			if err := resyncGanz(dag, url, signer); (err != nil) != (f.erwartet != 0) {
 				t.Fatalf("Resync: %v", err)
 			}
 			if !<-waehrend {
@@ -577,13 +602,17 @@ func TestResync_AlterLaufAendertCheckpointNicht_RealDB(t *testing.T) {
 			// Ein Lauf, der jetzt beginnt, zaehlt.
 			configSchreibenAendern(t, cs, "finalized_hash", `NULL`)
 			dag.finishCheckpointWalkFromDB(alt.Hash, 4850)
-			for ende := time.Now().Add(20 * time.Second); cs.getConfigValueDB("finalized_hash") != alt.Hash; time.Sleep(5 * time.Millisecond) {
+			for ende := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+				if h, _ := cs.GetFinalizedCheckpoint(); h == alt.Height {
+					break
+				}
 				if time.Now().After(ende) {
 					t.Fatal("ein neuer Lauf setzt den Checkpoint nicht")
 				}
 			}
-			if h, _ := cs.GetFinalizedCheckpoint(); h != alt.Height {
-				t.Errorf("neuer Lauf: %d, erwartet %d", h, alt.Height)
+			checkpointGespeichert(t, cs)
+			if h := cs.getConfigValueDB("finalized_hash"); h != alt.Hash {
+				t.Errorf("neuer Lauf: gespeichert ist %q", h)
 			}
 		})
 	}
@@ -612,4 +641,261 @@ func TestFinalitaetVorruecken(t *testing.T) {
 	if got := cs.finalitaetSichern(); got != stand {
 		t.Errorf("zurueckgegeben %+v, erwartet %+v", got, stand)
 	}
+}
+
+// checkpointRiegel schliesst einen Riegel in der Datenbank, an dem ein Trigger
+// haengen bleibt; freigeben oeffnet ihn, spaetestens am Testende.
+func checkpointRiegel(t *testing.T, cs *ChainState, riegel int) (freigeben func()) {
+	t.Helper()
+	c, err := cs.db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ExecContext(context.Background(), `SELECT pg_advisory_lock($1)`, riegel); err != nil {
+		t.Fatal(err)
+	}
+	freigeben = sync.OnceFunc(func() {
+		if _, err := c.ExecContext(context.Background(), `SELECT pg_advisory_unlock($1)`, riegel); err != nil {
+			t.Error(err)
+		}
+		c.Close()
+	})
+	t.Cleanup(freigeben)
+	return freigeben
+}
+
+// datenbankWartet kehrt zurueck, sobald in dieser Datenbank jemand auf eine
+// Sperre dieser Art wartet.
+func datenbankWartet(t *testing.T, cs *ChainState, art string) {
+	t.Helper()
+	for ende := time.Now().Add(20 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		var n int
+		if err := cs.db.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = $1`, art).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		if time.Now().After(ende) {
+			t.Fatal("das Speichern haengt nicht")
+		}
+	}
+}
+
+// Missbrauch: Ein Speichern begann vor dem Resync und kommt erst nach ihm in der
+// Datenbank an, weil sie haengt. Speicher und Datenbank tragen danach trotzdem
+// denselben Checkpoint. Waehrend sie haengt, wartet hoechstens eine Goroutine,
+// egal wie oft er weiterrueckt.
+func TestResync_SpaetesSpeichernDesCheckpoints_RealDB(t *testing.T) {
+	const riegel = 7166001
+	for _, f := range []struct {
+		name      string
+		scheitert bool
+		weitere   int64 // Checkpoints, waehrend das Speichern haengt
+		erwartet  int64
+		hash      string
+	}{
+		{"der Resync gelingt", false, 0, 0, "0"},
+		{"viele Checkpoints, der Resync gelingt", false, 999, 0, "0"},
+		{"viele Checkpoints, der Resync scheitert", true, 999, 5949, "0xletzter"},
+	} {
+		t.Run(f.name, func(t *testing.T) {
+			cs, dag := finalitaetTestAufbau(t, "6000", "4900", "4800")
+			configMerken(t, cs, "last_ubi_at", "snapshot_import_height")
+			if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			s := snapshotMitFremderKonfig()
+			s.Height = 6000
+			url, signer := signierterPeer(t, s)
+			// Das Schreiben von 4950 haengt am Riegel, noch ohne Sperre der Zeile.
+			tu := fmt.Sprintf(`IF NEW.value = '4950' AND TG_OP = 'INSERT' THEN PERFORM pg_advisory_xact_lock(%d); END IF`, riegel)
+			if f.scheitert {
+				tu += `; IF NEW.value = '0' AND TG_OP = 'UPDATE' THEN RAISE EXCEPTION 'gesperrt (Test)'; END IF`
+			}
+			configSchreibenAendern(t, cs, "finalized_height", tu)
+			freigeben := checkpointRiegel(t, cs, riegel)
+			cs.SetFinalizedCheckpoint("0xspaet", 4950, 4850)
+			datenbankWartet(t, cs, "advisory")
+			vorher := runtime.NumGoroutine()
+			for h := int64(4951); h <= 4950+f.weitere; h++ {
+				cs.SetFinalizedCheckpoint("0xletzter", h, h-100)
+			}
+			if n := runtime.NumGoroutine() - vorher; n > 5 {
+				t.Errorf("%d Goroutinen mehr nach %d Checkpoints", n, f.weitere)
+			}
+			if err := resyncGanz(dag, url, signer); (err != nil) != f.scheitert {
+				t.Fatalf("Resync: %v", err)
+			}
+			freigeben()
+			checkpointGespeichert(t, cs)
+			if h, _ := cs.GetFinalizedCheckpoint(); h != f.erwartet {
+				t.Errorf("im Speicher %d, erwartet %d", h, f.erwartet)
+			}
+			if h, _, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != f.erwartet {
+				t.Errorf("in der Datenbank %d (%v), erwartet %d", h, err, f.erwartet)
+			}
+			if h := cs.getConfigValueDB("finalized_hash"); h != f.hash {
+				t.Errorf("Hash in der Datenbank %q, erwartet %q", h, f.hash)
+			}
+		})
+	}
+}
+
+// Missbrauch: Ein Speichern liest den Checkpoint, waehrend der Resync ihn schon
+// zurueckgesetzt hat, und schreibt 0; dann scheitert der Resync. Danach steht
+// auch in der Datenbank wieder der alte.
+func TestResync_ZurueckgegebenerCheckpointWirdGespeichert_RealDB(t *testing.T) {
+	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	stand := cs.finalitaetSichern()
+	tx, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := cs.ResetFinalizedCheckpointCtx(withTx(context.Background(), tx)); err != nil {
+		t.Fatal(err)
+	}
+	cs.finalitaetNachtragen()
+	datenbankWartet(t, cs, "transactionid")
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	checkpointGespeichert(t, cs)
+	if h, _, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 0 {
+		t.Fatalf("Aufbau: gespeichert ist %d (%v), erwartet 0", h, err)
+	}
+	cs.finalitaetZuruecksetzenAuf(stand)
+	checkpointGespeichert(t, cs)
+	if h, s, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 4900 || s != 4800 {
+		t.Errorf("gespeichert %d/%d (%v), erwartet 4900/4800", h, s, err)
+	}
+}
+
+// Eine haengende Datenbank haelt das Speichern hoechstens kontoAnsichtFrist auf;
+// danach speichert der naechste Checkpoint wieder.
+func TestCheckpointSpeichern_HaengtNichtEwig_RealDB(t *testing.T) {
+	const riegel = 7166002
+	// Ohne das braeche schon die Datenbank die Anweisung nach 5 s ab.
+	url := os.Getenv("DATABASE_URL")
+	if strings.Contains(url, "?") {
+		url += "&"
+	} else {
+		url += "?"
+	}
+	t.Setenv("DATABASE_URL", url+"statement_timeout=60000")
+	cs, _ := finalitaetTestAufbau(t, "6000", "4900", "4800")
+	configSchreibenAendern(t, cs, "finalized_height", fmt.Sprintf(`IF NEW.value = '4950' THEN PERFORM pg_advisory_xact_lock(%d); END IF`, riegel))
+	freigeben := checkpointRiegel(t, cs, riegel)
+	cs.SetFinalizedCheckpoint("0xhaengt", 4950, 4850)
+	datenbankWartet(t, cs, "advisory")
+	beginn := time.Now()
+	checkpointGespeichert(t, cs) // der Riegel ist noch zu
+	if d := time.Since(beginn); d > 2*kontoAnsichtFrist {
+		t.Errorf("das Speichern hing %s", d)
+	}
+	freigeben()
+	cs.SetFinalizedCheckpoint("0xneu", 4960, 4860)
+	checkpointGespeichert(t, cs)
+	if h, s, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 4960 || s != 4860 {
+		t.Errorf("gespeichert %d/%d (%v), erwartet 4960/4860", h, s, err)
+	}
+}
+
+// Eine Panik beim Schreiben beendet das Speichern nicht fuer immer, und ein nie
+// geladener Checkpoint wird nicht als 0 geschrieben.
+func TestCheckpointSpeichern_NachPanikUndUngeladen_RealDB(t *testing.T) {
+	cs, _ := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	cs.finalitaetNachtragen()
+	checkpointGespeichert(t, cs)
+	if h, s, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 4900 || s != 4800 {
+		t.Errorf("ungeladen gespeichert: %d/%d (%v)", h, s, err)
+	}
+	db := cs.db
+	cs.db = &sql.DB{} // jeder Zugriff paniert
+	cs.SetFinalizedCheckpoint("0xa", 4910, 4810)
+	checkpointGespeichert(t, cs)
+	cs.db = db
+	cs.SetFinalizedCheckpoint("0xb", 4920, 4820)
+	checkpointGespeichert(t, cs)
+	if h, _, err := cs.finalizedCheckpointLesen(context.Background()); err != nil || h != 4920 {
+		t.Errorf("nach einer Panik: %d (%v), erwartet 4920", h, err)
+	}
+}
+
+// Missbrauch: Ein Block von aussen trifft einen Knoten, der gerade seinen Zustand
+// ersetzt hat und dessen Block-Graph noch der alte ist. Das Tor bleibt zu, bis
+// der Aufrufer fertig ist (beim Start main); so lange beginnt auch kein zweiter
+// Resync. Nach einem Fehler ist es wieder offen.
+func TestResyncFromSnapshotURL_HaeltDasTor_RealDB(t *testing.T) {
+	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	configMerken(t, cs, "last_ubi_at", "snapshot_import_height")
+	if err := dag.finalitaetBeimStart(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	offen := func() bool {
+		o, verlassen := dag.resyncTorBetreten()
+		if o {
+			verlassen()
+		}
+		return o
+	}
+	frei := func(wann string) {
+		t.Helper()
+		if !offen() {
+			t.Errorf("%s: das Tor ist zu", wann)
+		}
+		if !dag.resyncLaeuftMu.TryLock() {
+			t.Fatalf("%s: kein weiterer Resync moeglich", wann)
+		}
+		dag.resyncLaeuftMu.Unlock()
+	}
+	s := snapshotMitFremderKonfig()
+	s.Height = 5000
+	url, signer := signierterPeer(t, s)
+	if fertig, err := dag.ResyncFromSnapshotURL(url, "0x"+strings.Repeat("1", 40)); err == nil || fertig != nil {
+		t.Errorf("fremder Unterzeichner: %v", err)
+	}
+	frei("nach einem abgewiesenen Snapshot")
+
+	configSchreibenAendern(t, cs, "finalized_height", `RAISE EXCEPTION 'gesperrt (Test)'`)
+	if fertig, err := dag.ResyncFromSnapshotURL(url, signer); err == nil || fertig != nil {
+		t.Errorf("gescheiterter Austausch: %v", err)
+	}
+	frei("nach einem gescheiterten Austausch")
+	checkpointGespeichert(t, cs)
+	if h := cs.getConfigValueDB("finalized_hash"); h != "0xalt" { // seit dem Start im Speicher unbekannt
+		t.Errorf("finalized_hash %q, erwartet %q", h, "0xalt")
+	}
+	configSchreibenAendern(t, cs, "finalized_height", `NULL`)
+
+	// Ein laufender Durchgang: Der Austausch beginnt nicht, solange er drin ist.
+	altMax := resyncTorLeerMax
+	resyncTorLeerMax = 50 * time.Millisecond
+	defer func() { resyncTorLeerMax = altMax }()
+	_, verlassen := dag.resyncTorBetreten()
+	if fertig, err := dag.ResyncFromSnapshotURL(url, signer); err == nil || fertig != nil || !strings.Contains(err.Error(), "nothing changed") {
+		t.Errorf("mit laufendem Durchgang: %v", err)
+	}
+	verlassen()
+	frei("nach dem Abbruch")
+	if h, _ := cs.GetFinalizedCheckpoint(); h != 4900 {
+		t.Errorf("Checkpoint %d nach dem Abbruch, erwartet 4900", h)
+	}
+
+	fertig, err := dag.ResyncFromSnapshotURL(url, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offen() {
+		t.Error("nach dem Austausch ist das Tor offen, bevor der Aufrufer fertig ist")
+	}
+	if dag.resyncLaeuftMu.TryLock() {
+		t.Error("ein zweiter Resync kann beginnen, bevor der Aufrufer fertig ist")
+	}
+	fertig()
+	frei("am Ende")
 }

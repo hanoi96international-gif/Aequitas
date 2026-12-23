@@ -924,31 +924,48 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 //  1. expectedSignerHex is MANDATORY, with no "proceed unsigned" fallback —
 //     resync without a verified signer would let anyone who can reach this
 //     URL overwrite this node's entire state with arbitrary data.
-//  2. The call site (main.go) gates this behind an explicit
-//     RESYNC_FROM_SNAPSHOT=true env var — this must be a deliberate operator
-//     action, never triggered by ordinary node startup.
+//  2. At startup, main.go calls it only with RESYNC_FROM_SNAPSHOT=true or a
+//     pending auto-resync, never for an ordinary start. PerformResync calls it
+//     on a running node.
 //
-// Combine with RESET_DB_STATE=true and a restart for the cleanest result —
-// the live BlockDAG's in-memory tips/orphans aren't touched here (this runs
-// before block production starts, same timing as ImportSnapshotFromURL),
-// but max_block_height/snapshot_import_height ARE set to the snapshot's
-// height so the restart's bootHeight calculation (block.go) picks it up
-// correctly — this is the same signed-snapshot recovery this session
-// already used twice in production for CD20/the VPS via a full DB wipe;
-// this gives operators a way to do it without one.
-func (cs *ChainState) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) error {
-	g, err := cs.holeResyncSnapshot(peerURL, expectedSignerHex)
-	if err != nil {
-		return err
+// Der Abruf laeuft bei offenem Tor. Davor, dass ein Block waehrend des
+// Austauschs den alten Block-Graphen mit dem neuen Zustand mischt oder den
+// Checkpoint der alten Kette setzt, schuetzt das Tor (resync_tor.go): Es
+// schliesst nach dem Abruf und bleibt bei Erfolg zu, bis der Aufrufer fertig
+// ruft -- genau einmal, nach RefreshBootHeightAfterSnapshotImport. So lange
+// wartet auch jeder andere Resync. Bei einem Fehler ist fertig nil und das Tor
+// wieder offen.
+func (dag *BlockDAG) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) (fertig func(), err error) {
+	dag.resyncLaeuftMu.Lock()
+	oeffnen := func() {}
+	ende := func() {
+		oeffnen()
+		dag.resyncLaeuftMu.Unlock()
 	}
-	return cs.wendeResyncSnapshotAn(g)
+	defer func() {
+		if fertig == nil {
+			ende()
+		}
+	}()
+	g, err := dag.state.holeResyncSnapshot(peerURL, expectedSignerHex)
+	if err != nil {
+		return nil, err
+	}
+	oeffnen = dag.resyncTorSchliessen()
+	if err := dag.warteBisResyncTorLeer(resyncTorLeerMax); err != nil {
+		return nil, err
+	}
+	if err := dag.state.wendeResyncSnapshotAn(g); err != nil {
+		return nil, err
+	}
+	return ende, nil
 }
 
 // resyncSnapshot: ein abgerufener und vollstaendig gepruefter Snapshot fuer
 // den ersetzenden Resync. Nur holeResyncSnapshot erzeugt ihn -- nach
 // Signatur, Unterzeichner, Alter, Validator-Register und Rueckschritt-
 // Schranke --, und wendeResyncSnapshotAn wendet genau diesen an. Dazwischen
-// laeuft der Knoten weiter (PerformResync, autoheal.go): der Abruf samt
+// laeuft der Knoten weiter (ResyncFromSnapshotURL): der Abruf samt
 // 429-Wartezeiten kann Minuten dauern und darf ihn nicht taub machen.
 type resyncSnapshot struct {
 	snap           *StateSnapshot
@@ -1503,6 +1520,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		sperre.entsperren()
 		return fmt.Errorf("resync: commit failed, outcome unknown (not rolled back): %w", err)
 	}
+	cs.finalitaetNachtragen()
 	walBodenMelden(bodenKopf)
 	// Reseed the state-root accumulators from the authoritative post-resync DB:
 	// the bulk replace above bypassed the incremental hooks, so accountSetXOR/

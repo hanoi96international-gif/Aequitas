@@ -409,10 +409,11 @@ func (dag *BlockDAG) IsIsolatedFromPeers() bool {
 // the primary's remote DB proxy that reintroduced exactly the class of
 // cadence bug the 2026-07-02 commits eliminated elsewhere (see ProduceBlock's
 // post-commit bookkeeping comment), just in a path those commits didn't
-// touch. The checkpoint is only ever written by this process — through
-// SetFinalizedCheckpoint/ResetFinalizedCheckpoint below, both of which keep
-// this cache in sync — so a cache populated once is always current for the
-// rest of the process's lifetime; no separate invalidation path is needed.
+// touch. The checkpoint is only ever written by this process, and every writer
+// (finalitaetBeimStart, SetFinalizedCheckpoint, finalitaetVorruecken,
+// ResetFinalizedCheckpoint, finalitaetZuruecksetzenAuf) sets this cache first —
+// so a cache populated once is always current for the rest of the process's
+// lifetime; no separate invalidation path is needed.
 //
 // Im Knoten fuellt finalitaetBeimStart den Speicher. Nur ohne diesen Start
 // (Tests) liest der erste Aufruf hier selbst. Scheitert das, gilt fuer diesen
@@ -540,8 +541,9 @@ func (dag *BlockDAG) finalitaetBeimStart(ctx context.Context) error {
 
 // SetFinalizedCheckpoint advances the in-memory checkpoint immediately —
 // every caller in this process sees the new value right away, even before
-// the DB write below finishes — and persists it in the background. Caller
-// must ensure this only advances (never retreats) the checkpoint.
+// the DB write finishes — and persists it in the background
+// (finalitaetSpeichernLocked). Caller must ensure this only advances (never
+// retreats) the checkpoint.
 //
 // FIX (P0, cadence audit 2026-07-03): the 3 chain_config writes here used to
 // run synchronously, 3 more round trips on top of GetFinalizedCheckpoint's,
@@ -563,12 +565,58 @@ func (cs *ChainState) finalizedCheckpointSetzenLocked(hash string, height, blueS
 	cs.finalizedBlueScoreCache = blueScore
 	cs.finalizedHashCache = hash
 	cs.finalizedCacheLoaded = true
+	cs.finalitaetSpeichernLocked()
+}
 
+// finalitaetSpeichernLocked laesst den Checkpoint im Hintergrund speichern. Es
+// schreibt hoechstens eine Goroutine, und immer den Stand, der beim Schreiben
+// gilt. Darum steht am Ende der letzte in der Datenbank, auch wenn ein Schreiben
+// vor einem Resync begann und erst danach ankommt: Der Resync ruft diese
+// Funktion am Ende noch einmal. finalizedMu muss zum Schreiben gehalten sein.
+func (cs *ChainState) finalitaetSpeichernLocked() {
+	cs.finalizedOffen = true
+	if cs.finalizedSpeichert {
+		return
+	}
+	cs.finalizedSpeichert = true
 	SafeGoroutine("SetFinalizedCheckpoint-persist", func() {
-		cs.setConfigValueDB("finalized_height", fmt.Sprintf("%d", height))
-		cs.setConfigValueDB("finalized_blue_score", fmt.Sprintf("%d", blueScore))
-		cs.setConfigValueDB("finalized_hash", hash)
+		for {
+			cs.finalizedMu.Lock()
+			if !cs.finalizedOffen {
+				cs.finalizedSpeichert = false
+				cs.finalizedMu.Unlock()
+				return
+			}
+			cs.finalizedOffen = false
+			stand := cs.finalitaetStandLocked()
+			cs.finalizedMu.Unlock()
+			SafeCall("SetFinalizedCheckpoint-persist", func() { cs.finalitaetSchreiben(stand) })
+		}
 	})
+}
+
+// finalitaetSchreiben schreibt stand in die Datenbank, hoechstens
+// kontoAnsichtFrist lang. Scheitert es, steht dort der alte Checkpoint, bis der
+// naechste geschrieben wird.
+func (cs *ChainState) finalitaetSchreiben(stand finalitaetStand) {
+	if !stand.geladen {
+		return
+	}
+	ctx, abbrechen := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbrechen()
+	_ = cs.setConfigValueDBCtx(ctx, "finalized_height", strconv.FormatInt(stand.height, 10))
+	_ = cs.setConfigValueDBCtx(ctx, "finalized_blue_score", strconv.FormatInt(stand.blueScore, 10))
+	if stand.hash != "" { // nach dem Start unbekannt
+		_ = cs.setConfigValueDBCtx(ctx, "finalized_hash", stand.hash)
+	}
+}
+
+// finalitaetNachtragen speichert den geltenden Checkpoint noch einmal, siehe
+// finalitaetSpeichernLocked.
+func (cs *ChainState) finalitaetNachtragen() {
+	cs.finalizedMu.Lock()
+	defer cs.finalizedMu.Unlock()
+	cs.finalitaetSpeichernLocked()
 }
 
 // finalitaetStand: der Checkpoint im Speicher, wie finalitaetSichern ihn vor dem
@@ -588,6 +636,10 @@ func (cs *ChainState) finalitaetSichern() finalitaetStand {
 	cs.finalizedMu.Lock()
 	defer cs.finalizedMu.Unlock()
 	cs.finalizedMarke++
+	return cs.finalitaetStandLocked()
+}
+
+func (cs *ChainState) finalitaetStandLocked() finalitaetStand {
 	return finalitaetStand{cs.finalizedCacheLoaded, cs.finalizedHeightCache, cs.finalizedBlueScoreCache, cs.finalizedHashCache}
 }
 
@@ -595,6 +647,7 @@ func (cs *ChainState) finalitaetZuruecksetzenAuf(s finalitaetStand) {
 	cs.finalizedMu.Lock()
 	defer cs.finalizedMu.Unlock()
 	cs.finalizedCacheLoaded, cs.finalizedHeightCache, cs.finalizedBlueScoreCache, cs.finalizedHashCache = s.geladen, s.height, s.blueScore, s.hash
+	cs.finalitaetSpeichernLocked()
 }
 
 func (cs *ChainState) finalitaetMarke() uint64 {
