@@ -6,10 +6,18 @@
 #                     ausgeben (eine Zeile age1...).
 #   MODUS=probe       Strom von stdin entschluesseln und nach /root/umzug-probe
 #                     auspacken, zaehlen (Dateien, Bytes) und WIEDER LOESCHEN.
+#                     Die Datenbank laeuft dabei weiter: bis zu 1 % (mindestens
+#                     20) Dateien Abweichung gelten. Im Ernst keine einzige.
+#   MODUS=abbilder    Strom entschluesseln und als Images laden (docker load).
 #   MODUS=ernst       Strom entschluesseln, Volumes anlegen und alles an
 #                     seinen Ort auspacken. Weigert sich, wenn hier schon ein
 #                     Knoten laeuft oder schon ein Umzug ausgepackt wurde.
-#   MODUS=aufraeumen  Umzugsschluessel loeschen (nach der Abnahme).
+#   MODUS=nachbaubar  Einstellungen der laufenden Container (umzug-abbilder.sh
+#                     MODUS=einstellungen) entschluesseln und pruefen, ob
+#                     umzug-dienste.py sie nachbaut. Nichts bleibt liegen.
+#   MODUS=aufraeumen  Umzugsschluessel, container.json (enthaelt die Umgebung
+#                     aller Dienste) und die Marken umzug/* loeschen (nach der
+#                     Abnahme).
 #
 # Das Log ist oeffentlich: nur Namen, Anzahlen, Groessen.
 set -euo pipefail
@@ -72,7 +80,10 @@ case "$MODUS" in
     echo "Modus der Quelle: $(cat "$M/modus"), Stand $(cat "$M/stand"), Hoehe $(cut -d' ' -f1 "$M/hoehe" 2>/dev/null)" >&2
     echo "Soll: $SOLL_N Dateien, $SOLL_B Bytes   Ist: $IST_N Dateien, $IST_B Bytes" >&2
     cut -d' ' -f1 "$M/manifest" | sort | uniq -c | sed 's/^/  /' >&2
-    if [ "$SOLL_N" != "$IST_N" ]; then
+    AB=$(( SOLL_N > IST_N ? SOLL_N - IST_N : IST_N - SOLL_N ))
+    ERLAUBT=0
+    if [ "$MODUS" = probe ]; then ERLAUBT=$(( SOLL_N / 100 > 20 ? SOLL_N / 100 : 20 )); fi
+    if [ "$AB" -gt "$ERLAUBT" ]; then
       echo "ZAEHLUNG WEICHT AB -- nichts uebernommen" >&2
       [ "$MODUS" = probe ] && rm -rf "$ZIEL"
       exit 1
@@ -98,11 +109,23 @@ case "$MODUS" in
     mkdir -p /root/.umzug/meta && cp -a "$M"/. /root/.umzug/meta/
     rm -rf "$ZIEL"
     cat /root/.umzug/meta/stand > /root/.umzug/ausgepackt
-    echo "Ausgepackt. Container werden NICHT gestartet -- das tun die Einrichtungs-Workflows (Ablaufplan)." >&2
+    echo "Ausgepackt. Gestartet wird hier nichts, das tut umzug-starten.sh." >&2
+    ;;
+  abbilder)
+    [ -s "$SCHL" ] || { echo "kein Umzugsschluessel (erst MODUS=schluessel)" >&2; exit 1; }
+    age_da
+    age -d -i "$SCHL" | docker load -q >&2
+    ;;
+  nachbaubar)
+    [ -s "$SCHL" ] || { echo "kein Umzugsschluessel (erst MODUS=schluessel)" >&2; exit 1; }
+    age_da
+    age -d -i "$SCHL" | python3 /root/.umzug/dienste.py --nur-pruefen
     ;;
   aufraeumen)
     rm -f "$SCHL"
-    echo "Umzugsschluessel geloescht." >&2
+    rm -rf /root/.umzug/meta
+    docker images --format '{{.Repository}}:{{.Tag}}' | { grep '^umzug/' || true; } | while read -r i; do docker rmi "$i" >/dev/null; done
+    echo "Umzugsschluessel, container.json und Marken umzug/* geloescht." >&2
     ;;
-  *) echo "MODUS: schluessel|probe|ernst|aufraeumen" >&2; exit 1 ;;
+  *) echo "MODUS: schluessel|abbilder|nachbaubar|probe|ernst|aufraeumen" >&2; exit 1 ;;
 esac

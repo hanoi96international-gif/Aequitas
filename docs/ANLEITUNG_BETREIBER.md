@@ -40,8 +40,8 @@ arbeiten, steht nur in `docs/OFFEN.md`.
 
 | Reihe | Punkte | Dauer etwa | Warum jetzt |
 |---|---|---|---|
-| 1 | **E7**: neuen Termin nennen | 5 min | Der 23.12. geht nicht, der neue Server fehlt noch |
-| 2 | **E28** freigeben, dann **A8, A9, A10, A16**: ein Lauf | 10 min | E28 wartet nur auf dich; der zweite Lauf prüft vier Punkte |
+| 1 | **E7**: Umzug auf den neuen Server | 24.12., mit Pausen etwa 2 h | Das Abo des alten Servers endet |
+| 2 | **A8, A9, A10, A16**: ein Lauf, nach dem Umzug | 10 min | Prüft vier Punkte auf dem neuen Server |
 | 3 | **A14, A13, B3**: Schalter bei GitHub | 15 min | Kostenlos, schützt sofort |
 | 4 | **B1, A4, A3, A7**: nachsehen | 15 min | Vermutlich schon ganz oder fast erledigt |
 | 5 | **C1, C2**: Impressum und Datenschutz | 20 min | Die Website ist öffentlich, die Seiten fehlen |
@@ -550,67 +550,23 @@ ihn weg.
 
 ## E. Betrieb und Netz
 
-### E7 – Umzug auf einen kleineren Server
+### E7 – Umzug auf den neuen Server (24.12.2026)
 
-**Stand:** Der 23.12. ist nicht zu halten, weil der neue Server noch nicht bestellt ist. Es eilt
-technisch nicht, C1 läuft. Du zahlst nur länger für den größeren Server.
+Das Abo des alten Servers endet, darum heute. **Auf dem alten Server nichts löschen, abschalten oder
+von Hand starten,** bis ich es dir schreibe: Alter und neuer Server dürfen nie gleichzeitig laufen.
 
-**Schritt 1, heute: einen Tag nennen.** Mindestens 4 Tage nach der Bestellung und nicht der Tag vor
-einem Feiertag. Am Umzugstag brauchst du etwa zwei Stunden am Stück.
-
-**Schritt 2: bestellen.** Das reicht nach der Messung vom 22.11. (Verbrauch: 1,8 GB
-Arbeitsspeicher, kaum Prozessorlast; nach dem Aufräumen 14 GB auf der Platte):
-
-| | Mindestens | Wichtig |
-|---|---|---|
-| Prozessor | 4 **dedizierte** Kerne | nicht „vCPU geteilt“; bei netcup heißen die passenden „Root-Server“ |
-| Arbeitsspeicher | 8 GB | |
-| Platte | 80 GB SSD oder NVMe | |
-| Standort | EU, am besten Deutschland | |
-| System | Ubuntu 24.04 | |
-
-Die Messung lief fast ohne Nutzer. Erwartest du bald viele, nimm 16 GB. Achte auf Kündigungsfrist und
-Laufzeit, auch beim alten Server.
-
-**Schritt 3: SSH-Schlüssel hinterlegen.** Bevor du Ubuntu installierst: im Server Control Panel (SCP)
-von netcup unter **SSH Keys** den Schlüssel „Aequitas“ eintragen, denselben wie bei C1, und bei der
-Installation auswählen. Es ist der **öffentliche** Teil, eine Zeile mit `ssh-ed25519` am Anfang. Er
-steht in `deploy/c1-root/c1_root_ed25519.pub`.
-
-**Schritt 4: Fingerabdruck ablesen.** Daran erkennen wir, dass wirklich dein Server antwortet.
-
-1. Im SCP den neuen Server öffnen und die **Konsole** (VNC) starten.
-2. Mit `root` und dem Passwort aus der Mail anmelden.
-3. Eintippen:
-   ```
-   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-   ```
-4. Den Teil ab `SHA256:` genau abschreiben (43 Zeichen danach, groß und klein beachten).
-
-**Sag mir:** Tag, IPv4-Adresse und den Fingerabdruck `SHA256:…`. Beides ist nicht geheim. Das
-Passwort nicht.
-
-**Schritt 5: prüfen und proben.** Ich schicke dir die Links in der richtigen Reihenfolge, du startest
-und gibst frei: Server prüfen, Inventar, Vorbereiten, Probe. Nichts davon ändert etwas am alten C1.
-
-**Schritt 6: einen Tag vorher.**
-
-1. Beim Anbieter der Domain bei `aequitas.digital` und `proof1.aequitas.digital` den Wert **TTL** auf
-   300 stellen.
-2. Drei frische Sicherungen, falls beim Umzug beide Server ausfallen. Alle drei müssen grün sein:
-   [Ledger](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/backup-ledger.yml)
-   (bei `box` den Wert `c1` wählen),
-   [Biometrie](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/backup-biometrie-verschluesselt.yml)
-   und [Schlüssel](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/schluessel-sichern.yml)
-   (wie A15, Schritt 6; herunterladen).
-
-**Am Tag selbst** gehen wir zusammen die Tabelle in `docs/UMZUG_C1_2026-12-23.md` durch. Du startest
-und gibst frei, ich lese mit. **Eine Regel gilt immer:** Alter und neuer Server laufen nie
-gleichzeitig. Starte auf dem alten also nichts von Hand.
-
-**Danach: den alten Server 7 Tage behalten**, angehalten, als Rückweg. Erst dann beim Anbieter **neu
-installieren lassen**, damit die Platte überschrieben wird (darauf lagen alle Schlüssel), und zum
-Schluss kündigen. Nicht vorher kündigen, auch wenn eine Frist drängt; sag mir dann Bescheid.
+1. Erledigt: Schlüssel gesichert, IP und Fingerabdruck des neuen Servers genannt. Hebe die Datei
+   `schluessel-c1` aus [Lauf 51458688295](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51458688295)
+   auf (sie verschwindet dort nach 3 Tagen) und prüfe, dass du den privaten age-Schlüssel noch hast.
+2. Bei allen DNS-Einträgen, die auf `188.172.229.121` zeigen, die **TTL** auf 300 stellen. Die IP noch
+   nicht ändern.
+3. Ich schicke dir nacheinander Links zum Freigeben (siehe „So gibst du einen Lauf frei“): Server
+   prüfen, vorbereiten, Images, Probe, umziehen. Ab „umziehen“ steht die Kette einige Minuten.
+4. Wenn ich „DNS jetzt“ schreibe: bei denselben Einträgen die IP auf `84.247.160.213` ändern.
+5. Danach gibst du den Deploy und die Einrichtung der Sicherungen frei, auch mit Links von mir.
+6. In der App Kontostand und Verlauf ansehen.
+7. Zum Schluss, nach meinem OK: den alten Server beim Anbieter **neu installieren lassen**, damit die
+   Platte überschrieben wird. Darauf lagen alle Schlüssel. Tu das, bevor das Abo endet.
 
 ### E1 – Zweiter Knotenbetreiber
 
@@ -722,18 +678,6 @@ Google prüft die Datenschutzseite.
    Datei.
 
 **Sag mir:** den Link zum Pull Request. Kommen Rückfragen, schreibe ich dir die Antworten vor.
-
-### E28 – Deploy der letzten Kern-Änderungen freigeben
-
-1. [Lauf 51208904988](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51208904988)
-   öffnen und freigeben (siehe „So gibst du einen Lauf frei“).
-2. Warten, bis er grün ist (wenige Minuten). Der Knoten startet dabei kurz neu.
-3. Dahinter wartet der Lauf der nächsten Kern-Änderung
-   ([51432570846](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51432570846) oder ein neuerer,
-   [alle Läufe](https://github.com/hanoi96international-gif/Aequitas/actions/workflows/deploy-c1.yml)).
-   Er prüft zuerst rund 30 Minuten und fragt dich dann genauso. Ein neuerer Lauf enthält alles davor.
-
-**Sag mir** nichts, ich sehe das Ergebnis selbst. Ist er rot, schick mir den Link.
 
 ### E10 – Ausnahme für eine Konsensänderung
 

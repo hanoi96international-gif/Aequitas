@@ -8,6 +8,9 @@
 # uebernehmen, und zwei Knoten mit derselben Identitaet duerfen nie
 # gleichzeitig laufen. Gestartet wird erst beim Umzug.
 #
+# Mit OHNE_BAU=ja (c1-umzug.yml) endet es vor dem Bauen: beim Umzug kommen die
+# laufenden Images vom alten Server mit.
+#
 # Mehrfach ausfuehrbar.
 
 set -euo pipefail
@@ -25,7 +28,7 @@ df -h /
 log "Pakete"
 apt-get update -qq
 apt-get upgrade -y -qq
-apt-get install -y -qq git curl openssl ufw ca-certificates
+apt-get install -y -qq git curl openssl ufw ca-certificates jq python3 age
 if ! command -v docker >/dev/null; then
   curl -fsSL https://get.docker.com | sh
 fi
@@ -49,6 +52,12 @@ fi
 # Der Proof-Server ist ein privates Repo; ihn richtet ein Workflow im
 # Proof-Server-Repo ein.
 echo "Aequitas: $(git -C /root/Aequitas rev-parse --short HEAD)"
+
+if [ "${OHNE_BAU:-nein}" = ja ]; then
+  log "Fertig vorbereitet -- nichts gebaut, kein Knoten gestartet"
+  df -h /
+  exit 0
+fi
 
 log "Images bauen (dauert)"
 cd /root/Aequitas/deploy/validator

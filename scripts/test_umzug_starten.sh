@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Probe des ganzen C1-Umzugs mit echtem Docker: alter Server laeuft -> Images
+# und Daten packen -> alles loeschen ("neuer Server") -> auspacken -> starten
+# (deploy/umzug-abbilder.sh, -packen, -auspacken, -starten, -dienste, -zurueck).
+# Braucht root und einen Docker-Daemon (im CI: sudo). Der Knoten ist eine
+# Attrappe mit eigenem Image: /api/status mit steigender Hoehe, Commit fest
+# im Image, Adresse aus der .env.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+Q="$PWD"; BB="${BB:-busybox:1.36}"
+[ ! -e /root/Aequitas ] || { echo "/root/Aequitas gibt es hier schon -- Probe nicht moeglich"; exit 1; }
+T="$(mktemp -d)"
+ALT=93.184.216.34; NEU=45.33.32.156; ADR=0x00000000000000000000000000000000000000aa
+KETTE="aequitas-node aequitas-postgres"; DIENSTE="aequitas-caddy proof-postgres proof-server"
+fehl() { echo "FEHLER: $*"; [ -f "$T/log" ] && tail -20 "$T/log"; exit 1; }
+schritt() { echo "== $(date +%T) $*"; }
+server_leeren() {
+  docker rm -f $KETTE $DIENSTE >/dev/null 2>&1 || true
+  docker volume rm validator_pgdata validator_waldata utest_proof >/dev/null 2>&1 || true
+  docker network rm aequitas-net >/dev/null 2>&1 || true
+  docker images --format '{{.Repository}}:{{.Tag}}' | { grep -E '^(umzug/|utest/|aequitas-node:)' || true; } | xargs -r docker rmi -f >/dev/null 2>&1 || true
+  rm -rf /root/Aequitas /root/utest-caddy /root/proof-server.env /srv/aequitas-quanten
+}
+trap 'server_leeren; rm -rf /root/.umzug /root/umzug-probe "$T"' EXIT
+rm -rf /root/.umzug
+
+export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid
+# curl fuer die Wege durch Caddy: 200, solange der Container laeuft. Alles
+# andere (der Knoten auf 127.0.0.1:8080) geht an das echte curl.
+mkdir "$T/bin"; ECHT="$(command -v curl)"
+cat > "$T/bin/curl" <<SH
+#!/usr/bin/env bash
+case "\${@: -1}" in
+  https://*) docker ps --format '{{.Names}}' | grep -qx aequitas-caddy && printf 200 || { printf 000; exit 7; } ;;
+  *) exec "$ECHT" "\$@" ;;
+esac
+SH
+printf '#!/bin/sh\nexec %s 0.2\n' "$(command -v sleep)" > "$T/bin/sleep"
+chmod +x "$T/bin/"*; ALTPFAD="$PATH"; schnell() { PATH="$T/bin:$ALTPFAD" "$@"; }
+
+schritt "Repo mit Attrappen"
+git init -q --bare -b main "$T/origin.git"; git clone -q "$T/origin.git" "$T/bau" 2>/dev/null
+mkdir -p "$T/bau/deploy/validator"
+printf '#!/usr/bin/env bash\nmkdir -p /srv/aequitas-quanten\n' > "$T/bau/deploy/quanten-c1-messverzeichnis.sh"
+echo '.env*' > "$T/bau/.gitignore"
+cat > "$T/bau/deploy/validator/docker-compose.yml" <<'Y'
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aequitas-postgres
+    restart: unless-stopped
+    volumes: [ "pgdata:/daten" ]
+    networks: [aequitas-net]
+  node:
+    build: { context: ../.. }
+    image: aequitas-node:local
+    container_name: aequitas-node
+    restart: unless-stopped
+    depends_on: [postgres]
+    env_file: .env
+    ports: ["8080:8080"]
+    volumes: [ "waldata:/data/wal" ]
+    networks: [aequitas-net]
+volumes: { pgdata: , waldata: }
+networks: { aequitas-net: { name: aequitas-net } }
+Y
+git -C "$T/bau" add -A; git -C "$T/bau" commit -qm A; git -C "$T/bau" push -q origin main
+COMMIT="$(git -C "$T/bau" rev-parse --short=7 HEAD)"
+
+bilder() {  # die Images des alten Servers: Knoten mit Commit, Postgres-Attrappe
+  mkdir -p "$T/img"
+  cat > "$T/img/start.sh" <<'N'
+#!/bin/sh
+mkdir -p /www/api
+h=$(cat /data/wal/hoehe 2>/dev/null || echo 100)
+trap 'exit 0' TERM
+(cd /www && httpd -f -p 8080) &
+while :; do
+  [ -e /data/wal/steht ] || h=$((h+1)); echo $h > /data/wal/hoehe
+  printf '{"git_commit":"%s","height":%s,"validator_address":"%s"}' "$(cat /stand)" $h "$ADRESSE" > /www/api/neu && mv /www/api/neu /www/api/status
+  sleep 1 & wait $!
+done
+N
+  printf 'FROM %s\nRUN echo %s > /stand\nCOPY start.sh /start.sh\nCMD ["sh","/start.sh"]\n' "$BB" "$COMMIT" > "$T/img/Dockerfile"
+  docker build -q -t aequitas-node:local "$T/img" >/dev/null
+  printf 'FROM %s\nLABEL utest=pg\nCMD ["sh","-c","trap \\"exit 0\\" TERM; echo da > /daten/x; sleep 100000 & wait"]\n' "$BB" | docker build -q -t utest/pg:1 - >/dev/null
+  PG_ALT="$(docker image inspect postgres:16-alpine --format '{{.Id}}' 2>/dev/null || true)"
+  docker tag utest/pg:1 postgres:16-alpine
+}
+schritt "Alter Server"
+bilder
+git clone -q "$T/origin.git" /root/Aequitas
+printf 'ANNAHME_ROLLE=annehmend\nSELF_URL=http://%s:8080\nANDERE=1%s\nADRESSE=%s\nGOMEMLIMIT=8GiB\nGEHEIM=a b"c$d\n' "$ALT" "$ALT" "$ADR" > /root/Aequitas/deploy/validator/.env
+(cd /root/Aequitas/deploy/validator && docker compose up -d --no-build --pull never node >/dev/null 2>&1) || fehl "alter Server startet nicht"
+docker volume create utest_proof >/dev/null
+WARTE='trap "exit 0" TERM; sleep 100000 & wait'
+docker run -d --name proof-postgres --restart always --network aequitas-net -v utest_proof:/daten "$BB" sh -c "echo wert > /daten/w; $WARTE" >/dev/null
+docker run -d --name proof-server --restart unless-stopped --network aequitas-net --log-opt max-size=10m --network-alias beweise --cpus 1.5 -e "KETTE=http://$ALT:8080/x" -e 'G=x y"z$q=1' "$BB" sh -c "$WARTE" >/dev/null
+mkdir -p /root/utest-caddy; echo routen > /root/utest-caddy/f; echo LISTE=1 > /root/proof-server.env
+docker run -d --name aequitas-caddy --restart unless-stopped --network aequitas-net -p 8443:443 -v /root/utest-caddy/f:/f:ro --memory 64m "$BB" sh -c "$WARTE" >/dev/null
+for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/api/status >/dev/null 2>&1 && break; sleep 1; done
+
+schritt "Images und Probe"
+EMPF="$(MODUS=schluessel bash deploy/umzug-auspacken.sh)"
+LISTE="$(MODUS=liste bash deploy/umzug-abbilder.sh)"
+[ "$(wc -l <<<"$LISTE")" = 5 ] || fehl "Liste der Images: $LISTE"
+MODUS=packen EMPF=age1kurz bash deploy/umzug-abbilder.sh >/dev/null 2>&1 && fehl "ungueltiger Empfaenger angenommen"
+MODUS=packen EMPF="$EMPF" bash deploy/umzug-abbilder.sh > "$T/bilder.age" 2>/dev/null || fehl "Images packen"
+MODUS=einstellungen EMPF="$EMPF" bash deploy/umzug-abbilder.sh > "$T/einst.age" || fehl "Einstellungen packen"
+grep -qa 'KETTE=' "$T/einst.age" && fehl "Einstellungen im Klartext"
+docker run -d --name proof-fremd --network aequitas-net --hostname eigen "$BB" sh -c "$WARTE" >/dev/null
+docker tag "$BB" umzug/proof-fremd:stand
+MODUS=einstellungen EMPF="$EMPF" bash deploy/umzug-abbilder.sh > "$T/einst2.age"; docker rm -f proof-fremd >/dev/null
+MODUS=probe EMPF="$EMPF" bash deploy/umzug-packen.sh 2>"$T/log1" | MODUS=probe bash deploy/umzug-auspacken.sh 2>"$T/log" || { cat "$T/log1"; fehl "Probe neben laufendem Knoten"; }
+
+schritt "Ernst: Sperre, Rueckweg, Wiederholung"
+STAND="$(curl -fsS http://127.0.0.1:8080/api/status | jq -r '"\(.git_commit) \(.height) \(.validator_address)"')"
+V=/root/Aequitas/deploy/validator
+MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/e.age" 2>"$T/log" || fehl "Packen"
+[ ! -e $V/.env ] && [ -s $V/.env.umgezogen ] || fehl "alter Server nicht gesperrt"
+(cd $V && docker compose up -d --no-build --pull never node >/dev/null 2>&1) && fehl "Knoten liess sich trotz Sperre auf dem alten Server starten"
+cp /root/.umzug/gestoppt "$T/g"
+MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh >/dev/null 2>&1 && fehl "zweites Packen ohne laufende Container angenommen"
+cmp -s /root/.umzug/gestoppt "$T/g" || fehl "Liste fuer den Rueckweg ueberschrieben"
+bash deploy/umzug-zurueck.sh >/dev/null || fehl "Rueckweg"
+[ -s $V/.env ] && [ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "Rueckweg: nicht wie vorher"
+[ "$(docker inspect proof-postgres --format '{{.HostConfig.RestartPolicy.Name}}')" = always ] || fehl "Rueckweg: Neustart-Regel"
+MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/e.age" 2>"$T/log" || fehl "Packen nach dem Rueckweg"
+
+schritt "Neuer Server: bereit?"
+server_leeren
+rm -f /root/.umzug/gestoppt
+git clone -q "$T/origin.git" /root/Aequitas
+bereit() { MODUS=bereit COMMIT="${2:-$COMMIT}" ABBILDER="$1" bash deploy/umzug-starten.sh >"$T/log" 2>&1; }
+bereit "$LISTE" && fehl "bereit ohne Images"
+MODUS=abbilder bash deploy/umzug-auspacken.sh < "$T/bilder.age" 2>/dev/null || fehl "Images laden"
+echo "$LISTE" > /root/.umzug/abbilder
+bereit "$LISTE" || fehl "nicht bereit, obwohl alles da ist"
+bereit "${LISTE/sha256:?/sha256:x}" && fehl "bereit mit anderem Image auf dem alten Server"
+bereit "$LISTE" 0123456 && fehl "bereit mit Commit, der nicht auf main liegt"
+docker run -d --name proof-server "umzug/proof-server:stand" >/dev/null; bereit "$LISTE" && fehl "bereit neben laufendem Container"; docker rm -f proof-server >/dev/null
+
+cp deploy/umzug-dienste.py /root/.umzug/dienste.py
+VORHER="$(docker ps -aq | wc -l)"
+MODUS=nachbaubar bash deploy/umzug-auspacken.sh < "$T/einst.age" >"$T/log" 2>&1 || fehl "nachbaubar"
+grep -qx 'nachbaubar: proof-postgres proof-server aequitas-caddy' "$T/log" || fehl "falsche Liste der Dienste"
+docker tag "$BB" umzug/proof-fremd:stand
+MODUS=nachbaubar bash deploy/umzug-auspacken.sh < "$T/einst2.age" >"$T/log" 2>&1 && fehl "eigener Hostname uebergangen"
+grep -q 'proof-fremd: nicht nachgebaute Einstellungen: Hostname' "$T/log" || fehl "falsche Meldung (Hostname)"
+docker rmi umzug/proof-fremd:stand >/dev/null
+[ "$(docker ps -aq | wc -l)" = "$VORHER" ] || fehl "die Pruefung hat Container angelegt"
+PLATZ_GB=9999999 bereit "$LISTE" && fehl "bereit ohne Platz"
+
+schritt "Starten: Sperren"
+echo "$STAND" > /root/.umzug/alt-stand
+starten() { MODUS=starten ALT_IP=$ALT NEU_IP=$NEU schnell bash deploy/umzug-starten.sh >"$T/log" 2>&1; }
+starten && fehl "gestartet, ohne dass etwas ausgepackt ist"
+MODUS=ernst bash deploy/umzug-auspacken.sh < "$T/e.age" 2>"$T/log" || fehl "Auspacken"
+bereit "$LISTE" && fehl "bereit nach dem Auspacken"
+[ "$(cat /root/proof-server.env)" = LISTE=1 ] || fehl "proof-server.env nicht mitgezogen"
+# Eine Einstellung, die umzug-dienste.py nicht nachbaut: kein Container entsteht.
+cp /root/.umzug/meta/container.json "$T/c.json"
+jq '(.[]|select(.Name=="/proof-server").HostConfig.CapAdd)=["NET_ADMIN"]' "$T/c.json" > /root/.umzug/meta/container.json
+python3 deploy/umzug-dienste.py /root/.umzug/meta/container.json /root/.umzug/meta/gestoppt $ALT $NEU >"$T/log" 2>&1 && fehl "CapAdd uebergangen"
+grep -q 'proof-server: nicht nachgebaute Einstellungen: CapAdd' "$T/log" || fehl "falsche Meldung"
+[ -z "$(docker ps -aq --filter name=proof- --filter name=caddy)" ] || fehl "trotz Abbruch Container angelegt"
+cp "$T/c.json" /root/.umzug/meta/container.json
+# Falsche Adresse und stehende Kette gelten nicht als gestartet.
+echo "${STAND% *} 0x00000000000000000000000000000000000000bb" > /root/.umzug/alt-stand
+starten && fehl "andere Signieradresse angenommen"
+grep -q 'andere Signieradresse' "$T/log" || fehl "falsche Meldung (Adresse)"
+starten && fehl "zweiter Knoten neben laufendem"
+grep -q 'laeuft hier schon' "$T/log" || fehl "falsche Meldung (laeuft schon)"
+docker stop -t 5 aequitas-node >/dev/null; echo "$STAND" > /root/.umzug/alt-stand
+W="$(docker volume inspect validator_waldata --format '{{.Mountpoint}}')"; touch "$W/steht"
+starten && fehl "stehende Hoehe als gestartet gewertet"
+grep -q 'erzeugt keine Bloecke' "$T/log" || fehl "falsche Meldung (Hoehe)"
+rm "$W/steht"; docker stop -t 5 aequitas-node >/dev/null
+
+schritt "Starten"
+# Ein Server mit 8 GB: die Speichergrenze des alten (8 GiB) waere zu hoch.
+cp $V/.env.vor-umzug $V/.env; echo 'MemTotal:        8000000 kB' > "$T/mem"
+MEMINFO="$T/mem" starten || fehl "Starten"
+grep -qx 'GOMEMLIMIT=4687MiB' $V/.env || fehl "Speichergrenze: $(grep GOMEMLIMIT $V/.env)"
+grep -q 'Alles laeuft auf dem neuen Server' "$T/log" || fehl "keine Schlussmeldung"
+grep -qE 'a b"c|x y"z' "$T/log" && fehl "Umgebungswert im Log"
+[ "$(docker ps --format '{{.Names}}' | sort | tr '\n' ' ')" = "aequitas-caddy aequitas-node aequitas-postgres proof-postgres proof-server " ] || fehl "nicht alle Dienste laufen"
+[ "$(docker inspect proof-postgres proof-server aequitas-node --format '{{.HostConfig.RestartPolicy.Name}}' | tr '\n' ' ')" = "always unless-stopped unless-stopped " ] || fehl "Neustart-Regeln"
+grep -qx "SELF_URL=http://$NEU:8080" $V/.env && grep -qx "ANDERE=1$ALT" $V/.env && grep -qxF 'GEHEIM=a b"c$d' $V/.env || fehl ".env: IP falsch ersetzt"
+[ "$(docker exec proof-server sh -c 'echo "$KETTE|$G"')" = "http://$NEU:8080/x|x y\"z\$q=1" ] || fehl "Umgebung des Dienstes"
+docker exec aequitas-caddy nslookup beweise >/dev/null 2>&1 || fehl "Netz-Alias verloren"
+[ "$(docker inspect proof-server --format '{{.HostConfig.NanoCpus}}')" = 1500000000 ] || fehl "Kern-Grenze"
+[ "$(docker exec proof-postgres cat /daten/w)$(docker exec aequitas-caddy cat /f)" = wertrouten ] || fehl "Daten der Dienste"
+docker exec aequitas-caddy sh -c 'echo x > /f' 2>/dev/null && fehl "Nur-lesen-Einhaengung verloren"
+[ "$(docker inspect aequitas-caddy --format '{{.HostConfig.Memory}} {{(index (index .HostConfig.PortBindings "443/tcp") 0).HostPort}}')" = "67108864 8443" ] || fehl "Grenzen/Ports"
+# Der naechste Deploy (docker compose up -d node) uebernimmt den Knoten.
+ID="$(docker inspect aequitas-node --format '{{.Id}}')"
+(cd $V && docker compose up -d --no-build --pull never node >/dev/null 2>&1) || fehl "compose kennt den Knoten nicht"
+[ "$(docker inspect aequitas-node --format '{{.Id}}')" = "$ID" ] || fehl "compose legte den Knoten neu an"
+
+schritt "Zweiter Versuch und Aufraeumen"
+docker stop -t 5 aequitas-node >/dev/null; starten || fehl "zweiter Versuch"
+MODUS=aufraeumen bash deploy/umzug-auspacken.sh 2>/dev/null || fehl "Aufraeumen"
+[ -e /root/.umzug/meta ] && fehl "container.json nach dem Aufraeumen noch da"
+docker images --format '{{.Repository}}' | grep -q '^umzug/' && fehl "Marken umzug/* noch da"
+[ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "Aufraeumen hielt Dienste an"
+[ -z "$PG_ALT" ] || docker tag "$PG_ALT" postgres:16-alpine
+echo "ok: ganzer Umzug geprobt (Images, Daten, Sperren, Starten, zweiter Versuch, Aufraeumen)"

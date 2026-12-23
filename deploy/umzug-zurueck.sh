@@ -9,6 +9,9 @@ L=/root/.umzug/gestoppt
 # Datenbank zuerst, Knoten zuletzt (er braucht sie beim Start).
 sortiert="$(grep -E '^[A-Za-z0-9_.-]+ [a-z-]*$' "$L" | awk '{o=2} /postgres/{o=1} /^aequitas-node /{o=3} {print o, $0}' | sort -n | cut -d' ' -f2-)"
 [ -n "$sortiert" ] || { echo "$L hat keine gueltige Zeile" >&2; exit 1; }
+# Sperre aus umzug-packen.sh aufheben (nur, wenn dort keine neue .env liegt).
+V=/root/Aequitas/deploy/validator
+if [ -e "$V/.env.umgezogen" ] && [ ! -e "$V/.env" ]; then mv "$V/.env.umgezogen" "$V/.env"; echo "Sperre aufgehoben (.env)"; fi
 printf '%s\n' "$sortiert" | while read -r c regel; do
   case "$regel" in no|always|unless-stopped|on-failure) ;; *) regel=unless-stopped ;; esac
   docker update --restart="$regel" "$c" >/dev/null
