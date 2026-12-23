@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"database/sql"
 	"os"
 	"strings"
 	"testing"
@@ -76,10 +77,96 @@ func TestTxIndexPrune_BautDenIndexOhneSchreibsperre(t *testing.T) {
 			"aufgehobenem Zeitlimit. Ein SET auf dem Verbindungsvorrat traefe irgendeine " +
 			"Verbindung, und der Indexaufbau liefe wieder in die fuenf Sekunden.")
 	}
-	if !strings.Contains(body, "DROP INDEX IF EXISTS idx_tx_block_index_hoehe") {
+	if !strings.Contains(body, "DROP INDEX CONCURRENTLY IF EXISTS idx_tx_block_index_hoehe") {
 		t.Error("ein fehlgeschlagener CONCURRENTLY-Aufbau hinterlaesst in Postgres einen " +
 			"ungueltigen Index, den der naechste Versuch nicht ueberschreibt. Ohne das " +
-			"vorherige Aufraeumen bliebe die Begrenzung dauerhaft aus.")
+			"vorherige Aufraeumen bliebe die Begrenzung dauerhaft aus. CONCURRENTLY, weil " +
+			"ein gewoehnliches DROP INDEX auf eine laufende Sicherung wartet und alle aufhaelt.")
+	}
+}
+
+// Ein ungueltiger Hoehenindex aus einem abgebrochenen Aufbau gilt als fehlend
+// und wird neu gebaut; ist nicht nachzusehen, gibt es einen Fehler statt eines
+// Neubaus.
+func TestTxIndexPrune_UngueltigerIndexWirdNeuGebaut_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.ensureTxBlockIndexTable()
+	da := func(soll bool, wann string) {
+		t.Helper()
+		if ist, err := cs.hoehenIndexDa(); err != nil || ist != soll {
+			t.Fatalf("%s: da=%v, %v", wann, ist, err)
+		}
+	}
+	if err := cs.legeHoehenIndexAn(); err != nil {
+		t.Fatal(err)
+	}
+	da(true, "gebaut")
+	if _, err := cs.db.Exec(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`); err != nil {
+		t.Fatal(err)
+	}
+	da(false, "ungueltig")
+	cs.pruneTxIndex()
+	da(true, "nach dem Durchgang")
+
+	zu, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zu.Close()
+	if _, err := (&ChainState{db: zu}).hoehenIndexDa(); err == nil {
+		t.Error("nicht nachzusehen, aber kein Fehler")
+	}
+}
+
+// Ein ungueltiger Index wird ersetzt. Scheitert das Nachsehen, gibt es einen
+// Fehler: CREATE INDEX IF NOT EXISTS hielte den ungueltigen sonst fuer fertig.
+func TestIndexNebenlaeufig_UngueltigerIndex_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.db.SetMaxOpenConns(1) // damit SET search_path fuer jede Anweisung gilt
+	tu := func(q string) {
+		t.Helper()
+		if _, err := cs.db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	tu(`DROP SCHEMA IF EXISTS index_probe CASCADE; CREATE SCHEMA index_probe;
+		CREATE TABLE index_probe.tabelle (a BIGINT); CREATE INDEX index_probe_a ON index_probe.tabelle (a);
+		UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'index_probe.index_probe_a'::regclass`)
+	t.Cleanup(func() { tu(`RESET search_path; DROP SCHEMA IF EXISTS index_probe CASCADE`) })
+	gueltig := func() (ja bool) {
+		t.Helper()
+		if err := cs.db.QueryRow(`SELECT indisvalid FROM pg_catalog.pg_index WHERE indexrelid = 'index_probe.index_probe_a'::regclass`).Scan(&ja); err != nil {
+			t.Fatal(err)
+		}
+		return ja
+	}
+	// Eine fremde Tabelle pg_index vor der echten: Das Nachsehen scheitert.
+	tu(`CREATE TABLE index_probe.pg_index (x INT); SET search_path = index_probe, pg_catalog`)
+	if err := cs.indexNebenlaeufigSicherstellen("index_probe_a", "index_probe.tabelle (a)"); err == nil || gueltig() {
+		t.Errorf("nicht nachzusehen: Fehler %v, Index gueltig %v", err, gueltig())
+	}
+	tu(`DROP TABLE index_probe.pg_index`)
+	if err := cs.indexNebenlaeufigSicherstellen("index_probe_a", "index_probe.tabelle (a)"); err != nil || !gueltig() {
+		t.Errorf("ungueltig: Fehler %v, Index gueltig %v", err, gueltig())
+	}
+}
+
+// Die Verbindung geht mit dem gewoehnlichen Zeitlimit in den Vorrat zurueck,
+// auch wenn die lange Anweisung scheitert.
+func TestLangeAnweisung_ZeitlimitGiltDanachWieder_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.db.SetMaxOpenConns(1) // dieselbe Verbindung
+	var vorher, nachher string
+	if err := cs.db.QueryRow(`SHOW statement_timeout`).Scan(&vorher); err != nil || vorher == "0" {
+		t.Fatalf("Zeitlimit vorher %q, %v", vorher, err)
+	}
+	for _, q := range []string{`SELECT 1`, `SELECT 1/0`} {
+		if _, err := cs.langeAnweisung(q); (err != nil) != (q == `SELECT 1/0`) {
+			t.Fatalf("%s: %v", q, err)
+		}
+		if err := cs.db.QueryRow(`SHOW statement_timeout`).Scan(&nachher); err != nil || nachher != vorher {
+			t.Errorf("nach %s: Zeitlimit %q statt %q, %v", q, nachher, vorher, err)
+		}
 	}
 }
 

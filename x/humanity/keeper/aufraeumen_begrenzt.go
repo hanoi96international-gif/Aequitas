@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -93,7 +94,8 @@ var (
 // ohne das 5-s-Limit der Verbindung -- auf einer eigenen Verbindung, damit
 // SET statement_timeout keine andere Abfrage trifft. Ein unvollstaendiger
 // Index aus einem abgebrochenen CONCURRENTLY-Lauf gilt fuer IF NOT EXISTS
-// als vorhanden, ist aber unbrauchbar; der wird vorher entfernt.
+// als vorhanden, ist aber unbrauchbar; der wird vorher entfernt. Ist nicht
+// nachzusehen, ob es ihn gibt, ist das ein Fehler und nichts wird gebaut.
 func (cs *ChainState) indexNebenlaeufigSicherstellen(name, definition string) error {
 	ctx := context.Background()
 	conn, err := cs.db.Conn(ctx)
@@ -102,9 +104,11 @@ func (cs *ChainState) indexNebenlaeufigSicherstellen(name, definition string) er
 	}
 	defer conn.Close()
 	var gueltig sql.NullBool
-	_ = conn.QueryRowContext(ctx,
+	if err := conn.QueryRowContext(ctx,
 		`SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = $1`,
-		name).Scan(&gueltig)
+		name).Scan(&gueltig); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	if gueltig.Valid && gueltig.Bool {
 		return nil
 	}

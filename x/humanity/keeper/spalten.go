@@ -54,7 +54,9 @@ func betragSpalteSicherstellen(ctx context.Context, db *sql.DB, tabelle, spalte 
 // bioHashIndexSicherstellen baut den eindeutigen Index auf
 // bio_registrations.bio_hash neu, wenn es ihn nicht genau so gibt: eindeutig,
 // gueltig und nur ueber Zeilen mit einem nicht leeren bio_hash. Eine alte
-// Fassung schloss nur NULL aus, nicht die leere Zeichenkette.
+// Fassung schloss nur NULL aus, nicht die leere Zeichenkette. Den Inhalt prueft
+// das nicht: Ein beschaedigter Index, den Postgres als gueltig fuehrt, bleibt,
+// bis ihn jemand mit REINDEX neu baut, wie bei jedem anderen Index.
 func bioHashIndexSicherstellen(ctx context.Context, db *sql.DB) error {
 	var da bool
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid

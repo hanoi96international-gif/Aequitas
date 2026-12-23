@@ -4038,7 +4038,7 @@ func (cs *ChainState) ensureReplayedColumn() {
 		return
 	}
 	cs.replayedColumnOnce.Do(func() {
-		_ = replayedSpalteSicherstellen(context.Background(), cs.db)
+		dbWarnung(replayedSpalteSicherstellen(context.Background(), cs.db))
 	})
 }
 
@@ -4069,8 +4069,8 @@ func (cs *ChainState) ensureReplayedColumn() {
 // Engpass ist. Der Gewinn faellt ohnehin dort an, wo er gebraucht wird: bei
 // den letzten Hoehen, die der Sync staendig wiederholt.
 // EIN FEHLSCHLAG DARF NICHT DAUERHAFT SEIN. Die aelteren Spaltenwaechter
-// hier nehmen ein sync.Once und verwerfen den Fehler -- fuer Spalten, die
-// beim Start einmal angelegt werden, traegt das. Diese hier wird von fuenf
+// hier nehmen ein sync.Once und melden den Fehler nur im Log -- fuer Spalten,
+// die beim Start einmal angelegt werden, traegt das. Diese hier wird von fuenf
 // Lesepfaden gebraucht, darunter der Seitenabfrage des Syncs: ginge das
 // ALTER einmal voruebergehend daneben (Sperre auf der Tabelle, Verbindung
 // weg), waere die Spalte fuer den Rest der Prozesslaufzeit nicht da, JEDE

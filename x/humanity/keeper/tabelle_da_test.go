@@ -77,8 +77,8 @@ func TestTxIndexBegrenzung_GreiftAufFrischerDatenbank(t *testing.T) {
 	}
 	cs2 := neuerSchemaTestZustand(t)
 	cs2.pruneTxIndex()
-	if !cs2.hoehenIndexDa() {
-		t.Fatal("Hoehenindex fehlt nach dem ersten Durchgang auf frischer Datenbank -- Begrenzung greift nicht")
+	if da, err := cs2.hoehenIndexDa(); err != nil || !da {
+		t.Fatalf("Hoehenindex fehlt nach dem ersten Durchgang auf frischer Datenbank -- Begrenzung greift nicht (%v)", err)
 	}
 	if da, err := cs2.tabelleDa("chain_tx_batches"); err != nil {
 		t.Fatal(err)

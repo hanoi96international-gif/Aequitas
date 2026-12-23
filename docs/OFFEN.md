@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 18:49 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 19:38 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 173.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 177.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -156,13 +156,14 @@ Was daraus folgt:
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
   - **Kern #844, Nr. 172** (der Start wartet nicht auf eine Sicherung), Zweig
-    `claude/busy-gauss-rifp91`. Es fehlen: Prüfung, CI, Merge. Dieses Dokument ist bis zum Merge
-    nur dort aktuell.
+    `claude/busy-gauss-rifp91`. Geprüft (6485565227, Mergen: ja); die Befunde sind behoben. Es
+    fehlen: Nachprüfung, CI, Merge. Dieses Dokument ist bis zum Merge nur dort aktuell.
   - **App #238, Nr. 168** (kopierte Phrase schützen, natives Modul `phrasen-schutz`), derselbe
-    Zweig. Es fehlen: Prüfung, CI, die beiden Probebauten (Android debug 51410221062, iOS
-    51410231275), Merge.
+    Zweig. Geprüft (6485435471, 6485756428, Mergen: ja), die Befunde sind behoben. Es fehlen:
+    letzte Nachprüfung, CI, die beiden Probebauten (Android debug 51419141255, iOS 51419182650),
+    Merge.
 - **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR. App nach #238:
-  Nr. 169 (im selben Modul). Kern nach #844: Nr. 145 (ganz, in einem PR).
+  Nr. 169 (im selben Modul). Kern nach #844: Nr. 145 (ganz, in einem PR), dann Nr. 171 mit Nr. 173.
 - **Fällig:** E7 (Umzug von C1 am 23.12.; Ziel-PR spätestens am 22.12.;
   `docs/UMZUG_C1_2026-12-23.md`). **Stand 23.12.: Der 23.12. ist so nicht zu halten.** Der neue
   Server ist nicht bekannt (keine IP, kein Fingerabdruck), `neuer-c1-pruefen.yml` und
@@ -171,8 +172,8 @@ Was daraus folgt:
   nächsten Deploy des Vergleichsdienstes: `/root/.aequitas-matching.env` ohne
   `REQUIRE_ACOUSTIC_LIVENESS` (Nr. 152).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): in der App Nr. 168 und 169; im Kern Nr. 172, dann
-  Nr. 145 und Nr. 171, danach QK1, daneben Nr. 170 (kein Kern); in biometric Nr. 155 Teil 3
-  (`torch`), dann Nr. 62.
+  Nr. 145 und Nr. 171 mit Nr. 173, danach QK1, daneben Nr. 170 (kein Kern) und Nr. 175; in biometric
+  Nr. 155 Teil 3 (`torch`), dann Nr. 62.
 - **Wartet:** QK4 auf die Messung Nr. 112. Der Ziel-PR von E7 auf IP und Fingerabdruck des
   Host-Schlüssels des neuen Servers (Schritte 2 und 3 im Plan, nur der Betreiber).
 
@@ -298,13 +299,13 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
    Dependabot-PRs; Teil 1 und 2 **erledigt** 22.12. mit biometric #172 und #179), **156**
    (biometric: Grenzen beim Lesen hochgeladener Bilder; **erledigt** 22.12. mit biometric #184), **157** (biometric: neun neue Dependabot-PRs),
    **158** (App: Meldungen gefangener Fehler), **62** (Ports der Testskripte), **113** (App:
-   Anrede und Begriffe je Sprache), **67** (Expo SDK heben, vor dem 01.03.2027, dann laufen die
+   Anrede und Begriffe je Sprache), **176** (App: Liste der erlaubten Rechte im Android-Bau), **67** (Expo SDK heben, vor dem 01.03.2027, dann laufen die
    Ausnahmen in `audit-ausnahmen.json` ab).
 6. **Vor einem zweiten Erzeuger (E1)** (Gruppe M; wirkt erst mit mehreren Validatoren oder
    Coordinatoren, gehört in den Prüfauftrag): **63, 64** (Buchzeit und Fristen von W und S,
    Abhilfe entworfen, braucht E10), **120** (Zurückhalten von Anteilen bei W), **122**
    (Blockzeit über eigene Blöcke zurückführen?), **123** (Liveness der 120-s-Aufträge), **26, 85,
-   91 bis 96, 114**, **131** (Checkpoints, Weg (a)), **132** (Betreiberzugang zur Box); dazu die
+   91 bis 96, 114**, **131** (Checkpoints, Weg (a)), **174** (Geschwister nach einem Neustart), **132** (Betreiberzugang zur Box); dazu die
    Grundursache 110 (Schritt 7).
 7. **Nicht in einer Sitzung lösbar:** **110** (H3, externe Prüfung, D1), **112** (Messung der
    Sammelläufe, braucht ein IBM-Konto), **124** (Pilot auf echten Geräten), **125** (Gerät für
@@ -589,7 +590,11 @@ Lücken“.
 | 169 | **Neu 23.12. (App, Prüfung 6482723992 von App #236, schon vorher vorhanden):** Die Seiten, die eine Phrase zeigen (Onboarding, Tresor), sind nicht gegen Bildschirmfotos und die Vorschau in der App-Übersicht geschützt (kein `FLAG_SECURE`, kein `expo-screen-capture`). Schwere **N** (die Person macht das Bild selbst; eine andere App braucht dafür eine Freigabe). Fix: zusammen mit Nr. 168 im selben kleinen nativen Modul, auf Android `FLAG_SECURE`, solange eine Phrase zu sehen ist; auf iOS die Phrase verdecken, wenn die App nicht vorn ist. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 170 | **Neu 23.12. (Hinweis H3 der Prüfung 6483095359 von #842, schon vorher vorhanden):** In `build/` liegen 14 Python-Skripte, die einmal den Quelltext umgeschrieben haben (`apply_audit_fixes.py`, `audit5_fixes.py`, `comprehensive_cleanup.py`, `fix_website.py`, `patch_*.py`, `remaining_fixes.py`), dazu alte Ausgaben (`AequitasV7_sol_*`, `bio_deployed.txt`, `patch_wealth_cap_errors.txt`). Kein Code, kein Workflow und keine Doku nennt sie; ihre Suchtexte gibt es im Quelltext teils nicht mehr. Wer eines startet, ändert den heutigen Code an zufälligen Stellen. Schwere **N**. Fix: jede Datei einzeln prüfen und löschen, was niemand braucht (eigener kleiner PR, kein Kern); `node_guide.py` und `node_guide_pdf.cjs` bleiben. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 | 171 | **Neu 23.12. (Kern, Hinweis H1 der Prüfung 6483992790 von #843, schon vorher vorhanden):** Beim Start hebt jeder geladene Block die Höhe und damit `bootHeight`, auch einer, dessen Nachspielen ein Absturz abgebrochen hat. Läge ein solcher Block weit über der eigenen Kette, hielte der Knoten die Höhen dazwischen für schon angewandt. `AddPeerBlock` lässt eine abweichende Höhe nur zu, wenn ein Elternteil ein Platzhalter ist, und der Prozess müsste genau während dieses Nachspielens enden; die Prüfung hat das gelesen, nicht nachgestellt. Schwere **N** (sehr selten). Seit #843 enthält das Ladefenster die eigene Kette auch dann. Fix: Höhe und `bootHeight` nur aus nachgespielten Blöcken; vorher prüfen, was `repairUnreplayedBlocks` und der gewöhnliche Absturz einen Block über der Spitze davon brauchen. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
-| 172 | **Neu 23.12. (Kern, Nachprüfung 6484433304 von #843 und beim Beheben gefunden, schon vorher vorhanden):** `ALTER TABLE … ADD COLUMN IF NOT EXISTS` braucht die stärkste Sperre, auch wenn die Spalte schon da ist, und wartet damit auf eine laufende Sicherung (`pg_dump` hält `chain_blocks` mit `ACCESS SHARE`, bis sie fertig ist). Solange das `ALTER` wartet (bis zur Frist von 5 s), wartet auch jede andere Abfrage auf die Tabelle. `ensureGHOSTDAGColumns` versucht es einmal je Prozess (vier Anweisungen), `ensureTxRootColumn` nach einem Fehlschlag bei jedem Aufruf neu, auch in der Abfrage hinter `/api/blocks`. Dieselbe Bauart steht beim Start an weiteren Tabellen (`initDB` und die Tabellen für Validator-Register und Wirtschaft: 40 Anweisungen, dazu 8 an `chain_blocks`, jede wartet 5 s). Nachgestellt mit allen Tabellen wie bei `pg_dump`: Der Start dauert **235 s** statt weniger Sekunden, und bis die Sicherung zu Ende ist, kommen Blöcke und Abgleich nur stockend voran. Danach geht es von allein. Schwere **N** (nur Neustart und Sicherung zugleich). Fix: wie `replayedSpalteSicherstellen` seit #843 erst nachsehen, nur bei fehlender Spalte anlegen; dasselbe für die Typen, die `initDB` ändert, und den eindeutigen Index, den es jedes Mal neu baut. **Gebaut 23.12.2026**, PR #844 (Abschnitt 2), 18 Mutationen rot: Neben derselben Sicherung startet der Knoten in rund einer Sekunde; altes und neues Schema sind gleich, auf leerer und auf alter Datenbank. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 172 | **Neu 23.12. (Kern, Nachprüfung 6484433304 von #843 und beim Beheben gefunden, schon vorher vorhanden):** `ALTER TABLE … ADD COLUMN IF NOT EXISTS` braucht die stärkste Sperre, auch wenn die Spalte schon da ist, und wartet damit auf eine laufende Sicherung (`pg_dump` hält `chain_blocks` mit `ACCESS SHARE`, bis sie fertig ist). Solange das `ALTER` wartet (bis zur Frist von 5 s), wartet auch jede andere Abfrage auf die Tabelle. `ensureGHOSTDAGColumns` versucht es einmal je Prozess (vier Anweisungen), `ensureTxRootColumn` nach einem Fehlschlag bei jedem Aufruf neu, auch in der Abfrage hinter `/api/blocks`. Dieselbe Bauart steht beim Start an weiteren Tabellen (`initDB` und die Tabellen für Validator-Register und Wirtschaft: 40 Anweisungen, dazu 8 an `chain_blocks`, jede wartet 5 s). Nachgestellt mit allen Tabellen wie bei `pg_dump`: Der Start dauert **235 s** statt weniger Sekunden, und bis die Sicherung zu Ende ist, kommen Blöcke und Abgleich nur stockend voran. Danach geht es von allein. Schwere **N** (nur Neustart und Sicherung zugleich). Fix: wie `replayedSpalteSicherstellen` seit #843 erst nachsehen, nur bei fehlender Spalte anlegen; dasselbe für die Typen, die `initDB` ändert, und den eindeutigen Index, den es jedes Mal neu baut. **Gebaut 23.12.2026**, PR #844 (Abschnitt 2), 37 Mutationen rot: Neben derselben Sicherung startet der Knoten in rund einer Sekunde; altes und neues Schema sind gleich, auf leerer und auf alter Datenbank. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 173 | **Neu 23.12. (Kern, beim Bau von Nr. 171 gefunden und nachgestellt, schon vorher vorhanden):** Nach einem Import oder Resync enthält der Zustand jeden Block bis zur Höhe des Snapshots. Stand ein solcher Block als unfertig in `chain_blocks`, wurde er richtig übersprungen, blieb aber unfertig; der nächste Start „reparierte“ ihn und wandte ihn ein zweites Mal an. Überweisungen mit Unterschrift schützt ihre Nonce (der Block scheiterte dann bei jedem Start neu), Blöcke ohne solche Aufträge nicht. Schwere **M** (selten: Absturz mitten im Nachspielen, dann Resync, dann Neustart; der Zustand weicht danach ab). Fix: Bis zur Höhe des Snapshots gilt ein Block auch für die Reparatur als enthalten, und seine Zeile wird berichtigt; ist die Höhe nicht lesbar, wird nichts angewandt. Kommt mit Nr. 171. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 174 | **Neu 23.12. (Kern, beim Bau von Nr. 171 gelesen, schon vorher vorhanden):** `bootHeight` sagt nur, bis zu welcher Höhe die eigene Kette beim Start angewandt war, nicht, welche Blöcke. Kommt danach ein Block auf oder unter dieser Höhe an, den der Knoten nie hatte (ein Geschwister, das vor dem Neustart nicht ankam), gilt er als angewandt; seine Überweisungen fehlen, bis ein Resync den Zustand ersetzt. Schwere **M**, erst ab einem zweiten Erzeuger: Mit nur einem (C1) gibt es keine Geschwister. Gehört vor den zweiten Erzeuger, Gruppe M. Fix-Richtung: „angewandt“ am Block selbst festmachen (Zeile in `chain_blocks` mit `replayed`) statt an der Höhe; für Blöcke unter dem Ladefenster und aus dem Snapshot bleibt die Höhe. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 175 | **Neu 23.12. (Kern, Hinweis H1 der Prüfung 6485565227 von #844, schon vorher vorhanden):** Der Resync aus einem Snapshot (`wendeResyncSnapshotAn`) leert die Tabellen mit `TRUNCATE`, das die stärkste Sperre braucht, hebt vorher das Zeitlimit auf (`SET LOCAL statement_timeout = 0`) und hält dabei `cs.mu`. Läuft gerade eine Sicherung (`pg_dump` hält jede Tabelle, bis sie fertig ist), wartet er ohne Frist auf sie, und so lange steht der Knoten. Schwere **N** (nur Resync und Sicherung zugleich; danach geht es von allein). Fix-Richtung: `SET LOCAL lock_timeout`, damit das Warten auf die Sperre begrenzt ist, die Arbeit danach aber nicht. Vorher klären, was ein so gescheiterter Resync auslöst: Er darf den Knoten nicht in eine Schleife von Neustarts schicken, solange die Sicherung läuft (`autoheal.go`, `cmd/aequitasd/main.go`). | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
+| 176 | **Neu 23.12. (App, Nachprüfung 6485756428 von App #238, schon vorher vorhanden):** Der Android-Bau weist im fertigen Manifest nur dreizehn bekannte Rechte ab (`scripts/berechtigungen_pruefen.sh`). Bringt eine Bibliothek ein anderes mit (etwa den Standort im Hintergrund oder SMS), fällt es nicht auf; auch eine ungewöhnliche Schreibweise im Manifest umgeht das Muster. Schwere **N** (heute steht kein solches Recht darin; jede Fassung wird vor dem Veröffentlichen geprüft). Fix-Richtung: eine Liste der erlaubten Rechte je Variante statt der verbotenen, gewonnen aus den Manifesten der Bauten `debug`, `release` und `bundle`, gelesen mit einem XML-Leser statt mit einem Muster. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 23.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 

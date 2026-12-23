@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -32,8 +33,11 @@ func TestSpalten_NurWennNoetig_RealDB(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	tu(`DROP TABLE IF EXISTS spalten_probe`)
-	t.Cleanup(func() { tu(`DROP TABLE IF EXISTS spalten_probe`) })
+	weg := func() { tu(`DROP SCHEMA IF EXISTS spalten_fremd CASCADE; DROP TABLE IF EXISTS spalten_probe`) }
+	weg()
+	t.Cleanup(weg)
+	// Dieselbe Tabelle in einem anderen Schema zaehlt nicht.
+	tu(`CREATE SCHEMA spalten_fremd; CREATE TABLE spalten_fremd.spalten_probe (height BIGINT, betrag NUMERIC(20,6))`)
 	tu(`CREATE TABLE spalten_probe (id INT PRIMARY KEY, betrag FLOAT NOT NULL DEFAULT 0)`)
 	tu(`INSERT INTO spalten_probe VALUES (1, 12.3456784)`)
 
@@ -44,15 +48,17 @@ func TestSpalten_NurWennNoetig_RealDB(t *testing.T) {
 	umstellen := func(ctx context.Context) error {
 		return betragSpalteSicherstellen(ctx, db, "spalten_probe", "betrag")
 	}
-	// Fehlt etwas und die Tabelle ist gesperrt, ist das ein Fehler, nie ein
-	// stilles "ist da".
+	// Fehlt etwas und die Tabelle ist gesperrt, ist das nach der Frist des
+	// Aufrufers ein Fehler, nie ein stilles "ist da".
 	for name, f := range map[string]func(context.Context) error{"Spalte": anlegen, "Typ": umstellen} {
 		gelesenGehalten(t, db, "spalten_probe", func() {
 			kurz, ab := context.WithTimeout(ctx, 500*time.Millisecond)
 			defer ab()
-			if err := f(kurz); err == nil {
-				t.Errorf("%s fehlt, Tabelle gesperrt: kein Fehler", name)
-			}
+			<-innerhalb(t, name+" fehlt, Tabelle gesperrt", 0, 3*time.Second, func() {
+				if err := f(kurz); err == nil {
+					t.Errorf("%s fehlt, Tabelle gesperrt: kein Fehler", name)
+				}
+			})
 		})
 		if err := f(ctx); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -152,6 +158,13 @@ func TestBioHashIndex_NurWennNoetig_RealDB(t *testing.T) {
 			t.Errorf("%s: Index neu gebaut (%s, vorher %s), obwohl er da war", fall, nach, vor)
 		}
 	}
+	// Dubletten verhindern den Index: Das ist ein Fehler, kein stilles "ist da".
+	tu(`DROP INDEX ` + name)
+	tu(`INSERT INTO bio_registrations (commitment, wallet_address, tx_hash, bio_hash) VALUES
+		('index-probe-1', 'w', 'a', 'index-probe'), ('index-probe-2', 'w', 'a', 'index-probe')`)
+	if err := bioHashIndexSicherstellen(ctx, db); err == nil || !strings.Contains(err.Error(), name) {
+		t.Errorf("Dubletten: %v", err)
+	}
 }
 
 // Fehlt tx_root oder pq_stempel und gelingt das Anlegen nicht, gelten die
@@ -159,6 +172,7 @@ func TestBioHashIndex_NurWennNoetig_RealDB(t *testing.T) {
 func TestEnsureTxRootColumn_WaehrendEinerSicherung_RealDB(t *testing.T) {
 	cs, _ := finalitaetTestAufbau(t, "5000", "", "")
 	cs.ensureTxRootColumn()
+	cs.ensureGHOSTDAGColumns()
 	tu := func(q string) {
 		t.Helper()
 		if _, err := cs.db.Exec(q); err != nil {
@@ -176,7 +190,17 @@ func TestEnsureTxRootColumn_WaehrendEinerSicherung_RealDB(t *testing.T) {
 		})
 	})
 	for _, spalte := range []string{"tx_root", "pq_stempel"} {
+		zurueck := func() {
+			tu(`ALTER TABLE chain_blocks DROP COLUMN IF EXISTS ` + spalte)
+			tu(`ALTER TABLE chain_blocks RENAME COLUMN probe_weg TO ` + spalte)
+		}
 		tu(`ALTER TABLE chain_blocks RENAME COLUMN ` + spalte + ` TO probe_weg`)
+		umbenannt := true
+		t.Cleanup(func() { // nur, wenn der Test vorher abbricht
+			if umbenannt {
+				zurueck()
+			}
+		})
 		neu := &ChainState{db: cs.db}
 		gelesenGehalten(t, cs.db, "chain_blocks", neu.ensureTxRootColumn)
 		if neu.txRootSpalteDa.Load() {
@@ -186,13 +210,15 @@ func TestEnsureTxRootColumn_WaehrendEinerSicherung_RealDB(t *testing.T) {
 		if !neu.txRootSpalteDa.Load() {
 			t.Errorf("%s: zweiter Versuch ohne Erfolg", spalte)
 		}
-		tu(`ALTER TABLE chain_blocks DROP COLUMN ` + spalte) // scheitert, wenn sie fehlt
-		tu(`ALTER TABLE chain_blocks RENAME COLUMN probe_weg TO ` + spalte)
+		tu(`SELECT ` + spalte + ` FROM chain_blocks LIMIT 0`) // scheitert, wenn sie fehlt
+		zurueck()
+		umbenannt = false
 	}
 }
 
 // Jede Aenderung an einer Tabelle laeuft ueber spalten.go und sieht damit erst
-// nach, ob sie noetig ist.
+// nach, ob sie noetig ist. Jede Spalte daraus steht in nachgezogen
+// (TestStart_ZiehtDasSchemaNach_RealDB).
 func TestSpalten_KeinAlterTableDaneben(t *testing.T) {
 	erlaubt := map[string]string{
 		"spalten.go":              "sieht erst nach",
@@ -202,7 +228,8 @@ func TestSpalten_KeinAlterTableDaneben(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gesehen := 0
+	gesehen, spalten := 0, 0
+	aufruf := regexp.MustCompile(`palte(?:OderWarnung|Sicherstellen)\([^"]*"(\w+)", "(\w+)"`)
 	for _, d := range dateien {
 		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
 			continue
@@ -211,7 +238,16 @@ func TestSpalten_KeinAlterTableDaneben(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		for _, m := range aufruf.FindAllStringSubmatch(string(b), -1) {
+			spalten++
+			if !strings.Contains(nachgezogen, "\n"+m[1]+"."+m[2]+" ") {
+				t.Errorf("%s: %s.%s fehlt in nachgezogen", d.Name(), m[1], m[2])
+			}
+		}
 		for i, zeile := range strings.Split(string(b), "\n") {
+			if strings.Contains(zeile, "_ = ") && strings.Contains(zeile, "icherstellen(") {
+				t.Errorf("%s:%d: Fehler verworfen: %s", d.Name(), i+1, strings.TrimSpace(zeile))
+			}
 			if strings.HasPrefix(strings.TrimSpace(zeile), "//") || !strings.Contains(strings.ToUpper(zeile), "ALTER TABLE") {
 				continue
 			}
@@ -221,7 +257,7 @@ func TestSpalten_KeinAlterTableDaneben(t *testing.T) {
 			}
 		}
 	}
-	if gesehen < 3 {
-		t.Errorf("nur %d Stellen gesehen, die Suche ist kaputt", gesehen)
+	if gesehen < 3 || spalten < 45 {
+		t.Errorf("nur %d Stellen und %d Spalten gesehen, die Suche ist kaputt", gesehen, spalten)
 	}
 }
