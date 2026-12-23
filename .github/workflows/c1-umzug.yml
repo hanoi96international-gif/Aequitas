@@ -4,6 +4,8 @@ name: C1-Umzug (Inventar, Abbilder, Probe, Umziehen, Starten, Zurueck)
 #
 #   inventar   nur lesend: was liegt auf C1 (Container, Volumes, Pfade,
 #              Groessen) -- nie Werte (deploy/umzug-inventar.sh)
+#   bereitstellen  vorbereiten, abbilder und probe nacheinander in einem
+#              Lauf (eine Freigabe). C1 laeuft weiter.
 #   vorbereiten  neuer Server: Docker, Firewall, Repos
 #              (deploy/server-vorbereiten.sh) -- baut und startet nichts.
 #   abbilder   die Images der laufenden Container verschluesselt auf den
@@ -26,8 +28,8 @@ name: C1-Umzug (Inventar, Abbilder, Probe, Umziehen, Starten, Zurueck)
 #
 # SICHERHEIT. Nie zwei Knoten mit demselben Validator-Schluessel: umziehen
 # und starten pruefen, dass der alte Knoten nicht mehr antwortet und dort kein
-# Container laeuft; zurueck haelt zuerst den
-# neuen an und prueft das, bevor der alte startet. Der Runner sieht nur
+# Container laeuft; zurueck haelt zuerst den neuen an und prueft das, bevor
+# der alte startet. Der Runner sieht nur
 # age-Chiffrat (Empfaenger: Schluessel, den der neue Server selbst erzeugt
 # hat); das Log nur Namen, Anzahlen, Groessen. Der Host-Schluessel des neuen
 # Servers kommt aus der Anbieter-Konsole (Eingabe), nicht vom Runner.
@@ -37,7 +39,7 @@ on:
       phase:
         description: Phase
         type: choice
-        options: [inventar, vorbereiten, abbilder, probe, umziehen, starten, zurueck, aufraeumen]
+        options: [inventar, bereitstellen, vorbereiten, abbilder, probe, umziehen, starten, zurueck, aufraeumen]
         default: inventar
       neu_ip:
         description: IPv4 des neuen Servers (nicht fuer inventar)
@@ -73,7 +75,7 @@ jobs:
           python3 - <<'PY'
           import ipaddress, os, re, sys
           phase, ip, fp, ok = (os.environ[k].strip() for k in ("PHASE", "IP", "FP", "OK"))
-          if phase not in ("inventar", "vorbereiten", "abbilder", "probe", "umziehen", "starten", "zurueck", "aufraeumen"):
+          if phase not in ("inventar", "bereitstellen", "vorbereiten", "abbilder", "probe", "umziehen", "starten", "zurueck", "aufraeumen"):
               sys.exit("::error::phase unbekannt")
           if phase != "inventar":
               try:
@@ -122,7 +124,7 @@ jobs:
         if: env.PHASE == 'inventar'
         run: ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@$C1 'bash -s' < deploy/umzug-inventar.sh
       - name: Neuen Server vorbereiten (startet nichts)
-        if: env.PHASE == 'vorbereiten'
+        if: env.PHASE == 'vorbereiten' || env.PHASE == 'bereitstellen'
         run: |
           set -eu
           if ! ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 root@$NEU true; then
@@ -131,7 +133,7 @@ jobs:
           fi
           ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 root@$NEU 'OHNE_BAU=ja bash -s' < deploy/server-vorbereiten.sh
       - name: Images der laufenden Container uebertragen
-        if: env.PHASE == 'abbilder'
+        if: env.PHASE == 'abbilder' || env.PHASE == 'bereitstellen'
         run: |
           set -euo pipefail
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
@@ -166,7 +168,7 @@ jobs:
           $S root@$NEU 'cat > /root/.umzug/alt-stand' <<<"$STAND"
           echo "Stand des alten Knotens (Commit, Hoehe, Adresse): $STAND"
       - name: Packen (alt) und Auspacken (neu)
-        if: env.PHASE == 'probe' || env.PHASE == 'umziehen'
+        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'umziehen'
         run: |
           set -euo pipefail
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"

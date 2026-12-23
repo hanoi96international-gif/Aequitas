@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 23.12.2026, 23:20 UTC.
+**Zuerst lesen.** Stand: 23.12.2026, 23:30 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -176,7 +176,7 @@ Was daraus folgt:
   Neuer Server bei Contabo, Host-Schlüssel `SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw`
   (vom Betreiber auf dem Server abgelesen). Inventar (51458024992) und die Sicherungen von Ledger
   (51458917965), Biometrie (51458683414) und Schlüsseln (51458688295) sind grün. Die Prüfung des
-  neuen Servers ist 51460757354. Der Deploy von #845 (51449402930) ist abgebrochen, er zielte auf den
+  neuen Servers (51460757354) ist grün: 4 Kerne, 7,8 GB, 143 GB frei, Ports frei. Der Deploy von #845 (51449402930) ist abgebrochen, er zielte auf den
   alten Server; #845 kommt mit dem Deploy des Ziel-PRs. Nächste Tagesrunde: 24.12., 19:00 UTC.
   Vor dem
   nächsten Deploy des Vergleichsdienstes: `/root/.aequitas-matching.env` ohne

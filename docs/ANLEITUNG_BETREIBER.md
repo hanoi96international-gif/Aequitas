@@ -560,8 +560,8 @@ von Hand starten,** bis ich es dir schreibe: Alter und neuer Server dürfen nie 
    auf (sie verschwindet dort nach 3 Tagen) und prüfe, dass du den privaten age-Schlüssel noch hast.
 2. Bei allen DNS-Einträgen, die auf `188.172.229.121` zeigen, die **TTL** auf 300 stellen. Die IP noch
    nicht ändern.
-3. Ich schicke dir nacheinander Links zum Freigeben (siehe „So gibst du einen Lauf frei“): Server
-   prüfen, vorbereiten, Images, Probe, umziehen. Ab „umziehen“ steht die Kette einige Minuten.
+3. Ich schicke dir nacheinander zwei Links zum Freigeben (siehe „So gibst du einen Lauf frei“):
+   „bereitstellen“ und „umziehen“. Ab „umziehen“ steht die Kette einige Minuten.
 4. Wenn ich „DNS jetzt“ schreibe: bei denselben Einträgen die IP auf `84.247.160.213` ändern.
 5. Danach gibst du den Deploy und die Einrichtung der Sicherungen frei, auch mit Links von mir.
 6. In der App Kontostand und Verlauf ansehen.
