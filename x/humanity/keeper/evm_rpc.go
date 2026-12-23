@@ -543,9 +543,8 @@ func (s *EVMRPCServer) handleRPC(w http.ResponseWriter, r *http.Request) {
 				handlerItems = 1
 				return
 			case weiterUnklar:
-				// Nur Nonce-Abfragen buchen nichts: die beantwortet dieser
-				// Knoten selbst.
-				if bytes.Contains(body, []byte(`"eth_sendRawTransaction"`)) {
+				// Abfragen buchen nichts: die beantwortet dieser Knoten selbst.
+				if rpcKannUeberweisen(body) {
 					handlerItems = posten
 					schreibeWeiterleitungUnklar(w, body)
 					return

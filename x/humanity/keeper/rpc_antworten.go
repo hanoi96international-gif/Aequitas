@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sync"
+	"unicode/utf8"
 )
 
 // JSON-RPC-Antworten als feste Typen statt map[string]interface{}.
@@ -57,7 +58,7 @@ const anfrageIDKoerperMax = 16 << 10
 // anfrageID: die "id" einer einzelnen Anfrage, fuer eine Ablehnung, bevor sie
 // dekodiert ist. Ohne die id ordnet ein Client die Antwort seiner Anfrage nicht
 // zu und kennt den Grund nicht (ethers: "missing response for request"). Nur
-// Zahl oder Text bis 64 Zeichen; sonst nil, also null.
+// Zahl oder Text bis 64 Byte in gueltigem UTF-8; sonst nil, also null.
 func anfrageID(body []byte) interface{} {
 	if len(body) > anfrageIDKoerperMax {
 		return nil
@@ -65,7 +66,7 @@ func anfrageID(body []byte) interface{} {
 	var a struct {
 		ID json.RawMessage `json:"id"`
 	}
-	if json.Unmarshal(body, &a) != nil || len(a.ID) == 0 || len(a.ID) > 64 {
+	if json.Unmarshal(body, &a) != nil || len(a.ID) == 0 || len(a.ID) > 64 || !utf8.Valid(a.ID) {
 		return nil
 	}
 	if c := a.ID[0]; c != '"' && c != '-' && (c < '0' || c > '9') {

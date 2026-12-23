@@ -75,6 +75,64 @@ func TestWeiterleitungUnklar_RESTFordertNichtZumWiederholenAuf(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &a); err != nil || rec.Code != http.StatusGatewayTimeout || a.Error != WeiterleitungUnklarText || a.Message != WeiterleitungUnklarText {
 				t.Fatalf("Status %d, Antwort %q (%v)", rec.Code, rec.Body.String(), err)
 			}
+			if k := rec.Header(); k.Get("Content-Type") != "application/json" || k.Get("Access-Control-Allow-Origin") != "*" {
+				t.Errorf("Koepfe %v: eine Webseite von anderer Herkunft kann den Text nicht lesen", k)
+			}
+		})
+	}
+}
+
+// Ein Antwortkopf allein ist keine Antwort: Der Proxy vor dem Ziel meldet einen
+// verlorenen Knoten mit 502, und eine Verbindung kann mitten im Rumpf abreissen.
+// Der Absender bekommt dann nie ein leeres oder halbes "200".
+func TestWeiterleitung_AusgangNachAntwort(t *testing.T) {
+	for _, f := range []struct {
+		name         string
+		status       int
+		rumpf        string
+		angekuendigt int // Content-Length, wenn groesser als der Rumpf
+		erwartet     weiterleitungAusgang
+	}{
+		{"ganze Antwort", 200, `{"ok":true}`, 0, weiterBeantwortet},
+		{"Ablehnung des Knotens", 400, `{"error":"x"}`, 0, weiterBeantwortet},
+		{"Knoten begrenzt", 429, `{"error":"x"}`, 0, weiterBeantwortet},
+		{"innerer Fehler des Knotens", 500, `{"error":"x"}`, 0, weiterBeantwortet},
+		{"Knoten nimmt nichts an", 503, `{"error":"x"}`, 0, weiterBeantwortet},
+		{"Proxy ohne Knoten", 502, "", 0, weiterUnklar},
+		{"Proxy ohne Knoten, mit Seite", 502, "<html>", 0, weiterUnklar},
+		{"Proxy wartet zu lange", 504, "", 0, weiterUnklar},
+		{"Proxy mit eigenem Status", 522, "", 0, weiterUnklar},
+		{"Kopf ohne Rumpf", 200, "", 100, weiterUnklar},
+		{"halber Rumpf", 200, `{"result":"0x`, 100, weiterUnklar},
+		{"Rumpf an der Grenze", 200, strings.Repeat("x", weiterleitungAntwortMax), 0, weiterBeantwortet},
+		{"Rumpf ueber der Grenze", 200, strings.Repeat("x", weiterleitungAntwortMax+1), 0, weiterUnklar},
+	} {
+		t.Run(f.name, func(t *testing.T) {
+			ziel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				io.Copy(io.Discard, r.Body)
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				if f.angekuendigt > 0 {
+					w.Header().Set("Content-Length", fmt.Sprint(f.angekuendigt))
+				}
+				w.WriteHeader(f.status)
+				io.WriteString(w, f.rumpf)
+			}))
+			defer ziel.Close()
+			rec := httptest.NewRecorder()
+			a := leiteWeiter(rec, httptest.NewRequest(http.MethodPost, "/rpc", nil), ziel.URL, []byte("x"))
+			if a != f.erwartet {
+				t.Fatalf("Ausgang %d, erwartet %d", a, f.erwartet)
+			}
+			if a == weiterUnklar {
+				if rec.Body.Len() != 0 || len(rec.Header()) != 0 {
+					t.Fatalf("nach unklar steht schon etwas in der Antwort: %v, %d Byte", rec.Header(), rec.Body.Len())
+				}
+				return
+			}
+			if rec.Code != f.status || rec.Body.String() != f.rumpf || rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+				t.Fatalf("Status %d, Koepfe %v, %d Byte", rec.Code, rec.Header(), rec.Body.Len())
+			}
 		})
 	}
 }
@@ -215,10 +273,42 @@ func TestWeiterleitungUnklar_RPC(t *testing.T) {
 		}
 	}
 
+	// Missbrauch: JSON laesst fuer denselben Namen andere Schreibweisen zu. Auch
+	// so geschrieben ist die Ueberweisung neben einer Nonce-Abfrage unklar.
+	abfrage := `{"jsonrpc":"2.0","id":3,"method":"eth_getTransactionCount","params":["` + testRecipientHex + `","pending"]}`
+	vorher := gebucht.Load()
+	anders := strings.Replace(ueberweisungsAnfrage(`1`, raw), "eth_send", `\u0065th_send`, 1)
+	if roh := string(rpcRoh(srv, "["+abfrage+","+anders+"]")); strings.Count(roh, WeiterleitungUnklarText) != 2 || gebucht.Load() != vorher+1 {
+		t.Fatalf("andere Schreibweise: beim Leiter %d, Antwort %s", gebucht.Load()-vorher, roh)
+	}
+
 	// Eine Nonce-Abfrage bucht nichts: Der Folger beantwortet sie selbst.
-	a = rpcAntwort(t, srv, `{"jsonrpc":"2.0","id":3,"method":"eth_getTransactionCount","params":["`+testRecipientHex+`","pending"]}`)
+	a = rpcAntwort(t, srv, abfrage)
 	if a.Error.Code != 0 || a.Result == nil {
 		t.Fatalf("Nonce-Abfrage: %+v", a)
+	}
+}
+
+func TestRpcKannUeberweisen(t *testing.T) {
+	const abfrage = `{"method":"eth_getTransactionCount","params":["0x01"]}`
+	for body, erwartet := range map[string]bool{
+		abfrage:                               false,
+		`[` + abfrage + `,` + abfrage + `]`:   false,
+		`[]`:                                  false,
+		`{"method":"eth_sendRawTransaction"}`: true,
+		`{"METHOD":"eth_sendRawTransaction"}`: true,
+		`[` + abfrage + `,{"method":"eth_sendRawTransaction"}]`: true,
+		// Bei doppelten Namen gilt der letzte, wie beim Bearbeiten.
+		`{"method":"eth_chainId","method":"eth_sendRawTransaction"}`: true,
+		// Nicht lesbar: im Zweifel ja.
+		`[` + abfrage:         true,
+		`[` + abfrage + `,7]`: true,
+		` [` + abfrage + `]`:  true,
+		``:                    true,
+	} {
+		if a := rpcKannUeberweisen([]byte(body)); a != erwartet {
+			t.Errorf("%q: %v, erwartet %v", body, a, erwartet)
+		}
 	}
 }
 
@@ -283,16 +373,17 @@ func TestAblehnungTraegtDieID(t *testing.T) {
 // kurzer Text, und ein grosser Rumpf wird dafuer nicht gelesen.
 func TestAnfrageID_Grenzen(t *testing.T) {
 	for body, erwartet := range map[string]string{
-		`{"id":7}`:       `7`,
-		`{"id":-1}`:      `-1`,
-		`{"id":"a"}`:     `"a"`,
-		`{"id":null}`:    `null`,
-		`{}`:             `null`,
-		`{"id":true}`:    `null`,
-		`{"id":{"a":1}}`: `null`,
-		`{"id":[1,2,3]}`: `null`,
-		`{"id":7`:        `null`,
-		`[{"id":7}]`:     `null`,
+		`{"id":7}`:          `7`,
+		`{"id":-1}`:         `-1`,
+		`{"id":"a"}`:        `"a"`,
+		`{"id":null}`:       `null`,
+		`{}`:                `null`,
+		`{"id":true}`:       `null`,
+		`{"id":{"a":1}}`:    `null`,
+		`{"id":[1,2,3]}`:    `null`,
+		"{\"id\":\"\xff\"}": `null`,
+		`{"id":7`:           `null`,
+		`[{"id":7}]`:        `null`,
 		`{"id":"` + strings.Repeat("x", 62) + `"}`:                        `"` + strings.Repeat("x", 62) + `"`,
 		`{"id":"` + strings.Repeat("x", 63) + `"}`:                        `null`,
 		`{"id":7,"x":"` + strings.Repeat("x", anfrageIDKoerperMax) + `"}`: `null`,

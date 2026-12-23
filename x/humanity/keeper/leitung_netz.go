@@ -713,6 +713,28 @@ func rpcKonten(body []byte) []string {
 	return out
 }
 
+// rpcKannUeberweisen: ob ein RPC-Koerper eine Ueberweisung enthalten kann. Es
+// liest die Posten wie handleSingle, denn JSON laesst fuer denselben Namen
+// mehrere Schreibweisen zu. Was es nicht lesen kann, gilt als Ueberweisung.
+func rpcKannUeberweisen(body []byte) bool {
+	posten := []json.RawMessage{body}
+	if len(body) > 0 && body[0] == '[' {
+		posten = nil
+		if json.Unmarshal(body, &posten) != nil {
+			return true
+		}
+	}
+	for _, p := range posten {
+		var req struct {
+			Method string `json:"method"`
+		}
+		if json.Unmarshal(p, &req) != nil || req.Method == "eth_sendRawTransaction" {
+			return true
+		}
+	}
+	return false
+}
+
 var weiterleitungsKlient = &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: leitungDial}, CheckRedirect: ohneUmleitung}
 
 // weiterleitungAusgang: was leiteWeiter ueber eine Anfrage weiss.
@@ -724,8 +746,9 @@ const (
 	weiterNichtAngekommen weiterleitungAusgang = iota
 	// weiterBeantwortet: Die Antwort des Ziels steht in w.
 	weiterBeantwortet
-	// weiterUnklar: Die Verbindung stand, aber es kam keine Antwort. Das Ziel
-	// kann sie angenommen und gebucht haben. In w steht noch nichts.
+	// weiterUnklar: Die Verbindung stand, aber es kam keine vollstaendige
+	// Antwort des Ziels. Es kann die Anfrage angenommen und gebucht haben. In w
+	// steht noch nichts.
 	weiterUnklar
 )
 
@@ -737,9 +760,22 @@ const WeiterleitungUnklarText = "outcome unknown: forwarded to the responsible n
 
 // weiterleitungUnklarAntwort: die Antwort nach weiterUnklar fuer die
 // REST-Routen, 504 wie von einem Proxy ohne Antwort seines Ziels. Der Text steht
-// in error und message: Die App liest das eine, der Explorer das andere.
+// in error und message: Die App liest das eine, der Explorer das andere. Mit dem
+// CORS-Kopf, sonst saehe eine Webseite von anderer Herkunft nur einen Netzfehler.
 func weiterleitungUnklarAntwort(w http.ResponseWriter) {
-	http.Error(w, `{"error":"`+WeiterleitungUnklarText+`","message":"`+WeiterleitungUnklarText+`"}`, http.StatusGatewayTimeout)
+	writeJSONCORS(w)
+	w.WriteHeader(http.StatusGatewayTimeout)
+	io.WriteString(w, `{"error":"`+WeiterleitungUnklarText+`","message":"`+WeiterleitungUnklarText+`"}`)
+}
+
+// weiterleitungAntwortMax: so gross darf die Antwort des Ziels sein.
+const weiterleitungAntwortMax = 8 << 20
+
+// vomZwischenrechner: ein Status, den kein Knoten auf eine weitergeleitete
+// Anfrage gibt, wohl aber ein Proxy vor ihm (Caddy), der seinen Knoten verloren
+// hat: 502, 504 und alles darueber. 503 gibt der Knoten selbst, wenn er ablehnt.
+func vomZwischenrechner(status int) bool {
+	return status >= http.StatusBadGateway && status != http.StatusServiceUnavailable
 }
 
 // leiteWeiter schickt die Anfrage unveraendert an den Leiter und gibt dessen
@@ -781,13 +817,20 @@ func leiteWeiterMit(w http.ResponseWriter, r *http.Request, ziel string, body []
 		return weiterNichtAngekommen
 	}
 	defer resp.Body.Close()
-	for _, k := range []string{"Content-Type"} {
+	// Erst ganz lesen, dann schreiben: Reisst die Verbindung mitten in der
+	// Antwort ab, bekaeme der Absender sonst 200 mit einem halben Rumpf.
+	antwort, err := io.ReadAll(io.LimitReader(resp.Body, weiterleitungAntwortMax+1))
+	if err != nil || len(antwort) > weiterleitungAntwortMax || vomZwischenrechner(resp.StatusCode) {
+		leitungWeiterleitungFehler.Add(1)
+		return weiterUnklar
+	}
+	for _, k := range []string{"Content-Type", "Access-Control-Allow-Origin"} {
 		if v := resp.Header.Get(k); v != "" {
 			w.Header().Set(k, v)
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, io.LimitReader(resp.Body, 8<<20))
+	w.Write(antwort)
 	leitungWeitergeleitet.Add(1)
 	return weiterBeantwortet
 }
