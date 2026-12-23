@@ -1655,9 +1655,10 @@ func NewBlockchain(nodeID string, state *ChainState) *BlockDAG {
 	// still have them; the counter-only fallback further down only recovers
 	// the height NUMBER, not the actual block data.
 	// Load only the most-recent startupLoadWindow blocks into dag.blocks to
-	// bound startup RAM. bootHeight (set below from the DB's max_block_height
-	// entry) prevents re-replay of any block at or below the chain tip, so
-	// the full history need not be in memory.
+	// bound startup RAM. bootHeight (set below: the highest loaded block or
+	// max_block_height; RefreshBootHeightAfterSnapshotImport raises it to
+	// snapshot_import_height) prevents re-replay of any block at or below the
+	// chain tip, so the full history need not be in memory.
 	startupMinH := int64(0)
 	tip, tipErr := state.ladefensterHoehe(context.Background())
 	if tipErr != nil {
@@ -9662,9 +9663,8 @@ func (dag *BlockDAG) pruneBuffer() int64 {
 }
 
 // startupLoadWindow: on startup, load only the most-recent N blocks from
-// chain_blocks into dag.blocks. bootHeight (derived from the DB's
-// max_block_height config entry) guards against re-replay of older blocks
-// even though they are not in memory.  2000 >> dagPruneBuffer so the live
+// chain_blocks into dag.blocks. bootHeight (never below the highest of
+// those blocks, see NewBlockchain) guards against re-replay of older blocks even though they are not in memory.  2000 >> dagPruneBuffer so the live
 // pruning loop is the binding constraint, not the startup load.
 const startupLoadWindow = 2000
 

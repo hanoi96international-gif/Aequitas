@@ -467,12 +467,15 @@ func (cs *ChainState) maxBlockHeightLesen(ctx context.Context) (int64, error) {
 }
 
 // ladefensterHoehe ist die Hoehe, an der NewBlockchain das Ladefenster
-// (startupLoadWindow) ausrichtet: max_block_height oder die hoechste Hoehe in
-// chain_blocks, wenn sie darueber liegt. Das ist sie nach einem Resync, zu dem
-// kein Checkpoint-Block zu holen war (SeedTrustedCheckpoint): max_block_height
-// steht dann auf 0, die Bloecke bis zur Hoehe des Snapshots sind noch da. Ohne
-// diese Hoehe laese der naechste Start alle gespeicherten Bloecke in den
-// Speicher. Wartet zusammen hoechstens kontoAnsichtFrist auf die Datenbank.
+// (startupLoadWindow) ausrichtet: max_block_height oder die hoechste Hoehe
+// eines nachgespielten Blocks in chain_blocks, wenn sie darueber liegt. Das ist
+// sie nach einem Resync, zu dem kein Checkpoint-Block zu holen war
+// (SeedTrustedCheckpoint): max_block_height steht dann auf 0, die Bloecke bis
+// zur Hoehe des Snapshots sind noch da. Ohne diese Hoehe laese der naechste
+// Start alle gespeicherten Bloecke in den Speicher. Ein Block, dessen Nachspielen ein Absturz abgebrochen hat, zaehlt
+// nicht: Laege er weit ueber der eigenen Kette, fehlte sie im Fenster. Geladen
+// wird er trotzdem. Wartet zusammen hoechstens kontoAnsichtFrist auf die
+// Datenbank.
 func (cs *ChainState) ladefensterHoehe(ctx context.Context) (int64, error) {
 	ctx, abbrechen := context.WithTimeout(ctx, kontoAnsichtFrist)
 	defer abbrechen()
@@ -480,8 +483,12 @@ func (cs *ChainState) ladefensterHoehe(ctx context.Context) (int64, error) {
 	if err != nil || cs.db == nil {
 		return hoehe, err
 	}
+	// Eine neue Datenbank hat die Spalte noch nicht.
+	if _, err := cs.db.ExecContext(ctx, replayedSpalteAnlegen); err != nil {
+		return 0, fmt.Errorf("highest block in chain_blocks: %w", err)
+	}
 	var gespeichert int64
-	if err := cs.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(height), 0) FROM chain_blocks`).Scan(&gespeichert); err != nil {
+	if err := cs.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(height), 0) FROM chain_blocks WHERE replayed`).Scan(&gespeichert); err != nil {
 		return 0, fmt.Errorf("highest block in chain_blocks: %w", err)
 	}
 	return max(hoehe, gespeichert), nil

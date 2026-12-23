@@ -3,9 +3,11 @@ package keeper
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -31,30 +33,61 @@ func ladefensterBloecke(t *testing.T, cs *ChainState, hoehen ...int64) {
 	}
 }
 
-// Das echte NewBlockchain in einem eigenen Prozess.
+// ladefensterOffen macht aus dem Block auf hoehe einen, dessen Nachspielen ein
+// Absturz abgebrochen hat.
+func ladefensterOffen(t *testing.T, cs *ChainState, hoehe int64) {
+	t.Helper()
+	erg, err := cs.db.Exec(`UPDATE chain_blocks SET replayed = false WHERE hash = $1`, fmt.Sprintf("ladefenster-%d", hoehe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := erg.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("%d Zeilen geaendert, %v", n, err)
+	}
+}
+
+// Das echte NewBlockchain in einem eigenen Prozess: Zahl der Bloecke, Hoehe,
+// bootHeight und Spitzen. Ist chain_blocks nicht zu lesen, endet der Prozess mit
+// Code 1.
 func TestNewBlockchain_LadefensterNachResync_RealDB(t *testing.T) {
 	const kind = "LADEFENSTER_KIND"
-	if os.Getenv(kind) == "1" {
-		dag := NewBlockchain("ladefenster-kind", NewChainState("unused-ladefenster-kind.json"))
-		fmt.Printf("KIND Hoehe %d\n", dag.Height())
+	if art := os.Getenv(kind); art != "" {
+		cs := NewChainState("unused-ladefenster-kind.json")
+		if art == "ohne-bloecke" {
+			if _, err := cs.db.Exec(`ALTER TABLE chain_blocks RENAME TO chain_blocks_weg`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dag := NewBlockchain("ladefenster-kind", cs)
+		var spitzen []string
+		for hash := range dag.tips {
+			if !dag.blocks[hash].IsGenesis {
+				spitzen = append(spitzen, strings.TrimPrefix(hash, "ladefenster-"))
+			}
+		}
+		slices.Sort(spitzen)
+		fmt.Printf("KIND Hoehe %d bootHeight %d Spitzen %v\n", dag.Height(), dag.bootHeight, spitzen)
 		os.Stdout.Sync()
 		os.Exit(0)
+	}
+	start := func(art string) (string, error) {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestNewBlockchain_LadefensterNachResync_RealDB$")
+		cmd.Env = append(os.Environ(), kind+"="+art)
+		aus, err := cmd.CombinedOutput()
+		return string(aus), err
 	}
 	const oben = int64(900_005_000)
 	unten := oben - startupLoadWindow
 	cs, _ := finalitaetTestAufbau(t, "", "", "")
 	ladefensterBloecke(t, cs, 5, 900_000_000, unten-1, unten, oben)
-	for _, f := range []struct {
+	type fall struct {
 		hoehe    string
-		erwartet int
-	}{
-		{"0", 2},
-		{"", 2},
-		// Der Knoten laeuft die Kette nach dem Resync gerade von unten ab.
-		{"900000001", 2},
-		{fmt.Sprint(oben), 2},
-		{fmt.Sprint(oben + 1), 1},
-	} {
+		geladen  int
+		boot     int64
+		erwartet string
+	}
+	pruefen := func(name string, f fall) {
+		t.Helper()
 		if f.hoehe != "" {
 			if err := cs.setConfigValueDB("max_block_height", f.hoehe); err != nil {
 				t.Fatal(err)
@@ -62,13 +95,58 @@ func TestNewBlockchain_LadefensterNachResync_RealDB(t *testing.T) {
 		} else if _, err := cs.db.Exec(`DELETE FROM chain_config WHERE key = 'max_block_height'`); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command(os.Args[0], "-test.run=^TestNewBlockchain_LadefensterNachResync_RealDB$")
-		cmd.Env = append(os.Environ(), kind+"=1")
-		aus, err := cmd.CombinedOutput()
-		if err != nil || !strings.Contains(string(aus), "KIND Hoehe 90000500") ||
-			!strings.Contains(string(aus), fmt.Sprintf("Restored %d durable block(s)", f.erwartet)) {
-			t.Errorf("max_block_height %q: %v, erwartet %d geladene Bloecke\n%s", f.hoehe, err, f.erwartet, aus)
+		aus, err := start("1")
+		erwartet := fmt.Sprintf("KIND Hoehe %d bootHeight %d Spitzen %s\n", f.boot, f.boot, f.erwartet)
+		if err != nil || !strings.Contains(aus, erwartet) || !strings.Contains(aus, fmt.Sprintf("Restored %d durable block(s)", f.geladen)) {
+			t.Errorf("%s, max_block_height %q: %v, erwartet %d geladene Bloecke und %q\n%s", name, f.hoehe, err, f.geladen, erwartet, aus)
 		}
+	}
+	beide, nurOben := fmt.Sprintf("[%d %d]", unten, oben), fmt.Sprintf("[%d]", oben)
+	for _, f := range []fall{
+		{"0", 2, oben, beide},
+		{"", 2, oben, beide},
+		// Der Knoten laeuft die Kette nach dem Resync gerade von unten ab.
+		{"900000001", 2, oben, beide},
+		{fmt.Sprint(oben), 2, oben, beide},
+		{fmt.Sprint(oben + 1), 1, oben + 1, nurOben},
+	} {
+		pruefen("gewoehnlich", f)
+	}
+	// Weit ueber der Kette liegt ein Block, dessen Nachspielen ein Absturz
+	// abgebrochen hat: Das Fenster enthaelt trotzdem die eigene Kette.
+	fern := oben + 2*startupLoadWindow
+	ladefensterBloecke(t, cs, fern)
+	ladefensterOffen(t, cs, fern)
+	for _, hoehe := range []string{"0", fmt.Sprint(oben)} {
+		pruefen("abgebrochen", fall{hoehe, 3, fern, fmt.Sprintf("[%d %d %d]", unten, oben, fern)})
+	}
+	aus, err := start("ohne-bloecke")
+	if _, zurueck := cs.db.Exec(`ALTER TABLE chain_blocks_weg RENAME TO chain_blocks`); zurueck != nil {
+		t.Fatal(zurueck)
+	}
+	var ende *exec.ExitError
+	if !errors.As(err, &ende) || ende.ExitCode() != 1 || strings.Count(aus, "FATAL") != 1 ||
+		!strings.Contains(aus, "FATAL: could not read the stored height: highest block in chain_blocks") {
+		t.Errorf("chain_blocks nicht zu lesen: %v, erwartet Code 1 mit einer Meldung\n%s", err, aus)
+	}
+}
+
+// Fehlt die Spalte replayed noch (neue Datenbank), legt ladefensterHoehe sie an.
+func TestLadefensterHoehe_OhneSpalteReplayed_RealDB(t *testing.T) {
+	cs, _ := finalitaetTestAufbau(t, "5000", "", "")
+	const oben = int64(900_005_000)
+	ladefensterBloecke(t, cs, oben)
+	if _, err := cs.db.Exec(`ALTER TABLE chain_blocks RENAME COLUMN replayed TO replayed_weg`); err != nil {
+		t.Fatal(err)
+	}
+	h, err := cs.ladefensterHoehe(context.Background())
+	for _, s := range []string{`ALTER TABLE chain_blocks DROP COLUMN IF EXISTS replayed`, `ALTER TABLE chain_blocks RENAME COLUMN replayed_weg TO replayed`} {
+		if _, err := cs.db.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err != nil || h != oben {
+		t.Errorf("Hoehe %d, %v, erwartet %d", h, err, oben)
 	}
 }
 
@@ -112,15 +190,22 @@ func TestLadefensterHoehe_NichtLesbar_RealDB(t *testing.T) {
 	if err := sperren["chain_blocks"].Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cs.db.Exec(`ALTER TABLE chain_blocks RENAME TO chain_blocks_weg`); err != nil {
-		t.Fatal(err)
-	}
-	h, err := cs.ladefensterHoehe(context.Background())
-	if _, zurueck := cs.db.Exec(`ALTER TABLE chain_blocks_weg RENAME TO chain_blocks`); zurueck != nil {
-		t.Fatal(zurueck)
-	}
-	if err == nil || !strings.Contains(err.Error(), "chain_blocks") {
-		t.Errorf("chain_blocks unlesbar: Hoehe %d, Fehler %v", h, err)
+	// Ohne die Tabelle scheitert schon das Anlegen der Spalte replayed, ohne die
+	// Spalte height erst die Abfrage.
+	for name, s := range map[string][2]string{
+		"Tabelle weg": {`ALTER TABLE chain_blocks RENAME TO chain_blocks_weg`, `ALTER TABLE chain_blocks_weg RENAME TO chain_blocks`},
+		"Spalte weg":  {`ALTER TABLE chain_blocks RENAME COLUMN height TO height_weg`, `ALTER TABLE chain_blocks RENAME COLUMN height_weg TO height`},
+	} {
+		if _, err := cs.db.Exec(s[0]); err != nil {
+			t.Fatal(err)
+		}
+		h, err := cs.ladefensterHoehe(context.Background())
+		if _, zurueck := cs.db.Exec(s[1]); zurueck != nil {
+			t.Fatal(zurueck)
+		}
+		if err == nil || !strings.Contains(err.Error(), "highest block in chain_blocks") {
+			t.Errorf("%s: Hoehe %d, Fehler %v", name, h, err)
+		}
 	}
 	freigeben := vollerPool(t, cs)
 	<-innerhalb(t, "voller Pool", kontoAnsichtFrist-time.Second, kontoAnsichtFrist+3*time.Second, func() {

@@ -4003,6 +4003,8 @@ func (cs *ChainState) ensureGHOSTDAGColumns() {
 	})
 }
 
+const replayedSpalteAnlegen = `ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS replayed BOOLEAN NOT NULL DEFAULT true`
+
 // ensureReplayedColumn adds chain_blocks.replayed if it doesn't exist yet.
 //
 // FIX (self-deadlock incident, 2026-07-11 — see verifyZKProof's own comment
@@ -4032,7 +4034,7 @@ func (cs *ChainState) ensureReplayedColumn() {
 		return
 	}
 	cs.replayedColumnOnce.Do(func() {
-		cs.db.Exec(`ALTER TABLE chain_blocks ADD COLUMN IF NOT EXISTS replayed BOOLEAN NOT NULL DEFAULT true`)
+		cs.db.Exec(replayedSpalteAnlegen)
 	})
 }
 
