@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -925,31 +924,48 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 //  1. expectedSignerHex is MANDATORY, with no "proceed unsigned" fallback —
 //     resync without a verified signer would let anyone who can reach this
 //     URL overwrite this node's entire state with arbitrary data.
-//  2. The call site (main.go) gates this behind an explicit
-//     RESYNC_FROM_SNAPSHOT=true env var — this must be a deliberate operator
-//     action, never triggered by ordinary node startup.
+//  2. At startup, main.go calls it only with RESYNC_FROM_SNAPSHOT=true or a
+//     pending auto-resync, never for an ordinary start. PerformResync calls it
+//     on a running node.
 //
-// Combine with RESET_DB_STATE=true and a restart for the cleanest result —
-// the live BlockDAG's in-memory tips/orphans aren't touched here (this runs
-// before block production starts, same timing as ImportSnapshotFromURL),
-// but max_block_height/snapshot_import_height ARE set to the snapshot's
-// height so the restart's bootHeight calculation (block.go) picks it up
-// correctly — this is the same signed-snapshot recovery this session
-// already used twice in production for CD20/the VPS via a full DB wipe;
-// this gives operators a way to do it without one.
-func (cs *ChainState) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) error {
-	g, err := cs.holeResyncSnapshot(peerURL, expectedSignerHex)
-	if err != nil {
-		return err
+// Der Abruf laeuft bei offenem Tor. Davor, dass ein Block waehrend des
+// Austauschs den alten Block-Graphen mit dem neuen Zustand mischt oder den
+// Checkpoint der alten Kette setzt, schuetzt das Tor (resync_tor.go): Es
+// schliesst nach dem Abruf und bleibt bei Erfolg zu, bis der Aufrufer fertig
+// ruft -- genau einmal, nach RefreshBootHeightAfterSnapshotImport. So lange
+// wartet auch jeder andere Resync. Bei einem Fehler ist fertig nil und das Tor
+// wieder offen.
+func (dag *BlockDAG) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) (fertig func(), err error) {
+	dag.resyncLaeuftMu.Lock()
+	oeffnen := func() {}
+	ende := func() {
+		oeffnen()
+		dag.resyncLaeuftMu.Unlock()
 	}
-	return cs.wendeResyncSnapshotAn(g)
+	defer func() {
+		if fertig == nil {
+			ende()
+		}
+	}()
+	g, err := dag.state.holeResyncSnapshot(peerURL, expectedSignerHex)
+	if err != nil {
+		return nil, err
+	}
+	oeffnen = dag.resyncTorSchliessen()
+	if err := dag.warteBisResyncTorLeer(resyncTorLeerMax); err != nil {
+		return nil, err
+	}
+	if err := dag.state.wendeResyncSnapshotAn(g); err != nil {
+		return nil, err
+	}
+	return ende, nil
 }
 
 // resyncSnapshot: ein abgerufener und vollstaendig gepruefter Snapshot fuer
 // den ersetzenden Resync. Nur holeResyncSnapshot erzeugt ihn -- nach
 // Signatur, Unterzeichner, Alter, Validator-Register und Rueckschritt-
 // Schranke --, und wendeResyncSnapshotAn wendet genau diesen an. Dazwischen
-// laeuft der Knoten weiter (PerformResync, autoheal.go): der Abruf samt
+// laeuft der Knoten weiter (ResyncFromSnapshotURL): der Abruf samt
 // 429-Wartezeiten kann Minuten dauern und darf ihn nicht taub machen.
 type resyncSnapshot struct {
 	snap           *StateSnapshot
@@ -1011,9 +1027,18 @@ func (cs *ChainState) holeResyncSnapshot(peerURL, expectedSignerHex string) (*re
 // pruefeResyncRueckschritt: die Rueckschritt-Schranke (siehe oben). Zweimal
 // aufgerufen -- nach dem Abruf und unmittelbar vor dem Austausch --, weil die
 // lokale Hoehe waehrend des Abrufs weiterlaeuft.
+//
+// Die lokale Hoehe kommt aus der Datenbank, nicht aus dem BlockDAG: ChainState
+// kennt ihn nicht. max_block_height ist derselbe Wert, aus dem NewBlockchain
+// seine Hoehe nimmt. Ohne gespeicherte Hoehe (neuer
+// Knoten) weist die Schranke nichts ab; ist die Hoehe nicht zu lesen, gibt es
+// keinen Resync, auch nicht mit ALLOW_RESYNC_REGRESSION.
 func (cs *ChainState) pruefeResyncRueckschritt(peerURL string, snapHeight int64) error {
-	if localHeight := cs.localChainHeightForResync(); localHeight > 0 &&
-		snapHeight+resyncBackwardsTolerance < localHeight {
+	localHeight, err := cs.maxBlockHeightLesen(context.Background())
+	if err != nil {
+		return fmt.Errorf("refusing resync: own height not readable: %w", err)
+	}
+	if snapHeight+resyncBackwardsTolerance < localHeight {
 		if os.Getenv("ALLOW_RESYNC_REGRESSION") != "true" {
 			return fmt.Errorf("%s", resyncRegressionMessage(peerURL, snapHeight, localHeight))
 		}
@@ -1106,6 +1131,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		backupNullifiers[k] = v
 	}
 	backupRegister := cs.registerSicherungLocked()
+	backupFinalitaet := cs.finalitaetSichern()
 	restoreInMemory := func() {
 		cs.accounts = backupAccounts
 		cs.pool = backupPool
@@ -1113,6 +1139,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		cs.nullifiers = backupNullifiers
 		cs.nullifiersMu.Unlock()
 		cs.registerSicherungZurueckLocked(backupRegister)
+		cs.finalitaetZuruecksetzenAuf(backupFinalitaet)
 	}
 
 	cs.setActiveTx(tx)
@@ -1493,6 +1520,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		sperre.entsperren()
 		return fmt.Errorf("resync: commit failed, outcome unknown (not rolled back): %w", err)
 	}
+	cs.finalitaetNachtragen()
 	walBodenMelden(bodenKopf)
 	// Reseed the state-root accumulators from the authoritative post-resync DB:
 	// the bulk replace above bypassed the incremental hooks, so accountSetXOR/
@@ -1834,30 +1862,6 @@ func (cs *ChainState) replaceInMemoryFromSnapshotLocked(snap *StateSnapshot) {
 // than any real fetch needs, and still nowhere near the millions that separate a
 // healthy validator from an empty one.
 const resyncBackwardsTolerance = 1000
-
-// localChainHeightForResync reports this node's own chain height from durable
-// state, for the regression guard above.
-//
-// Deliberately read from the DB rather than the BlockDAG: this runs during
-// startup resync, before the DAG is loaded, and ChainState has no handle on it
-// anyway. max_block_height is the same counter NewBlockchain uses to establish
-// bootHeight, so it is exactly "what this node believes it already has".
-// Returns 0 when it cannot be determined, which disables the guard rather than
-// blocking a legitimate first-time bootstrap on a node that has no height yet.
-func (cs *ChainState) localChainHeightForResync() int64 {
-	if cs.db == nil {
-		return 0
-	}
-	raw := cs.getConfigValueDB("max_block_height")
-	if raw == "" {
-		return 0
-	}
-	h, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil || h < 0 {
-		return 0
-	}
-	return h
-}
 
 // resyncRegressionMessage is the refusal an operator actually reads. Split out
 // so its content can be pinned by a test: meeting this at 3am, the numbers and

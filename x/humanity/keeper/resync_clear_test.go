@@ -33,7 +33,7 @@ func TestResyncClearsBlocksInConstantTime(t *testing.T) {
 	}
 	content := strings.ReplaceAll(string(src), "\r\n", "\n")
 
-	start := strings.Index(content, "func (cs *ChainState) ResyncFromSnapshotURL")
+	start := strings.Index(content, "func (dag *BlockDAG) ResyncFromSnapshotURL")
 	if start < 0 {
 		start = 0
 	}

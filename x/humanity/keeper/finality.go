@@ -409,10 +409,11 @@ func (dag *BlockDAG) IsIsolatedFromPeers() bool {
 // the primary's remote DB proxy that reintroduced exactly the class of
 // cadence bug the 2026-07-02 commits eliminated elsewhere (see ProduceBlock's
 // post-commit bookkeeping comment), just in a path those commits didn't
-// touch. The checkpoint is only ever written by this process — through
-// SetFinalizedCheckpoint/ResetFinalizedCheckpoint below, both of which keep
-// this cache in sync — so a cache populated once is always current for the
-// rest of the process's lifetime; no separate invalidation path is needed.
+// touch. The checkpoint is only ever written by this process, and every writer
+// (finalitaetBeimStart, SetFinalizedCheckpoint, finalitaetVorruecken,
+// ResetFinalizedCheckpoint, finalitaetZuruecksetzenAuf) sets this cache first —
+// so a cache populated once is always current for the rest of the process's
+// lifetime; no separate invalidation path is needed.
 //
 // Im Knoten fuellt finalitaetBeimStart den Speicher. Nur ohne diesen Start
 // (Tests) liest der erste Aufruf hier selbst. Scheitert das, gilt fuer diesen
@@ -540,8 +541,9 @@ func (dag *BlockDAG) finalitaetBeimStart(ctx context.Context) error {
 
 // SetFinalizedCheckpoint advances the in-memory checkpoint immediately —
 // every caller in this process sees the new value right away, even before
-// the DB write below finishes — and persists it in the background. Caller
-// must ensure this only advances (never retreats) the checkpoint.
+// the DB write finishes — and persists it in the background
+// (finalitaetSpeichernLocked). Caller must ensure this only advances (never
+// retreats) the checkpoint.
 //
 // FIX (P0, cadence audit 2026-07-03): the 3 chain_config writes here used to
 // run synchronously, 3 more round trips on top of GetFinalizedCheckpoint's,
@@ -554,17 +556,126 @@ func (dag *BlockDAG) finalitaetBeimStart(ctx context.Context) error {
 // while GHOSTDAG's own probabilistic finality is unaffected either way.
 func (cs *ChainState) SetFinalizedCheckpoint(hash string, height, blueScore int64) {
 	cs.finalizedMu.Lock()
+	defer cs.finalizedMu.Unlock()
+	cs.finalizedCheckpointSetzenLocked(hash, height, blueScore)
+}
+
+func (cs *ChainState) finalizedCheckpointSetzenLocked(hash string, height, blueScore int64) {
 	cs.finalizedHeightCache = height
 	cs.finalizedBlueScoreCache = blueScore
 	cs.finalizedHashCache = hash
 	cs.finalizedCacheLoaded = true
-	cs.finalizedMu.Unlock()
+	cs.finalitaetSpeichernLocked()
+}
 
+// finalitaetSpeichernLocked laesst den Checkpoint im Hintergrund speichern. Es
+// schreibt hoechstens eine Goroutine, und immer den Stand, der beim Schreiben
+// gilt. Darum steht am Ende der letzte in der Datenbank, auch wenn ein Schreiben
+// vor einem Resync begann und erst danach ankommt: Der Resync ruft diese
+// Funktion am Ende noch einmal. Nur wenn auch das letzte Schreiben scheitert,
+// bleibt dort ein frueherer stehen. finalizedMu muss zum Schreiben gehalten sein.
+func (cs *ChainState) finalitaetSpeichernLocked() {
+	cs.finalizedOffen = true
+	if cs.finalizedSpeichert {
+		return
+	}
+	cs.finalizedSpeichert = true
 	SafeGoroutine("SetFinalizedCheckpoint-persist", func() {
-		cs.setConfigValueDB("finalized_height", fmt.Sprintf("%d", height))
-		cs.setConfigValueDB("finalized_blue_score", fmt.Sprintf("%d", blueScore))
-		cs.setConfigValueDB("finalized_hash", hash)
+		for {
+			cs.finalizedMu.Lock()
+			if !cs.finalizedOffen {
+				cs.finalizedSpeichert = false
+				cs.finalizedMu.Unlock()
+				return
+			}
+			cs.finalizedOffen = false
+			stand := cs.finalitaetStandLocked()
+			cs.finalizedMu.Unlock()
+			SafeCall("SetFinalizedCheckpoint-persist", func() { cs.finalitaetSchreiben(stand) })
+		}
 	})
+}
+
+// finalitaetSchreiben schreibt stand in die Datenbank, hoechstens
+// kontoAnsichtFrist lang, alle Werte oder keinen. Ein leerer Hash (nach dem Start
+// unbekannt) bleibt weg. Die Reihenfolge der Schluessel ist die von
+// ResetFinalizedCheckpointCtx: Wartet diese Anweisung auf den Resync, haelt sie
+// keine Zeile, die er noch braucht.
+func (cs *ChainState) finalitaetSchreiben(stand finalitaetStand) {
+	if cs.db == nil || !stand.geladen {
+		return
+	}
+	ctx, abbrechen := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbrechen()
+	if _, err := cs.db.ExecContext(ctx, `INSERT INTO chain_config (key, value)
+SELECT k, v FROM (VALUES ('finalized_height', $1::text), ('finalized_blue_score', $2::text), ('finalized_hash', $3::text)) AS neu(k, v)
+WHERE v <> ''
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+		strconv.FormatInt(stand.height, 10), strconv.FormatInt(stand.blueScore, 10), stand.hash); err != nil {
+		fmt.Printf("[FINALITY] ⚠ Checkpoint not saved: %v — the next one is saved again\n", err)
+	}
+}
+
+// finalitaetNachtragen speichert den geltenden Checkpoint noch einmal, siehe
+// finalitaetSpeichernLocked.
+func (cs *ChainState) finalitaetNachtragen() {
+	cs.finalizedMu.Lock()
+	defer cs.finalizedMu.Unlock()
+	cs.finalitaetSpeichernLocked()
+}
+
+// finalitaetStand: der Checkpoint im Speicher, wie finalitaetSichern ihn vor dem
+// Resync festhaelt. Scheitert der Resync, stellt finalitaetZuruecksetzenAuf ihn
+// wieder her: Die Datenbank rollt zurueck, und mit der 0 im Speicher wiese der
+// Knoten bis zum naechsten eigenen Checkpoint keinen zu alten Block ab.
+type finalitaetStand struct {
+	geladen           bool
+	height, blueScore int64
+	hash              string
+}
+
+// finalitaetSichern haelt den Checkpoint fest und erhoeht die Marke: Ein Lauf im
+// Hintergrund, der vorher begann, aendert ihn ab jetzt nicht mehr
+// (finalitaetVorruecken).
+func (cs *ChainState) finalitaetSichern() finalitaetStand {
+	cs.finalizedMu.Lock()
+	defer cs.finalizedMu.Unlock()
+	cs.finalizedMarke++
+	return cs.finalitaetStandLocked()
+}
+
+func (cs *ChainState) finalitaetStandLocked() finalitaetStand {
+	return finalitaetStand{cs.finalizedCacheLoaded, cs.finalizedHeightCache, cs.finalizedBlueScoreCache, cs.finalizedHashCache}
+}
+
+func (cs *ChainState) finalitaetZuruecksetzenAuf(s finalitaetStand) {
+	cs.finalizedMu.Lock()
+	defer cs.finalizedMu.Unlock()
+	cs.finalizedCacheLoaded, cs.finalizedHeightCache, cs.finalizedBlueScoreCache, cs.finalizedHashCache = s.geladen, s.height, s.blueScore, s.hash
+	cs.finalitaetSpeichernLocked()
+}
+
+func (cs *ChainState) finalitaetMarke() uint64 {
+	cs.finalizedMu.RLock()
+	defer cs.finalizedMu.RUnlock()
+	return cs.finalizedMarke
+}
+
+// finalitaetVorruecken setzt den Checkpoint fuer finishCheckpointWalkFromDB, auf
+// das ein Resync nicht wartet. marke ist finalitaetMarke von vor dem Lauf. Hat
+// seitdem ein Resync begonnen, aendert die Funktion nichts und gibt false
+// zurueck: Gelingt er, stuende sonst der Checkpoint der alten Kette ueber der
+// neuen und wiese ihre Bloecke ab; scheitert er, truegen Speicher und Datenbank
+// verschiedene Werte. Ebenso, wenn der Checkpoint schon so hoch steht.
+func (cs *ChainState) finalitaetVorruecken(marke uint64, hash string, height, blueScore int64) bool {
+	cs.GetFinalizedCheckpoint() // laedt ihn, falls noch noetig
+	cs.finalizedMu.Lock()
+	defer cs.finalizedMu.Unlock()
+	if cs.finalizedMarke != marke || height <= cs.finalizedHeightCache {
+		return false
+	}
+	cs.finalizedCheckpointSetzenLocked(hash, height, blueScore)
+	return true
 }
 
 // ResetFinalizedCheckpoint clears the finalized checkpoint back to its
@@ -763,8 +874,9 @@ func (dag *BlockDAG) maybeAdvanceFinalizedCheckpoint(newBlock *Block) {
 // hit). Runs in its own goroutine, off dag.mu — safe because it only reads
 // already-committed, immutable block headers (chain_blocks rows are never
 // modified after insert by SaveBlockToDB's ON CONFLICT DO NOTHING) and its
-// result feeds SetFinalizedCheckpoint, which has its own independent lock
-// (finalizedMu — see GetFinalizedCheckpoint's comment) rather than dag.mu.
+// result feeds finalitaetVorruecken, which has its own independent lock
+// (finalizedMu — see GetFinalizedCheckpoint's comment) rather than dag.mu and
+// drops the result once a resync has begun.
 // registerFinalityWalkGap ensures fetchMissingAncestors (sync_blocks.go,
 // already running on a ~1s ticker per active sync peer) will attempt to
 // fetch hash from a peer.
@@ -800,44 +912,48 @@ func (dag *BlockDAG) registerFinalityWalkGap(hash string) {
 }
 
 func (dag *BlockDAG) finishCheckpointWalkFromDB(startHash string, target int64) {
+	if dag.state == nil {
+		return
+	}
+	marke := dag.state.finalitaetMarke()
 	SafeGoroutine("finishCheckpointWalkFromDB", func() {
-		if dag.state == nil {
-			return
-		}
-		hash := startHash
-		var b *Block
-		for {
-			b = dag.state.LoadBlockFromDBByHash(hash)
-			if b == nil {
-				fmt.Printf("[FINALITY] ✗ Could not advance checkpoint: %s… is missing from both the in-memory DAG and the DB — a genuinely lost block, not just a pruned one\n",
-					hash[:min(16, len(hash))])
-				// FIX (2026-07-10 — closes the loop this message's own name
-				// admits was never closed): this used to just log and give
-				// up forever — the exact same DB lookup fails identically on
-				// every subsequent call, since nothing here ever asked a
-				// peer for the hash. See registerFinalityWalkGap's own
-				// comment for why: a hard-finality checkpoint gap left by a
-				// fresh RESYNC_FROM_SNAPSHOT whose checkpoint+sibling
-				// seeding never brought this specific ancestor in is not
-				// "pruned" (chain_blocks would still have it) — it is
-				// genuinely absent locally and only fetchable from a peer.
-				dag.registerFinalityWalkGap(hash)
-				return
-			}
-			if b.BlueScore <= target || b.SelectedParent == "" {
-				break
-			}
-			hash = b.SelectedParent
-		}
-		if b == nil {
-			return
-		}
-		curHeight, _ := dag.state.GetFinalizedCheckpoint()
-		if b.Height <= curHeight {
-			return // another call already advanced past this point
-		}
-		dag.state.SetFinalizedCheckpoint(b.Hash, b.Height, b.BlueScore)
-		fmt.Printf("[FINALITY] ✓ Checkpoint advanced (via DB fallback, in-memory DAG had pruned the path) → height %d blue_score %d (%s...)\n",
-			b.Height, b.BlueScore, b.Hash[:min(16, len(b.Hash))])
+		dag.checkpointLaufAusDB(startHash, target, marke)
 	})
+}
+
+// checkpointLaufAusDB ist der Lauf von finishCheckpointWalkFromDB.
+func (dag *BlockDAG) checkpointLaufAusDB(startHash string, target int64, marke uint64) {
+	hash := startHash
+	var b *Block
+	for {
+		b = dag.state.LoadBlockFromDBByHash(hash)
+		if b == nil {
+			if dag.state.finalitaetMarke() != marke {
+				return // a resync replaced the chain this walk was on
+			}
+			fmt.Printf("[FINALITY] ✗ Could not advance checkpoint: %s… is missing from both the in-memory DAG and the DB — a genuinely lost block, not just a pruned one\n",
+				hash[:min(16, len(hash))])
+			// FIX (2026-07-10 — closes the loop this message's own name
+			// admits was never closed): this used to just log and give
+			// up forever — the exact same DB lookup fails identically on
+			// every subsequent call, since nothing here ever asked a
+			// peer for the hash. See registerFinalityWalkGap's own
+			// comment for why: a hard-finality checkpoint gap left by a
+			// fresh RESYNC_FROM_SNAPSHOT whose checkpoint+sibling
+			// seeding never brought this specific ancestor in is not
+			// "pruned" (chain_blocks would still have it) — it is
+			// genuinely absent locally and only fetchable from a peer.
+			dag.registerFinalityWalkGap(hash)
+			return
+		}
+		if b.BlueScore <= target || b.SelectedParent == "" {
+			break
+		}
+		hash = b.SelectedParent
+	}
+	if !dag.state.finalitaetVorruecken(marke, b.Hash, b.Height, b.BlueScore) {
+		return // another call already advanced past this point, or a resync began
+	}
+	fmt.Printf("[FINALITY] ✓ Checkpoint advanced (via DB fallback, in-memory DAG had pruned the path) → height %d blue_score %d (%s...)\n",
+		b.Height, b.BlueScore, b.Hash[:min(16, len(b.Hash))])
 }

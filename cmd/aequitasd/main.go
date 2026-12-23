@@ -586,6 +586,7 @@ func main() {
 		fmt.Println("[BOOTSTRAP] ⚠ chain_accounts failed to load at startup — skipping fresh-node bootstrap check this run (this node's real history, if any, is presumed intact; a future successful restart will re-evaluate)")
 	}
 	stateImportSucceeded := false
+	resyncFertig := func() {} // oeffnet nach einem Resync wieder fuer Bloecke
 	// EIN FRISCHER KNOTEN MUSS OHNE HANDARBEIT HOCHKOMMEN.
 	//
 	// Bis hierher brauchte ein neuer Validator zwei von Hand gesetzte
@@ -637,7 +638,7 @@ func main() {
 				fmt.Println("[BOOTSTRAP] ✗ Refused: BOOTSTRAP_SIGNER must be set to the primary node's signing address (0x...)")
 			} else if resyncMode {
 				fmt.Printf("[RESYNC] RESYNC_FROM_SNAPSHOT=true — replacing local state from %s\n", bootstrapURL)
-				if err := chainState.ResyncFromSnapshotURL(bootstrapURL, expectedSigner); err != nil {
+				if fertig, err := bc.ResyncFromSnapshotURL(bootstrapURL, expectedSigner); err != nil {
 					fmt.Printf("[RESYNC] ✗ Resync failed: %v\n", err)
 					// FIX (audit 2026-06-28 recheck 5, P1-3): surface this via
 					// /api/health/combined instead of only a startup log line —
@@ -645,6 +646,7 @@ func main() {
 					// have no way to know the EVM mirror might be stale.
 					chainState.SetBootstrapDegraded("resync failed — see the [RESYNC] lines in the node log")
 				} else {
+					resyncFertig = fertig
 					stateImportSucceeded = true
 					// Heal succeeded — clear any auto-heal flag so we don't resync
 					// again on the next restart (the cooldown stamp set when the
@@ -728,6 +730,7 @@ func main() {
 	if pURL := strings.TrimRight(keeper.NormalizeNodeURL(os.Getenv("PRIMARY_NODE_URL")), "/"); pURL != "" {
 		bc.BridgeHistoricalGap([]string{pURL})
 	}
+	resyncFertig()
 
 	// One-time cleanup: convert any tUSD stranded in the fee-distribution
 	// pool addresses (from swaps predating distributeSwapFee's tUSD->AEQ

@@ -1072,8 +1072,8 @@ type BlockDAG struct {
 	resyncTorMu     sync.Mutex
 	resyncTorHalter int
 	resyncTorDrin   atomic.Int64
-	// resyncLaeuftMu: hoechstens ein PerformResync zugleich, ueber Abruf und
-	// Austausch (autoheal.go).
+	// resyncLaeuftMu: hoechstens ein Resync zugleich, vom Abruf bis zum Ende
+	// des Austauschs (ResyncFromSnapshotURL).
 	resyncLaeuftMu sync.Mutex
 	// resyncBootstrapURL/resyncSigner/resyncPrimaryURL cache the three values
 	// StartDivergenceAutoHeal was configured with, so triggerAutoResync

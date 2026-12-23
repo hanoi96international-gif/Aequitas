@@ -633,15 +633,16 @@ type ChainState struct {
 
 	// finalizedMu guards the in-memory finalized-checkpoint cache (P0,
 	// cadence audit 2026-07-03) — see GetFinalizedCheckpoint's comment.
-	// This is the only place finalized_height/finalized_blue_score/
-	// finalized_hash are read from or written to; every writer
-	// (SetFinalizedCheckpoint, ResetFinalizedCheckpoint) keeps it in sync,
-	// so it is always current for the lifetime of this process.
+	// Every writer listed there sets it before the database, so it is always
+	// current for the lifetime of this process.
 	finalizedMu             sync.RWMutex
 	finalizedCacheLoaded    bool
 	finalizedHeightCache    int64
 	finalizedBlueScoreCache int64
 	finalizedHashCache      string
+	finalizedMarke          uint64 // steigt mit jedem Resync, siehe finalitaetVorruecken
+	finalizedOffen          bool   // noch zu speichern, siehe finalitaetSpeichernLocked
+	finalizedSpeichert      bool   // eine Goroutine speichert gerade
 
 	// penaltyMu guards the in-memory validator_penalties cache (P0, cadence
 	// 2026-07-03 night) — see IsValidatorSuspended. Same design as the

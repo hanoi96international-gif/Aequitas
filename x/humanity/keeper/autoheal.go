@@ -469,22 +469,11 @@ func (dag *BlockDAG) triggerAutoResyncMitBeweis(reason string, endgueltig bool) 
 //  4. Alles, was mit dem Austausch atomar sein muss (Checkpoint, bootHeight,
 //     Bruecke, Sync-Marken, Aufhol-Tor), bleibt hinter dem Tor.
 func (dag *BlockDAG) PerformResync(bootstrapURL, signer, primaryURL string) error {
-	dag.resyncLaeuftMu.Lock()
-	defer dag.resyncLaeuftMu.Unlock()
-
-	g, err := dag.state.holeResyncSnapshot(bootstrapURL, signer)
+	fertig, err := dag.ResyncFromSnapshotURL(bootstrapURL, signer) // Schritte 1 bis 3
 	if err != nil {
 		return fmt.Errorf("resync from snapshot: %w", err)
 	}
-
-	oeffnen := dag.resyncTorSchliessen()
-	defer oeffnen()
-	if err := dag.warteBisResyncTorLeer(resyncTorLeerMax); err != nil {
-		return fmt.Errorf("resync from snapshot: %w", err)
-	}
-	if err := dag.state.wendeResyncSnapshotAn(g); err != nil {
-		return fmt.Errorf("resync from snapshot: %w", err)
-	}
+	defer fertig()
 	dag.state.ClearAutoResyncRequest()
 	dag.ClearProposerCircuitBreakers()
 	// Best-effort: falls back to a full genesis replay internally if this

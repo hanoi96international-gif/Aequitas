@@ -9,7 +9,7 @@ import (
 //
 // resyncInProgress war ein blosses atomic.Bool, gesetzt fuer die ganze Dauer
 // von PerformResync -- einschliesslich des Snapshot-Abrufs. Seit der Abruf vor
-// dem Tor laeuft (PerformResync, autoheal.go), ist das Tor nur noch fuer den
+// dem Tor laeuft (ResyncFromSnapshotURL), ist das Tor nur noch fuer den
 // Austausch zu, Millisekunden statt Minuten. Damit reichen zwei Dinge nicht
 // mehr, die vorher die lange Abrufzeit nebenbei erledigte:
 //
