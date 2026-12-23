@@ -138,7 +138,11 @@ echo "$LISTE" > /root/.umzug/abbilder
 bereit "$LISTE" || fehl "nicht bereit, obwohl alles da ist"
 bereit "${LISTE/sha256:?/sha256:x}" && fehl "bereit mit anderem Image auf dem alten Server"
 bereit "$LISTE" 0123456 && fehl "bereit mit Commit, der nicht auf main liegt"
-docker run -d --name proof-server "umzug/proof-server:stand" >/dev/null; bereit "$LISTE" && fehl "bereit neben laufendem Container"; docker rm -f proof-server >/dev/null
+docker run -d --name proof-server "umzug/proof-server:stand" sh -c "$WARTE" >/dev/null
+[ "$(docker ps -q | wc -l)" = 1 ] || fehl "Testaufbau: der Container laeuft nicht"
+bereit "$LISTE" && fehl "bereit neben laufendem Container"
+grep -q 'laufen schon Container' "$T/log" || fehl "falsche Meldung (laufender Container)"
+docker rm -f proof-server >/dev/null
 
 cp deploy/umzug-dienste.py /root/.umzug/dienste.py
 VORHER="$(docker ps -aq | wc -l)"
