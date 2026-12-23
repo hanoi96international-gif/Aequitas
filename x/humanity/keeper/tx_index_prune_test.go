@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -97,16 +98,14 @@ func TestTxIndexPrune_UngueltigerIndexWirdNeuGebaut_RealDB(t *testing.T) {
 			t.Fatalf("%s: da=%v, %v", wann, ist, err)
 		}
 	}
-	if err := cs.legeHoehenIndexAn(); err != nil {
-		t.Fatal(err)
-	}
+	hoehenIndexBauen(t, cs)
 	da(true, "gebaut")
 	if _, err := cs.db.Exec(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`); err != nil {
 		t.Fatal(err)
 	}
 	da(false, "ungueltig")
-	cs.pruneTxIndex()
-	da(true, "nach dem Durchgang")
+	hoehenIndexBauen(t, cs)
+	da(true, "neu gebaut")
 
 	zu, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
 	if err != nil {
@@ -115,6 +114,88 @@ func TestTxIndexPrune_UngueltigerIndexWirdNeuGebaut_RealDB(t *testing.T) {
 	zu.Close()
 	if _, err := (&ChainState{db: zu}).hoehenIndexDa(); err == nil {
 		t.Error("nicht nachzusehen, aber kein Fehler")
+	}
+}
+
+// hoehenIndexBauen: wie legeHoehenIndexAn; baut gerade der Durchgang, den
+// NewChainState startet, wartet es ihn ab.
+func hoehenIndexBauen(t *testing.T, cs *ChainState) {
+	t.Helper()
+	for ende := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		err := cs.legeHoehenIndexAn()
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, errHoehenIndexImBau) || time.Now().After(ende) {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Zwei Durchgaenge zugleich: Einer baut, der andere fasst den Index im Aufbau
+// nicht an und wartet nicht. Danach genuegt der gebaute.
+func TestTxIndexPrune_EinAufbauZurZeit_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	cs.ensureTxBlockIndexTable()
+	hoehenIndexBauen(t, cs)
+	stand := func() (oid int64, gueltig bool) {
+		t.Helper()
+		if err := cs.db.QueryRow(`SELECT indexrelid::bigint, indisvalid FROM pg_index WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`).Scan(&oid, &gueltig); err != nil {
+			t.Fatal(err)
+		}
+		return oid, gueltig
+	}
+	ungueltig := func() {
+		t.Helper()
+		if _, err := cs.db.Exec(`UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'idx_tx_block_index_hoehe'::regclass`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Ein Aufbau laeuft (die Sperre ist gehalten, der Index noch ungueltig).
+	for ende := time.Now().Add(time.Minute); !hoehenIndexMu.TryLock(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatal("der Aufbau im Hintergrund endet nicht")
+		}
+	}
+	ungueltig()
+	vorher, _ := stand()
+	fertig := make(chan error, 1)
+	go func() {
+		cs.pruneTxIndex()
+		fertig <- cs.legeHoehenIndexAn()
+	}()
+	select {
+	case err := <-fertig:
+		if !errors.Is(err, errHoehenIndexImBau) {
+			t.Errorf("zweiter Aufbau: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Error("der zweite Durchgang wartet auf den ersten")
+	}
+	if oid, gueltig := stand(); oid != vorher || gueltig {
+		t.Errorf("Index im Aufbau angefasst: %d -> %d, gueltig %v", vorher, oid, gueltig)
+	}
+	hoehenIndexMu.Unlock()
+
+	// Viele zugleich: kein Fehler ausser "wird gerade gebaut", am Ende gueltig.
+	fehler := make(chan error, 8)
+	for i := 0; i < cap(fehler); i++ {
+		go func() { fehler <- cs.legeHoehenIndexAn() }()
+	}
+	for i := 0; i < cap(fehler); i++ {
+		if err := <-fehler; err != nil && !errors.Is(err, errHoehenIndexImBau) {
+			t.Error(err)
+		}
+	}
+	gebaut, gueltig := stand()
+	if !gueltig {
+		t.Error("nach dem Aufbau ungueltig")
+	}
+	// Ist er da, baut ihn ein weiterer Aufruf nicht neu.
+	hoehenIndexBauen(t, cs)
+	if oid, _ := stand(); oid != gebaut {
+		t.Errorf("gueltiger Index neu gebaut: %d -> %d", gebaut, oid)
 	}
 }
 

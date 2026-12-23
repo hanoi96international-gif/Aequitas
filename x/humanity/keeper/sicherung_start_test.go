@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -14,6 +15,9 @@ import (
 
 	"github.com/lib/pq"
 )
+
+// startWarnung: was initDB meldet, wenn eine Anweisung scheitert.
+var startWarnung = regexp.MustCompile(`\[DB\] (⚠|initDB warning|FATAL)`)
 
 // startProbe legt ein eigenes, leeres Schema an und gibt eine Verbindung dorthin
 // zurueck, dazu starte: ein ganzer Start des Knotens in einem eigenen Prozess
@@ -61,7 +65,7 @@ func startProbe(t *testing.T) (db *sql.DB, starte func(name string)) {
 		t.Helper()
 		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
 		cmd.Env = append(os.Environ(), kind+"=1", "DATABASE_URL="+ziel.String())
-		if aus, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(aus), fertig) || strings.Contains(string(aus), "[DB] ⚠") {
+		if aus, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(aus), fertig) || startWarnung.Match(aus) {
 			t.Fatalf("Start %s: %v\n%s", name, err, aus)
 		}
 	}
@@ -91,7 +95,7 @@ func TestStart_WaehrendEinerSicherung_RealDB(t *testing.T) {
 	}
 	// Wer auf die staerkste Sperre wartet, steht in pg_locks, bis er sie hat
 	// oder nach fuenf Sekunden aufgibt.
-	ende, wartend := make(chan struct{}), make(chan []string)
+	ende, wartend := make(chan struct{}), make(chan []string, 1)
 	go func() {
 		gesehen := map[string]bool{}
 		for {

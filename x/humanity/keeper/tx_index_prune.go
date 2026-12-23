@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	sql2 "database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -74,7 +75,10 @@ var (
 	txIndexLaeufe    atomic.Int64
 	txIndexLetzteMB  atomic.Int64
 	txIndexZeilen    atomic.Int64
+	hoehenIndexMu    sync.Mutex // legeHoehenIndexAn: ein Aufbau zur Zeit
 )
+
+var errHoehenIndexImBau = errors.New("ein anderer Durchgang baut ihn gerade")
 
 // txIndexBytesJeZeile ist die gemessene Groesse einer Zeile einschliesslich
 // ihres Indexanteils: 15 GB auf 51.155.972 Zeilen am 11.09.2026 auf C1.
@@ -253,7 +257,20 @@ func (cs *ChainState) hoehenIndexDa() (da bool, err error) {
 // auch das CONCURRENTLY: Ein gewoehnliches DROP INDEX wartete auf jeden, der
 // die Tabelle liest, etwa eine Sicherung, und hielte solange alle auf, die
 // nach ihm kommen.
+//
+// Einer zur Zeit: Ein Index im Aufbau ist noch ungueltig. Ein zweiter
+// Durchgang (pruneTxIndex laeuft jede Minute und dazu, wenn die Platte knapp
+// wird) raeumte ihn weg, und Postgres braeche einen der beiden mit "deadlock
+// detected" ab. Der zweite wartet nicht, sondern bekommt errHoehenIndexImBau:
+// Nach ihm kommt im Notfall noch die Kuerzung der Transaktionspakete.
 func (cs *ChainState) legeHoehenIndexAn() error {
+	if !hoehenIndexMu.TryLock() {
+		return errHoehenIndexImBau
+	}
+	defer hoehenIndexMu.Unlock()
+	if da, err := cs.hoehenIndexDa(); err != nil || da {
+		return err // inzwischen gebaut
+	}
 	fmt.Println("[TX-INDEX] lege Hoehenindex an (im Hintergrund, ohne Schreibsperre) ...")
 	start := time.Now()
 	if _, err := cs.langeAnweisung(`DROP INDEX CONCURRENTLY IF EXISTS idx_tx_block_index_hoehe`); err != nil {
