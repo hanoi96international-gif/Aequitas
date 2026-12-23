@@ -6,7 +6,7 @@ import "sync/atomic"
 //
 // # DER FEHLER
 //
-// handleStatus hat zwei Wege. Ist die DAG-Sperre frei, meldet er
+// statusBauen hat zwei Wege. Ist die DAG-Sperre frei, meldet er
 // latest.Height aus TryLatestBlock(); ist sie von einem Block-Burst belegt,
 // meldet er HeightSchnell() aus dem Zwischenspeicher. Zwei Quellen fuer
 // dieselbe Zahl.

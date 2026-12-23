@@ -47,7 +47,7 @@ func TestStatus_ZwischenspeicherLiefertAktuelleHoehe(t *testing.T) {
 	if _, da := statusZwischenspeicher.holen(1); da {
 		t.Fatal("ohne je einen Stand gemerkt zu haben darf nichts geliefert werden")
 	}
-	statusZwischenspeicher.merken(map[string]interface{}{"height": int64(100), "total_humans": 18})
+	statusZwischenspeicher.merken(map[string]interface{}{"height": int64(100), "total_humans": 18}, time.Now())
 	m, da := statusZwischenspeicher.holen(12345)
 	if !da {
 		t.Fatal("gemerkter Stand wird nicht geliefert")
@@ -61,6 +61,35 @@ func TestStatus_ZwischenspeicherLiefertAktuelleHoehe(t *testing.T) {
 	if m["stand_veraltet"] != true {
 		t.Fatal("eine veraltete Antwort MUSS als solche gekennzeichnet sein -- sonst " +
 			"haelt der Leser alte Zahlen fuer aktuelle")
+	}
+}
+
+// Der Ersatz nennt das Alter seiner Zahlen ab dem Beginn des Baus, und die
+// Restzeit bis zur Tagesrunde laeuft weiter. Ein Bau, der lange hing und erst
+// nach einem neueren fertig wird, ersetzt dessen Stand nicht.
+func TestStatus_ErsatzAlterUndReihenfolge(t *testing.T) {
+	vor := func(s time.Duration) time.Time { return time.Now().Add(-s) }
+	for rest, soll := range map[any]any{int64(100): int64(96), int64(4): int64(0), int64(3): int64(0), int64(0): int64(0), nil: nil} {
+		var l letzterGuterStatus
+		l.merken(map[string]interface{}{"ubi_next_payout_secs": rest}, vor(4*time.Second+100*time.Millisecond))
+		m, _ := l.holen(1)
+		if m["stand_alter_sekunden"] != int64(4) || m["ubi_next_payout_secs"] != soll {
+			t.Errorf("Restzeit %v: Alter %v, jetzt %v, erwartet %v", rest, m["stand_alter_sekunden"], m["ubi_next_payout_secs"], soll)
+		}
+		if zweimal, _ := l.holen(1); zweimal["ubi_next_payout_secs"] != soll {
+			t.Errorf("Restzeit %v: beim zweiten Lesen %v", rest, zweimal["ubi_next_payout_secs"])
+		}
+	}
+	var l letzterGuterStatus
+	for _, s := range []struct {
+		vor  time.Duration
+		n    int
+		gilt int
+	}{{20 * time.Second, 1, 1}, {10 * time.Second, 2, 2}, {70 * time.Second, 3, 2}, {0, 4, 4}} {
+		l.merken(map[string]interface{}{"n": s.n}, vor(s.vor))
+		if m, _ := l.holen(1); m["n"] != s.gilt {
+			t.Errorf("nach Stand %d (vor %v) gilt %v, erwartet %d", s.n, s.vor, m["n"], s.gilt)
+		}
 	}
 }
 

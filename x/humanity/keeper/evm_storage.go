@@ -79,12 +79,16 @@ func (cs *ChainState) SaveContract(address string, bytecode []byte, deployer str
 }
 
 func (cs *ChainState) LoadContract(address string) ([]byte, error) {
+	return cs.loadContractCtx(context.Background(), address)
+}
+
+func (cs *ChainState) loadContractCtx(ctx context.Context, address string) ([]byte, error) {
 	if cs.db == nil {
 		return nil, nil
 	}
 	address = strings.ToLower(address)
 	var bytecodeHex string
-	err := cs.db.QueryRow(
+	err := cs.db.QueryRowContext(ctx,
 		`SELECT bytecode FROM evm_contracts WHERE lower(address) = $1`, address,
 	).Scan(&bytecodeHex)
 	if err == sql.ErrNoRows {

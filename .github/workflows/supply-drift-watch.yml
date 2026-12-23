@@ -71,19 +71,27 @@ jobs:
           # werden. Ein neuer zweiter Server kommt HIER dazu.
           for url in http://188.172.229.121:8080; do
             echo "=== $url ==="
-            body="$(curl -sS -m 20 "$url/api/status" 2>/dev/null || true)"
-            if [ -z "$body" ]; then
-              echo "  unreachable — not treated as a supply failure, but worth noticing"
-              continue
-            fi
-            if ! printf '%s' "$body" | python3 .github/scripts/check_supply_drift.py "$BASELINE"; then
-              fail=1
-            fi
+            # Exit 2 = no measurement of now (node busy): ask again, red after three.
+            # No answer after an old state is red too: nothing was measured.
+            rc=0
+            for try in 1 2 3; do
+              body="$(curl -sS -m 20 "$url/api/status" 2>/dev/null || true)"
+              if [ -z "$body" ]; then
+                echo "  unreachable — not treated as a supply failure, but worth noticing"
+                break
+              fi
+              rc=0
+              printf '%s' "$body" | python3 .github/scripts/check_supply_drift.py "$BASELINE" || rc=$?
+              if [ "$rc" -ne 2 ] || [ "$try" -eq 3 ]; then break; fi
+              sleep 60
+            done
+            if [ "$rc" -ne 0 ]; then fail=1; fi
           done
 
           if [ "$fail" -ne 0 ]; then
             echo
-            echo "The supply no longer matches the baseline on at least one node."
+            echo "The supply no longer matches the baseline on at least one node, or a node"
+            echo "gave no current measurement three times (see above)."
             echo "For a currency whose premise is 'money exists because people exist',"
             echo "this is the measurement that says whether that is still true."
             exit 1

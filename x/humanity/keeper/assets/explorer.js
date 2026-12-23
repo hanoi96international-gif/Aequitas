@@ -4908,12 +4908,30 @@ async function loadHealth() {
   }
 }
 
+// stand_veraltet: the node is busy and answers with its last good state. Every
+// figure except the height and the time to the next payout is old then: grey it
+// out and say how old.
+function markOldFigures(d) {
+  const ids = ['chrome-humans', 'chrome-supply', 'chrome-gini', 'stat-humans', 'stat-supply', 'idx-score', 'idx-gini',
+    'idx-bar', 'idx-phase', 'idx-phase-desc', 'idx-humans2', 'idx-supply2', 'pool-v', 'pool-l', 'pool-u', 'pool-t', 's-uptime',
+    'live-cap-aeq'];
+  const note = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
+    ? 'Node busy — this figure is ' + d.stand_alter_sekunden + ' s old' : 'Node busy — figure not ready yet';
+  for (const id of ids) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.style.opacity = note ? '0.45' : '';
+    el.title = note;
+  }
+}
+
 let loadStatusSeq = 0;
 async function loadStatus() {
   const mySeq = ++loadStatusSeq;
   try {
     const d = await (await fetch('/api/status')).json();
     if (mySeq !== loadStatusSeq) return;
+    markOldFigures(d);
     // Cache the true chain height so the block list's "N blocks" stat can
     // show it directly instead of a deduped count of whatever page of
     // blocks happens to be locally fetched (see loadBlocks).
@@ -4958,8 +4976,8 @@ async function loadStatus() {
     document.getElementById('stat-humans').textContent = fmt(d.total_humans);
     document.getElementById('stat-supply').textContent = d.total_supply || '—';
 
-    // Pool balances — show 0.0000 instead of — when pool is empty
-    const fmtPool = v => (v || '0.0000') + ' AEQ';
+    // Pool balances: "0.0000" for an empty pool, "—" when the node could not read it (null)
+    const fmtPool = v => v == null ? '—' : v + ' AEQ';
     document.getElementById('pool-v').textContent = fmtPool(d.pool_validators);
     document.getElementById('pool-l').textContent = fmtPool(d.pool_lp);
     document.getElementById('pool-u').textContent = fmtPool(d.pool_ubi);
@@ -4976,7 +4994,7 @@ async function loadStatus() {
     const fillSecs = d.ubi_next_payout_secs || 0;
     const fillPct = Math.min(100, Math.max(0, (86400 - fillSecs) / 86400 * 100));
     const fillBar = document.getElementById('ubi-fill-bar');
-    if (fillBar) fillBar.style.width = fillPct.toFixed(1) + '%';
+    if (fillBar && d.ubi_next_payout_secs != null) fillBar.style.width = fillPct.toFixed(1) + '%';
     // Honesty: bar is time-until-20:00-Berlin, not pool fill. Empty pool after
     // daily payout should not read as "Accumulating" under a half-full bar.
     const heroSub = document.getElementById('ubi-hero-sub');

@@ -179,13 +179,18 @@ window.ethereum && window.ethereum.on('accountsChanged', accs => {
 // normal); require a couple of consecutive failures first.
 let apiFailStreak = 0;
 const API_STALE_THRESHOLD = 2;
+// Not empty while /api/status answers with the node's last good state instead of
+// a fresh one (stand_veraltet).
+let nodeBusyNote = '';
 
 function setChainConnectionStatus(ok) {
   const dot = document.getElementById('chain-status-dot');
   const note = document.getElementById('chain-stale-note');
   if (!dot || !note) return;
-  dot.className = ok ? 'dot-green' : 'dot-stale';
-  note.style.display = ok ? 'none' : 'inline';
+  const text = ok ? nodeBusyNote : 'connection lost — retrying…';
+  dot.className = text ? 'dot-stale' : 'dot-green';
+  note.textContent = text;
+  note.style.display = text ? 'inline' : 'none';
 }
 
 async function api(path) {
@@ -215,6 +220,9 @@ function fmtAEQ(v) {
 async function loadStatus() {
   try {
     const d = await api('/status');
+    nodeBusyNote = !d.stand_veraltet ? '' : typeof d.stand_alter_sekunden === 'number'
+      ? 'node busy — figures ' + d.stand_alter_sekunden + ' s old' : 'node busy — figures not ready yet';
+    setChainConnectionStatus(true);
     document.getElementById('h-height').textContent  = d.height ? '#' + d.height.toLocaleString() : '—';
     // Die Chain-ID, die der Knoten meldet -- nur eine der beiden des Netzes.
     const cidEl = document.getElementById('h-chainid');
@@ -231,8 +239,8 @@ async function loadStatus() {
     document.getElementById('h-supply').textContent  = d.total_supply || '—';
     document.getElementById('h-index').textContent   = typeof d.index === 'number' ? d.index.toFixed(1) : '—';
     document.getElementById('h-gini').textContent    = typeof d.gini === 'number' ? d.gini.toFixed(4) : '—';
-    document.getElementById('h-pool-ubi').textContent        = (d.pool_ubi || '0') + ' AEQ';
-    document.getElementById('h-pool-validators').textContent = (d.pool_validators || '0') + ' AEQ';
+    document.getElementById('h-pool-ubi').textContent        = d.pool_ubi == null ? '—' : d.pool_ubi + ' AEQ';
+    document.getElementById('h-pool-validators').textContent = d.pool_validators == null ? '—' : d.pool_validators + ' AEQ';
     const phase = d.phase || 0;
     for (let i = 0; i <= 3; i++) {
       const el = document.getElementById('ph-' + i);
@@ -242,7 +250,7 @@ async function loadStatus() {
     document.getElementById('h-phase-desc').textContent = descs[phase] || '';
     if (d.ubi_next_payout_secs > 0) startUBITimer(d.ubi_next_payout_secs);
     const pct = Math.min(100, Math.max(0, (86400 - (d.ubi_next_payout_secs || 0)) / 86400 * 100));
-    document.getElementById('h-ubi-bar').style.width = pct.toFixed(1) + '%';
+    if (d.ubi_next_payout_secs != null) document.getElementById('h-ubi-bar').style.width = pct.toFixed(1) + '%';
   } catch(e) {}
 }
 

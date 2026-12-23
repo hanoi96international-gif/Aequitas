@@ -48,13 +48,13 @@ func TestDegraded_OeffentlichGeschwaerzt(t *testing.T) {
 
 // Beide oeffentlichen Wege schwaerzen.
 func TestDegraded_OeffentlicheWegeSchwaerzen(t *testing.T) {
-	if b := functionBodyFromSource(t, "api.go", "func (a *APIServer) handleCombinedHealth("); !strings.Contains(b, "oeffentlicherDegradedGrund(a.state.BootstrapDegradedReason())") {
+	if b := functionBodyFromSource(t, "api.go", "func (a *APIServer) healthBauen("); !strings.Contains(b, "oeffentlicherDegradedGrund(a.state.BootstrapDegradedReason())") {
 		t.Fatal("/api/health/combined gibt den Degraded-Grund ungeschwaerzt aus")
 	}
 	if b := functionBodyFromSource(t, "api_wache.go", "func (a *APIServer) handleWache("); !strings.Contains(b, "oeffentlicherDegradedGrund(reason)") || !strings.Contains(b, "oeffentlicherDegradedGrund(dr)") {
 		t.Fatal("/api/wache gibt einen Degraded-Grund ungeschwaerzt aus")
 	}
-	b := functionBodyFromSource(t, "api.go", "func (a *APIServer) handleCombinedHealth(")
+	b := functionBodyFromSource(t, "api.go", "func (a *APIServer) healthBauen(")
 	if strings.Count(b, "oeffentlicherDegradedGrund(dagDegradedReason)") != 2 {
 		t.Fatal("/api/health/combined gibt den DAG-Grund ungeschwaerzt aus (Hinweis und Feld)")
 	}

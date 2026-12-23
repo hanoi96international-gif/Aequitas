@@ -20,8 +20,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/libp2p/go-libp2p"
 )
 
 // healthBericht: die Teile der Antwort, die aus der Datenbank kommen.
@@ -169,14 +167,16 @@ func TestHealthCombined_VollerPoolKommtNachDerFristZurueck_RealDB(t *testing.T) 
 		alle.Wait()
 	})
 
-	// Wer auflegt, haelt den Knoten hoechstens so lange wie jeder andere.
+	// Wer auflegt, wartet nicht; der Bericht wird trotzdem fertig.
 	aufgelegt, auflegen := context.WithCancel(context.Background())
 	auflegen()
-	fertigInnerhalb(t, "abgebrochene Anfrage", healthLeseFrist+time.Second, func() {
-		b, _ := healthAbfragen(t, a, aufgelegt)
-		nichtsLesbar(t, "abgebrochene Anfrage", b)
+	fertigInnerhalb(t, "abgebrochene Anfrage", healthLeseFrist/3, func() {
+		if b, _ := healthAbfragen(t, a, aufgelegt); b.Chain.Status != "unhealthy" {
+			t.Errorf("abgebrochene Anfrage: Status %q", b.Chain.Status)
+		}
 	})
 	freigeben()
+	bauFertig(t, &a.healthAntwort)
 	verbindungFrei(t, cs, "nach dem vollen Pool")
 
 	// Weder die abgelaufene noch die abgebrochene Messung bleibt fuer andere im
@@ -203,10 +203,14 @@ func TestHealthCombined_AuflegenKostetKeineVerbindung_RealDB(t *testing.T) {
 	erste := verbindung()
 	ctx, auflegen := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer auflegen()
-	b, _ := healthAbfragen(t, a, ctx)
-	if ctx.Err() == nil || b.Chain.Nullifiers == nil {
-		t.Fatalf("der Test hat nicht waehrend der Abfrage aufgelegt (%v, %v)", ctx.Err(), b.Chain.Nullifiers)
+	healthAbfragen(t, a, ctx)
+	a.healthAntwort.mu.Lock()
+	laeuft := a.healthAntwort.laeuft != nil
+	a.healthAntwort.mu.Unlock()
+	if ctx.Err() == nil || !laeuft {
+		t.Fatalf("der Test hat nicht waehrend der Abfrage aufgelegt (%v, laeuft noch: %v)", ctx.Err(), laeuft)
 	}
+	bauFertig(t, &a.healthAntwort)
 	if jetzt := verbindung(); jetzt != erste {
 		t.Errorf("nach dem Auflegen eine neue Verbindung: %d statt %d", jetzt, erste)
 	}
@@ -286,7 +290,14 @@ func TestMeasuredTotalAEQ_WasGemerktWird_RealDB(t *testing.T) {
 // einer Bedingung, die wartet oder scheitert.
 func sichtStatt(t *testing.T, cs *ChainState, tabelle, sicht string) (zurueck func()) {
 	t.Helper()
-	if _, err := cs.db.Exec(`ALTER TABLE ` + tabelle + ` RENAME TO ` + tabelle + `_weg; CREATE VIEW ` + tabelle + ` AS SELECT * FROM ` + tabelle + `_weg ` + sicht); err != nil {
+	return abfrageStatt(t, cs, tabelle, `SELECT * FROM `+tabelle+`_weg `+sicht)
+}
+
+// abfrageStatt ersetzt tabelle durch eine Sicht mit dieser Abfrage; die Tabelle
+// heisst solange <tabelle>_weg.
+func abfrageStatt(t *testing.T, cs *ChainState, tabelle, abfrage string) (zurueck func()) {
+	t.Helper()
+	if _, err := cs.db.Exec(`ALTER TABLE ` + tabelle + ` RENAME TO ` + tabelle + `_weg; CREATE VIEW ` + tabelle + ` AS ` + abfrage); err != nil {
 		t.Fatal(err)
 	}
 	f := sync.OnceFunc(func() {
@@ -404,15 +415,7 @@ func TestStatus_WartetNichtLaengerAufDieMessung_RealDB(t *testing.T) {
 	if statusMessFrist <= 5*time.Second || statusMessFrist >= supplyMessFrist {
 		t.Errorf("statusMessFrist ist %v: laenger als statement_timeout (5 s), kuerzer als supplyMessFrist (%v)", statusMessFrist, supplyMessFrist)
 	}
-	_, a := healthTestAufbau(t)
-	a.blockchain.blocks["kopf"] = &Block{Hash: "kopf", Height: 1, Timestamp: time.Now().Unix()}
-	a.blockchain.tips["kopf"] = true
-	h, err := libp2p.New(libp2p.NoListenAddrs) // node_id in der Antwort
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { h.Close() })
-	a.p2pNode = &P2PNode{host: h}
+	_, a := statusTestAufbau(t)
 	haengt := &supplyMessung{fertig: make(chan struct{})}
 	measuredSupplyMu.Lock()
 	measuredSupplyLaeuft = haengt
@@ -425,16 +428,17 @@ func TestStatus_WartetNichtLaengerAufDieMessung_RealDB(t *testing.T) {
 	}()
 	aufgelegt, auflegen := context.WithCancel(context.Background())
 	auflegen()
-	for ctx, max := range map[context.Context]time.Duration{aufgelegt: 2 * time.Second, context.Background(): statusMessFrist + time.Second} {
-		fertigInnerhalb(t, "/api/status hinter einer haengenden Messung", max, func() {
-			rec := httptest.NewRecorder()
-			a.handleStatus(rec, httptest.NewRequest("GET", "/api/status", nil).WithContext(ctx))
-			var s map[string]any
-			if err := json.Unmarshal(rec.Body.Bytes(), &s); err != nil || s["supply_measured"] != nil || s["supply_measured_error"] != supplyNichtMessbar {
-				t.Errorf("%v: %v, %v", err, s["supply_measured"], s["supply_measured_error"])
-			}
-		})
-	}
+	fertigInnerhalb(t, "wer auflegt, hinter einer haengenden Messung", time.Second, func() {
+		if s := statusAbfragen(t, a, aufgelegt); s["stand_veraltet"] != true {
+			t.Errorf("nicht als veraltet gekennzeichnet: %v", s)
+		}
+	})
+	fertigInnerhalb(t, "/api/status hinter einer haengenden Messung", statusAntwortFrist, func() {
+		s := statusAbfragen(t, a, context.Background())
+		if s["stand_veraltet"] != nil || s["supply_measured"] != nil || s["supply_measured_error"] != supplyNichtMessbar {
+			t.Errorf("%v, %v, %v", s["stand_veraltet"], s["supply_measured"], s["supply_measured_error"])
+		}
+	})
 }
 
 // Auch die Aufteilung der Geldmenge haelt die Frist ein, wenn die Summe schon

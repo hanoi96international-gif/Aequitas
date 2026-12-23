@@ -19,7 +19,7 @@ import (
 //
 // # WARUM
 //
-// handleStatus braucht LatestBlock() und StatusMetrics(). Beide nehmen einen
+// /api/status braucht LatestBlock() und StatusMetrics(). Beide nehmen einen
 // RLock -- auf dag.mu beziehungsweise cs.mu. Waehrend ein Block-Burst
 // angewendet wird, haelt der Knoten die zugehoerige SCHREIBsperre, und Go's
 // RWMutex sperrt jeden ankommenden Leser aus, sobald ein Schreiber ansteht.
@@ -37,29 +37,37 @@ import (
 // sich anzustellen. Klappt es, wird die Antwort gebaut UND als letzter guter
 // Stand gemerkt. Klappt es nicht, wird dieser Stand ausgeliefert -- mit der
 // sperrfreien Hoehe aus dag.heightSchnell und einem ehrlichen Vermerk, dass
-// die Zahlen einen Moment alt sind.
+// die Zahlen einen Moment alt sind. Das gilt fuer dag.mu. Wartet der Bau auf cs.mu
+// oder auf die Datenbank, kommt derselbe Stand nach statusAntwortFrist
+// (antwort_gemeinsam.go).
 //
 // Eine veraltete Antwort ist einer ausbleibenden weit ueberlegen: sie sagt
 // "der Knoten lebt und ist beschaeftigt" statt gar nichts, und genau diese
 // Unterscheidung hat hier zwei Tage gekostet.
 type letzterGuterStatus struct {
-	mu       sync.Mutex
-	da       bool
-	stand    map[string]interface{}
-	gebautAm time.Time
+	mu        sync.Mutex
+	da        bool
+	stand     map[string]interface{}
+	gelesenAb time.Time // Beginn des Baus: So alt sind seine Zahlen hoechstens
 }
 
 var statusZwischenspeicher letzterGuterStatus
 
-// merken legt den zuletzt vollstaendig gebauten Status ab.
-func (l *letzterGuterStatus) merken(m map[string]interface{}) {
+// merken legt einen vollstaendig gebauten Status ab. gelesenAb ist die Zeit vor
+// dem ersten Lesen, nicht das Ende des Baus: Dazwischen kann er lange gewartet
+// haben. Mehrere Bauten koennen zugleich haengen (antwort_gemeinsam.go); wird ein
+// alter zuletzt fertig, ersetzt er den neueren Stand nicht.
+func (l *letzterGuterStatus) merken(m map[string]interface{}, gelesenAb time.Time) {
 	kopie := make(map[string]interface{}, len(m))
 	for k, v := range m {
 		kopie[k] = v
 	}
 	l.mu.Lock()
-	l.stand, l.da, l.gebautAm = kopie, true, time.Now()
-	l.mu.Unlock()
+	defer l.mu.Unlock()
+	if l.da && !gelesenAb.After(l.gelesenAb) {
+		return
+	}
+	l.stand, l.da, l.gelesenAb = kopie, true, gelesenAb
 }
 
 // holen liefert den letzten guten Stand, angereichert um die sperrfreie
@@ -78,10 +86,15 @@ func (l *letzterGuterStatus) holen(hoeheJetzt int64) (map[string]interface{}, bo
 	// haben ist -- und genau die Zahl, an der jeder ablesen will, ob der
 	// Knoten noch vorankommt.
 	aus["height"] = hoeheJetzt
+	alter := int64(time.Since(l.gelesenAb).Seconds())
+	// Die Restzeit bis zur Tagesrunde laeuft weiter, auch wenn der Stand steht.
+	if rest, ok := aus["ubi_next_payout_secs"].(int64); ok {
+		aus["ubi_next_payout_secs"] = max(0, rest-alter)
+	}
 	aus["stand_veraltet"] = true
-	aus["stand_alter_sekunden"] = int(time.Since(l.gebautAm).Seconds())
-	aus["stand_hinweis"] = "Der Knoten ist beschaeftigt (Block-Burst haelt die Schreibsperre). " +
-		"height ist aktuell, die uebrigen Zahlen sind vom letzten freien Zeitpunkt. " +
+	aus["stand_alter_sekunden"] = alter
+	aus["stand_hinweis"] = "Der Knoten ist beschaeftigt (eine Sperre oder die Datenbank antwortet nicht rechtzeitig). " +
+		"height ist aktuell, ubi_next_payout_secs fortgerechnet, die uebrigen Zahlen sind vom letzten freien Zeitpunkt. " +
 		"Keine Antwort waere hier die schlechtere Auskunft"
 	return aus, true
 }
