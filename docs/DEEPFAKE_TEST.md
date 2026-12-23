@@ -13,6 +13,12 @@ Teste **nur mit deinem eigenen, schon registrierten Gesicht**. Nimm dafür in
 der App eine **neue Wallet**: Nur so startet die App die Registrierung
 überhaupt.
 
+**Nimm dafür ein zweites Handy ohne Aequitas-Wallet.** Die App hält nur eine
+Wallet. Auf deinem eigentlichen Handy müsstest du deine erst entfernen, und das
+löscht auch den Schlüssel des Tresors. Ohne aufgeschriebene Wörter sind Konto
+und Guthaben dann unwiderruflich weg, Schlüssel von Quanten-Token auch mit
+ihnen.
+
 - **Was passiert:** Der Vergleichsdienst erkennt dein Gesicht. Der Versuch
   endet als `duplicate_detected`, es wird kein AEQ geprägt.
 - **Was trotzdem erfasst wird:** Der Coordinator bewertet die Lebendigkeit
@@ -31,7 +37,8 @@ Registrierung.
 1. Der Coordinator muss aktuell sein. Der Messstand `letzte` lebt im Speicher,
    ein Neustart oder Deploy leert ihn. Also nicht während eines Deploys
    testen.
-2. Ein zweites Gerät (Laptop, Tablet, zweites Handy) als Angriffsbildschirm.
+2. Ein weiteres Gerät (Laptop, Tablet, dein eigentliches Handy) als
+   Angriffsbildschirm.
 3. Grenzen: höchstens 30 Versuche je 10 Minuten von einer Adresse.
    Wiederholte Duplikate werden absichtlich langsamer beantwortet.
 
