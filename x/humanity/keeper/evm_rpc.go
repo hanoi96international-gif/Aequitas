@@ -1575,6 +1575,9 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 	phMetaStart := time.Now()
 	sh := s.txMetaShardFor(txHash)
 	sh.mu.Lock()
+	// Hier und nur hier: Auch eine Transaktion, die danach abgelehnt wird, hat
+	// Eintraege. Ohne note blieben sie fuer immer (OFFEN Nr. 186).
+	sh.note(txHash)
 	sh.senders[txHash] = senderAddr
 	sh.tos[txHash] = toAddrForReceipt
 	// Nonce und Betrag mitschreiben. Beide lagen hier immer vor und wurden nie
@@ -1601,27 +1604,6 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 		valueFloat, _ := new(big.Float).Quo(new(big.Float).SetInt(tx.Value()), decimals).Float64()
 		merkeRPCBetrag(time.Since(phBetragStart))
 
-		// FIX P0-RACE: Set txStatus=true and persist receipt BEFORE calling
-		// Transfer(). MetaMask polls getTransactionReceipt immediately after
-		// receiving txHash. Without this, the window while Transfer() executes
-		// (DB write, ~10-100ms) returned null receipts → MetaMask showed
-		// "Senden fehlgeschlagen" even for successful transfers.
-		// Der zweite Sperrabschnitt auf demselben Shard -- und der letzte
-		// unvermessene Posten dieser Funktion.
-		//
-		// Nach Vorlauf (6,5 ms), META (0,05), Quittung (0,17) und Spiegel
-		// (0,28) blieben 46,1 von 192,7 ms unerklaert. Uebrig ist genau
-		// dieser Block: ein zweites Lock auf dem Metadaten-Shard plus
-		// sh.note(), das bei vollem Ring zehn Map-Eintraege loescht -- alles
-		// unter der Sperre, und unter 1.600 gleichzeitigen Goroutinen ist
-		// gerade das die Groesse, die kippen kann.
-		phStatusStart := time.Now()
-		sh := s.txMetaShardFor(txHash)
-		sh.mu.Lock()
-		sh.status[txHash] = true
-		sh.note(txHash)
-		sh.mu.Unlock()
-		merkeRPCStatus(time.Since(phStatusStart))
 		// Keine persistente Erfolgs-Quittung mehr fuer eine einfache
 		// Ueberweisung: sie steht gleich im Block, und quittungAusBlock
 		// liest sie nach einem Neustart von dort (siehe dort). Das spart
@@ -1644,6 +1626,9 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 		if err != nil {
 			return nil, s.transferFailed(txHash, senderAddr, toAddr, err)
 		}
+		phStatusStart := time.Now()
+		s.ausgangFesthalten(txHash, true)
+		merkeRPCStatus(time.Since(phStatusStart))
 		// Letzter unvermessener Aufruf dieser Funktion. Er gilt als billig
 		// ("markiert nur den Spiegel, ein Arbeiter leert ihn"), und genau
 		// diese Annahme hat rpc_phase_stats.go von Anfang an ungeprueft
@@ -1675,15 +1660,6 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 		decimals := new(big.Float).SetInt(weiPerAEQ)
 		amountFloat, _ := new(big.Float).Quo(new(big.Float).SetInt(amountBig), decimals).Float64()
 
-		// FIX P0-RACE: Set txStatus=true and persist receipt BEFORE calling
-		// TransferWithV7Fee. Same race window as the native transfer path — MetaMask
-		// polls getTransactionReceipt immediately after receiving txHash; without this
-		// the window while TransferWithV7Fee executes returned null receipts.
-		sh := s.txMetaShardFor(txHash)
-		sh.mu.Lock()
-		sh.status[txHash] = true
-		sh.note(txHash)
-		sh.mu.Unlock()
 		// Wie oben: die Erfolgs-Quittung kommt aus dem Block.
 
 		// E2-FIX: TransferWithV7Fee returns the exact net amount credited to the
@@ -1701,6 +1677,7 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 		if err != nil {
 			return nil, s.transferFailed(txHash, senderAddr, toAddr, err)
 		}
+		s.ausgangFesthalten(txHash, true)
 		s.state.SyncBalancesToEVM(V7_CONTRACT_ADDR, senderAddr, toAddr)
 		fmt.Printf("[RPC] ✓ Token transfer %.4f AEQ (with V7 fee): %s → %s\n", amountFloat, senderAddr, toAddr)
 		return txHash, nil
@@ -1734,12 +1711,7 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 		}
 
 		contractAddrStr := adresseKlein(contractAddr)
-		sh := s.txMetaShardFor(txHash)
-		sh.mu.Lock()
-		sh.deployed[txHash] = contractAddrStr
-		sh.status[txHash] = true
-		sh.note(txHash)
-		sh.mu.Unlock()
+		s.ausgangFesthalten(txHash, true, func(sh *txMetaShard) { sh.deployed[txHash] = contractAddrStr })
 		// FIX 7: Persist receipt so post-restart MetaMask gets correct status for deployment.
 		// FIX: contractAddrStr is now persisted too (see SaveTxReceipt) — it used
 		// to be dropped here, so getTransactionReceipt's DB fallback after a
@@ -1804,23 +1776,14 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 
 		if callErr != nil {
 			fmt.Printf("[RPC] ✗ Contract call failed: %v\n", callErr)
-			sh := s.txMetaShardFor(txHash)
-			sh.mu.Lock()
-			sh.status[txHash] = false
-			sh.note(txHash)
-			sh.errMsg[txHash] = callErr.Error()
-			sh.mu.Unlock()
+			s.ausgangFesthalten(txHash, false, func(sh *txMetaShard) { sh.errMsg[txHash] = callErr.Error() })
 			s.state.SaveTxReceipt(txHash, senderAddr, toAddrForReceipt, "0x0", "")
 			return nil, &RPCError{Code: -32603, Message: "execution reverted: " + callErr.Error()}
 		}
 
 		fmt.Printf("[RPC] ✓ Contract call result: %x\n", result)
 		s.evm.PersistContractStorage(toAddr)
-		sh := s.txMetaShardFor(txHash)
-		sh.mu.Lock()
-		sh.status[txHash] = true
-		sh.note(txHash)
-		sh.mu.Unlock()
+		s.ausgangFesthalten(txHash, true)
 		s.state.SaveTxReceipt(txHash, senderAddr, toAddrForReceipt, "0x1", "")
 		return txHash, nil
 	}
@@ -1837,22 +1800,33 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 	return txHash, nil
 }
 
+// ausgangFesthalten vermerkt, ob txHash gelang, sobald es feststeht: nach dem
+// Buchen, nie vorher. Stuerzt die Anfrage dazwischen ab, gibt es keine
+// Quittung (die Wallet zeigt "ausstehend", und quittungAusBlock findet sie,
+// wenn ein Block sie traegt), nie eine falsche. Haben inzwischen so viele
+// andere Transaktionen den Eintrag verdraengt (note), bleibt er weg; die
+// Quittung kommt dann aus der Datenbank oder dem Block.
+func (s *EVMRPCServer) ausgangFesthalten(txHash string, gelungen bool, dazu ...func(*txMetaShard)) {
+	sh := s.txMetaShardFor(txHash)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if _, da := sh.senders[txHash]; !da {
+		return
+	}
+	sh.status[txHash] = gelungen
+	for _, f := range dazu {
+		f(sh)
+	}
+}
+
 // transferFailed writes the receipt and the answer of a transfer whose nonce is
 // already reserved. If it may have been booked, there is no receipt: the wallet
 // shows it as pending until a block carries it (quittungAusBlock), instead of
 // "failed", after which a person would pay a second time.
 func (s *EVMRPCServer) transferFailed(txHash, from, to string, err error) *RPCError {
 	text, unknown := failedTransferText(from, err)
-	sh := s.txMetaShardFor(txHash)
-	sh.mu.Lock()
-	if unknown {
-		delete(sh.status, txHash)
-	} else {
-		sh.status[txHash] = false
-		sh.note(txHash)
-	}
-	sh.mu.Unlock()
 	if !unknown {
+		s.ausgangFesthalten(txHash, false)
 		s.state.SaveTxReceipt(txHash, from, to, "0x0", "")
 	}
 	// Never -32005 ("the same again"): the nonce is used.

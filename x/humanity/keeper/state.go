@@ -5971,10 +5971,8 @@ func (cs *ChainState) Transfer(from, to string, amount float64) (float64, float6
 // found and fixed in that design under concurrent load, see this file's git
 // history; the throughput ceiling after that fix was ~186 TPS single-node,
 // dominated by per-commit fsync cost). Behavior for a single isolated
-// caller is unchanged; the one observable difference under concurrency is
-// that a batch is all-or-nothing — see runTransferBatcher's own comment for
-// why, and processTransferBatch's for what a caller gets back when a batch
-// mate (not this call) is what failed. Falls back to the direct,
+// caller is unchanged, and a batch mate that fails does not take this call
+// with it (processTransferBatch, stapel_teilen.go). Falls back to the direct,
 // unbatched path when cs.db is nil (no-DB / test mode) — batching only
 // helps when there's a real fsync to amortize.
 //
@@ -6359,40 +6357,17 @@ func (cs *ChainState) runTransferBatcher() {
 	}
 }
 
-// processTransferBatch commits an entire batch as ONE runAtomicWithOutbox
-// call — reusing that function's existing, already-proven snapshot/
-// rollback/commit machinery completely unchanged (see its own comment) —
-// rather than inventing new per-request SAVEPOINT-based partial-rollback
-// logic. The tradeoff this makes deliberately: the batch is all-or-nothing.
-// If ANY member's transferLocked call fails (insufficient balance, self-
-// transfer, etc.), the WHOLE batch rolls back and every member in it —
-// including ones whose own transfer would have succeeded alone — gets an
-// error naming which member actually failed, safe to retry individually.
-// This is a real cost under concurrent load with a high per-request
-// failure rate, but SAVEPOINT-based per-request isolation would need its
-// own new snapshot/restore reasoning for the in-memory side (this
-// codebase's rollback snapshots restore to "state right before this
-// specific attempt", which composes correctly only when restores also
-// unwind in reverse chronological order for addresses — like the 4
-// tokenomics pools — every request in a batch shares) — exactly the class
-// of subtlety that has caused real production incidents in this file
-// before (see runAtomicWithOutbox's and ghostdagIsAncestor's own FIX
-// comments). All-or-nothing reuses machinery already proven correct;
-// per-request isolation is a valid future step once real telemetry shows
-// batch-abort rate actually matters, not before.
-func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
-	defer func() {
-		if r := recover(); r != nil {
-			fmt.Printf("[PANIC RECOVERED] processTransferBatch: %v\n%s\n", r, debug.Stack())
-			for _, req := range batch {
-				select {
-				case req.result <- transferBatchResult{err: fmt.Errorf("internal error processing transfer batch: %v", r)}:
-				default:
-				}
-			}
-		}
-	}()
-
+// stapelVersuchen commits an entire batch as ONE runAtomicWithOutbox call —
+// reusing that function's existing snapshot/rollback/commit machinery
+// unchanged (see its own comment). A member that surely cannot be booked
+// (sicherNichtBuchbarLocked, pruefeNonceLocked) gets its error before
+// anything is changed for it, and the rest goes on. A member that fails later
+// aborts the transaction: everything is rolled back, and scheitert, err name
+// that member; no other member has an answer yet, and processTransferBatch
+// (stapel_teilen.go) books them again without it. In every other case err is
+// nil and every member has its answer. An infrastructure error (database,
+// timeout) is not one member's own: every member gets it.
+func (cs *ChainState) stapelVersuchen(batch []*transferBatchRequest) (scheitert int, eigener error) {
 	touchedSet := map[string]bool{
 		validatorsPoolAddr: true, lpPoolAddr: true, ubiPoolAddr: true, treasuryPoolAddr: true,
 	}
@@ -6425,11 +6400,10 @@ func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
 		// in this file for distributeSwapFeeCtx's 4 pool addresses). Every
 		// member's outbox row is similarly collected into ONE multi-row
 		// INSERT instead of one savePendingTxExec call each. This does not
-		// change the all-or-nothing contract described above: the first
-		// member whose mutation fails aborts the whole closure exactly as
-		// before, and every account/outbox write still lives inside this
-		// same runAtomicWithOutbox transaction, still rolled back as one
-		// unit on any later failure.
+		// change what one transaction means: the first member whose mutation
+		// fails aborts the whole closure, and every account/outbox write
+		// still lives inside this same runAtomicWithOutbox transaction, still
+		// rolled back as one unit on any later failure.
 		touchedAccs := make(map[string]*AccountState, len(batch)*2)
 		pendingTxs := make([]Transaction, 0, len(batch))
 		var last Transaction
@@ -6445,10 +6419,17 @@ func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
 					continue
 				}
 			}
+			if sErr := cs.sicherNichtBuchbarLocked(ctx, req); sErr != nil {
+				results[i] = transferBatchResult{err: sErr}
+				continue
+			}
 			at := nowUnix()
 			fromLost, toLost, fromAcc, toAcc, gebuehr, mErr := cs.transferMutateLocked(mitBuchZeit(mitgliedCtx, at), req.from, req.to, req.amount)
 			if mErr != nil {
-				return Transaction{}, fmt.Errorf("batch member %d/%d (%s -> %s) failed: %w", i+1, len(batch), req.from, req.to, mErr)
+				if !isInternalError(mErr) {
+					scheitert, eigener = i, mErr
+				}
+				return Transaction{}, mErr
 			}
 			// Stufe 1.0: NaechsteNonce beim Annehmen setzen -- gespeichert
 			// wird das Konto gleich unten mit dem ganzen Stapel.
@@ -6519,13 +6500,15 @@ func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
 		fmt.Printf("[STATE] ✓ Batch committed: %d transfer(s), %d account(s) updated\n", len(batch), len(accsToSave))
 		return last, nil
 	})
+	if eigener != nil {
+		return scheitert, eigener
+	}
 	if err != nil {
-		// All-or-nothing: runAtomicWithOutbox already rolled back every
-		// mutation (DB and in-memory) this batch made, regardless of which
-		// member actually failed — every result computed above is stale.
+		// runAtomicWithOutbox already rolled back every mutation (DB and
+		// in-memory) this batch made — every result computed above is stale.
 		for i := range results {
-			// Eigene Fehler (veraltete Nonce, pruefeNonceLocked) bleiben
-			// stehen: dieses Mitglied wurde gar nicht erst gebucht.
+			// Eigene Fehler (pruefeNonceLocked, sicherNichtBuchbarLocked)
+			// bleiben stehen: dieses Mitglied wurde gar nicht erst gebucht.
 			if results[i].err != nil {
 				continue
 			}
@@ -6535,10 +6518,11 @@ func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
 	for i, req := range batch {
 		req.result <- results[i]
 	}
+	return 0, nil
 }
 
-// errStapelLeer: kein Mitglied des Stapels war buchbar (alle mit veralteter
-// Nonce) -- jedes traegt dann seinen eigenen Fehler.
+// errStapelLeer: kein Mitglied des Stapels war buchbar (veraltete Nonce,
+// ungedeckt) -- jedes traegt dann seinen eigenen Fehler.
 var errStapelLeer = errors.New("transfer batch: no member could be applied")
 
 // transferLocked is Transfer's actual implementation; caller must already
