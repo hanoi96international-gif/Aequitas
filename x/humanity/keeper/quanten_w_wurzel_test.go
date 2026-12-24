@@ -216,13 +216,10 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 	}{
 		{"Noten", func(r *quantenWRegister, k string) { r.Noten.setze(k, noten[z.IntN(len(noten))]) }, func(r *quantenWRegister, k string) { r.Noten.loesche(k) }},
 		{"Token", func(r *quantenWRegister, k string) { r.Token.setze(k, tok[z.IntN(len(tok))]) }, func(r *quantenWRegister, k string) { r.Token.loesche(k) }},
-		{"Tote", func(r *quantenWRegister, k string) { r.Tote.setze(k, zahl()) }, func(r *quantenWRegister, k string) { r.Tote.loesche(k); r.Enden.loesche(k) }},
-		{"Enden", func(r *quantenWRegister, k string) {
-			if _, da := r.Tote.lies(k); !da {
-				r.Tote.setze(k, 5)
-			}
-			r.Enden.setze(k, quantenWEnde{Ende: zahl(), Urteil: "echt"})
-		}, func(r *quantenWRegister, k string) { r.Enden.loesche(k) }},
+		{"Tote", func(r *quantenWRegister, k string) { r.Tote.setze(k, quantenWTot{Zeit: zahl()}) }, func(r *quantenWRegister, k string) { r.Tote.loesche(k) }},
+		{"Tote, Urteil", func(r *quantenWRegister, k string) {
+			r.Tote.setze(k, quantenWTot{Zeit: 5, Ende: zahl(), Urteil: "echt"})
+		}, func(r *quantenWRegister, k string) { r.Tote.setze(k, quantenWTot{Zeit: 5}) }},
 		{"Praep", func(r *quantenWRegister, k string) { r.Praep[k] = quantenSPraep{Konto: k, Gemeldet: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Praep, k) }},
 		{"Best", func(r *quantenWRegister, k string) { r.Best[k] = &quantenSBestellung{Zeit: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Best, k) }},
 		{"Lose", func(r *quantenWRegister, k string) { r.Lose.setze(k, []string{fmt.Sprint(zahl())}) }, func(r *quantenWRegister, k string) { r.Lose.loesche(k) }},
@@ -277,7 +274,7 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 	mitLeerer := r.kopie()
 	mitLeerer.Noten.setze(strings.Repeat("9", 64), &quantenWEintrag{})
 	eins := mitLeerer.kopie()
-	eins.Tote.setze(strings.Repeat("8", 64), 5)
+	eins.Tote.setze(strings.Repeat("8", 64), quantenWTot{Zeit: 5})
 	if aend := quantenWUnterschied(mitLeerer, eins); len(aend) != 1 {
 		t.Errorf("neben einem unveraenderten Eintrag %d Aenderungen", len(aend))
 	}
@@ -337,7 +334,7 @@ func TestQuantenWWurzel_Marke(t *testing.T) {
 	wurzelJeEintragAb(t, 100)
 	voll := func() *quantenWRegister {
 		r := neuesQuantenWRegister()
-		r.Tote.setze(strings.Repeat("a", 64), 5)
+		r.Tote.setze(strings.Repeat("a", 64), quantenWTot{Zeit: 5})
 		return r
 	}
 	r := voll()

@@ -87,7 +87,7 @@ func TestQuantenSIPfand_Gutfall(t *testing.T) {
 			w.einloesen(z + 50)
 		}
 		ende := w.cs.quantenWJetzt().IPfand.hole(w.p.K).Ende
-		if ende == 0 || ende != w.cs.quantenWJetzt().Enden.hole(w.p.K).Ende {
+		if ende == 0 || ende != w.cs.quantenWJetzt().Tote.hole(w.p.K).Ende {
 			t.Fatalf("Ende nicht festgehalten: %d", ende)
 		}
 		if r := w.praepRegel(ipZurueckTx(w.p.K), ende+quantenSNachweisFrist); r != "quanten_s_pfand_frist" {

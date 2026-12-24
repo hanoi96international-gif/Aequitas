@@ -379,7 +379,7 @@ func TestQuantenWAnsichten_KalterTopfNurGelesen_RealDB(t *testing.T) {
 	// beendet).
 	kTot, kS3 := strings.Repeat("c3", 32), strings.Repeat("e5", 32)
 	beendet := &quantenWRegister{S3: map[string]*quantenS3Vormerkung{kS3: {}}}
-	beendet.Tote.setze(kTot, 1)
+	beendet.Tote.setze(kTot, quantenWTot{Zeit: 1})
 	cs.quantenWReg.Store(neuerQuantenWStand(beendet, ""))
 	for k, will := range map[string]int{strings.Repeat("d4", 32): http.StatusNotFound, kTot: http.StatusOK, kS3: http.StatusOK} {
 		rec = httptest.NewRecorder()
@@ -499,7 +499,7 @@ func TestQuantenWMikroAnsicht_NoteUndTokenOhneTopf_OhneDB(t *testing.T) {
 	reg.Noten.setze(kNote, &quantenWEintrag{note: &quantenWNote{}, Anteile: 1})
 	reg.Token.setze(kToken, &quantenWSEintrag{token: &quantenSToken{}, Anteile: 1})
 	reg.S3[kS3] = &quantenS3Vormerkung{}
-	reg.Tote.setze(kTot, 1)
+	reg.Tote.setze(kTot, quantenWTot{Zeit: 1})
 	cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
 	ansicht := func(k string, v kontostandVorab) (map[string]interface{}, error) {
 		cs.mu.RLock()

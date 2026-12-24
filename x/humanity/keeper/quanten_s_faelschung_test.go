@@ -58,7 +58,7 @@ func neueFwWelt(t *testing.T, aktiv bool) (*qsWelt, int64) {
 	})
 	w.fwGuthaben(quantenWPfandAddr, w.stand(w.cs, quantenWPfandAddr)+fwGelost*quantenSPraepPfand)
 	w.einloesen(z + 50)
-	return w, w.cs.quantenWJetzt().Tote.hole(w.p.K)
+	return w, w.cs.quantenWJetzt().Tote.hole(w.p.K).Zeit
 }
 
 // fwWerteTx: ein Teil des Nachweises -- je Stelle der Wert w (aus den

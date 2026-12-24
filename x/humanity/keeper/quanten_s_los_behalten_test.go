@@ -111,7 +111,7 @@ func TestQuantenSLosBehalten_Gutfall(t *testing.T) {
 		}
 		// Aufraeumen: bis zum Ablauf nach dem Ende bleibt das Los (Frist),
 		// danach geht es mit dem toten Eintrag.
-		ende := reg.Enden.hole(w.p.K).Ende
+		ende := reg.Tote.hole(w.p.K).Ende
 		k := reg.kopie()
 		quantenWToteAufraeumen(k, ende+quantenSNachweisFrist)
 		if !slices.Equal(k.Lose.hole(w.p.K), los) {

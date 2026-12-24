@@ -245,8 +245,7 @@ func quantenSPraepGebunden(reg *quantenWRegister, konto string, zeit int64) bool
 				continue // nur noch fuer den Nachweis da: Frist vorbei, keine Anmeldung offen
 			}
 		}
-		en, ok := reg.Enden.lies(k)
-		if !ok || zeit <= sattAdd(en.Ende, quantenSNachweisFrist) {
+		if t := reg.Tote.hole(k); t.Urteil == "" || zeit <= sattAdd(t.Ende, quantenSNachweisFrist) {
 			return true
 		}
 	}

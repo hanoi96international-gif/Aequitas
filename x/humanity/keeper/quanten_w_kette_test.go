@@ -252,7 +252,7 @@ func TestQuantenWKette_Gutfall(t *testing.T) {
 		t.Fatalf("Einloesen: %+v", g)
 	}
 	reg := w.cs.quantenWJetzt()
-	if reg.Noten.zahl() != 0 || reg.Tote.hole(w.p.K) != z {
+	if reg.Noten.zahl() != 0 || reg.Tote.hole(w.p.K).Zeit != z {
 		t.Fatal("tote Note nicht gemerkt")
 	}
 	if w.summe(w.cs) != summe0 || w.summe(w.nach) != summe0 {
