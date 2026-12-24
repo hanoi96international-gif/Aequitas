@@ -213,6 +213,9 @@ jobs:
       # "ausgabe | grep -q" unter pipefail uebersieht Treffer. Kopf von
       # scripts/test_pipe_fruehes_ende.sh.
       - run: bash scripts/test_pipe_fruehes_ende.sh
+      # Aufraeumen in der Cloud-Umgebung einer Sitzung: nur Baureste, nur bei
+      # wenig Platz.
+      - run: bash scripts/test_arbeitsplatz_aufraeumen.sh
       # Testserver der Skripte darunter: freier Port vom System, nur 127.0.0.1,
       # Abbruch mit eigener Meldung (Kopf von scripts/testserver.sh).
       - run: bash scripts/test_testserver.sh

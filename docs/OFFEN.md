@@ -673,6 +673,9 @@ offenen Entscheidungen bleiben in den Themenpapieren und kommen erst dann wieder
 - **Prüfsitzungen posten nicht selbst** (der Auftrag kommt nicht vom Betreiber).
   Ihr Auftrag verlangt den Kommentartext zwischen Markern in der Antwort; die
   schreibende Sitzung reicht ihn unverändert weiter, mit Herkunft (seit #728).
+- **Automatisch aufräumen** (24.12.: „Für die Zukunft einen automatischen aufräum Modus einbauen“): zu
+  Beginn jeder Sitzung `scripts/arbeitsplatz_aufraeumen.sh wache` starten (`docs/GO_TESTS.md`). Auf C1
+  löscht jeder Deploy alte Baureste; unbenutzte Images und Volumes: `c1-aufraeumen.yml`.
 - **Vor jedem Push** die Schritte des CI-Jobs `test` lokal, auch bei Kommentaren. Wie, mit Datenbank
   und `-race`, und wie toter Code und Umbauten nachgewiesen werden: `docs/GO_TESTS.md`.
 - GitHub nur über `gh api`; Einstellungen, Umgebungen, Secrets, Inhalte von Artefakten und
