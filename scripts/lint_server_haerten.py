@@ -169,7 +169,8 @@ def baum(tmp, authk=GEHEIMER_SCHLUESSEL + "\n", daemon=None):
     b = pathlib.Path(tmp, "bin")
     b.mkdir()
     stubs = {"sshd": SSHD, "passwd": PASSWD, "docker": DOCKER, "ss": SS,
-             "systemctl": LOGGER.format(n="systemctl", extra='[ "$1" = is-active ] && exit 0; exit 0'),
+             "systemctl": LOGGER.format(n="systemctl", extra='[ "$1" = cat ] && echo "ExecStart=/usr/bin/dockerd"; exit 0'),
+             "dockerd": LOGGER.format(n="dockerd", extra='[ "$1" = --help ] && echo "  --validate"; exit 0'),
              "ufw": LOGGER.format(n="ufw", extra='echo "Status: active"'),
              "nft": LOGGER.format(n="nft", extra="exit 0")}
     for name, inhalt in stubs.items():
@@ -310,7 +311,7 @@ if "systemctl is-active --quiet ssh.socket" not in _sk or "kein reload moeglich"
     f("sshd: ohne aktiven ssh/sshd-Dienst oder ssh.socket muss der Lauf rot enden, nicht 'neu geladen' melden")
 _d = _sk[_sk.find("docker_anwenden() {"):]
 _w = _d.find("python3")
-_g = _d.find("--log-(driver|opt)")
+_g = _d.find("*--log-driver*")
 if _g < 0 or (_w >= 0 and _g > _w):
     f("docker: Log-Flags der Einheit (systemctl cat docker) muessen VOR dem Schreiben von daemon.json geprueft werden")
 

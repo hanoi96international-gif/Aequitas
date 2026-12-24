@@ -114,7 +114,8 @@ jobs:
           # COORDINATOREN_AUS_KETTE=an. Laeuft hier ein Coordinator, dessen
           # Schluessel nur im Register steht, wiese der neue Dienst jede
           # Einschreibung ab. Dann lieber den alten Dienst stehen lassen.
-          if docker ps --format '{{.Names}}' | grep -qx aequitas-coordinator; then
+          LAUFEN="$(docker ps --format '{{.Names}}')"
+          if [[ $'\n'"$LAUFEN"$'\n' == *$'\naequitas-coordinator\n'* ]]; then
             CKEY="$(docker exec aequitas-node wget -qO- -T 20 http://aequitas-coordinator:8200/inventory 2>/dev/null \
               | python3 -c "import sys,json; print(((json.load(sys.stdin).get('bereit_fuer_echtbetrieb') or {}).get('attestation_public_key') or '').strip().lower())" 2>/dev/null || true)"
             LISTE="$(grep '^COORDINATOR_PUBLIC_KEYS=' "$ENVFILE" | tail -1 | cut -d= -f2- | tr 'A-F' 'a-f')"

@@ -227,7 +227,7 @@ Erledigt (Stand 23.12.2026): `railway.toml`, `Procfile`, `cmd/dbmigrate` und
 `cmd/dbbackfill` sind gelöscht, `deploy_v7.cjs` und `README.md` nennen Railway
 nicht mehr als Ziel, und die Anleitung für Betreiber kommt aus
 `build/node_guide.py` statt aus `build/generate_all_guides.py`. C1 läuft mit
-`IS_PRIMARY_NODE=true` (`deploy/deploy-c1.sh`), und `git_commit` in `/api/status`
+`IS_PRIMARY_NODE=true` (in `deploy/validator/.env` auf dem Server, nicht in git), und `git_commit` in `/api/status`
 kommt über das Build-Argument `GIT_COMMIT` aus dem `Dockerfile`.
 
 - **`~/.ssh/config`** (lokal) — enthält einen toten `railway-aequitas`-Host.

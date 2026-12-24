@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # deploy/perf-c1-setzen.sh: Die Speichergrenze des Knotens richtet sich nach dem
-# Speicher des Servers. Ohne lesbaren Speicher aendert das Skript nichts.
+# Speicher des Servers. Ohne lesbaren Speicher aendert das Skript nichts. Steht
+# die Ratengrenze je IP im Container nicht auf der Vorgabe, scheitert der Lauf.
 # docker und curl sind durch Attrappen ersetzt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,9 +14,7 @@ cat > "$D/bin/docker" <<STUB
 #!/bin/sh
 echo "docker \$*" >> "$D/rufe"
 case "\$*" in
-  *State.StartedAt*) echo 2026-12-23T12:00:00.123456789Z ;;
-  inspect*) cat "$D/val/.env" && echo AEQUITAS_WAL_ENABLED=1 && echo IS_PRIMARY_NODE=true ;;
-  logs*) cat "$D/log" ;;
+  inspect*) sed "\$(cat "$D/anders")" "$D/val/.env" && echo AEQUITAS_WAL_ENABLED=1 && echo IS_PRIMARY_NODE=true ;;
 esac
 STUB
 cat > "$D/bin/curl" <<'STUB'
@@ -24,11 +23,11 @@ echo '{"nimmt_an": true, "speicherkorb": {"an": true}, "db_pool": {"max_open": 1
 STUB
 chmod +x "$D/bin/docker" "$D/bin/curl"
 
-# lauf MEMINFO-Inhalt
+# lauf MEMINFO-Inhalt [sed-Befehl: was im Container anders steht als in .env]
 lauf() {
   printf 'ANNAHME_ROLLE=annehmend\nGOMEMLIMIT=4764MiB\n' > "$D/val/.env"
   : > "$D/rufe"
-  printf '%s\n' "${2-gestartet}" > "$D/log"
+  printf '%s\n' "${2-}" > "$D/anders"
   printf '%s\n' "$1" > "$D/mem"
   PATH="$D/bin:$PATH" MEMINFO="$D/mem" bash "$D/skript.sh" > "$D/aus" 2>&1
 }
@@ -39,9 +38,15 @@ lauf "MemTotal:        8131072 kB" || fehl "Server mit 7,8 GB"
 lauf "MemTotal:       32768000 kB" || fehl "Server mit 31 GB"
 [ "$(grenze)" = 8192MiB ] || fehl "31 GB: $(grenze)"
 
-# Eine angehobene Ratengrenze beim Start laesst den Lauf scheitern.
-lauf "MemTotal: 8131072 kB" "Per-IP RPC rate limit raised to 2000" && fehl "angehobene Ratengrenze angenommen"
-grep -q "Ratengrenze je IP nach dem Neustart noch angehoben" "$D/aus" || fehl "Grund fehlt"
+grep -qx "Ratengrenze je IP: Vorgabe." "$D/aus" || fehl "Vorgabe nicht gemeldet"
+
+# Missbrauch: Der Container laeuft mit einer angehobenen Ratengrenze, oder sie
+# ist nicht zu sehen. Dann scheitert der Lauf.
+for anders in "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/&2000/" "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/X_&\nAEQUITAS_RPC_RATE_LIMIT_MAXI=/" \
+  "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/AEQUITAS_RPC_RATE_LIMIT_MAX=1000\nX_&/"; do
+  lauf "MemTotal: 8131072 kB" "$anders" && fehl "Ratengrenze angenommen: $anders"
+  grep -qE "Ratengrenze je IP nach dem Neustart nicht auf der Vorgabe|nur 16 von 17 Schaltern" "$D/aus" || fehl "Grund fehlt: $anders"
+done
 
 for kaputt in "" "MemTotal: viel kB" "MemTotal: 900000 kB"; do
   lauf "$kaputt" && fehl "Speicher \"$kaputt\" angenommen"

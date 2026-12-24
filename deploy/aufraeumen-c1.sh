@@ -22,12 +22,14 @@ df -h / | tail -1 | awk '{print "  belegt " $3 " von " $2 " (" $5 ")"}'
 BENUTZT_VOL="$(docker ps -aq | xargs -r docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' | sort -u)"
 BENUTZT_IMG="$(docker ps -aq | xargs -r docker inspect --format '{{.Image}}' | sort -u)"
 
-# Suchen immer mit "<<<", nie mit printf davor in einer Pipe: grep -q hoert beim
-# ersten Treffer auf, printf braeche bei einer langen Liste ab, und wegen
-# pipefail gaelte ein benutztes Volume als unbenutzt.
+# Gesucht wird mit [[ ]], ohne grep: In einer Pipe hoert grep -q beim ersten
+# Treffer auf, der Schreiber davor bricht ab, und wegen pipefail gaelte ein
+# benutztes Volume als unbenutzt. Fuer "<<<" legt bash bei langem Text eine
+# Datei an; das scheitert auf einer vollen Platte, und genau dann laeuft dieses
+# Skript. Schon ein Teil einer Zeile zaehlt als Treffer: Im Zweifel bleibt es.
 VOL_WEG=""; VOL_N=0
 for v in $(docker volume ls -q); do
-  grep -qxF -- "$v" <<< "$BENUTZT_VOL" && continue
+  [[ "$BENUTZT_VOL" == *"$v"* ]] && continue
   [[ "$v" =~ ^[0-9a-f]{64}$ ]] || { echo "  bleibt (benannt, unbenutzt): $v"; continue; }
   VOL_WEG="$VOL_WEG $v"; VOL_N=$((VOL_N + 1))
 done
@@ -36,7 +38,7 @@ echo "=== Volumes: $VOL_N anonyme, unbenutzte -> $VOL_GROESSE ==="
 
 IMG_WEG=""; IMG_N=0
 while read -r id name; do
-  grep -qF -- "$id" <<< "$BENUTZT_IMG" && continue
+  [[ "$BENUTZT_IMG" == *"$id"* ]] && continue
   if [[ "$name" =~ $GESCHUETZT ]]; then echo "  bleibt (geschuetzt): $name"; continue; fi
   IMG_WEG="$IMG_WEG $id"; IMG_N=$((IMG_N + 1))
   echo "  Image weg: $name ($id)"

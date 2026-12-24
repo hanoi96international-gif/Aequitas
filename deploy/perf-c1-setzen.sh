@@ -76,25 +76,15 @@ for i in $(seq 1 72); do
 done
 echo "$S" | grep -qE '"nimmt_an": ?true' || { echo "FEHLER: C1 nimmt nach dem Neustart nicht an"; exit 1; }
 echo "C1 nimmt an."
-# Die Ratengrenze muss nach dem Neustart auf der Vorgabe stehen: der Knoten
-# meldet jede Anhebung beim Start mit "rate limit raised". Gesucht wird in
-# den ersten zehn Minuten seit dem Start des Containers (ohne neue Werte
-# startet compose ihn nicht neu), erst gelesen, dann durchsucht: In einer Pipe
-# hoerte grep -q beim ersten Treffer auf, docker braeche ab, und wegen
-# pipefail gaelte die Meldung als nicht gefunden.
-# Rueckgabe: 0 = Vorgabe, 1 = angehoben, 2 = Log nicht lesbar.
-ratengrenze_vorgabe() {
-  local seit bis log
-  seit="$(docker inspect --format '{{.State.StartedAt}}' aequitas-node)" && [ -n "$seit" ] || return 2
-  bis="$(date -u -d "$seit + 10 minutes" +%Y-%m-%dT%H:%M:%SZ)" || return 2
-  log="$(docker logs --since "$seit" --until "$bis" aequitas-node 2>&1)" && [ -n "$log" ] || return 2
-  if grep -qF 'Per-IP RPC rate limit raised' <<< "$log"; then return 1; fi
-}
-rc=0; ratengrenze_vorgabe || rc=$?
-case "$rc" in
-  0) echo "Ratengrenze je IP: Vorgabe." ;;
-  1) echo "FEHLER: Ratengrenze je IP nach dem Neustart noch angehoben"; exit 1 ;;
-  *) echo "FEHLER: Log des Knotens nicht lesbar, Ratengrenze ungeprueft"; exit 1 ;;
+# Die Ratengrenze je IP muss auf der Vorgabe stehen, also leer sein. Der Knoten
+# liest sie einmal beim Start aus seiner Umgebung (evm_rpc.go), und die steht am
+# Container fest. Nicht im Log gesucht: Die Meldung vom Start kann dort schon
+# fehlen. Ist die Umgebung nicht lesbar oder fehlt der Eintrag, ist das ein
+# Fehler.
+UMGEBUNG="$(docker inspect aequitas-node --format '{{range .Config.Env}}{{println .}}{{end}}')"
+case $'\n'"$UMGEBUNG"$'\n' in
+  *$'\nAEQUITAS_RPC_RATE_LIMIT_MAX=\n'*) echo "Ratengrenze je IP: Vorgabe." ;;
+  *) echo "FEHLER: Ratengrenze je IP nach dem Neustart nicht auf der Vorgabe"; exit 1 ;;
 esac
 # Der Speicherkorb muss nach dem Neustart wirklich an sein -- sonst laeuft der
 # Knoten still auf dem alten Weg weiter, waehrend die .env etwas anderes sagt.
