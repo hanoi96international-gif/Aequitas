@@ -77,11 +77,25 @@ done
 echo "$S" | grep -qE '"nimmt_an": ?true' || { echo "FEHLER: C1 nimmt nach dem Neustart nicht an"; exit 1; }
 echo "C1 nimmt an."
 # Die Ratengrenze muss nach dem Neustart auf der Vorgabe stehen: der Knoten
-# meldet jede Anhebung beim Start mit "rate limit raised".
-if docker logs --since 10m aequitas-node 2>&1 | grep -q 'Per-IP RPC rate limit raised'; then
-  echo "FEHLER: Ratengrenze je IP nach dem Neustart noch angehoben"; exit 1
-fi
-echo "Ratengrenze je IP: Vorgabe."
+# meldet jede Anhebung beim Start mit "rate limit raised". Gesucht wird in
+# den ersten zehn Minuten seit dem Start des Containers (ohne neue Werte
+# startet compose ihn nicht neu), erst gelesen, dann durchsucht: In einer Pipe
+# hoerte grep -q beim ersten Treffer auf, docker braeche ab, und wegen
+# pipefail gaelte die Meldung als nicht gefunden.
+# Rueckgabe: 0 = Vorgabe, 1 = angehoben, 2 = Log nicht lesbar.
+ratengrenze_vorgabe() {
+  local seit bis log
+  seit="$(docker inspect --format '{{.State.StartedAt}}' aequitas-node)" && [ -n "$seit" ] || return 2
+  bis="$(date -u -d "$seit + 10 minutes" +%Y-%m-%dT%H:%M:%SZ)" || return 2
+  log="$(docker logs --since "$seit" --until "$bis" aequitas-node 2>&1)" && [ -n "$log" ] || return 2
+  if grep -qF 'Per-IP RPC rate limit raised' <<< "$log"; then return 1; fi
+}
+rc=0; ratengrenze_vorgabe || rc=$?
+case "$rc" in
+  0) echo "Ratengrenze je IP: Vorgabe." ;;
+  1) echo "FEHLER: Ratengrenze je IP nach dem Neustart noch angehoben"; exit 1 ;;
+  *) echo "FEHLER: Log des Knotens nicht lesbar, Ratengrenze ungeprueft"; exit 1 ;;
+esac
 # Der Speicherkorb muss nach dem Neustart wirklich an sein -- sonst laeuft der
 # Knoten still auf dem alten Weg weiter, waehrend die .env etwas anderes sagt.
 echo "$S" | python3 -c "

@@ -30,10 +30,11 @@ dort: immer. Gefunden in bio-vergleichsdienst-neuer-c1.yml, der danach
 Zugangsdaten auf den Server schreibt.
 
 Vierte Regel (24.12.2026): Jede Datei, in die ssh-keyscan schreibt (mit > oder
-tee, auch ueber mehrere Zeilen), wird danach mit ssh-keygen -lf gelesen und der
-Fingerabdruck verglichen: mit = oder grep -q in derselben Zeile, ueber eine
+tee, auch ueber mehrere Zeilen und mit sudo), wird danach mit ssh-keygen -lf gelesen und der
+Fingerabdruck verglichen: mit = oder grep -qx in derselben Zeile, ueber eine
 Variable oder Zeile fuer Zeile in einer Schleife. Sonst steht ein ungepruefter
-Schluessel in known_hosts. Der Waechter faengt Versehen ab; einen neuen
+Schluessel in known_hosts. In eine Variable kommt ein Scan nie: Dort saehe der
+Waechter nicht, wohin er geschrieben wird. Der Waechter faengt Versehen ab; einen neuen
 Workflow muss trotzdem jemand lesen.
 
 Geprueft werden die Workflows und alles unter .github/, deploy/ und scripts/,
@@ -49,7 +50,8 @@ SCAN = re.compile(r"ssh-keyscan [^\n]*?>\s*(~/\.ssh/[\w.-]+)")
 FILTER = "grep -v '^#'"
 STRENG = re.compile(r"StrictHostKeyChecking[\s=]+[\"']?([^\s\"';,\\]*)", re.I)
 OHNE_LISTE = re.compile(r"UserKnownHostsFile[\s=]+[\"']?/dev/null", re.I)
-JEDER_SCAN = re.compile(r"ssh-keyscan [^\n]*?(?:(?<!2)>{1,2}|\|\s*tee(?:\s+-a)?\s)\s*[\"']?([^\s\"';)|&>]+)")
+JEDER_SCAN = re.compile(r"ssh-keyscan [^\n]*?(?:(?<!2)>{1,2}|\|\s*(?:sudo\s+)?tee(?:\s+-a)?\s)\s*[\"']?([^\s\"';)|&>]+)")
+IN_VARIABLE = re.compile(r"\b\w+=[\"']?(?:\$\(|`)[^)`]*ssh-keyscan ")
 IRGENDEINER = re.compile(r"ssh-keygen -lf (~/\.ssh/[\w.-]+)[^\n]*\|\s*grep -q")
 
 
@@ -74,6 +76,9 @@ def befunde(name, text):
         if OHNE_LISTE.search(zeile) or any(w.lower() != "yes" for w in STRENG.findall(zeile)):
             fehler.append(f"{name}:{nr}: nimmt einen unbekannten Host-Schluessel an -- pinnen und StrictHostKeyChecking=yes")
     text = re.sub(r"\\\n\s*", " ", text)  # fortgesetzte Zeilen
+    for zeile in text.splitlines():
+        if not zeile.lstrip().startswith("#") and IN_VARIABLE.search(zeile):
+            fehler.append(f"{name}: ssh-keyscan in eine Variable -- in eine Datei schreiben und den Fingerabdruck vergleichen")
     for m in JEDER_SCAN.finditer(text):
         datei = m.group(1)
         if datei == "/dev/null" or text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("#"):
@@ -161,6 +166,10 @@ def selbsttest():
         ("# ssh-keyscan $H > ~/.ssh/known_hosts\n", 0),
         ("ssh-keyscan -t ed25519 \"$H\" | tee ~/.ssh/known_hosts\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" | tee -a ~/.ssh/known_hosts >/dev/null\n", 1),
+        ("ssh-keyscan -t ed25519 \"$H\" | sudo tee /root/.ssh/known_hosts\n", 1),
+        ("K=\"$(ssh-keyscan -t ed25519 \"$H\" 2>/dev/null)\"\nprintf '%s' \"$K\" > ~/.ssh/known_hosts\n", 1),
+        ("local k=`ssh-keyscan -t ed25519 $H`\n", 1),
+        ("if [ -n \"$(ssh-keyscan -t ed25519 \"$H\" 2>/dev/null)\" ]; then echo an; fi\n", 0),
         ("ssh-keyscan -t ed25519 \\\n  \"$H\" \\\n  > ~/.ssh/known_hosts\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" > .ssh/known_hosts\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" >/dev/null 2>&1\n", 0),

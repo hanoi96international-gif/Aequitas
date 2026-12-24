@@ -12,8 +12,11 @@ grep -qx "cd $D/val" "$D/skript.sh" || fehl "Pfad nicht ersetzt"
 cat > "$D/bin/docker" <<STUB
 #!/bin/sh
 echo "docker \$*" >> "$D/rufe"
-[ "\$1" = inspect ] && cat "$D/val/.env" && echo AEQUITAS_WAL_ENABLED=1 && echo IS_PRIMARY_NODE=true
-exit 0
+case "\$*" in
+  *State.StartedAt*) echo 2026-12-23T12:00:00.123456789Z ;;
+  inspect*) cat "$D/val/.env" && echo AEQUITAS_WAL_ENABLED=1 && echo IS_PRIMARY_NODE=true ;;
+  logs*) cat "$D/log" ;;
+esac
 STUB
 cat > "$D/bin/curl" <<'STUB'
 #!/bin/sh
@@ -25,6 +28,7 @@ chmod +x "$D/bin/docker" "$D/bin/curl"
 lauf() {
   printf 'ANNAHME_ROLLE=annehmend\nGOMEMLIMIT=4764MiB\n' > "$D/val/.env"
   : > "$D/rufe"
+  printf '%s\n' "${2-gestartet}" > "$D/log"
   printf '%s\n' "$1" > "$D/mem"
   PATH="$D/bin:$PATH" MEMINFO="$D/mem" bash "$D/skript.sh" > "$D/aus" 2>&1
 }
@@ -34,6 +38,10 @@ lauf "MemTotal:        8131072 kB" || fehl "Server mit 7,8 GB"
 [ "$(grenze)" = 4764MiB ] || fehl "7,8 GB: $(grenze)"
 lauf "MemTotal:       32768000 kB" || fehl "Server mit 31 GB"
 [ "$(grenze)" = 8192MiB ] || fehl "31 GB: $(grenze)"
+
+# Eine angehobene Ratengrenze beim Start laesst den Lauf scheitern.
+lauf "MemTotal: 8131072 kB" "Per-IP RPC rate limit raised to 2000" && fehl "angehobene Ratengrenze angenommen"
+grep -q "Ratengrenze je IP nach dem Neustart noch angehoben" "$D/aus" || fehl "Grund fehlt"
 
 for kaputt in "" "MemTotal: viel kB" "MemTotal: 900000 kB"; do
   lauf "$kaputt" && fehl "Speicher \"$kaputt\" angenommen"

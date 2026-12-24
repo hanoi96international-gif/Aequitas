@@ -210,6 +210,9 @@ jobs:
       # im Protokoll, kein Klartext zurueck. Kopf von scripts/test_schluessel_sichern.sh.
       - run: bash scripts/test_schluessel_sichern.sh
       - run: bash scripts/test_backup_ledger_liste.sh
+      # "ausgabe | grep -q" unter pipefail uebersieht Treffer. Kopf von
+      # scripts/test_pipe_fruehes_ende.sh.
+      - run: bash scripts/test_pipe_fruehes_ende.sh
       # Testserver der Skripte darunter: freier Port vom System, nur 127.0.0.1,
       # Abbruch mit eigener Meldung (Kopf von scripts/testserver.sh).
       - run: bash scripts/test_testserver.sh

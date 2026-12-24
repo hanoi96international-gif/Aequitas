@@ -251,7 +251,9 @@ docker_anwenden() {
   # Setzt die systemd-Einheit schon --log-driver/--log-opt, verweigert
   # dockerd beim naechsten Start den Doppeleintrag in daemon.json -- und
   # dockerd --validate sieht die Flags der Einheit nicht (Pruefung von #388).
-  if timeout "$T" systemctl cat docker 2>/dev/null | grep -Eq -- '--log-(driver|opt)'; then
+  local einheit
+  einheit="$(timeout "$T" systemctl cat docker 2>/dev/null || true)"
+  if grep -Eq -- '--log-(driver|opt)' <<< "$einheit"; then
     echo "::error::Die docker-Einheit setzt --log-driver/--log-opt selbst -- daemon.json nicht angefasst (sonst startet dockerd nicht mehr). Betreiber-Entscheidung."
     return 1
   fi
@@ -295,7 +297,9 @@ PY
     3) return 0 ;;
     *) return 1 ;;
   esac
-  if command -v dockerd >/dev/null 2>&1 && timeout "$T" dockerd --help 2>/dev/null | grep -q -- '--validate'; then
+  local hilfe
+  hilfe="$(timeout "$T" dockerd --help 2>/dev/null || true)"
+  if grep -q -- '--validate' <<< "$hilfe"; then
     if ! timeout "$T" dockerd --validate --config-file "$neu" >/dev/null 2>&1; then
       echo "::error::dockerd --validate lehnt die neue daemon.json ab -- nicht geschrieben."
       return 1

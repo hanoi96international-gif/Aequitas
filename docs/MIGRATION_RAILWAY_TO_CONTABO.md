@@ -223,35 +223,14 @@ curl -s -o /dev/null -w '%{http_code}\n' http://194.163.188.71:8080/api/prove/ge
 
 ## 5. Noch offen / manuell zu erledigen
 
-- **Restliche Railway-Artefakte löschen** (Löschung war in der Audit-Sitzung
-  durch die Berechtigungsprüfung blockiert):
-  ```bash
-  git rm railway.toml Procfile && git rm -r cmd/dbmigrate cmd/dbbackfill
-  ```
-  `railway.toml`/`Procfile` sind reine Railway-Deploy-Konfiguration.
-  `cmd/dbmigrate` und `cmd/dbbackfill` rufen die `railway`-CLI auf und sind
-  laut ihrem eigenen Kopfkommentar Einmal-Werkzeuge („run once …, then
-  delete"). Keines wird von Code referenziert.
-- **`deploy_v7.cjs`** — `RPC_URL`-Default zeigt auf
-  `aequitas-production-9fba.up.railway.app/rpc`.
-- **`build/generate_all_guides.py`** — erzeugt die Node-Betreiber-PDFs in 12
-  Sprachen als reine Railway-Anleitung („Ein Railway-Konto (kostenlos)…").
-  Die PDFs werden über `/download/node-guide-<lang>.pdf` ausgeliefert und
-  beschreiben damit einen nicht mehr existierenden Weg.
-- **`README.md`** — Bootstrap-Multiaddr zeigt auf `thomas.proxy.rlwy.net`.
+Erledigt (Stand 23.12.2026): `railway.toml`, `Procfile`, `cmd/dbmigrate` und
+`cmd/dbbackfill` sind gelöscht, `deploy_v7.cjs` und `README.md` nennen Railway
+nicht mehr als Ziel, und die Anleitung für Betreiber kommt aus
+`build/node_guide.py` statt aus `build/generate_all_guides.py`. C1 läuft mit
+`IS_PRIMARY_NODE=true` (`deploy/deploy-c1.sh`), und `git_commit` in `/api/status`
+kommt über das Build-Argument `GIT_COMMIT` aus dem `Dockerfile`.
+
 - **`~/.ssh/config`** (lokal) — enthält einen toten `railway-aequitas`-Host.
-- **`IS_PRIMARY_NODE`** ist auf keiner Box gesetzt. Betrieblich unkritisch
-  (die UBI-Verteilung nutzt `TryLockDistribution`, einen Postgres-CAS-Lock,
-  nicht diese Variable), aber sie deaktiviert den `RESET_DB_STATE`-Schutz in
-  `resetDBStateForBootstrap`. Auf C1 auf `true` setzen ist die sicherere
-  Voreinstellung.
-- **`git_commit: unknown`** in `/api/status` auf beiden Boxen. Das Feld selbst
-  funktioniert (`readBuildGitCommit`, `version_test.go`) — `"unknown"` ist
-  sein dokumentierter Fallback, wenn `debug.ReadBuildInfo()` keine VCS-Daten
-  liefert. Genau das ist im Docker-Build der Fall: das `Dockerfile` kopiert
-  kein `.git`, also kann Go die Commit-SHA nicht einbetten. Folge: im Betrieb
-  ist nicht ablesbar, welcher Stand läuft. Sauber lösbar über ein
-  Build-Argument mit `-ldflags`, das der Workflow aus `github.sha` füllt.
 
 ---
 

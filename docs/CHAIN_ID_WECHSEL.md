@@ -155,9 +155,8 @@ das Lesen der Antwort umfasst.
 - `tools/coordinator-signieren.html` bleibt bei `chain:1926` (eingefroren).
 - `tools/contabo-loadtest/main.go` liest die ID jetzt live (`eth_chainId`,
   nur 1926 oder 19260930). Um den Stichtag keine Lasttests fahren.
-- Betriebshandbücher aus `build/generate_*_guides.py` /
-  `build/patch_pdf_langs.py` nennen „Chain ID 1926“: vor der Ankündigung
-  neu erzeugen.
+- Die Betriebshandbücher sind neu erzeugt (`build/node_guide.py`) und nennen
+  keine Chain-ID mehr.
 - Nach dem Stichtag (alle Wallets umgestellt): in einem eigenen Release
   1926 aus der App-Liste, AppKit-`defaultNetwork` und den Web-Listen
   streichen.
