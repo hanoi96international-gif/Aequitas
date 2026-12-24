@@ -3,10 +3,13 @@
 db-tests): laesst die echten Schritte mit Attrappen fuer go und psql laufen und
 prueft, dass jeder Test des Pakets auf genau einem Rechner laeuft und dass der
 Job db-tests rot wird, wenn ein Teil fehlt, rot ist oder uebersprungen wurde.
+Was die Attrappen nicht zeigen, steht als Vergleich mit ci.yml da: Kein Schritt
+und kein Job darf die Pruefung abschalten koennen.
 
   python3 scripts/test_db_tests_teile.py
 """
 import collections
+import fnmatch
 import glob
 import os
 import re
@@ -30,9 +33,11 @@ a = sys.argv[1:]
 namen = open(os.environ["NAMEN"]).read().split()
 if "-list" in a:
     print("\n".join(namen)); print("ok  \tpaket\t0.1s"); sys.exit()
-assert "-count=1" in a and "-v" in a and "-timeout" in a, a
 muster = a[a.index("-run") + 1]
 ausser = a[a.index("-skip") + 1] if "-skip" in a else None
+# Genau dieser Aufruf: -short etwa liesse Tests weg.
+assert a == ["test", "./x/humanity/keeper/", "-run", muster] + (["-skip", ausser] if ausser else []) + ["-count=1", "-v", "-timeout", "10m"], a
+assert os.environ["AEQUITAS_TPS_BENCH"] == "1"
 datenbank, zweite = os.environ["DATABASE_URL"], os.environ["AEQUITAS_DB_B"]
 assert datenbank != zweite and "aeq_ci_" in datenbank and "aeq_ci_" in zweite
 skip = set(os.environ["SKIP"].split())
@@ -40,6 +45,8 @@ for n in namen:
     if re.search(muster, n) and not (ausser and re.search(ausser, n)):
         print("=== RUN   " + n)
         print(("--- SKIP: " if n in skip else "--- PASS: ") + n + " (0.00s)")
+if re.search(muster, os.environ.get("ROT", "\n")):
+    print("FAIL"); sys.exit(1)
 print("ok  \tpaket\t0.1s")
 '''
 
@@ -54,6 +61,15 @@ def schritt(job, name):
     if len(treffer) != 1:
         fehler(f"Schritt {name!r} steht {len(treffer)}-mal im Job")
     return treffer[0]
+
+
+def hochgeladen(teil_job, wo, teil):
+    """Name und Dateien des Artefakts, wie upload-artifact sie nimmt."""
+    s = [s for s in teil_job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@")]
+    if len(s) != 1 or s[0]["with"].get("if-no-files-found") != "error":
+        fehler("ein Teil laedt seine Ausgaben nicht genau einmal hoch")
+    dateien = [d for muster in s[0]["with"]["path"].split() for d in glob.glob(os.path.join(wo, muster))]
+    return s[0]["with"]["name"].replace("${{ matrix.teil }}", teil), dateien
 
 
 def main():
@@ -80,16 +96,22 @@ def main():
             os.chmod(pfad, 0o755)
         liste = os.path.join(ordner, "namen")
         open(liste, "w").write("\n".join(sorted(namen)) + "\n")
-        umgebung = dict(os.environ, PATH=werkzeug + ":" + os.environ["PATH"], NAMEN=liste, SKIP=" ".join(erlaubt),
+        umgebung = dict(os.environ, **{k: v for k, v in teil_job["env"].items() if "${{" not in v})
+        umgebung.update(PATH=werkzeug + ":" + os.environ["PATH"], NAMEN=liste, SKIP=" ".join(erlaubt),
                         ADMIN_URL="postgres://attrappe", LC_ALL="C.UTF-8")
 
         def laufen(skript, wo, **mehr):
             return subprocess.run(["bash", "-e", "-c", skript], cwd=wo, env=dict(umgebung, **mehr),
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
-        # Jeder Teil auf seinem eigenen Rechner: ein eigener Ordner.
-        sammlung = os.path.join(ordner, "ende", "teile")
+        # Jeder Teil auf seinem eigenen Rechner: ein eigener Ordner. Danach
+        # legt download-artifact alle Artefakte in einen gemeinsamen.
+        herunter = [s["with"] for s in ende["steps"] if s.get("uses", "").startswith("actions/download-artifact@")]
+        if len(herunter) != 1 or herunter[0].get("merge-multiple") is not True:
+            fehler("db-tests legt die Ausgaben der Teile nicht zusammen")
+        sammlung = os.path.join(ordner, "ende", herunter[0]["path"])
         os.makedirs(sammlung)
+        artefakte = set()
         for d in ("scripts", ".github"):
             os.symlink(os.path.join(WURZEL, d), os.path.join(ordner, "ende", d))
         wo_gelaufen = collections.defaultdict(list)
@@ -100,7 +122,11 @@ def main():
             r = laufen(schritt(teil_job, "Run the Postgres-backed tests")["run"], wo, TEIL=teil)
             if r.returncode:
                 fehler(f"Teil {teil}: Ausgang {r.returncode}\n{r.stdout[-2000:]}")
-            for datei in glob.glob(wo + "/*.txt"):
+            artefakt, dateien = hochgeladen(teil_job, wo, teil)
+            if artefakt in artefakte or not fnmatch.fnmatch(artefakt, herunter[0]["pattern"]):
+                fehler(f"das Artefakt {artefakt} ueberschreibt ein anderes oder wird nicht geholt")
+            artefakte.add(artefakt)
+            for datei in dateien:
                 ziel = os.path.join(sammlung, os.path.basename(datei))
                 if os.path.exists(ziel):
                     fehler(f"{os.path.basename(datei)} kommt aus zwei Teilen")
@@ -132,14 +158,28 @@ def main():
             os.rename(pfad + ".weg", pfad)
         print("ok: jede fehlende Ausgabe macht db-tests rot")
 
+        # MISSBRAUCH: go test ist rot, die Ausgabe sieht aber vollstaendig aus.
+        for teil, test in zip(teile, ("TestAnnahmeEinzeln_RealDB", "TestTransferWAL_x", "TestTxRoot_x")):
+            if laufen(schritt(teil_job, "Run the Postgres-backed tests")["run"], os.path.join(ordner, teil), TEIL=teil, ROT=test).returncode == 0:
+                fehler(f"Teil {teil} ist gruen, obwohl go test rot ist")
+        print("ok: ein roter Lauf macht seinen Teil rot")
+
         # MISSBRAUCH: GitHub wertet einen uebersprungenen Job als bestanden.
         if ende.get("if") != "always()" or ende.get("needs") != "db-tests-teil":
             fehler("db-tests muss mit always() nach db-tests-teil laufen")
-        if ende["steps"][0].get("name") != "Alle Teile sind gruen" or any("continue-on-error" in s for s in ende["steps"] + teil_job["steps"]):
+        if ende["steps"][0].get("name") != "Alle Teile sind gruen":
             fehler("db-tests prueft nicht zuerst den Ausgang der Teile")
         erster = ende["steps"][0]
-        if erster["env"] != {"ERGEBNIS": "${{ needs.db-tests-teil.result }}"} or "if" in erster:
+        if erster["env"] != {"ERGEBNIS": "${{ needs.db-tests-teil.result }}"}:
             fehler("der erste Schritt liest nicht den Ausgang der Teile")
+        # MISSBRAUCH: ein Schritt oder Job, der nicht laeuft oder rot sein darf,
+        # oder eine Shell, die Fehler uebergeht.
+        for wo, erlaubt_da in [(ende, {"if"}), (teil_job, set())] + [(s, set()) for s in ende["steps"] + teil_job["steps"]]:
+            fremd = {"if", "continue-on-error", "shell", "defaults"} & set(wo) - erlaubt_da
+            if fremd:
+                fehler(f"{sorted(fremd)} in {wo.get('name') or wo.get('uses') or wo.get('needs') or 'db-tests-teil'}")
+        if teil_job["strategy"].get("fail-fast") is not False:
+            fehler("ein roter Teil bricht die anderen ab")
         for ergebnis, soll in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
             if laufen(erster["run"], ordner, ERGEBNIS=ergebnis).returncode != soll:
                 fehler(f"Teile {ergebnis!r}: erwartet {soll}")

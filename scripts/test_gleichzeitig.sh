@@ -23,7 +23,41 @@ lauf 1 "nur die Mitte einer Leitung rot" "rot (1)" 'false | cat'
 lauf 1 "ein Befehl, den es nicht gibt" "rot (127)" 'gibt_es_nicht_xyz' 'true'
 lauf 1 "der Befehl beendet sich selbst mit einem Signal" "rot (" 'kill -9 $$'
 GLEICHZEITIG_FRIST=1 lauf 1 "ein haengender Befehl" "nach 1 s abgebrochen" 'sleep 30' 'true'
+lauf 1 "zwei rote zugleich" "rot (4): exit 4" 'exit 3' 'exit 4'
+lauf 1 "ein Fehler mitten im Befehl" "rot (1)" 'false; echo weiter'
+lauf 1 "eine Variable, die es nicht gibt" "rot (" 'echo "$gibt_es_nicht"; true'
+lauf 1 "timeout selbst wird beendet" "rot (137)" 'kill -9 $PPID; sleep 1' 'true'
 lauf 2 "ohne Befehl" "Aufruf"
+# Ohne GLEICHZEITIG_FRIST sind es 10 Minuten, dann noch 10 s bis zum Kill.
+mkdir "$D/bin"
+printf '#!/bin/sh\necho "$1 $2 $3" >> "%s"\nshift 3; exec "$@"\n' "$D/fristen" > "$D/bin/timeout"
+chmod +x "$D/bin/timeout"
+PATH="$D/bin:$PATH" lauf 0 "die Frist" "ja" 'echo ja'
+[ "$(cat "$D/fristen")" = "-k 10 600" ] || { echo "FEHLER: Frist: $(cat "$D/fristen")"; fehler=1; }
+# Es bleibt nichts zurueck: weder ein Befehl, der das Beenden nicht beachtet,
+# noch einer im Hintergrund, noch alles, wenn das Skript selbst beendet wird.
+weg() { # BESCHREIBUNG KENNUNG
+  local n
+  for n in $(seq 50); do pgrep -f "$2" > /dev/null || { echo "ok: $1"; return; }; sleep 0.1; done
+  echo "FEHLER: $1: laeuft noch"; fehler=1; pkill -9 -f "$2"
+}
+K=$(($$ + 5000000))
+sed 's/timeout -k 10 /timeout -k 1 /' scripts/gleichzeitig.sh > "$D/kurz.sh"
+e=0; GLEICHZEITIG_FRIST=1 timeout 20 bash "$D/kurz.sh" "trap '' TERM; while :; do sleep ${K}.1 || true; done" > "$D/aus" 2>&1 || e=$?
+[ "$e" -eq 1 ] && grep -q "nach 1 s abgebrochen" "$D/aus" || { echo "FEHLER: ein Befehl, der TERM nicht beachtet: $e"; cat "$D/aus"; fehler=1; }
+weg "ein Befehl, der das Beenden nicht beachtet" "sleep ${K}.1"
+lauf 0 "ein Befehl mit Hintergrund" "da" "sleep ${K}.2 & echo da"
+weg "was er im Hintergrund laesst" "sleep ${K}.2"
+for signal in TERM INT; do
+  # python3 stellt INT wieder her: Im Hintergrund eines Skripts ist es abgeschaltet.
+  python3 -c 'import signal,os,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("bash", ["bash"] + sys.argv[1:])' \
+    scripts/gleichzeitig.sh "sleep ${K}.3" "sleep ${K}.3" > "$D/aus" 2>&1 &
+  p=$!
+  until [ "$(pgrep -cf "^sleep ${K}.3")" = 2 ]; do sleep 0.05; done
+  kill -"$signal" "$p"; e=0; wait "$p" || e=$?
+  [ "$e" -gt 128 ] || { echo "FEHLER: von aussen beendet ($signal): Ausgang $e"; fehler=1; }
+  weg "das Skript wird mit $signal beendet" "sleep ${K}.3"
+done
 # Die anderen laufen zu Ende, und die Ausgabe des roten steht im Log.
 lauf 1 "der Rest laeuft zu Ende" "der Grund" 'echo der Grund; exit 1' "sleep 1; touch '$D/fertig'"
 [ -f "$D/fertig" ] || { echo "FEHLER: ein Befehl wurde abgebrochen"; fehler=1; }
