@@ -5,8 +5,9 @@ Massgeblich ist die Bootstrap-Adresse im Knoten (x/humanity/keeper/p2p.go,
 defaultBootstrapC1). Geprueft wird:
 
 1. Jede oeffentliche IPv4-Adresse in ausfuehrbaren Zeilen der Workflows,
-   der Skripte, die sie auf Server schicken, der Vorlagen fuer neue
-   Validatoren und des Explorers ist diese IP -- ausser einer
+   der Skripte, die sie auf Server schicken, der Vorlagen fuer neue Knoten
+   und Validatoren, des Explorers (dort auch mit Strichen geschrieben) und in
+   der README ist diese IP -- ausser einer
    festen Liste fremder, harmloser Adressen (oeffentliche DNS-Resolver, der
    Webhoster der Website). Eine vergessene Stelle nach dem Umzug (oder ein
    Tippfehler) faellt so im CI auf, nicht mitten im Umzug.
@@ -34,6 +35,7 @@ FREMD_ERLAUBT = {
     "69.46.46.73": "Webhoster der Website (website-ansehen.yml)",
 }
 IP_MUSTER = re.compile(r"(?<![0-9.])((?:[0-9]{1,3}\.){3}[0-9]{1,3})(?![0-9])")
+IP_STRICHE = re.compile(r"-ip4-((?:[0-9]{1,3}-){3}[0-9]{1,3})(?![0-9])")
 FP_MUSTER = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")
 BOOT_MUSTER = re.compile(r'defaultBootstrapC1\s*=\s*"/ip4/([0-9.]+)/tcp/')
 
@@ -63,16 +65,17 @@ def pruefen(wurzel):
 
     wf = sorted(glob.glob(os.path.join(wurzel, ".github/workflows/*.yml")) + glob.glob(os.path.join(wurzel, ".github/workflows/*.yaml")))
     skripte = sorted(glob.glob(os.path.join(wurzel, ".github/neustart/*.sh")) + glob.glob(os.path.join(wurzel, "deploy/*.sh"))
-                     + [p for p in glob.glob(os.path.join(wurzel, "deploy/validator/**"), recursive=True, include_hidden=True) if os.path.isfile(p)]
+                     + [p for o in ("validator", "knoten") for p in glob.glob(os.path.join(wurzel, f"deploy/{o}/**"), recursive=True, include_hidden=True) if os.path.isfile(p)]
+                     + glob.glob(os.path.join(wurzel, "README.md"))
                      + glob.glob(os.path.join(wurzel, "x/humanity/keeper/assets/explorer.*")))
     fps = {}
     for pfad in wf + skripte:
         rel = os.path.relpath(pfad, wurzel)
         with open(pfad, encoding="utf-8") as f:
             for nr, zeile in enumerate(f, 1):
-                if zeile.lstrip().startswith(("//", "<!--") if "/assets/" in rel else "#"):
+                if rel != "README.md" and zeile.lstrip().startswith(("//", "<!--") if "/assets/" in rel else "#"):
                     continue
-                for ip in IP_MUSTER.findall(zeile):
+                for ip in IP_MUSTER.findall(zeile) + [s.replace("-", ".") for s in IP_STRICHE.findall(zeile)]:
                     try:
                         a = ipaddress.IPv4Address(ip)
                     except ValueError:
@@ -131,6 +134,9 @@ def selbsttest():
                 print(f"SELBSTTEST FALSCH: {name}: erwartet {'ok' if soll else 'Fehler'}")
     # Eine fremde Adresse im Explorer und in einem Skript fuer Validatoren
     for rel, zeile in (("x/humanity/keeper/assets/explorer.js", "'k':'/ip4/45.33.32.156/tcp/4001',"),
+                       ("x/humanity/keeper/assets/explorer.js", "'x-ip4-45-33-32-156':'C1',"),
+                       ("deploy/knoten/einrichten.sh", "curl http://45.33.32.156:8080"),
+                       ("README.md", "# /ip4/45.33.32.156/tcp/4001"),
                        ("deploy/validator/tief/start.sh", "curl http://45.33.32.156:8080")):
         with tempfile.TemporaryDirectory() as d:
             baue(d, "93.184.216.34", ["C1: 93.184.216.34"])

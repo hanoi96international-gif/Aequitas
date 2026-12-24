@@ -33,6 +33,8 @@ on:
       - 'Dockerfile'
       - '.dockerignore'
       - 'deploy/validator/**'
+      # Nur die Vorlage fuer neue Knoten; C1 hat seine eigene .env.
+      - '!deploy/validator/.env.example'
       - 'deploy/deploy-c1.sh'
       - 'deploy/pruefe-knoten.sh'
       - 'deploy/rueckrollen-c1.sh'
@@ -143,7 +145,7 @@ jobs:
         env:
           KEY: ${{ secrets.CONTABO_SSH_KEY }}
           HOST: 84.247.160.213
-          # Host-Schluessel von C1 festgepinnt (ED25519, vom Betreiber am 24.12.2026 auf dem Server gelesen).
+          # Host-Schluessel von C1 festgepinnt (ED25519, vom Betreiber am 23.12.2026 auf dem Server gelesen).
           FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: bash .github/neustart/ssh-einrichten.sh
       # fern.sh wertet den Lauf nur mit seiner Endmarke als gelungen: Ein

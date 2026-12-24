@@ -18,7 +18,8 @@ grep -qx 'ANNAHME_ROLLE=annehmend' "$ENVF" || { echo "ABBRUCH: ANNAHME_ROLLE=ann
 # Servers (wie umzug-starten.sh) und nie mehr als 8 GiB. Daneben laufen
 # Postgres, Proof-Server, Coordinator und Vergleichsdienst. Mit einer hoeheren
 # Grenze beendet das System den Knoten unter Last wegen Speichermangel.
-# Gelesen vor der ersten Aenderung.
+# Gesetzt wird immer dieser Wert, auch wenn in .env ein kleinerer stand
+# (umzug-starten.sh senkt nur). Gelesen vor der ersten Aenderung.
 MIB="$(awk '/^MemTotal/{print int($2/1024*6/10)}' "${MEMINFO:-/proc/meminfo}")"
 [ "${MIB:-0}" -ge 1024 ] || { echo "ABBRUCH: Speicher dieses Servers nicht lesbar oder unter 1,7 GB"; exit 1; }
 [ "$MIB" -le 8192 ] || MIB=8192

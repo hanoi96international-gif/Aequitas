@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 180.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 181.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -148,20 +148,18 @@ Was daraus folgt:
   sind gesperrt (Stand 23.12.); pytest des Vergleichsdienstes läuft lokal mit einem Platzhalter für `torch`,
   echt nur in der CI. Laufen zwei Gruppen der Vier-Knoten-Tests zugleich gegen dasselbe Postgres,
   braucht jede ihr eigenes `AEQUITAS_VIER_DB_PRAEFIX`, sonst löschen sie einander die Datenbanken.
-- **Zuletzt gemergt:** am 24.12. Kern #850 (`d0cdfcab`, Ziel-PR von E7), #847, #848 und #849 (`c1c08a2c`, Umzug E7); am 23.12. Kern #845 (`0013cb30`, Nr. 145), App #238 (`49b79706`, Nr. 168), Kern #844 (`34ceda18`, Nr. 172), Kern #843 (`d8061d8c`, Nr. 167), App #237 (`50dbef32`, QA1d
+- **Zuletzt gemergt:** am 24.12. biometric #187 (`12132fda`) und proof-server #41 (`a24295fb`), beide `test_zweige_aufraeumen.sh`, Kern #850 (`d0cdfcab`, Ziel-PR von E7), #847, #848 und #849 (`c1c08a2c`, Umzug E7); am 23.12. Kern #845 (`0013cb30`, Nr. 145), App #238 (`49b79706`, Nr. 168), Kern #844 (`34ceda18`, Nr. 172), Kern #843 (`d8061d8c`, Nr. 167), App #237 (`50dbef32`, QA1d
   Teil 3; damit ist QA1 fertig), App #236 (`46ac3bcb`, QA1d Teil 2b, Schritt 3), Kern #842
   (`5a5d4fc4`, Nr. 105 Teil 3c), Kern #841 (`d8c01dd3`, Nr. 161), App #235 (`babe05e6`, QA1d
   Teil 2b, Schritt 2), Kern #840 (`b5b605dc`, Nr. 166); frühere in den Zeilen.
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
-  - **Folge-PR von E7** (dieser): die Hinweise H1 bis H4, H6 und H8 der Prüfung 6490210480 von #850.
-    Es fehlen Prüfung, CI, Merge. H5 (Datenschutzerklärung) wartet auf den Standort, siehe unten.
+  - **Folge-PR von E7, #851** (dieser): die Hinweise H1 bis H4, H6 und H8 der Prüfung 6490210480 von
+    #850 und die sieben Hinweise der Prüfung 6490396492 (Mergen: ja). Es fehlen Nachprüfung, CI, Merge.
+    H5 (Datenschutzerklärung) wartet auf den Standort, siehe unten.
   - **App #239, Nr. 169:** Phrase ohne Bildschirmfotos und Vorschau. Es fehlen Prüfung, CI, die
     Probebauten (Android 51496794926, iOS 51496805984), Merge.
-  - **biometric #187 und proof-server #41:** `scripts/test_zweige_aufraeumen.sh` bricht ab, wenn die
-    Zweige nicht lesbar sind (wie in Nr. 169); biometric nennt dazu die neue Adresse von C1. Eine
-    gemeinsame Prüfsitzung, danach Merge.
   - **Kern #846, Nr. 171 und 173: ruht wegen des Umzugs**, geschlossen, Stand `61340adc` (in der
     Geschichte des Zweigs). Geprüft (6487918733, Mergen: nein), alles behoben. Lokal auch, dass der
     Start an der Liste der unfertigen Blöcke scheitern konnte: Die aus dem Ladefenster kommen aus dem
@@ -179,7 +177,7 @@ Was daraus folgt:
   Umgezogen am 24.12., 02:48 UTC (Lauf 51490116048, alles grün, Kette stand rund zehn Minuten). Der
   alte Server ist seit 02:55 UTC aus (Lauf 51494929997). Die Rechenaufgabe hat der neue bestanden
   (4 Kerne, 91.590 Signaturen/s, 0,3 ms je Commit, `leiterfaehig: true`; Lauf 51495333539). Der Reihe
-  nach offen: Deploy freigeben (E29, bringt #845 mit); `sicherung-einrichten.yml` (im Log auf
+  nach offen: Deploy freigeben (E29, Lauf 51499699371, bringt #845 mit; #851 löst keinen weiteren aus); `sicherung-einrichten.yml` (im Log auf
   `bio_empfaenger=gesetzt` achten),
   `wachhund-telegram-installieren.yml`, `server-haerten.yml` (`anwenden`: Anmeldung nur mit Schlüssel);
   **`backup-ledger.yml` und `backup-biometrie-verschluesselt.yml` wieder einschalten** (seit 24.12.,

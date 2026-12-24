@@ -11,8 +11,8 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 alt() { GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z" "$@"; }
 fehl() { echo "FEHLER: $*" >&2; exit 1; }
 # Steht der Zweig auf dem Server? Laesst sich die Liste nicht lesen oder fehlt
-# darin der Hauptzweig (leere oder abgeschnittene Antwort), bricht der Test ab;
-# "ist weg" darf nie aus einem Lesefehler folgen.
+# darin der Hauptzweig (leere Antwort), bricht der Test ab; "ist weg" darf nie
+# aus einem Lesefehler folgen.
 hat() {
   local z
   z="$(git ls-remote --heads origin)" && grep -q "refs/heads/main$" <<<"$z" || fehl "Zweige nicht lesbar"

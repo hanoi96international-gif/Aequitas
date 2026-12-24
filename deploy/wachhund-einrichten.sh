@@ -5,28 +5,33 @@
 # NTFY_KANAL, PARTNER, BOXNAME und TESTEN kommen als export-Zeilen vor dem
 # Skript ueber stdin (nie auf der Befehlszeile, die ps zeigt).
 #
-# Kommt kein Kanal mit, gilt der schon hinterlegte (/root/wachhund/env, zieht
-# beim Umzug von C1 mit). Fehlt auch der oder passt seine Form nicht: Abbruch,
-# nichts geaendert. Kommt nur Telegram mit, bleibt ein hinterlegter ntfy-Kanal
-# daneben bestehen. Der Name steht nie im Log.
+# Kommt ein Kanal nicht mit, gilt der schon hinterlegte (/root/wachhund/env,
+# zieht beim Umzug von C1 mit): ntfy und Telegram (Token und Chat-ID zusammen)
+# je fuer sich, ein neuer Kanal loescht den anderen also nicht. Ist danach
+# keiner da oder passt eine Form nicht: Abbruch, nichts geaendert. Namen und
+# Token stehen nie im Log.
 set -euo pipefail
 NTFY_KANAL="${NTFY_KANAL:-}"; TOKEN="${TOKEN:-}"; CHAT="${CHAT:-}"
+alt() { sed -n "s/^$1=//p" /root/wachhund/env 2>/dev/null | sed -n 1p; }
+N_WOHER=angegebene; T_WOHER=angegebene
 if [ -z "$NTFY_KANAL" ]; then
-  alt() { sed -n "s/^$1=//p" /root/wachhund/env 2>/dev/null | sed -n 1p; }
-  NTFY_KANAL="$(alt NTFY_KANAL || true)"
-  if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
-    TOKEN="$(alt TELEGRAM_BOT_TOKEN || true)"
-    CHAT="$(alt TELEGRAM_CHAT_ID || true)"
-  fi
-  # wachhund.sh liest die Datei als Shell: nur Zeichen, die dort nichts ausloesen.
-  if ! [[ "$NTFY_KANAL" =~ ^([A-Za-z0-9_-]{16,64})?$ && "$TOKEN" =~ ^([0-9]{1,20}:[A-Za-z0-9_-]{1,100})?$ && "$CHAT" =~ ^(-?[0-9]{1,20})?$ ]]; then
-    echo "FEHLER: Der hinterlegte Kanal hat nicht die erwartete Form -- nichts geaendert"; exit 1
-  fi
-  if [ -z "$NTFY_KANAL" ] && { [ -z "$TOKEN" ] || [ -z "$CHAT" ]; }; then
-    echo "FEHLER: kein Kanal angegeben und keiner hinterlegt -- nichts geaendert"; exit 1
-  fi
-  [ -z "$NTFY_KANAL" ] || echo "ntfy: der schon hinterlegte Kanal bleibt (Name wird nicht gezeigt)"
+  N_WOHER=hinterlegte; NTFY_KANAL="$(alt NTFY_KANAL || true)"
 fi
+if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
+  T_WOHER=hinterlegte
+  TOKEN="$(alt TELEGRAM_BOT_TOKEN || true)"
+  CHAT="$(alt TELEGRAM_CHAT_ID || true)"
+fi
+# wachhund.sh liest die Datei als Shell: nur Zeichen, die dort nichts ausloesen.
+[[ "$NTFY_KANAL" =~ ^([A-Za-z0-9_-]{16,64})?$ ]] || {
+  echo "FEHLER: Der $N_WOHER ntfy-Kanal hat nicht die erwartete Form -- nichts geaendert"; exit 1; }
+[[ "$TOKEN" =~ ^([0-9]{1,20}:[A-Za-z0-9_-]{1,100})?$ && "$CHAT" =~ ^(-?[0-9]{1,20}|@[A-Za-z0-9_]{1,64})?$ ]] || {
+  echo "FEHLER: Der $T_WOHER Telegram-Kanal (Token, Chat-ID) hat nicht die erwartete Form -- nichts geaendert"; exit 1; }
+if [ -z "$NTFY_KANAL" ] && { [ -z "$TOKEN" ] || [ -z "$CHAT" ]; }; then
+  echo "FEHLER: kein Kanal angegeben und keiner hinterlegt -- nichts geaendert"; exit 1
+fi
+[ -z "$NTFY_KANAL" ] || echo "ntfy: der $N_WOHER Kanal gilt (Name wird nicht gezeigt)"
+[ -z "$TOKEN" ] || [ -z "$CHAT" ] || echo "Telegram: der $T_WOHER Kanal gilt"
 mkdir -p /root/wachhund
 umask 077
 printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nNTFY_KANAL=%s\nPARTNER=%s\nBOXNAME=%s\n' "$TOKEN" "$CHAT" "$NTFY_KANAL" "$PARTNER" "$BOXNAME" > /root/wachhund/env

@@ -46,6 +46,7 @@ NIE = [
     "scripts/test_caddy_coordinator.sh",
     "scripts/lint_deploy_pfade.py",
     "deploy/caddy-neuer-server.sh",
+    "deploy/validator/.env.example",
     "docs/BETA_BEREITSCHAFT.md",
     "README.md",
     ".github/workflows/ci.yml",
@@ -144,7 +145,7 @@ def pruefe(muster, embeds, kopien):
 
 def selbsttest():
     gut = ["**.go", "!**_test.go", "x/a/assets/**", "genesis.json", "downloads/**",
-           "go.mod", "go.sum", "Dockerfile", ".dockerignore", "deploy/validator/**",
+           "go.mod", "go.sum", "Dockerfile", ".dockerignore", "deploy/validator/**", "!deploy/validator/.env.example",
            "deploy/deploy-c1.sh", "deploy/pruefe-knoten.sh", "deploy/rueckrollen-c1.sh",
            "deploy/proxy-aufloesbar.sh"]
     embeds = [("x/a/b.go", "assets/s.md", "x/a/assets/s.md")]
@@ -154,6 +155,7 @@ def selbsttest():
         ("ohne Liste", None, 1),
         ("Ausschlussliste wie bis 25.10.", ["**", "!.github/**", "!**.md", "!tools/**"], 1),
         ("Tests loesen aus", [m for m in gut if m != "!**_test.go"], 1),
+        ("Vorlage loest aus", [m for m in gut if not m.endswith(".env.example")], 1),
         ("Asset fehlt", [m for m in gut if m != "x/a/assets/**"], 1),
         ("Kopie fehlt", [m for m in gut if m != "downloads/**"], 1),
         ("Skript fehlt", [m for m in gut if m != "deploy/rueckrollen-c1.sh"], 1),

@@ -22,9 +22,11 @@ found"). Solche Namen vergibt Railway an jeden neuen Dienst, der sie
 beansprucht -- eine Abfrage dorthin bekaeme die Antwort eines Fremden.
 
 Geprueft wird jede versionierte Textdatei: Workflows, Skripte, Knoten,
-Explorer, Vorlagen. Kommentare duerfen eine Adresse nennen (Geschichte),
-ausfuehrbare Zeilen nicht. Ausgenommen sind Dokumente (docs/, forschung/,
-*.md), Go-Tests und die Werkzeuge, die mit den alten Adressen arbeiten.
+Explorer, Vorlagen, jede README. Kommentare duerfen eine Adresse nennen
+(Geschichte), ausfuehrbare Zeilen nicht. Ausgenommen sind Dokumente (docs/,
+forschung/, andere *.md), Go-Tests und die Werkzeuge, die mit den alten
+Adressen arbeiten. Eine IP zaehlt auch mit Strichen (188-172-229-121), wie im
+Explorer und in Namen von sslip.io.
 --selbsttest prueft den Waechter an einem erfundenen Repo.
 """
 import argparse
@@ -53,8 +55,21 @@ MAX_DATEI = 8 << 20  # groessere Dateien sind keine Quelltexte
 
 
 def kommentar(pfad, zeile):
-    z = zeile.lstrip()
-    return z.startswith(("//", "/*", "* ", "*\t", "<!--") if pfad.endswith(SCHRAEG) else "#")
+    z = zeile.strip()
+    if pfad.endswith(".md"):
+        return False  # dort ist # eine Ueberschrift
+    if not pfad.endswith(SCHRAEG):
+        return z.startswith("#")
+    if z.startswith("//"):
+        return True
+    for auf, zu in (("/*", "*/"), ("* ", "*/"), ("*\t", "*/"), ("<!--", "-->")):
+        if z.startswith(auf):  # Code hinter dem Ende des Kommentars zaehlt
+            return not z.partition(zu)[2].strip()
+    return False
+
+
+def formen(adresse):
+    return (adresse, adresse.replace(".", "-")) if adresse[0].isdigit() else (adresse,)
 
 
 def pruefen(wurzel):
@@ -64,7 +79,9 @@ def pruefen(wurzel):
     if not dateien:
         return ["git ls-files nennt keine Datei -- nichts geprueft"]
     for rel in dateien:
-        if rel.startswith(AUSGENOMMEN_PRAEFIX) or rel.endswith(AUSGENOMMEN_ENDUNG) or rel in AUSGENOMMEN_DATEI:
+        if rel.startswith(AUSGENOMMEN_PRAEFIX) or rel in AUSGENOMMEN_DATEI:
+            continue
+        if rel.endswith(AUSGENOMMEN_ENDUNG) and os.path.basename(rel) != "README.md":
             continue
         pfad = os.path.join(wurzel, rel)
         if os.path.islink(pfad) or not os.path.isfile(pfad) or os.path.getsize(pfad) > MAX_DATEI:
@@ -75,7 +92,7 @@ def pruefen(wurzel):
             continue
         for nr, zeile in enumerate(roh.decode("utf-8", "replace").splitlines(), 1):
             for adresse, grund in ABGESCHALTET.items():
-                if adresse in zeile and not kommentar(rel, zeile):
+                if any(f in zeile for f in formen(adresse)) and not kommentar(rel, zeile):
                     fehler.append(f"{rel}:{nr}: {adresse} -- {grund}")
     return fehler
 
@@ -91,6 +108,14 @@ def selbsttest():
         ("x/humanity/keeper/assets/explorer.js", f"  // frueher {alt}", 0),
         # In JavaScript ist # kein Kommentar.
         ("x/humanity/keeper/assets/explorer.js", f"#x = '{alt}'", 1),
+        ("x/humanity/keeper/assets/explorer.js", f"/* x */ k = '{alt}'", 1),
+        ("x/humanity/keeper/assets/explorer.js", f"/* {alt} */", 0),
+        ("x/humanity/keeper/assets/explorer.js", " 'x-ip4-188-172-229-121':'C1',", 1),
+        ("aequitas-dapp.html", f"<!-- x --><a href='http://{alt}'>", 1),
+        ("aequitas-dapp.html", f"<!-- frueher {alt} -->", 0),
+        ("README.md", f"| Bootstrap | `/ip4/{alt}/tcp/4001` |", 1),
+        ("README.md", f"# {alt}", 1),
+        ("AUDIT.md", f"C1 war {alt}", 0),
         ("x/humanity/keeper/seeds.go", f'\t"http://{alt}:8080",', 1),
         ("x/humanity/keeper/seeds_test.go", f'\t"http://{alt}:8080",', 0),
         ("docs/ALT.md", f"curl http://{alt}:8080", 0),
@@ -100,7 +125,7 @@ def selbsttest():
     ok = True
     for rel, zeile, soll in faelle:
         with tempfile.TemporaryDirectory() as d:
-            os.makedirs(os.path.dirname(os.path.join(d, rel)))
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
             with open(os.path.join(d, rel), "w", encoding="utf-8") as f:
                 f.write(zeile + "\n")
             for b in (["init", "-q"], ["add", "-A"]):
