@@ -584,6 +584,36 @@ func TestLangeAbfrage_RealDB(t *testing.T) {
 	if err := db.QueryRow(`SHOW statement_timeout`).Scan(&grenze); err != nil || grenze != "200ms" {
 		t.Errorf("nach der Frist gilt %q, %v", grenze, err)
 	}
+
+	// Die Frist gilt fuer alles zusammen, auch wenn jede Abfrage kurz ist, und
+	// fuer das Warten auf eine freie Verbindung.
+	if err := cs.langeAbfrage(200*time.Millisecond, func(ctx context.Context, conn *sql.Conn) error {
+		for i := 0; i < 20; i++ {
+			if _, err := conn.ExecContext(ctx, `SELECT pg_sleep(0.05)`); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err == nil {
+		t.Error("viele kurze Abfragen dauern laenger als die Frist: kein Fehler")
+	}
+	besetzt, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ende := make(chan error, 1)
+	go func() {
+		ende <- cs.langeAbfrage(100*time.Millisecond, func(context.Context, *sql.Conn) error { return nil })
+	}()
+	select {
+	case err := <-ende:
+		if err == nil {
+			t.Error("keine Verbindung frei: kein Fehler")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("wartet laenger als die Frist auf eine Verbindung")
+	}
+	besetzt.Close()
 }
 
 // Ist nicht zu lesen, ob ein Block schon nachgespielt ist, wird er nicht
