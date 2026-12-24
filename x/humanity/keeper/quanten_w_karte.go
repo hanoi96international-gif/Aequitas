@@ -20,6 +20,17 @@ type quantenWKarteFach[V any] struct {
 	m map[string]V
 	// eigner: nur die Karte mit demselben Zeichen darf dieses Fach aendern.
 	eigner *quantenWKarteEigner
+	// auszug: was auszuege ueber m gerechnet hat; nil = noch nicht.
+	auszug atomic.Pointer[quantenWFachAuszug]
+}
+
+// quantenWFachAuszug: was eine Transaktion ueber alle Eintraege wissen muss,
+// je Fach gemerkt. So rechnet sie nur die Faecher neu, die sich seit der
+// letzten geaendert haben.
+type quantenWFachAuszug struct {
+	anteile   int64          // Summe
+	namen     map[string]int // Name -> Zahl der Eintraege (Noten, Token: Mensch; Lose: Konto)
+	aeltestes int64          // Tote: das frueheste max(Zeit, Ende)
 }
 
 // quantenWKarteEigner ist nicht leer: Zeiger auf leere Werte koennen gleich sein.
@@ -81,6 +92,27 @@ func (c *quantenWKarte[V]) alle() iter.Seq2[string, V] {
 	}
 }
 
+// auszuege: jedes Fach mit Eintraegen und sein Auszug. rechne muss fuer eine
+// Karte und ihre Kopien immer dieselbe Funktion sein und haengt nur von m ab.
+// Eintraege des Fachs darf der Aufrufer dabei loeschen.
+func (c *quantenWKarte[V]) auszuege(rechne func(m map[string]V) *quantenWFachAuszug) iter.Seq2[map[string]V, *quantenWFachAuszug] {
+	return func(weiter func(map[string]V, *quantenWFachAuszug) bool) {
+		for _, f := range c.faecher {
+			if f == nil {
+				continue
+			}
+			a := f.auszug.Load()
+			if a == nil {
+				a = rechne(f.m)
+				f.auszug.Store(a)
+			}
+			if !weiter(f.m, a) {
+				return
+			}
+		}
+	}
+}
+
 // eigenesFach: das Fach nr zum Schreiben, wenn noetig eine Kopie davon.
 func (c *quantenWKarte[V]) eigenesFach(nr int) *quantenWKarteFach[V] {
 	if c.eigner == nil || c.geteilt.Load() {
@@ -96,6 +128,8 @@ func (c *quantenWKarte[V]) eigenesFach(nr int) *quantenWKarteFach[V] {
 		f = &quantenWKarteFach[V]{m: map[string]V{}, eigner: c.eigner}
 	case f.eigner != c.eigner:
 		f = &quantenWKarteFach[V]{m: maps.Clone(f.m), eigner: c.eigner}
+	default:
+		f.auszug.Store(nil)
 	}
 	c.faecher[nr] = f
 	return f
