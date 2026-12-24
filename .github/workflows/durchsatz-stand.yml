@@ -50,6 +50,8 @@ jobs:
               replay_phasen: (.replay_phasen | if type=="object" then del(.bedeutung) else . end),
               replay_pfad: (.replay_pfad | if type=="object" then del(.bedeutung) else . end),
               divergenz: {abweichend: .divergenz.abweichend},
+              leistungsnachweis: .leistungsnachweis,
+              leistungsproben: .leistungsproben,
               zustands_ablehnung: .zustands_ablehnung
             }' h.json 2>/dev/null || head -c 400 h.json
           done
