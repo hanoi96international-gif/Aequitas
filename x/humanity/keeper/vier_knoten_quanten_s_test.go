@@ -585,7 +585,7 @@ func qsVierKnotenModusPfand(t *testing.T, ausfall, abschnitte, rollen, pfand boo
 			}
 			cs, _, _ := k.teile()
 			cs.mu.RLock()
-			p, da := cs.quantenWJetzt().IPfand[erg.K]
+			p, da := cs.quantenWJetzt().IPfand.lies(erg.K)
 			cs.mu.RUnlock()
 			if !da || p.Konto != ausgeber.addr || p.Betrag != quantenSIPfandFuer(2_000_000) || p.Ende == 0 {
 				t.Fatalf("Knoten %d: Pfand der Inhaberin %+v (da=%v), erwartet vom Ausgeber %s, %d Mikro-AEQ, Token beendet", k.i, p, da, ausgeber.addr, quantenSIPfandFuer(2_000_000))

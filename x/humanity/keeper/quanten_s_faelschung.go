@@ -121,62 +121,61 @@ func quantenSNachweisOffen(n *quantenSNachweis, zeit int64) bool {
 // quantenSNachweisAnlegen: beim Einloesen an Stelle an (ab dem Stichtag,
 // nur mit Pfand der Inhaberin). e: der Token beim Ende.
 func quantenSNachweisAnlegen(r *quantenWRegister, K string, e *quantenWSEintrag, an int, ende int64) {
-	if _, ok := r.IPfand[K]; !ok {
+	if _, ok := r.IPfand.lies(K); !ok {
 		return
 	}
 	f := e.form(K)
 	f.Fehl, f.Anmeldung = 0, nil
-	r.Nachweis[K] = &quantenSNachweis{Token: f, An: an, Ende: ende}
+	r.Nachweis.setze(K, &quantenSNachweis{Token: f, An: an, Ende: ende})
 }
 
 // quantenSNachweisWeg: der Nachweis zu K ist erledigt; ein Los, das nur noch
 // fuer ihn stand, geht mit.
 func quantenSNachweisWeg(r *quantenWRegister, K string) {
-	delete(r.Nachweis, K)
+	r.Nachweis.loesche(K)
 	if _, tot := r.Tote.lies(K); !tot && r.Token.hole(K) == nil {
 		r.Lose.loesche(K)
 	}
 }
 
-func quantenSNachweiseFormen(m map[string]*quantenSNachweis) []quantenSNachweisForm {
-	if len(m) == 0 {
+func quantenSNachweiseFormen(m *quantenWKarte[*quantenSNachweis]) []quantenSNachweisForm {
+	if m.zahl() == 0 {
 		return nil
 	}
-	out := make([]quantenSNachweisForm, 0, len(m))
-	for k, n := range m {
+	out := make([]quantenSNachweisForm, 0, m.zahl())
+	for k, n := range m.alle() {
 		out = append(out, quantenSNachweisForm{K: k, An: n.An, Ende: n.Ende, Token: n.Token})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].K < out[j].K })
 	return out
 }
 
-// quantenSNachweiseLesen: fail-closed. r traegt schon Token, Tote und IPfand.
-func quantenSNachweiseLesen(fs []quantenSNachweisForm, r *quantenWRegister) (map[string]*quantenSNachweis, error) {
+// quantenSNachweiseLesen fuellt r.Nachweis, fail-closed. r traegt schon Token, Tote und IPfand.
+func quantenSNachweiseLesen(fs []quantenSNachweisForm, r *quantenWRegister) error {
 	if len(fs) > quantenSIPfandHoechstens {
-		return nil, fmt.Errorf("quanten_w: %d Nachweise, hoechstens %d", len(fs), quantenSIPfandHoechstens)
+		return fmt.Errorf("quanten_w: %d Nachweise, hoechstens %d", len(fs), quantenSIPfandHoechstens)
 	}
-	out := make(map[string]*quantenSNachweis, len(fs))
 	for i, f := range fs {
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) || f.Token.K != f.K || (f.An != 0 && f.An != 1) || f.Ende <= 0 {
-			return nil, fmt.Errorf("quanten_w: Nachweis %d: Form", i)
+			return fmt.Errorf("quanten_w: Nachweis %d: Form", i)
 		}
-		if p, ok := r.IPfand[f.K]; !ok || p.Ende != f.Ende || r.Token.hole(f.K) != nil {
-			return nil, fmt.Errorf("quanten_w: Nachweis %s: kein beendetes Pfand der Inhaberin dazu", f.K[:12])
+		if p, ok := r.IPfand.lies(f.K); !ok || p.Ende != f.Ende || r.Token.hole(f.K) != nil {
+			return fmt.Errorf("quanten_w: Nachweis %s: kein beendetes Pfand der Inhaberin dazu", f.K[:12])
 		}
 		e, err := quantenWSTokenLesen(f.Token)
 		if err != nil {
-			return nil, fmt.Errorf("quanten_w: Nachweis %s: %w", f.K[:12], err)
+			return fmt.Errorf("quanten_w: Nachweis %s: %w", f.K[:12], err)
 		}
 		t := e.token
 		if t.D == "" || t.C == -1 || t.Fehl >= quantenWFehlMax {
-			return nil, fmt.Errorf("quanten_w: Nachweis %s: Token", f.K[:12])
+			return fmt.Errorf("quanten_w: Nachweis %s: Token", f.K[:12])
 		}
 		if a := t.Anmeldung; a != nil && (a.B != 1-f.An || a.Stelle != e.Stellen[1-f.An]) {
-			return nil, fmt.Errorf("quanten_w: Nachweis %s: Anmeldung nicht von der anderen Stelle", f.K[:12])
+			return fmt.Errorf("quanten_w: Nachweis %s: Anmeldung nicht von der anderen Stelle", f.K[:12])
 		}
-		out[f.K] = &quantenSNachweis{Token: f.Token, An: f.An, Ende: f.Ende}
+		r.Nachweis.setze(f.K, &quantenSNachweis{Token: f.Token, An: f.An, Ende: f.Ende})
 	}
-	return out, nil
+	return nil
 }
 
 // quantenSFaelschungBescheidLocked: Anmelden und Offenlegen eines Nachweises.
@@ -190,7 +189,7 @@ func (cs *ChainState) quantenSFaelschungBescheidLocked(ctx context.Context, tx *
 		return quantenWBefund("quanten_w_form", "Wallet nicht kanonisch"), nil
 	}
 	q := tx.QuantenW
-	n := reg.Nachweis[q.K]
+	n := reg.Nachweis.hole(q.K)
 	if n == nil {
 		return quantenWBefund("quanten_s_faelschung_unbekannt", "kein Nachweis zu %s moeglich", q.K[:12]), nil
 	}
@@ -234,7 +233,7 @@ func (cs *ChainState) quantenSFaelschungBescheidLocked(ctx context.Context, tx *
 		if err := t.anmelden(q.K, b, wallet, x, q.Probe, salze, zeit); err != nil {
 			return quantenWBefund("quanten_w_regel", "%v", err), nil
 		}
-		neu.Nachweis[q.K] = &quantenSNachweis{Token: e.form(q.K), An: n.An, Ende: n.Ende}
+		neu.Nachweis.setze(q.K, &quantenSNachweis{Token: e.form(q.K), An: n.An, Ende: n.Ende})
 		return quantenWBescheid{reg: neu}, nil
 
 	case quantenSFaelschungOffenlegenTxArt:
@@ -252,7 +251,7 @@ func (cs *ChainState) quantenSFaelschungBescheidLocked(ctx context.Context, tx *
 		u := quantenWBescheid{reg: neu}
 		switch {
 		case !fertig:
-			neu.Nachweis[q.K] = &quantenSNachweis{Token: e.form(q.K), An: n.An, Ende: n.Ende}
+			neu.Nachweis.setze(q.K, &quantenSNachweis{Token: e.form(q.K), An: n.An, Ende: n.Ende})
 			u.felder.Urteil = "teil"
 		case bestanden:
 			quantenSFaelschungStrafe(&u, q.K, e.Stellen[B])
@@ -260,7 +259,7 @@ func (cs *ChainState) quantenSFaelschungBescheidLocked(ctx context.Context, tx *
 			if t.Tot {
 				quantenSNachweisWeg(neu, q.K)
 			} else {
-				neu.Nachweis[q.K] = &quantenSNachweis{Token: e.form(q.K), An: n.An, Ende: n.Ende}
+				neu.Nachweis.setze(q.K, &quantenSNachweis{Token: e.form(q.K), An: n.An, Ende: n.Ende})
 			}
 			u.felder.Urteil = "abgewiesen"
 		}
@@ -395,16 +394,16 @@ func (e *quantenSToken) nachweisOffenlegenTeil(K string, ab int, werte []quanten
 // ersetzt bei echtem Betrug den Schaden D (mit Aufschlag).
 func quantenSFaelschungStrafe(u *quantenWBescheid, K, an string) {
 	r := u.reg
-	summe := r.IPfand[K].Betrag
+	summe := r.IPfand.hole(K).Betrag
 	u.wege = append(u.wege, quantenWWeg{quantenWPfandAddr, an, summe})
-	delete(r.IPfand, K)
+	r.IPfand.loesche(K)
 	quantenSNachweisWeg(r, K)
 	u.felder.Pfand, u.felder.PfandAn, u.felder.Urteil = summe, an, quantenSUrteilFaelschung
 }
 
 // quantenSNachweisAnsicht: in der Ansicht des beendeten Tokens.
 func quantenSNachweisAnsicht(reg *quantenWRegister, k string, v map[string]interface{}) {
-	if n, ok := reg.Nachweis[k]; ok {
+	if n, ok := reg.Nachweis.lies(k); ok {
 		v["nachweis_bis"] = sattAdd(n.Ende, quantenSNachweisFrist)
 		v["nachweis_stelle"] = 1 - n.An
 		// Fehlversuche: die Stelle unterschreibt sie beim Anmelden mit

@@ -237,7 +237,7 @@ func quantenSPraepGebunden(reg *quantenWRegister, konto string, zeit int64) bool
 		}
 		// P4: ein Nachweis bindet bis zum Ende seiner Frist und, ist er
 		// angemeldet, bis die Anmeldung verfaellt.
-		if n := reg.Nachweis[k]; n != nil {
+		if n := reg.Nachweis.hole(k); n != nil {
 			if quantenSNachweisOffen(n, zeit) || zeit <= sattAdd(n.Ende, quantenSNachweisFrist) {
 				return true
 			}

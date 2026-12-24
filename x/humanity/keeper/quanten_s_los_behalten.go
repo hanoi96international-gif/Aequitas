@@ -133,7 +133,7 @@ func quantenSLoseLesen(fs []quantenSLosForm, r *quantenWRegister) error {
 			if e.token.NVal != len(f.Los) {
 				return fmt.Errorf("quanten_w: Los %s: v passt nicht zum Token", f.K[:12])
 			}
-		} else if _, tot := r.Tote.lies(f.K); !tot && r.Nachweis[f.K] == nil {
+		} else if _, tot := r.Tote.lies(f.K); !tot && r.Nachweis.hole(f.K) == nil {
 			return fmt.Errorf("quanten_w: Los %s ohne Token", f.K[:12])
 		}
 		r.Lose.setze(f.K, slices.Clone(f.Los))

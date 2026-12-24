@@ -11,7 +11,7 @@ import "testing"
 // Pfand der Inhaberin, also Geld zwischen den Beteiligten.
 func TestQuantenSFaelschung_EigeneStelleB(t *testing.T) {
 	w, _ := neueFwWelt(t, true)
-	n := w.cs.quantenWJetzt().Nachweis[w.p.K]
+	n := w.cs.quantenWJetzt().Nachweis.hole(w.p.K)
 	if n == nil {
 		t.Fatal("kein Nachweis-Eintrag")
 	}

@@ -44,7 +44,7 @@ func vorabRegister(cs *ChainState, konto, n string) []Transaction {
 	reg := neuesQuantenWRegister()
 	kP3, kS3 := fmt.Sprintf("%064x", 0x5301), fmt.Sprintf("%064x", 0x5302)
 	reg.Praep[quantenSPraepK(konto)] = quantenSPraep{Konto: konto, N: n}
-	reg.IPfand[kP3] = quantenSIPfand{Betrag: 1, Konto: konto, N: n}
+	reg.IPfand.setze(kP3, quantenSIPfand{Betrag: 1, Konto: konto, N: n})
 	reg.S3[kS3] = &quantenS3Vormerkung{Von: konto, N: n}
 	cs.quantenWReg.Store(&quantenWStand{reg: reg})
 	return []Transaction{
