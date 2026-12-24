@@ -28,6 +28,7 @@ lauf 1 "ein Fehler mitten im Befehl" "rot (1)" 'false; echo weiter'
 lauf 1 "eine Variable, die es nicht gibt" "rot (" 'echo "$gibt_es_nicht"; true'
 lauf 1 "timeout selbst wird beendet" "rot (137)" 'kill -9 $PPID; sleep 1' 'true'
 lauf 2 "ohne Befehl" "Aufruf"
+for f in 0 00 -1 1.5 1h 10000 "1 2" x; do GLEICHZEITIG_FRIST=$f lauf 2 "die Frist $f" "1 bis 9999" 'echo ja'; done
 # Ohne GLEICHZEITIG_FRIST sind es 10 Minuten, dann noch 10 s bis zum Kill.
 mkdir "$D/bin"
 printf '#!/bin/sh\necho "$1 $2 $3" >> "%s"\nshift 3; exec "$@"\n' "$D/fristen" > "$D/bin/timeout"
@@ -57,6 +58,15 @@ for signal in TERM INT; do
   kill -"$signal" "$p"; e=0; wait "$p" || e=$?
   [ "$e" -gt 128 ] || { echo "FEHLER: von aussen beendet ($signal): Ausgang $e"; fehler=1; }
   weg "das Skript wird mit $signal beendet" "sleep ${K}.3"
+done
+# Das Signal kommt, waehrend das Skript noch startet: der erste Befehl laeuft
+# schon und steht noch nicht in der Liste.
+sed 's/^  nummer\[\$!\]=\$i$/  [ $i = 2 ] || { sleep 0.3; kill -"$SIGNAL" $$; }\n&/' scripts/gleichzeitig.sh > "$D/frueh.sh"
+[ "$(diff scripts/gleichzeitig.sh "$D/frueh.sh" | grep -c '^>')" = 1 ] || { echo "FEHLER: die Stelle fuer das fruehe Signal fehlt"; fehler=1; }
+for signal in TERM:143 INT:130; do
+  e=0; SIGNAL=${signal%:*} timeout 20 bash "$D/frueh.sh" "sleep ${K}.4" "sleep ${K}.4" > "$D/aus" 2>&1 || e=$?
+  [ "$e" = "${signal#*:}" ] || { echo "FEHLER: ${signal%:*} beim Starten: Ausgang $e"; cat "$D/aus"; fehler=1; }
+  weg "das Skript wird beim Starten mit ${signal%:*} beendet" "sleep ${K}.4"
 done
 # Die anderen laufen zu Ende, und die Ausgabe des roten steht im Log.
 lauf 1 "der Rest laeuft zu Ende" "der Grund" 'echo der Grund; exit 1' "sleep 1; touch '$D/fertig'"

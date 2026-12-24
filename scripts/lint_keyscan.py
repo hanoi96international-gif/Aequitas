@@ -28,66 +28,63 @@ accept-new, ask und Variablen sind Verstoesse), known_hosts nie nach
 dort: immer. Gefunden in bio-vergleichsdienst-neuer-c1.yml, der danach
 Zugangsdaten auf den Server schreibt.
 
-Vierte Regel (24.12.2026): Jede Datei, in die ssh-keyscan schreibt, wird danach
-mit dem erwarteten Fingerabdruck verglichen, in genau einer dieser Formen
-(WERT = "SHA256:..." oder eine Variable; hinter dem Befehl darf
-`| awk '{print $2}'` stehen):
+Vierte Regel (24.12.2026): Ein Schritt mit einem Scan legt den Schluessel ab,
+scannt, vergleicht und tut bis dahin nichts anderes. Vor dem Scan stehen nur
+Zeilen aus VORSPANN, danach hoechstens die Zaehlung und dann sofort der
+Vergleich mit dem erwarteten Fingerabdruck, in einer dieser Formen (WERT =
+"SHA256:..." oder eine Variable; hinter dem Befehl darf `| awk '{print $2}'`
+stehen):
   [ "$(ssh-keygen -lf DATEI)" = WERT ] || { echo "..."; exit 1; }
   V="$(ssh-keygen -lf DATEI)", in der naechsten Zeile
      [ "$V" = WERT ] || { echo "..."; exit 1; }   oder
      if [ "$V" != WERT ]; then / echo "..." / exit 1 / fi
-Statt der Klammer geht auch nur `exit 1`. WERT ist nicht V selbst. Zwischen
-Scan und Vergleich stehen nur weitere Scans, Vergleiche, Zaehlungen und das
-Ende einer Schleife, die es noch einmal versucht. Sonst waere die Datei schon
-benutzt, bevor sie geprueft ist. Nach `[ ! -s DATEI ] || break` steht der
-Vergleich erst hinter `done`; davor spraenge break an ihm vorbei. DATEI ist
-nie known_hosts selbst: Dorthin kommt der Schluessel nach dem Vergleich, sonst
-faende ihn dort ein spaeterer Schritt mit `if: always()`.
+Statt der Klammer geht auch nur `exit 1`. WERT ist nicht V selbst. Nach dem
+Vergleich darf alles kommen. So steht der Vergleich nie in einer Klammer,
+Schleife, Funktion, Leitung oder zweiten Shell, in der `exit 1` nur diese
+beendet, und kein trap und kein set +e steht davor. Wer vorher mehr tun will
+(zweimal scannen, etwas pruefen), macht daraus einen eigenen Schritt.
+DATEI ist nie known_hosts selbst: Dorthin kommt der Schluessel nach dem
+Vergleich, sonst faende ihn dort ein spaeterer Schritt mit `if: always()`.
 
-Der Scan steht direkt im `run: |` oder im Skript, hoechstens in einer Schleife
-`for V in ...; do` oder einem `if [ ... ]; then`. In einer Klammer, einer Gruppe,
-einer Funktion oder einer Leitung bricht `exit 1` nur diese ab. Aus demselben
-Grund gibt es in einer Datei mit einem Scan kein `continue-on-error: true`, kein
-`run: >` (YAML macht daraus eine Zeile), keine Klammer, Schleife oder Gruppe,
-deren Ende mit `|`, `&` oder `;` weitergeht (ausser in ein ssh), und keine
-zweite Shell hier (`bash -c`, `bash <<`).
+In einem Workflow hat der Schritt nur name, id, if, env und run: Mit
+continue-on-error oder einer eigenen shell haette der Abbruch keine Folge.
+Dasselbe gilt fuer defaults und continue-on-error am Job und im Workflow. Ruft
+ein Schritt ein Skript mit einem Scan auf, ist das sein ganzer Befehl:
+`run: bash PFAD`.
 
 Fuenfte Regel (24.12.2026): Ein Scan steht nur in einer dieser Formen da:
-  ssh-keyscan ... [| grep -v '^#'] > DATEI [|| true]   am Anfang der Zeile
-     (|| true: antwortet niemand, ist DATEI leer, und der Vergleich nennt den Grund)
+  ssh-keyscan ... [| grep -v '^#'] > DATEI [|| true]   eine Zeile fuer sich
+     (|| true: antwortet niemand, ist DATEI leer, und der Vergleich nennt den
+     Grund; nach set -euo pipefail Pflicht, sonst endet der Schritt dort stumm)
   [ -n "$(ssh-keyscan ... [| grep -v '^#'])" ]  nur: antwortet jemand?
   { ssh-keyscan ...; echo "..."; } [| ...] > /tmp/DATEI
      Gegenprobe mit einem zweiten Schluessel; danach kommt /tmp nur noch in
      `grep -c . /tmp/DATEI` vor
-Jede andere Form ist ein Verstoss, auch wenn sie in Ordnung waere (tee,
-Variable, <<<, Schleife, Gruppe ueber mehrere Zeilen, Text in echo): Dort
-saehe der Waechter nicht, wohin der Schluessel geht. Er liest Zeilen und
-Einrueckungen, keine Shell, und faengt Versehen ab, keine Absicht; einen neuen
-Workflow muss trotzdem jemand lesen.
+Jede andere Form ist ein Verstoss, auch wenn sie in Ordnung waere: Dort saehe
+der Waechter nicht, wohin der Schluessel geht. Er liest Zeilen, keine Shell,
+und faengt Versehen ab, keine Absicht; einen neuen Workflow muss trotzdem
+jemand lesen.
 
 Geprueft werden die Workflows und alles unter .github/, deploy/ und scripts/,
 was eine Shell ausfuehrt.
 """
 import glob
+import hashlib
 import os
 import re
 import sys
 import tempfile
 
+import yaml
+
 FILTER = "grep -v '^#'"
 STRENG = re.compile(r"StrictHostKeyChecking[\s=]+[\"']?([^\s\"';,\\]*)", re.I)
 OHNE_LISTE = re.compile(r"UserKnownHostsFile[\s=]+[\"']?/dev/null|KnownHostsCommand", re.I)
-OHNE_FOLGE = re.compile(r"(?:- )?[\"']?continue-on-error[\"']? *: *(?!false\b)\S.*|(?:- )?[\"']?run[\"']? *: *>.*|"
-                        r"(?:(?:if|!|sudo|timeout \d+) )*(?:ba|da|)sh(?: -\w+)* (?:-\w*c\b|<<).*|.*\(\) *\(.*")
-# Das Ende eines Blocks, das weitergeht; Umlenkungen und Texte zaehlen nicht.
-BLOCKENDE = re.compile(r"(?:[)}]|(?:done|fi|esac)\b)(?!.*\| *(?:timeout \d+ )?(?:ssh |\$SSH )[^|]*$).*[|&;].*")
-UMLENKUNG = re.compile(r"\d?>&\d|&>+|\"[^\"]*\"|'[^']*'")
-HUELLE = re.compile(r"(?:- )?run: \|-?|for \w+ in [\w .]+; do|if \[ [^|&;()]+ \]; then")
 NUR_ANTWORT = re.compile(r"\[ -[nz] \"\$\(ssh-keyscan [^|;&<>()`{}]+(?:2>/dev/null)?(?: \| grep -v '\^#')?\)\" \]")
 BEFEHL = r"ssh-keyscan [^|;&<>()`{}]+(?:2>/dev/null)?"
 SIEB = r"(?: \| (?:grep -v '\^#'|\{ grep -v '\^#' \|\| true; \}))?"
 ZIEL = r"(?<!\d) ?(?<!\d)> ?[\"']?([^\s\"';)|&<>]+)[\"']?"
-SCAN = re.compile(r"((?:- )?run: )?" + BEFEHL + SIEB + ZIEL + r"(?: 2>&1)?(?: \|\| true)?")
+SCAN = re.compile(BEFEHL + SIEB + ZIEL + r"(?: 2>&1)?(?: \|\| true)?")
 GEGENPROBE = re.compile(r"\{ " + BEFEHL + r"; echo \"[^\"$`]*\"; \}" + SIEB + r" > (/tmp/[\w.-]+)")
 PFAD = r"[\"']?([^\s\"')|]+)[\"']?"
 WERT = r"[\"'](?:SHA256:[\w+/]+|\$(\w+)|\$\{(\w+)\})[\"']"
@@ -95,88 +92,133 @@ ENDE = r" \|\| (?:exit 1|\{ echo (?:\"[^\"`]*\"|'[^']*')(?: >&2)?; exit 1; \})"
 LISTE = r"ssh-keygen -lf " + PFAD + r"(?: \| awk '\{print \$2\}')?"
 ZAEHLUNG = re.compile(r"\[ \"\$\(grep -c \. " + PFAD + r"\)\" = 1 \]" + ENDE)
 GLEICH = re.compile(r"\[ \"\$\(" + LISTE + r"\)\" = " + WERT + r" \]" + ENDE)
-# c1-umzug.yml: Der alte Server durfte beim Starten schon weg sein. Dann bleibt
-# known_hosts leer; sonst folgt der Vergleich.
-UMZUG = ('if [ "$PHASE" = starten ] && [ "$ALT_DARF_FEHLEN" = ja ] && [ ! -s ~/.ssh/kh1 ]; then',
-         'echo "ALT_WEG=ja" >> "$GITHUB_ENV"; : > ~/.ssh/known_hosts', "else")
-NOCHMAL = re.compile(r"(\[ ! -s " + PFAD + r" \] \|\| break)|sleep \d+|done")
 GEMERKT = re.compile(r"(\w+)=\"\$\(" + LISTE + r"\)\"")
+VORSPANN = re.compile("|".join((
+    r"set -eu(?:o pipefail)?",
+    r"mkdir -p ~/\.ssh && chmod 700 ~/\.ssh",
+    r"ssh -V 2>&1",
+    # Den eigenen Schluessel ablegen (lint_ssh_schluessel.py prueft wie) und lesen.
+    r"printf '%s' \"\$\w+\" \| perl -0777 -pe '[^']*' > ~/\.ssh/(\w+) && chmod 600 ~/\.ssh/\1",
+    r"ssh-keygen -y -f ~/\.ssh/(\w+) >/dev/null 2>&1 \|\| \{ echo \"[^\"$`]*\"; rm -f ~/\.ssh/\2; exit 1; \}",
+    r"bash deploy/sicherung/schluessel-lesen\.sh ~/\.ssh/\w+ deploy/sicherung/\w+\.pub")))
+# Der Schritt in c1-umzug.yml scannt zwei Server, den alten bis zu dreimal, weil
+# er beim Starten schon weg sein durfte. Er ist gelesen; hier steht seine
+# Pruefsumme. Mit dem Workflow faellt auch diese Ausnahme weg.
+UMZUG = (".github/workflows/c1-umzug.yml", "319035700c903bf43aac8e876f29e212e8c72454843f0c3194903e422074f453")
 
 
-def befunde(name, text):
-    fehler = []
-    zeilen = ["" if z.lstrip().startswith("#") else z for z in text.splitlines()]
-    for nr, zeile in enumerate(zeilen, 1):
-        if OHNE_LISTE.search(zeile) or any(w.lower() != "yes" for w in STRENG.findall(zeile)):
-            fehler.append(f"{name}:{nr}: nimmt einen unbekannten Host-Schluessel an -- pinnen und StrictHostKeyChecking=yes")
-    # Fortgesetzte Zeilen zusammen; Kommentare sind schon weg, denn ein "\" an
-    # ihrem Ende setzt nichts fort.
-    roh = [z.rstrip() for z in re.sub(r"\\\n\s*", " ", "\n".join(zeilen)).split("\n") if z.strip()]
-    zeilen = [z.strip() for z in roh]
-    ziele = set()
-    if any(SCAN.fullmatch(z) for z in zeilen):
-        fehler += [f"{name}: ein Abbruch haette hier keine Folge: {z[:80]}" for z in zeilen if ohne_folge(z)]
-    for i, z in enumerate(zeilen):
+def befunde(name, text, skripte=frozenset()):
+    """Verstoesse in einer Datei; skripte sind die Pfade mit einem Scan, die ein Schritt aufrufen kann."""
+    fehler = [f"{name}:{nr}: nimmt einen unbekannten Host-Schluessel an -- pinnen und StrictHostKeyChecking=yes"
+              for nr, z in enumerate(text.splitlines(), 1) if not z.lstrip().startswith("#")
+              and (OHNE_LISTE.search(z) or any(w.lower() != "yes" for w in STRENG.findall(z)))]
+    if not name.endswith((".yml", ".yaml")):
+        fehler += [f"{name}: ruft {p} auf, darin steht ein Scan -- das tut nur ein Schritt mit run: bash PFAD"
+                   for p in aufrufe(text, skripte - {name})]
+        return fehler + scans(name, text)
+    try:
+        inhalt = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        return fehler + [f"{name}: kein YAML: {str(e)[:80]}"]
+    for wo, schritt, aussen in schritte(inhalt):
+        befehl = schritt.pop("run")
+        scannt = any(SCAN.fullmatch(z) for z in zeilen(befehl))
+        ruft = aufrufe(befehl, skripte)
+        if scannt and (name, hashlib.sha256(befehl.encode()).hexdigest()) == UMZUG:
+            continue
+        fehler += scans(f"{name}: {wo}", befehl)
+        if ruft and befehl.strip() != "bash " + ruft[0]:
+            fehler.append(f"{name}: {wo}: {ruft[0]} enthaelt einen Scan und steht nicht allein in run: bash PFAD")
+        if scannt or ruft:
+            fehler += [f"{name}: {wo}: mit {k} haette ein Abbruch womoeglich keine Folge"
+                       for k in sorted(map(str, set(schritt) - {"name", "id", "if", "env"} | aussen))]
+    # Was nicht in run: steht, liest scans() nicht.
+    for wert in texte(inhalt):
+        if re.search(r"ssh-keyscan(?![\w.-])", wert):
+            fehler.append(f"{name}: ssh-keyscan ausserhalb von run: {wert.strip()[:80]}")
+    return fehler
+
+
+def aufrufe(befehl, skripte):
+    return sorted(p for p in skripte if any(os.path.basename(p) in z for z in zeilen(befehl)))
+
+
+def schritte(inhalt):
+    """(Name, Schritt, was am Job und im Workflow einen Abbruch aufheben kann) fuer jeden Schritt mit run."""
+    if not isinstance(inhalt, dict):
+        return
+    jobs = dict(inhalt.get("jobs") or {}, **({"runs": inhalt["runs"]} if "runs" in inhalt else {}))
+    for job, j in jobs.items():
+        for nr, s in enumerate(j.get("steps") or [], 1):
+            if "run" in s:
+                yield f"{job}, {s.get('name') or f'Schritt {nr}'}", s, {"defaults"} & set(inhalt) | {"defaults", "continue-on-error"} & set(j)
+
+
+def texte(wert):
+    if isinstance(wert, dict):
+        for k, v in wert.items():
+            if k not in ("name", "description"):
+                yield from texte(v)
+    elif isinstance(wert, list):
+        for v in wert:
+            yield from texte(v)
+    elif isinstance(wert, str):
+        yield wert
+
+
+def zeilen(skript):
+    """Zeilen ohne Kommentare und Einrueckung, fortgesetzte zusammen. Kommentare
+    zuerst weg, denn ein "\\" an ihrem Ende setzt nichts fort."""
+    ohne = "\n".join("" if z.lstrip().startswith("#") else z for z in skript.splitlines())
+    return [z.strip() for z in re.sub(r"\\\n\s*", " ", ohne).split("\n") if z.strip()]
+
+
+def scans(name, skript):
+    fehler, ziele, alle = [], set(), zeilen(skript)
+    for i, z in enumerate(alle):
         if not re.search(r"ssh-keyscan(?![\w.-])", NUR_ANTWORT.sub("", z)):
             continue
-        probe = GEGENPROBE.fullmatch(z)
+        probe, scan = GEGENPROBE.fullmatch(z), SCAN.fullmatch(z)
         if probe:
-            rest = "\n".join(zeilen[i + 1:]).replace(f"grep -c . {probe.group(1)})", "")
-            if "/tmp" in rest:
+            if "/tmp" in "\n".join(alle[i + 1:]).replace(f"grep -c . {probe.group(1)})", ""):
                 fehler.append(f"{name}: die Gegenprobe {probe.group(1)} wird nicht nur gezaehlt")
-            continue
-        scan = SCAN.fullmatch(z)
-        if not scan:
+        elif not scan:
             fehler.append(f"{name}: ssh-keyscan in unbekannter Form -- in eine Datei schreiben und den Fingerabdruck vergleichen: {z[:80]}")
-        elif scan.group(2) != "/dev/null":
-            ziele.add(scan.group(2))
-            grund = huelle(roh, i) or ungeprueft(zeilen[i + 1:], scan.group(2), z, UMZUG if name.endswith("/c1-umzug.yml") else ())
-            if scan.group(1):
-                grund = "steht in der Zeile von run:, YAML haengt die naechste an"
-            elif os.path.basename(scan.group(2)).startswith("known_hosts"):
+        elif scan.group(1) != "/dev/null":
+            datei = scan.group(1)
+            ziele.add(datei)
+            fremd = [v for v in alle[:i] if not VORSPANN.fullmatch(v)]
+            if os.path.basename(datei).startswith("known_hosts"):
                 grund = "erst vergleichen, dann nach known_hosts"
+            elif fremd:
+                grund = f"davor steht: {fremd[0][:80]} -- in einen eigenen Schritt"
+            elif "set -euo pipefail" in alle[:i] and not z.endswith("|| true"):
+                grund = "ohne || true -- antwortet niemand, endet der Schritt ohne Meldung"
+            else:
+                grund = ungeprueft(alle[i + 1:], datei, z)
             if grund:
-                fehler.append(f"{name}: ssh-keyscan nach {scan.group(2)}: {grund}")
-    for z in zeilen:
+                fehler.append(f"{name}: ssh-keyscan nach {datei}: {grund}")
+    for z in alle:
         m = ZAEHLUNG.match(z)
         if m and m.group(1) not in ziele:
             fehler.append(f"{name}: {m.group(1)} wird gezaehlt, aber kein ssh-keyscan schreibt hinein")
     return fehler
 
 
-def ohne_folge(z):
-    return OHNE_FOLGE.fullmatch(z) or BLOCKENDE.fullmatch(z) and re.search(r"[|&;]", UMLENKUNG.sub("", z))
-
-
-def huelle(roh, i):
-    """Worin die Zeile steht, nach der Einrueckung; leer, wenn ein Abbruch dort den ganzen Schritt beendet."""
-    tiefe = len(roh[i]) - len(roh[i].lstrip())
-    for z in reversed(roh[:i]):
-        if len(z) - len(z.lstrip()) < tiefe:
-            tiefe = len(z) - len(z.lstrip())
-            if not HUELLE.fullmatch(z.strip()):
-                return f"steht in einem Block, dort bricht exit 1 womoeglich nur diesen ab: {z.strip()[:80]}"
-            if "run:" in z:
-                break
-    return ""
-
-
-def ungeprueft(danach, datei, scan, ausnahme):
+def ungeprueft(danach, datei, scan):
     """Warum die Datei nicht als verglichen gilt; leer, wenn sie es ist."""
-    in_schleife = False  # hinter "|| break" und vor "done"
-    for i, z in enumerate(danach):
-        zaehlung = ZAEHLUNG.fullmatch(z)
-        if zaehlung and zaehlung.group(1) == datei and FILTER not in scan:
+    # Dass hier diese Datei gezaehlt wird, prueft scans().
+    if danach and ZAEHLUNG.fullmatch(danach[0]):
+        if FILTER not in scan:
             return f"ohne {FILTER} -- OpenSSH 10 schreibt eine Kommentarzeile, die Zaehlung bricht ab"
-        gleich, gemerkt, nochmal = GLEICH.fullmatch(z), GEMERKT.fullmatch(z), NOCHMAL.fullmatch(z)
-        if gleich and gleich.group(1) == datei or \
-                gemerkt and gemerkt.group(2) == datei and bricht_ab(danach[i + 1:], gemerkt.group(1)):
-            return "der Vergleich steht vor dem Ende der Schleife, break springt an ihm vorbei" if in_schleife else ""
-        if nochmal:
-            in_schleife = bool(nochmal.group(1)) or in_schleife and z != "done"
-        elif not (zaehlung or gleich or SCAN.fullmatch(z) or z in ausnahme):
-            return f"vor dem Vergleich des Fingerabdrucks steht: {z[:80]}"
-    return "der Fingerabdruck wird danach nicht verglichen"
+        danach = danach[1:]
+    if not danach:
+        return "der Fingerabdruck wird danach nicht verglichen"
+    gleich, gemerkt = GLEICH.fullmatch(danach[0]), GEMERKT.fullmatch(danach[0])
+    if gleich and gleich.group(1) == datei or \
+            gemerkt and gemerkt.group(2) == datei and bricht_ab(danach[1:], gemerkt.group(1)):
+        return ""
+    return f"statt des Vergleichs mit dem Fingerabdruck steht danach: {danach[0][:80]}"
 
 
 def bricht_ab(danach, name):
@@ -211,7 +253,7 @@ def selbsttest():
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh1\n[ \"$(ssh-keygen -lf ~/.ssh/kh1)\" = \"$FP\" ] || exit 1\n", 0),
         # Gezaehlt wird eine Datei, in die nichts geschrieben wird.
         (zaehlen, 1),
-        # Zwei Scans in dieselbe Datei, einer ohne Filter.
+        # Zwei Scans in dieselbe Datei.
         ("ssh-keyscan a 2>/dev/null | grep -v '^#' > ~/.ssh/kh1\nssh-keyscan b > ~/.ssh/kh1\n" + zaehlen, 1),
         # Angriff: alle Typen gescannt, ein passender reicht -- ein fremder
         # RSA-Schluessel neben dem echten ed25519 kaeme durch.
@@ -322,20 +364,15 @@ def selbsttest():
         (merk.replace("/kh", "/kh2") + '[ "$F" = "$FP" ] || exit 1\n', 1),
         (merk + 'if [ "$F" != "$FP" ]; then\n  echo "$F"\n  exit 1\nelse\n', 1),
         (f"fi\n{gleich} || exit 1\n", 1),
-        # Die Schleife: break springt an einem Vergleich vor done vorbei.
+        # Zwischen Scan und Vergleich steht nur die Zaehlung.
+        (f"sleep 5\n{gleich} || exit 1\n", 1),
         (f"[ ! -s ~/.ssh/kh ] || break\n{gleich} || exit 1\ndone\n", 1),
-        (f"[ ! -s ~/.ssh/kh ] || break\nsleep 5\n{merk}[ \"$F\" = \"$FP\" ] || exit 1\ndone\n", 1),
-        (f"[ ! -s ~/.ssh/kh ] || break\nsleep 5\ndone\n{gleich} || exit 1\n", 0),
         (f"sleep 5; cp ~/.ssh/kh ~/.ssh/known_hosts\n{gleich} || exit 1\n", 1),
-        # Die Ausnahme von c1-umzug.yml gilt nur dort (Dateiname unten).
         (f"else\n{gleich} || exit 1\n", 1),
-        # Ein Abbruch ohne Folge.
-        (f"{gleich} || exit 1\n) || true\n", 1),
-        (f"{gleich} || exit 1\ncontinue-on-error: true\n", 1),
-        (f"{gleich} || exit 1\ncontinue-on-error: false\n", 0),
-        # Ohne die Kommentarzeilen zaehlt nur, was selbst gezaehlt wird.
+        (f"[ \"$(grep -c . ~/.ssh/kh2)\" = 1 ] || exit 1\n{gleich} || exit 1\n", 1),
+        # Ein zweiter Scan in demselben Schritt.
         ("ssh-keyscan -t ed25519 \"$B\" | grep -v '^#' > ~/.ssh/kb\n[ \"$(grep -c . ~/.ssh/kb)\" = 1 ] || exit 1\n"
-         f"{gleich} || exit 1\n{gleich.replace('/kh', '/kb')} || exit 1\n", 0),
+         f"{gleich} || exit 1\n{gleich.replace('/kh', '/kb')} || exit 1\n", 1),
         (f"{gleich} || exit 1\n[ \"$(grep -c . ~/.ssh/nie)\" = 1 ] || exit 1\n", 1),
         # Ein Kommentar mit \\ am Ende setzt nichts fort.
         (f"# Vergleich \\\n{gleich} || exit 1\n", 0),
@@ -356,59 +393,91 @@ def selbsttest():
         # Nie direkt nach known_hosts, auch wenn danach verglichen wird.
         (scan.replace("/kh", "/known_hosts") + gleich.replace("/kh", "/known_hosts") + " || exit 1\n", 1),
         (scan + f"{gleich} || exit 1\ncp ~/.ssh/kh ~/.ssh/known_hosts\n", 0),
-        # In der Zeile von run: haengt YAML den Vergleich an den Scan an.
-        ("- run: " + scan + f"    {gleich} || exit 1\n", 1),
-        ("- run: ssh-keyscan \"$H\" > /dev/null\n", 0),
         # Die Meldung in einfachen Anfuehrungszeichen oder auf stderr.
         (scan + f"{gleich} || {{ echo 'passt nicht' >&2; exit 1; }}\n", 0),
         (scan + f"{gleich} || {{ echo \"passt nicht\" >&2; exit 1; }}\n", 0),
         (scan + f"{gleich} || {{ echo 'passt nicht'; }}\n", 1),
-        ("- run: >\n  " + scan + f"  {gleich} || exit 1\n", 2),
-        ("- run: |\n  " + scan + f"  {gleich} || exit 1\n", 0),
         # Ein nackter Scan schreibt dorthin, wo exec die Ausgabe hinlenkt.
         ("exec > ~/.ssh/known_hosts\nssh-keyscan -t ed25519 \"$H\" 2>/dev/null\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" 2> /dev/null\n", 1),
         ("printf 'KnownHostsCommand /bin/x\\n' >> ~/.ssh/config\n", 1),
     ]
-    # Ein Block, in dem der Abbruch nicht den Schritt beendet: eingerueckt sieht
-    # der Waechter es an der Huelle, sonst am Anfang oder Ende des Blocks.
+    # Was vor dem Scan stehen darf, und was nicht: In allem anderen kann der
+    # Abbruch nur einen Teil beenden oder ohne Folge bleiben.
     innen = scan + f"{gleich} || exit 1\n"
-    tief = "".join("  " + z + "\n" for z in innen.splitlines())
-    for anfang, schluss in (("{", "} 2>&1 | tee log"), ("(", ") &"), ("(", ")"), ("if (", "); then echo ok; fi"), ("(", "); true"),
-                            ("echo a | while read -r z; do", "done || true"), ("while read -r z; do", "done | tee log"), ("while true; do", "done"),
-                            ("bash <<'X' || true", "X"), ("bash -c '", "' || true"), ("sudo bash -ec '", "'"),
-                            ("f() (", ")"), ("f() {", "}"), ("if ! f; then", "fi"), ("case $x in", "esac"), ("K=$(", ")")):
-        faelle.append((f"run: |\n  {anfang}\n" + "".join("  " + z + "\n" for z in tief.splitlines()) + f"  {schluss}\n",
-                       lambda n: n >= 1))
-    for anfang, schluss in (("{", "} 2>&1 | tee log"), ("(", ") &"), ("(", "); true"), ("x | while read -r z; do", "done || true"),
-                            ("bash <<'X' || true", "X"), ("sh -c '", "' || true"), ("f() (", ")"), ("if true; then", "fi || true")):
-        faelle.append((f"{anfang}\n{innen}{schluss}\n", 1))
-    for anfang, schluss in (("for _ in 1 2 3; do", "done"), ('if [ "$PHASE" != inventar ]; then', "fi")):
-        faelle.append((f"- run: |\n  {anfang}\n" + "".join("  " + z + "\n" for z in tief.splitlines()) + f"  {schluss}\n", 0))
+    ablegen = "printf '%s' \"$KEY\" | perl -0777 -pe 's/\\r//g' > ~/.ssh/k && chmod 600 ~/.ssh/k\n"
+    lesbar = "ssh-keygen -y -f ~/.ssh/k >/dev/null 2>&1 || { echo \"unlesbar\"; rm -f ~/.ssh/k; exit 1; }\n"
+    faelle += [(vor + innen, 0) for vor in (
+        "", "set -eu\n", "#!/usr/bin/env bash\n# Text\nset -eu\nmkdir -p ~/.ssh && chmod 700 ~/.ssh\n" + ablegen + lesbar,
+        "ssh -V 2>&1\n", "bash deploy/sicherung/schluessel-lesen.sh ~/.ssh/id_ed25519 deploy/sicherung/sicherung_ed25519.pub\n")]
+    faelle += [(vor + "\n" + innen, 1) for vor in (
+        "{", "(", "if (", "echo a | while read -r z; do", "while true; do", "for _ in 1 2 3; do", "if [ \"$P\" != x ]; then", "case $x in",
+        "K=$(", "export K=$(", "! (", "f() {", "f() (", "function f {", "f()\n{", "bash <<'X' || true", "bash -euo pipefail <<'X'", "/bin/bash <<X",
+        "timeout 5m bash <<'X'", "bash -s -- h <<'X'", "cat <<'X' | bash", "cat <<'X' > ~/s.sh", "sudo bash -ec '", "sh -c '", "ssh root@$H 'bash -s' <<'X'",
+        "trap 'exit 0' EXIT", "set +e", "set -u", "exit() { :; }", "alias exit=true", "exec > ~/.ssh/known_hosts", "eval \"",
+        ablegen + "cp ~/.ssh/k ~/x", ablegen.replace("k && chmod", "k; chmod"), ablegen.replace("600 ~/.ssh/k", "600 ~/.ssh/k2"),
+        lesbar.replace("exit 1", "exit 0"), lesbar.replace("exit 1; }", "exit 1; } || true"), "bash deploy/anderes.sh ~/.ssh/k deploy/sicherung/sicherung_ed25519.pub", "false && \\")]
     faelle += [
-        # Die Klammer steht weiter aussen.
-        ("run: |\n  (\n    for _ in 1 2; do\n" + "".join("    " + z + "\n" for z in tief.splitlines()) + "    done\n  )\n", 1),
-        # Was danach kommt und nichts mit dem Scan zu tun hat.
-        (innen + "{ echo a; cat x; } | timeout 1500 $SSH 'bash -s'\n{\n  echo a\n} | ssh -o BatchMode=yes root@$H 'bash -s'\n", 0),
-        (innen + "{\n  echo \"a; b\"\n} >> \"$GITHUB_OUTPUT\" 2>&1\ndocker exec x sh -c 'a || b'\n", 0),
-        (innen + "{\n  echo a\n} | tee x | ssh root@$H 'bash -s' || true\n", 1),
-        # YAML kennt dieselben Schluessel mit Anfuehrungszeichen und Leerzeichen.
-        (innen + "\"continue-on-error\": true\n", 1),
-        (innen + "'continue-on-error' : ${{ inputs.x }}\n", 1),
-        ("run : >\n" + innen, 1),
-        ("- \"run\": >-\n" + innen, 1),
+        ("set -euo pipefail\n" + innen, 1),
+        ("set -euo pipefail\n" + innen.replace("/kh\n", "/kh || true\n", 1), 0),
+        # Nach dem Vergleich ist alles erlaubt.
+        (innen + "{\n  echo a\n} | tee x | ssh root@$H 'bash -s' || true\n", 0),
+        (innen + "for i in \"$A\" \"$B\"; do echo \"$i\"; done | sort\nif [ -n \"$A\" ] && [ -n \"$B\" ]; then exit 2; else echo a >&2; fi\n", 0),
+        ("ssh-keyscan \"$H\" > /dev/null\nx=1\n", 0),
     ]
     falsch = 0
-    for i, (text, n) in enumerate(faelle):
-        b = befunde("test.yml", text)
-        if not (n(len(b)) if callable(n) else len(b) == n):
+
+    def pruefen(name, text, n, **mehr):
+        nonlocal falsch
+        b = befunde(name, text, **mehr)
+        if bool(b) != bool(n):
             falsch += 1
-            print(f"Selbsttest {i}: erwartet {'mindestens 1' if callable(n) else n} Befund(e), bekommen {b}\n{text}")
-    umzug = scan + "\n".join(UMZUG) + f"\n{gleich} || exit 1\n"
-    for name, n in ((".github/workflows/c1-umzug.yml", 0), (".github/workflows/x-c1-umzug.yml", 1), ("test.yml", 1)):
-        if len(befunde(name, umzug)) != n:
-            falsch += 1
-            print(f"Selbsttest: {name}: die Ausnahme fuer c1-umzug.yml gilt an der falschen Stelle")
+            print(f"Selbsttest: {name}: erwartet {'einen Verstoss' if n else 'keinen'}, bekommen {b}\n{text}")
+
+    for text, n in faelle:
+        pruefen("test.sh", text, n)
+
+    def ablauf(befehl, schritt="", job="", oben="", art="run: |"):
+        """Ein Workflow mit einem Schritt; die Zusaetze stehen am Schritt, am Job und ganz oben."""
+        rein = "".join("          " + z + "\n" for z in befehl.splitlines())
+        return (f"on: workflow_dispatch\n{oben}jobs:\n  a:\n    runs-on: ubuntu-latest\n{job}    steps:\n"
+                f"      - name: Host-Pruefung\n{schritt}        {art}\n{rein}")
+
+    for befehl in (innen, "bash .github/x.sh\n"):
+        for zusatz, n in (
+                ({}, 0), ({"schritt": "        id: a\n        if: inputs.x\n        env: {H: h}\n"}, 0), ({"art": "run: |+"}, 0), ({"art": "\"run\" : |"}, 0),
+                ({"schritt": "        continue-on-error: true\n"}, 1), ({"schritt": "        'continue-on-error' : ${{ inputs.x }}\n"}, 1),
+                ({"schritt": "        shell: bash {0}\n"}, 1), ({"schritt": "        working-directory: x\n"}, 1),
+                ({"job": "    continue-on-error: true\n"}, 1), ({"job": "    defaults: {run: {shell: sh}}\n"}, 1),
+                ({"job": "    timeout-minutes: 5\n    env: {A: b}\n"}, 0),
+                ({"oben": "defaults: {run: {shell: sh}}\n"}, 1), ({"oben": "env: {A: b}\n"}, 0)):
+            pruefen(".github/workflows/x.yml", ablauf(befehl, **zusatz), n, skripte={".github/x.sh"})
+    harmlos = ablauf("echo a\n", schritt="        continue-on-error: true\n        shell: sh\n", oben="defaults: {run: {shell: sh}}\n")
+    kurz = "on: x\njobs: {a: {steps: [{name: a, continue-on-error: true, run: \"%s\"}]}}\n"
+    for text, n in (
+            (harmlos, 0), (kurz % "echo a", 0), (kurz % "bash .github/x.sh", 1), (kurz.replace("continue-on-error: true, ", "") % "bash .github/x.sh", 0),
+            # YAML macht aus > und aus fortgesetzten Zeilen eine einzige.
+            (ablauf(innen, art="run: >"), 1), (ablauf(innen, art="run: >-"), 1), (ablauf(innen, art="run: ssh-keyscan $H > ~/.ssh/kh"), 1),
+            (ablauf("(\n  " + innen.replace("\n[", "\n  [") + ") || true\n"), 1), (ablauf("ssh-keyscan \"$H\" > ~/.ssh/known_hosts\n"), 1),
+            # Ein Skript mit einem Scan steht allein.
+            *[(ablauf(b), 1) for b in ("bash .github/x.sh || true\n", "set -eu\nbash .github/x.sh\n", "cd .github && bash x.sh\n", "KEY=a bash .github/x.sh\n")],
+            (ablauf("# wie .github/x.sh\necho a\n"), 0),
+            # Ein Scan ausserhalb von run:.
+            ("on: x\njobs: {a: {steps: [{uses: b/c@d, with: {script: \"ssh-keyscan $H >> ~/.ssh/known_hosts\"}}]}}\n", 1),
+            ("on: x\njobs: {a: {steps: [{name: mit ssh-keyscan, uses: b/c@d}]}}\n", 0),
+            ("runs: {using: composite, steps: [{shell: bash, run: bash .github/x.sh}]}\n", 1),
+            ("on: x\njobs: {a: {uses: b/c@d}}\n", 0), ("a: [\n", 1), ("", 0)):
+        pruefen(".github/workflows/x.yml", text, n, skripte={".github/x.sh"})
+    pruefen("deploy/y.sh", "bash .github/x.sh\n", 1, skripte={".github/x.sh"})
+    pruefen(".github/x.sh", "echo \"Aufruf: x.sh\"\n" + innen, 1, skripte={".github/x.sh"})
+    pruefen(".github/x.sh", innen + "echo \"Aufruf: x.sh\"\n", 0, skripte={".github/x.sh"})
+    # Die Ausnahme fuer c1-umzug.yml: nur dort, nur dieser Wortlaut.
+    if os.path.exists(UMZUG[0]):
+        with open(UMZUG[0], encoding="utf-8") as f:
+            umzug = f.read()
+        pruefen(UMZUG[0], umzug, 0)
+        pruefen(".github/workflows/x-c1-umzug.yml", umzug, 1)
+        pruefen(UMZUG[0], umzug.replace("for _ in 1 2 3; do", "for _ in 1 2; do"), 1)
     # Welche Dateien der Waechter liest.
     hier = os.getcwd()
     with tempfile.TemporaryDirectory() as ordner:
@@ -436,8 +505,10 @@ def main():
         return selbsttest()
     fehler = []
     pfade = dateien()
+    texte = {pfad: open(pfad, encoding="utf-8").read() for pfad in pfade}
+    skripte = {p for p, t in texte.items() if not p.endswith((".yml", ".yaml")) and any(SCAN.fullmatch(z) for z in zeilen(t))}
     for pfad in pfade:
-        fehler += befunde(pfad, open(pfad).read())
+        fehler += befunde(pfad, texte[pfad], skripte)
     for f in fehler:
         print(f"::error::{f}")
     print(f"keyscan-Pruefung: {len(fehler)} Verstoesse in {len(pfade)} Workflows und Skripten")
