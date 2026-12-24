@@ -4,8 +4,26 @@
 # .github/workflows/wachhund-telegram-installieren.yml; TOKEN, CHAT,
 # NTFY_KANAL, PARTNER, BOXNAME und TESTEN kommen als export-Zeilen vor dem
 # Skript ueber stdin (nie auf der Befehlszeile, die ps zeigt).
+#
+# Kommt kein Kanal mit, gilt der schon hinterlegte (/root/wachhund/env, zieht
+# beim Umzug von C1 mit). Fehlt auch der oder passt seine Form nicht: Abbruch,
+# nichts geaendert. Der Name steht nie im Log.
 set -euo pipefail
-NTFY_KANAL="${NTFY_KANAL:-}"
+NTFY_KANAL="${NTFY_KANAL:-}"; TOKEN="${TOKEN:-}"; CHAT="${CHAT:-}"
+if [ -z "$NTFY_KANAL" ] && { [ -z "$TOKEN" ] || [ -z "$CHAT" ]; }; then
+  alt() { sed -n "s/^$1=//p" /root/wachhund/env 2>/dev/null | sed -n 1p; }
+  NTFY_KANAL="$(alt NTFY_KANAL || true)"
+  TOKEN="$(alt TELEGRAM_BOT_TOKEN || true)"
+  CHAT="$(alt TELEGRAM_CHAT_ID || true)"
+  # wachhund.sh liest die Datei als Shell: nur Zeichen, die dort nichts ausloesen.
+  if ! [[ "$NTFY_KANAL" =~ ^([A-Za-z0-9_-]{16,64})?$ && "$TOKEN" =~ ^([0-9]{1,20}:[A-Za-z0-9_-]{1,100})?$ && "$CHAT" =~ ^(-?[0-9]{1,20})?$ ]]; then
+    echo "FEHLER: Der hinterlegte Kanal hat nicht die erwartete Form -- nichts geaendert"; exit 1
+  fi
+  if [ -z "$NTFY_KANAL" ] && { [ -z "$TOKEN" ] || [ -z "$CHAT" ]; }; then
+    echo "FEHLER: kein Kanal angegeben und keiner hinterlegt -- nichts geaendert"; exit 1
+  fi
+  echo "Kanal: der schon hinterlegte (Name wird nicht gezeigt)"
+fi
 mkdir -p /root/wachhund
 umask 077
 printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nNTFY_KANAL=%s\nPARTNER=%s\nBOXNAME=%s\n' "$TOKEN" "$CHAT" "$NTFY_KANAL" "$PARTNER" "$BOXNAME" > /root/wachhund/env
