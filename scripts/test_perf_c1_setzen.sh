@@ -41,11 +41,12 @@ lauf "MemTotal:       32768000 kB" || fehl "Server mit 31 GB"
 grep -qx "Ratengrenze je IP: Vorgabe." "$D/aus" || fehl "Vorgabe nicht gemeldet"
 
 # Missbrauch: Der Container laeuft mit einer angehobenen Ratengrenze, oder sie
-# ist nicht zu sehen. Dann scheitert der Lauf.
-for anders in "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/&2000/" "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/X_&\nAEQUITAS_RPC_RATE_LIMIT_MAXI=/" \
+# ist nicht zu sehen. Dann scheitert der Lauf, auch wenn die Zahl der Schalter
+# stimmt.
+for anders in "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/&2000/" "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/X_&\nAEQUITAS_RPC_RATE_LIMIT_MAXI=/;s/^ANNAHME_ROLLE=.*/&\n&/" \
   "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/AEQUITAS_RPC_RATE_LIMIT_MAX=1000\nX_&/"; do
   lauf "MemTotal: 8131072 kB" "$anders" && fehl "Ratengrenze angenommen: $anders"
-  grep -qE "Ratengrenze je IP nach dem Neustart nicht auf der Vorgabe|nur 16 von 17 Schaltern" "$D/aus" || fehl "Grund fehlt: $anders"
+  grep -q "Ratengrenze je IP nach dem Neustart nicht auf der Vorgabe" "$D/aus" || fehl "Grund fehlt: $anders"
 done
 
 for kaputt in "" "MemTotal: viel kB" "MemTotal: 900000 kB"; do

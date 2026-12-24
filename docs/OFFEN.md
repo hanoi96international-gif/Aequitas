@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 194.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 195.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -135,7 +135,7 @@ Was daraus folgt:
 ## 2. Lage
 
 - **Kette** ab Genesis 15.11.2026 16:00 UTC (`aequitas-1926-1794758400`), ein Validator (C1 mit
-  `34ceda18`, seit dem 24.12., 02:48 UTC auf dem neuen Server `84.247.160.213`, E7), ein Vergleichsdienst,
+  `bc16723b`, seit dem 24.12., 02:48 UTC auf dem neuen Server `84.247.160.213`, E7), ein Vergleichsdienst,
   Coordinator allein. Quantengeld W und S seit 17.11.2026 im Hauptnetz, das Konto im Tresor
   (ML-DSA-65) seit 14.11.2026.
 - **App 1.35.8 (81)** veröffentlicht am 13.12., 20:20 UTC (`v1.35.8` auf `1c087c95`).
@@ -148,19 +148,19 @@ Was daraus folgt:
   sind gesperrt (Stand 23.12.); pytest des Vergleichsdienstes läuft lokal mit einem Platzhalter für `torch`,
   echt nur in der CI. Laufen zwei Gruppen der Vier-Knoten-Tests zugleich gegen dasselbe Postgres,
   braucht jede ihr eigenes `AEQUITAS_VIER_DB_PRAEFIX`, sonst löschen sie einander die Datenbanken.
-- **Zuletzt gemergt:** am 24.12. #856 (`30656535`, Nr. 190), #855 (`edae5412`, Nr. 170 und 177), App #241 (`8833d80f`, Hinweise aus #240), Kern #854 (`bc16723b`, Nr. 186 und 187), Kern #853 (`fdd629da`, Nr. 178), App #240 (`efc09e0d`, Nr. 176), Kern #852 (`63392999`, Nr. 171 und 173), App #239 (`481c3f2b`, Nr. 169), #851 (`abf83155`, Hinweise zu E7, Wächter), biometric #187 (`12132fda`) und proof-server #41 (`a24295fb`), beide `test_zweige_aufraeumen.sh`, Kern #850 (`d0cdfcab`, Ziel-PR von E7), #847, #848 und #849 (`c1c08a2c`, Umzug E7); am 23.12. Kern #845 (`0013cb30`, Nr. 145), App #238 (`49b79706`, Nr. 168), Kern #844 (`34ceda18`, Nr. 172), Kern #843 (`d8061d8c`, Nr. 167), App #237 (`50dbef32`, QA1d
-  Teil 3; damit ist QA1 fertig), App #236 (`46ac3bcb`, QA1d Teil 2b, Schritt 3), Kern #842
-  (`5a5d4fc4`, Nr. 105 Teil 3c), Kern #841 (`d8c01dd3`, Nr. 161), App #235 (`babe05e6`, QA1d
-  Teil 2b, Schritt 2), Kern #840 (`b5b605dc`, Nr. 166); frühere in den Zeilen.
+- **Zuletzt gemergt** (24.12.; frühere in den Zeilen): Kern #857 (`@@857@@`, Nr. 189), biometric #188
+  (`dfd873e1`, Nr. 192), #856 (Nr. 190), #855 (Nr. 170 und 177), App #241, Kern #854 (Nr. 186 und 187),
+  Kern #853 (Nr. 178), App #240 (Nr. 176), Kern #852 (Nr. 171 und 173), App #239 (Nr. 169).
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
-  - **Kern, Nr. 189** (dieser). Es fehlen Prüfung, CI, Merge.
-  - **biometric [#188](https://github.com/hanoi96international-gif/aequitas-biometric-beta/pull/188) und
-    App [#242](https://github.com/hanoi96international-gif/Aequitas-App/pull/242), Nr. 192** (langsame
-    Antwort bei der Registrierung). Prüfsitzungen laufen. Danach: Image des Vergleichsdienstes
-    tauschen und App 1.35.9 (82) signieren, beides gibt der Betreiber frei.
-- **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR. Kern: Nr. 188, Nr. 175,
+  - **Nr. 193** (dieser, kein Kern). Es fehlen Prüfung, CI, Merge.
+  - **App [#242](https://github.com/hanoi96international-gif/Aequitas-App/pull/242), Nr. 192.** Prüfung
+    6497220794 „Mergen: ja“, Befunde behoben, Nachprüfung läuft. Danach App 1.35.9 (82) signieren (gibt
+    der Betreiber frei).
+- **Gebaut ohne PR,** kommt einzeln als PR. Gesichert am 24.12., 14:05 UTC, im privaten Repo
+  `aequitas-proof-server`, Zweig der Sitzung, Ordner `sicherung/kern-2026-12-24` (README dort; nicht nach
+  `main`, vor dem nächsten PR jenes Repos entfernen). Kern: Nr. 188, Nr. 175,
   danach QK1 in Schritten (QK1a, Wurzel je Eintrag, ist fertig und schläft), dann Nr. 59 mit 60,
   Nr. 181, Nr. 182 mit 183, Nr. 46, Nr. 47, Nr. 185 in Teilen, Nr. 191.
 - **Fällig, vor allem anderen: der Rest von E7** (`docs/UMZUG_C1_2026-12-23.md`, Schritte 2a bis 6).
@@ -169,23 +169,17 @@ Was daraus folgt:
   > perfekten umzug“; 23:35 UTC: „Kannst du den alten Server nach dem umzug bitte stoppen das nix
   > parallel läuft“
 
-  Umgezogen am 24.12., 02:48 UTC (Lauf 51490116048, alles grün, Kette stand rund zehn Minuten). Der
-  alte Server ist seit 02:55 UTC aus (Lauf 51494929997). Die Rechenaufgabe hat der neue bestanden
-  (4 Kerne, 91.590 Signaturen/s, 0,3 ms je Commit, `leiterfaehig: true`; Lauf 51495333539). Der Reihe
-  nach erledigt am 24.12.: Deploy (E29), `sicherung-einrichten.yml` (51499728402),
-  `wachhund-telegram-installieren.yml` (51499739913), `server-haerten.yml` (51499750941, Anmeldung nur
-  mit Schlüssel); die beiden nächtlichen Sicherungen sind seit 09:07 UTC wieder an und liefen je einmal
-  grün; `pruefstand-live.yml` (51552620312) „ALLES GRUEN“. **Offen, wartet auf die Freigabe des
+  Umgezogen am 24.12., 02:48 UTC; der alte Server ist seit 02:55 UTC aus. Deploy, Sicherungen,
+  Wachhund und Härtung sind erledigt, `pruefstand-live.yml` „ALLES GRUEN“ (Läufe und Messwerte:
+  `docs/UMZUG_C1_2026-12-23.md`). **Offen, wartet auf die Freigabe des
   Betreibers:** Abnahme von innen (Lauf
   [51552628065](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51552628065), nur
   lesen), danach `aufraeumen` (Lauf
   [51552874659](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51552874659)). Erst
   dann lässt der Betreiber den alten Server neu installieren. Nächste Tagesrunde: 24.12., 19:00 UTC,
-  danach nachsehen. Vor dem nächsten Deploy des Vergleichsdienstes: `/root/.aequitas-matching.env` ohne
-  `REQUIRE_ACOUSTIC_LIVENESS` (Nr. 152).
+  danach nachsehen.
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): Nr. 192 zu Ende bringen (der Betreiber wartet
-  darauf), im Kern Nr. 189, dann Nr. 188, Nr. 175 und QK1; die Befunde zu #856 (Nr. 193) mit dem
-  nächsten PR ohne Kern. Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
+  darauf), im Kern Nr. 188, dann Nr. 175 und QK1. Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
 - **Wartet:** QK4 auf die Messung Nr. 112. Abschnitt 8 der Datenschutzerklärung (Anbieter und Ort des
   Servers, auch in biometric) auf den Standort des Rechenzentrums; den nennt der Betreiber (Nr. 180).
 
@@ -417,7 +411,8 @@ gelten.
 | E27 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #832 (Nr. 105 Teil 3b) freigeben | 22.12.2026 | erledigt 22.12.2026: Du hast den Lauf freigegeben; Job `c1` grün von 21:59 bis 22:02 UTC, „C1 ausrollen“, Stand und „C1 findet seinen Proxy“ (E9) grün, keine Rücknahme. Seitdem läuft `e18e7e4e` auf C1. | Lauf [51172606859](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51172606859). `/api/health/combined` kann seitdem zum ersten Mal echte Einträge der Warteschlange des EVM-Spiegels zeigen (`warn`); das ist neu sichtbar, nicht neu entstanden. |
 | E28 | Entscheiden: die Deploy-Läufe von `deploy-c1.yml` nach den Merges von #834 (Nr. 159), #837 (Nr. 162), #838 (Nr. 163), #839 (Nr. 160), #840 (Nr. 166), #841 (Nr. 161), #842 (Nr. 105 Teil 3c), #843 (Nr. 167) und #844 (Nr. 172) freigeben | 23.12.2026 | erledigt 23.12.2026 | #834: Lauf 51208904988, grün 22:03 UTC. #837 bis #844: Lauf [51432570846](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51432570846), grün 22:32 UTC. #845 kommt mit dem Ziel-PR von E7 auf den neuen Server. |
 | E29 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` freigeben (erster Deploy auf dem neuen Server; bringt #845, #850, #852 und #853 mit) | 24.12.2026 | erledigt 24.12.2026: freigegeben, grün, seitdem läuft `fdd629da` auf C1 | Lauf [51519327612](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51519327612). |
-| E30 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #854 (Nr. 186, 187) freigeben | 24.12.2026 | offen, wartet seit 24.12., 10:17 UTC auf die Freigabe | Lauf [51560496006](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51560496006); Tests grün. |
+| E30 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #854 (Nr. 186, 187) freigeben | 24.12.2026 | erledigt 24.12.2026: freigegeben, grün 14:06 UTC, seitdem läuft `bc16723b` auf C1 | Lauf [51560496006](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51560496006). |
+| E31 | Entscheiden: das neue Image des Vergleichsdienstes freigeben (Nr. 192, schnellere Antwort; bringt auch die Updates der Bibliotheken seit dem 21.11. mit, Nr. 146 bis 157) | 24.12.2026 | offen, wartet seit 24.12., 14:14 UTC auf die Freigabe | Lauf [51602327608](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51602327608), Image `dfd873e1`. Startet es nicht oder meldet es andere Daten, kommt das alte (`edc3d7a0`) von selbst zurück; so auch, wenn `REQUIRE_ACOUSTIC_LIVENESS` gesetzt ist (Nr. 152). |
 
 ### F. Quantengeld und Geparktes
 
@@ -625,11 +620,12 @@ Lücken“.
 | 186 | **Neu 24.12. (Kern, beim Beheben von N4 der Prüfung 6491565225 gefunden, schon vorher vorhanden):** Die Angaben für Quittungen hält der Knoten im Speicher, begrenzt auf die letzten Transaktionen. Abgelehnte zählten dabei nicht mit, ihre Angaben blieben bis zum Neustart. Außerdem stand „gelungen“ schon vor dem Buchen fest; brach die Buchung mit einer Panik ab, blieb es dabei. Schwere **M**. Fix: jede Transaktion zählt mit, und der Ausgang wird erst nach dem Buchen vermerkt. **Erledigt 24.12.2026** mit #854 (`bc16723b`; Prüfung 6494436009), auf C1 mit dem Deploy E30. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 187 | **Neu 24.12. (Kern, H1 der Prüfung 6491565225, schon vorher vorhanden):** Überweisungen, die gleichzeitig ankommen, bucht der Knoten gemeinsam. Ließ sich eine nicht buchen, scheiterten alle anderen im selben Stapel mit, mit verbrauchter Nonce und einer Meldung, die fremde Adressen nannte. Schwere **M**. Fix: Die eine bekommt ihren eigenen Fehler, die übrigen werden ohne sie gebucht; der Text einer Panik (H2) steht nur noch im Log. **Erledigt 24.12.2026** mit #854 (`bc16723b`; Prüfung 6494436009), auf C1 mit dem Deploy E30. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 188 | **Neu 24.12. (Kern, N1, N2 und H3 der Prüfung 6491565225 von #853):** (a) Das Berichtigen unfertiger Zeilen nach einem Snapshot ist eine einzige Anweisung und hält dabei bis zu zwei Minuten das Resync-Tor; ein Resync wartet dort höchstens 60 s und bricht dann ohne Änderung ab. Kritisch erst bei Millionen Zeilen. (b) Scheitert ein Elternblock unter dem Ladefenster nur vorübergehend, warten seine Nachfahren bis zum nächsten Start oder Resync. (c) Kein Test merkt, wenn die offenen Höhen aus den Seiten nicht an die Blöcke im Fenster weitergegeben werden. Schwere **N**. Fix: in Höhenabschnitten berichtigen und das Tor je Abschnitt neu betreten; gescheiterte Blöcke nach einer Pause noch einmal versuchen; Test ergänzen. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
-| 189 | **Neu 24.12. (Kern, M1, N1, N2, H1 bis H4 der Prüfung 6494436009 von #854):** (a) M1, mittel: Scheitern viele Überweisungen eines Stapels erst beim Buchen, macht der Knoten für jede eine Transaktion auf und schreibt beim Zurückrollen jedes berührte Konto einzeln; das kostet deutlich mehr als vorher. (b) Fällt die Datenbank nach dem ersten Fehlschlag aus, versucht es jedes Stück noch einmal. (c) Fünf Stellen ohne Test. (d) „version conflict“ gilt nicht als interner Fehler; Mitglieder noch nicht versuchter Stücke lesen nach einer Panik „Ausgang offen“; die Logzeile zählt Abgelehnte mit; ein Test löst eine andere Panik aus als gemeint. Fix: vorab mehr feststellen, beim Zurückrollen nur Geändertes schreiben, nach einem Datenbankfehler die übrigen Stücke gleich beantworten, Tests ergänzen. **Gebaut 24.12.2026** (dieser PR). | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 189 | **Neu 24.12. (Kern, M1, N1, N2, H1 bis H4 der Prüfung 6494436009 von #854):** (a) M1, mittel: Scheitern viele Überweisungen eines Stapels erst beim Buchen, macht der Knoten für jede eine Transaktion auf und schreibt beim Zurückrollen jedes berührte Konto einzeln; das kostet deutlich mehr als vorher. (b) Fällt die Datenbank nach dem ersten Fehlschlag aus, versucht es jedes Stück noch einmal. (c) Fünf Stellen ohne Test. (d) „version conflict“ gilt nicht als interner Fehler; Mitglieder noch nicht versuchter Stücke lesen nach einer Panik „Ausgang offen“; die Logzeile zählt Abgelehnte mit; ein Test löst eine andere Panik aus als gemeint. Fix: vorab mehr feststellen, beim Zurückrollen nur Geändertes schreiben, nach einem Datenbankfehler die übrigen Stücke gleich beantworten, Tests ergänzen. **Erledigt 24.12.2026** mit #857 (`@@857@@`). | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 190 | **Neu 24.12. (N1 bis N5 und H1 bis H4 der Prüfung 6494835138 von #855):** (a) `perf-c1-setzen.sh` suchte die angehobene Ratengrenze im Log des Knotens; je nach Alter des Containers, Fassung von Docker oder voller Platte konnte die Meldung dort fehlen, und das galt als „Vorgabe“. (b) `aufraeumen-c1.sh` suchte mit `<<<`; das scheitert auf einer vollen Platte. (c) `server-haerten.sh` schrieb `daemon.json` auch, wenn die docker-Einheit nicht lesbar war. (d) Der Wächter `lint_keyscan.py` kannte mehrere Schreibweisen nicht. (e) Drei Testlücken, eine Stelle in `bio-vergleichsdienst-neuer-c1.yml`, zwei Sätze in der Doku. Schwere **N**, kein Kern. **Erledigt 24.12.2026** mit #856 (`30656535`). | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 191 | **Neu 24.12. (Kern, beim Durchgehen von Nr. 185 gefunden):** Toter Code: der alte Lohnweg und der Zähler der Blöcke je Validator (`blocks_produced`) werden nirgends mehr gebraucht. Fix: entfernen, mit Nachweis, dass sich nichts ändert. Schwere **N**. Lokal fertig, kommt nach Nr. 185. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
-| 192 | **Neu 24.12. (biometric und App, vom Betreiber gemeldet: „Das darf nicht so lange dauern“):** Eine Registrierung wartete rund zwei Minuten auf die Antwort (hier ein erkanntes Duplikat). Rund 105 s lagen zwischen Aufnahme und Ankunft beim Coordinator, weil die App keine Bitrate nannte (rund 37 MB); 11 s dauerte das Zerlegen, 25 s der Vergleich, davon rund 20 s, weil fünf Prüfungen das Gesicht in denselben Bildern je neu suchten. Fix: 5 Mbit/s und ein Text, der sagt, was passiert (App #242); einmal suchen für alle Prüfungen und die Bremse nach Treffern zählt eine vergangene Pause an (biometric #188). Schwere **M**. Nach dem Ausrollen an einer echten Registrierung nachmessen, auch die Zeile `[LEBENDIGKEIT]`. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
-| 193 | **Neu 24.12. (N1, N2 und H1 bis H4 der Prüfung 6495767789 von #856):** (a) `lint_keyscan.py` lässt einen Scan durch, dessen Ausgabe in derselben Zeile gespeichert wird, dazu weitere Schreibweisen. (b) `test_pipe_fruehes_ende.sh` prüft benutzte Volumes und Images nur am Anfang der Liste. (c) Der Fall „Eintrag fehlt“ in `test_perf_c1_setzen.sh` scheitert schon an der Anzahl. (d) Der Job `db-tests` hat keine Zeitgrenze und hing am 24.12. einmal. Schwere **N**, kein Kern. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 192 | **Neu 24.12. (biometric und App, vom Betreiber gemeldet: „Das darf nicht so lange dauern“):** Eine Registrierung wartete rund zwei Minuten auf die Antwort (hier ein erkanntes Duplikat). Rund 105 s lagen zwischen Aufnahme und Ankunft beim Coordinator, weil die App keine Bitrate nannte (rund 37 MB); 11 s dauerte das Zerlegen, 25 s der Vergleich, davon rund 20 s, weil fünf Prüfungen das Gesicht in denselben Bildern je neu suchten. Fix: 5 Mbit/s und ein Text, der sagt, was passiert (App #242); einmal suchen für alle Prüfungen und die Bremse nach Treffern zählt eine vergangene Pause an (biometric #188, gemergt 24.12.2026 als `dfd873e1`). Schwere **M**. Nach dem Ausrollen an einer echten Registrierung nachmessen, auch die Zeile `[LEBENDIGKEIT]`. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 193 | **Neu 24.12. (N1, N2 und H1 bis H4 der Prüfung 6495767789 von #856):** (a) `lint_keyscan.py` lässt einen Scan durch, dessen Ausgabe in derselben Zeile gespeichert wird, dazu weitere Schreibweisen. (b) `test_pipe_fruehes_ende.sh` prüft benutzte Volumes und Images nur am Anfang der Liste. (c) Der Fall „Eintrag fehlt“ in `test_perf_c1_setzen.sh` scheitert schon an der Anzahl. (d) Der Job `db-tests` hat keine Zeitgrenze und hing am 24.12. einmal. Schwere **N**, kein Kern. **Gebaut 24.12.2026** (dieser PR). | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 194 | **Neu 24.12. (App und biometric, M1 der Prüfung 6497220794 von App #242):** Die Registrierung von Zwillingen nimmt zwei Gesichter in einem Bild auf; dort sind Puls, Blinzeln und Standbild harte Prüfungen, und die Gesichter sind kleiner. Mit der Bitrate von 5 Mbit/s (Nr. 192) ist das nicht gemessen. Der Weg ist in der Vorgabe aus. Schwere **M**, erst fällig, wenn er eingeschaltet wird. Fix: vor dem Einschalten auf einem echten Gerät mit 5 Mbit/s messen, sonst für diesen Weg eine höhere Bitrate nehmen. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
