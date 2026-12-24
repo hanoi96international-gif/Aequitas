@@ -121,6 +121,15 @@ uhr = lambda z: ("^date", [(0, z + "\n")])
 for z, gut in (("0159", True), ("0200", False), ("0317", False), ("0414", False), ("0415", True), ("0908", True), ("1745", False), ("1900", False), ("1959", False), ("2000", True), ("2359", True)):
     r = lauf(S, [uhr(z), ("^gh ", [(0, "")])])
     pruefe(f"Zeit {z}: {'abgelehnt' if gut else 'angenommen'}", (r[0] == 0) == gut, r)
+# Nachts nur, wenn beide Sicherungen ausgeschaltet sind.
+AN, AUS_ = (0, "active\n"), (0, "disabled_manually\n")
+for z, zust, gut in (("0200", [AUS_, AUS_], True), ("0317", [AUS_, AUS_], True), ("0414", [AUS_, AUS_], True), ("0317", [AUS_, AN], False), ("0317", [AN, AUS_], False),
+                     ("0317", [AUS_, (0, "disabled_inactivity\n")], False), ("0317", [(1, "")], False), ("1900", [AUS_, AUS_], False)):
+    r = lauf(S, [uhr(z), ("actions/workflows/", zust), ("^gh ", [(0, "")])])
+    pruefe(f"Zeit {z}, Sicherungen {zust}: {'abgelehnt' if gut else 'angenommen'}", (r[0] == 0) == gut, r)
+    pruefe(f"Zeit {z}: fragt nicht beide Sicherungen ab", not gut or ("backup-ledger.yml" in r[1] and "backup-biometrie-verschluesselt.yml" in r[1]), r)
+r = lauf(S, [uhr("0317"), ("actions/workflows/", [AUS_]), ("status=waiting&", [(0, "8 .github/workflows/deploy-c1.yml\n")]), ("^gh ", [(0, "")])])
+pruefe("nachts: wartender Deploy uebergangen", r[0] != 0, r)
 D = ".github/workflows/"
 for zustand in ("queued", "in_progress", "waiting", "pending", "requested"):
     for zeile, gut in ((f"8 {D}deploy-c1.yml", False), (f"8 {D}backup-ledger.yml@refs/heads/main", False), (f"8 {D}gibtsnicht.yml", False),

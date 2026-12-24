@@ -32,8 +32,9 @@ name: C1-Umzug (Inventar, Bereitstellen, Umziehen, Starten, Zurueck)
 #              loeschen (nach der Abnahme, auch nach dem Ziel-PR).
 #
 # umziehen und komplett halten vorher an, wenn ein anderer Lauf an den
-# Servern arbeitet oder wartet, und zwischen 02:00 und 04:15 UTC (naechtliche
-# Sicherungen) und zwischen 17:45 und 20:00 UTC (Tagesrunde).
+# Servern arbeitet oder wartet, zwischen 02:00 und 04:15 UTC (naechtliche
+# Sicherungen; es geht nur, wenn beide Workflows ausgeschaltet sind) und
+# zwischen 17:45 und 20:00 UTC (Tagesrunde).
 #
 # Die Schritte sind mit Attrappen geprueft: scripts/test_c1_umzug_workflow.py.
 #
@@ -192,7 +193,14 @@ jobs:
         run: |
           set -euo pipefail
           UHR="$((10#$(date -u +%H%M)))"
-          if [ "$UHR" -ge 200 ] && [ "$UHR" -lt 415 ]; then echo "::error::02:00 bis 04:15 UTC laufen die Sicherungen -- nichts angehalten"; exit 1; fi
+          # Eine Sicherung mitten im Packen schriebe in Ordner, die gerade
+          # mitziehen. Nachts deshalb nur, wenn beide Zeitplaene ausgeschaltet sind.
+          if [ "$UHR" -ge 200 ] && [ "$UHR" -lt 415 ]; then
+            for w in backup-biometrie-verschluesselt.yml backup-ledger.yml; do
+              Z="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$w" -q .state)"
+              [ "$Z" = disabled_manually ] || { echo "::error::02:00 bis 04:15 UTC laufen die Sicherungen, und $w ist eingeschaltet -- nichts angehalten"; exit 1; }
+            done
+          fi
           if [ "$UHR" -ge 1745 ] && [ "$UHR" -lt 2000 ]; then echo "::error::17:45 bis 20:00 UTC ist die Tagesrunde -- nichts angehalten"; exit 1; fi
           for s in queued in_progress waiting pending requested; do
             L="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$s&per_page=100" -q '.workflow_runs[] | "\(.id) \(.path)"')"
