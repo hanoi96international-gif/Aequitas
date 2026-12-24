@@ -85,19 +85,27 @@ Grenze der Physik.
    Eintrags) oder ein Merkle-Baum darüber. Eine Transaktion kodiert nur den geänderten Eintrag
    neu. Bei 10.000 Token sind das je Transaktion ~640 KB Hash-Eingabe (Liste, 64 Byte je Paar:
    K und Hash je 32 Byte), mit Merkle-Baum nur log₂(10.000) ≈ 14 Hashes. Bis zum Stichtag gilt
-   die alte Wurzel, ab ihm die neue, auf allen Knoten bei derselben Höhe.
+   die alte Wurzel, ab ihm die neue, auf allen Knoten bei derselben Transaktion.
+   **Gebaut, schlafend** (`quanten_w_wurzel.go`): 256 Fächer nach dem ersten Byte von K, je Fach
+   ein Hash über die Hashes seiner Einträge, darüber die Wurzel. Bei 10.000 Token hasht eine
+   Transaktion rund 40 Einträge zu 32 Byte und die 256 Fächer, zusammen ~10 KB. Ein Baum mit
+   mehr Ebenen spart dagegen nichts Messbares. Die Umstellung macht die erste Transaktion ab dem
+   Stichtag; das Register merkt sie sich.
 2. **Kleine Einträge** (Kern): Auf der Kette bleibt nur, was später gebraucht wird: K, Inhaberin,
    Stellen, Wert, Stand, Merkle-Wurzeln der Abschnitte. Die offengelegten Stellen einer Anmeldung
    prüft der Knoten, wenn sie kommen. Danach behält er nur das Ergebnis. Ziel: höchstens ~1 KB
    je lebendem Token.
 3. **Weniger Stellen je Token:** n aus der Sicherheitsrechnung (`DEZENTRAL.md`, Tabelle der
-   Fälschungswahrscheinlichkeit), nicht 16.384. Ziel: n ≤ 1024, vorher nachrechnen.
+   Fälschungswahrscheinlichkeit), nicht 16.384. **Nachgerechnet 23.12.2026: n ≤ 1024 geht nicht.**
+   Die Tabelle der Kette (`quantenWKTabelle`, Fälscher ≤ 2⁻⁴⁰) verlangt bei 2 % Toleranz je
+   Stelle mindestens k = 552 Stellen, bei der größten Absprache-Grenze 1.760. Ein Token hat zwei
+   Stellen, also n ≥ 2k: 1.104 bis 3.520. Vorschlag: n ≤ 4.096.
 4. **Neue, feste Grenzen:** etwa 100.000 lebende Token, eine Grenze je Mensch (E11), Bestellungen
    je Tag. Jede mit Missbrauchstest.
 5. **Laufzeit** (Abschnitt 2): Verlorene Token geben ihren Platz frei.
 6. **Sammelläufe:** Ein IBM-Lauf mit vielen Parametersätzen (je Abschnitt einer, je ein Schuss)
    misst viele Token zugleich. Rechnung, vor jeder Zusage zu messen: 133 Qubits × 10.000
-   Parametersätze sind 1,33 Mio. Stellen, bei n = 1024 also etwa 1.300 Token je Lauf. Wie viel
+   Parametersätze sind 1,33 Mio. Stellen, bei n = 1.104 also etwa 1.200 Token je Lauf. Wie viel
    Rechenzeit so ein Lauf kostet, ist nicht gemessen; das ist die erste Messung.
 7. **Mehr Konten und Anbieter:** Präparatorinnen mit eigenem Konto (Weg B, F2), IQM (F10), AQT.
 
@@ -125,6 +133,10 @@ den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die 
 **Kern** (Ausnahme F12):
 
 - **QK1:** Wurzel je Eintrag und kleine Einträge (Stichtag), neue Grenzen (3.3, Punkte 1 bis 4).
+  In Schritten, alle schlafend bis zum letzten: **QK1a** Wurzel je Eintrag, Tabelle passt zur
+  Wurzel (OFFEN Nr. 121); **QK1b** kleine Einträge, Ausgeber im Token, n ≤ 4.096, neue Grenzen,
+  Grenze je Mensch (E11, OFFEN Nr. 65); **QK1c** die Grenzen der Dienste auf C1; **QK1d** der
+  Stichtag mit Wächter beim Deploy.
 - **QK2:** Laufzeit; nach Ablauf geht der Wert an die Ausgeber-Wallet.
 - **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die
   Stichprobe kommt aus einem Zufall, der erst nach der Vorlage feststeht.

@@ -194,6 +194,7 @@ func quantenWStatus() map[string]interface{} {
 	quantenSLosBehaltenStatus(m) // P2a, Los je Token (quanten_s_los_behalten.go)
 	quantenSPfaenderStatus(m)    // P2, Pfand je Praeparatorin (quanten_s_pfaender.go)
 	quantenS3Status(m)           // Weg C, S3 (quanten_s3_vormerkung.go)
+	quantenWJeEintragStatus(m)   // Wurzel je Eintrag (quanten_w_wurzel.go)
 	return m
 }
 
@@ -457,9 +458,12 @@ type quantenWRegister struct {
 	// S3: Weg C, Vormerkungen ueber eine Leitung (quanten_s3_vormerkung.go),
 	// je K. Leer bis zum Stichtag. Eintraege werden nie geaendert, nur ersetzt.
 	S3 map[string]*quantenS3Vormerkung
+	// JeEintrag: Wurzel je Eintrag, ab der ersten Transaktion nach dem
+	// Stichtag (quanten_w_wurzel.go).
+	JeEintrag bool
 }
 
-// leer: nichts im Register (kodiert als "", StateRoot ohne W-Teil).
+// leer: kein Eintrag im Register (kodiert als "", StateRoot ohne W-Teil).
 func (r *quantenWRegister) leer() bool {
 	return len(r.Noten) == 0 && len(r.Token) == 0 && len(r.Tote) == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && len(r.Lose) == 0 && len(r.IPfand) == 0 && len(r.Nachweis) == 0 && len(r.S3) == 0
 }
@@ -475,7 +479,7 @@ func (r *quantenWRegister) kopie() *quantenWRegister {
 		Enden: make(map[string]quantenWEnde, len(r.Enden)), Praep: make(map[string]quantenSPraep, len(r.Praep)),
 		Best: make(map[string]*quantenSBestellung, len(r.Best)), Lose: make(map[string][]string, len(r.Lose)),
 		IPfand: make(map[string]quantenSIPfand, len(r.IPfand)), Nachweis: make(map[string]*quantenSNachweis, len(r.Nachweis)),
-		S3: make(map[string]*quantenS3Vormerkung, len(r.S3))}
+		S3: make(map[string]*quantenS3Vormerkung, len(r.S3)), JeEintrag: r.JeEintrag}
 	for k, e := range r.Noten {
 		n.Noten[k] = e
 	}
@@ -569,6 +573,10 @@ type quantenWTotForm struct {
 }
 
 type quantenWRegisterForm struct {
+	// Ab dem Stichtag der Wurzel je Eintrag quantenWFormatEintrag
+	// (quanten_w_wurzel.go); vorher fehlt es, die Bytes sind unveraendert.
+	Format int `json:"format,omitempty"`
+
 	Noten []quantenWNoteForm   `json:"noten,omitempty"`
 	Token []quantenWSTokenForm `json:"token,omitempty"`
 	Tote  []quantenWTotForm    `json:"tote,omitempty"`
@@ -599,6 +607,9 @@ func (r *quantenWRegister) kodiert() string {
 // form: das Register in kanonischer Form (sortiert, ohne Karten).
 func (r *quantenWRegister) form() quantenWRegisterForm {
 	var f quantenWRegisterForm
+	if r.JeEintrag {
+		f.Format = quantenWFormatEintrag
+	}
 	for k, e := range r.Noten {
 		nf := quantenWNoteForm{K: k, N: e.note.N, T: e.note.T, Wurzel: hex.EncodeToString(e.note.Wurzel[:]),
 			Validatoren: e.note.Validatoren, Tol: e.note.Tol, KNote: e.note.KNote, ZIndex: e.note.ZIndex, Anteile: e.Anteile, Zeit: e.Zeit,
@@ -696,6 +707,12 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 	}
 	if len(f.Noten) == 0 && len(f.Token) == 0 && len(f.Tote) == 0 && len(f.Praep) == 0 && len(f.Best) == 0 && len(f.Lose) == 0 && len(f.IPfand) == 0 && len(f.Nachweis) == 0 && len(f.S3) == 0 {
 		return nil, errors.New("quanten_w: leeres Register muss leer kodiert sein")
+	}
+	switch {
+	case f.Format == quantenWFormatEintrag && quantenWJeEintragAb() != math.MaxInt64:
+		r.JeEintrag = true
+	case f.Format != 0:
+		return nil, fmt.Errorf("quanten_w: Register im Format %d", f.Format)
 	}
 	// Tote: bis zur Grenze praegen, danach sterben noch die lebenden Noten.
 	if len(f.Noten) > quantenWNotenHoechstens || len(f.Token) > quantenWTokenHoechstens || len(f.Tote) > quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens {
@@ -826,12 +843,14 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 
 // quantenWStand: das geltende Register, seine Kodierung und sein Teil der
 // StateRoot -- einmal beim Setzen gerechnet. zeilen: wie es in der Tabelle
-// steht (quanten_w_tabelle.go; nur mit Datenbank).
+// steht (quanten_w_tabelle.go; nur mit Datenbank). Mit Wurzel je Eintrag
+// steht beides in baum (quanten_w_wurzel.go), kodiert und zeilen sind leer.
 type quantenWStand struct {
 	reg     *quantenWRegister
 	wurzel  string
 	kodiert string
 	zeilen  map[quantenWZeile]string
+	baum    *quantenWBaum
 }
 
 func neuerQuantenWStand(r *quantenWRegister, kodiert string) *quantenWStand {
@@ -881,7 +900,7 @@ func (cs *ChainState) quantenWLaden(ctx context.Context) error {
 
 func (cs *ChainState) quantenWLadenIn(ctx context.Context) error {
 	q := cs.dbExecCtx(ctx)
-	ausTabelle, zeilen, err := quantenWZeilenLesen(q)
+	ausTabelle, standWurzel, zeilen, err := quantenWZeilenLesen(q)
 	if err != nil {
 		return err
 	}
@@ -900,10 +919,22 @@ func (cs *ChainState) quantenWLadenIn(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	st := neuerQuantenWStand(r, r.kodiert())
-	st.zeilen = r.form().zeilen()
+	var st *quantenWStand
+	if r.JeEintrag {
+		b, err := quantenWBaumAus(r.form().zeilen())
+		if err != nil {
+			return err
+		}
+		if !umziehen && b.wurzel() != standWurzel {
+			return fmt.Errorf("quanten_w: Tabelle passt nicht zu ihrer Wurzel (gerechnet %s, gespeichert %s)", kurzHash(b.wurzel()), kurzHash(standWurzel))
+		}
+		st = quantenWStandMitBaum(r, b)
+	} else {
+		st = neuerQuantenWStand(r, r.kodiert())
+		st.zeilen = r.form().zeilen()
+	}
 	if umziehen {
-		if err := quantenWZeilenSchreiben(q, nil, st.zeilen); err != nil {
+		if err := quantenWZeilenSchreiben(q, nil, st.tabellenZeilen()); err != nil {
 			return err
 		}
 	}
@@ -919,6 +950,15 @@ func (cs *ChainState) quantenWLadenIn(ctx context.Context) error {
 // quantenWSetzenLocked: in der laufenden Datenbank-Transaktion schreiben --
 // nur die Zeilen, die sich geaendert haben.
 func (cs *ChainState) quantenWSetzenLocked(ctx context.Context, r *quantenWRegister) error {
+	if quantenWSetzenProbe != nil {
+		quantenWSetzenProbe(cs.quantenWJetzt(), r)
+	}
+	if r.JeEintrag {
+		if r.leer() {
+			return errors.New("quanten_w: leeres Register mit Marke") // marke() setzt sie dort nicht
+		}
+		return cs.quantenWSetzenJeEintragLocked(ctx, r)
+	}
 	f := r.form()
 	k := ""
 	if !r.leer() {
@@ -927,7 +967,7 @@ func (cs *ChainState) quantenWSetzenLocked(ctx context.Context, r *quantenWRegis
 	st := neuerQuantenWStand(r, k)
 	if cs.db != nil {
 		st.zeilen = f.zeilen()
-		if err := quantenWZeilenSchreiben(cs.dbExecCtx(ctx), cs.quantenWStandJetzt().zeilen, st.zeilen); err != nil {
+		if err := quantenWZeilenSchreiben(cs.dbExecCtx(ctx), cs.quantenWStandJetzt().tabellenZeilen(), st.zeilen); err != nil {
 			return fmt.Errorf("quanten_w: Register speichern: %w", err)
 		}
 	}
@@ -1032,6 +1072,16 @@ func quantenWBefund(regel, format string, args ...interface{}) quantenWBescheid 
 // Nachspielen (Blockzeit). Fehler = Zustand nicht lesbar (der Block geht
 // zurueck, die Annahme antwortet 503). Caller haelt cs.mu.
 func (cs *ChainState) quantenWBescheidLocked(ctx context.Context, tx *Transaction, blockZeit int64) (quantenWBescheid, error) {
+	u, err := cs.quantenWBescheidOhneMarkeLocked(ctx, tx, blockZeit)
+	if err == nil && u.reg != nil {
+		u.reg.marke(blockZeit) // immer eine Kopie, nie das geltende Register
+	}
+	return u, err
+}
+
+// quantenWBescheidOhneMarkeLocked: der Bescheid ohne die Umstellung auf die
+// Wurzel je Eintrag (quanten_w_wurzel.go).
+func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *Transaction, blockZeit int64) (quantenWBescheid, error) {
 	q := tx.QuantenW
 	if !quantenWAktiv(blockZeit) {
 		return quantenWBefund("quanten_w_inaktiv", "Variante W ist noch nicht aktiv"), nil

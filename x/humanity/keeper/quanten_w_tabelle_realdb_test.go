@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -92,10 +93,25 @@ func qwtMit(r *quantenWRegister, token map[string]*quantenWSEintrag) *quantenWRe
 	for k, e := range token {
 		n.Token[k] = e
 	}
+	n.marke(1)
 	return n
 }
 
 func TestQuantenW_Tabelle_RealDB(t *testing.T) {
+	t.Run("Wurzel des ganzen Registers", func(t *testing.T) { qwtTabelle(t, false) })
+	t.Run("Wurzel je Eintrag", func(t *testing.T) { qwtTabelle(t, true) })
+}
+
+// qwtTabelle: mit Wurzel je Eintrag (quanten_w_wurzel.go) steht der Stand als
+// eine Zeile mehr in der Tabelle und aendert sich mit jedem Eintrag.
+func qwtTabelle(t *testing.T, jeEintrag bool) {
+	mehr, wurzelVon := 0, func(r *quantenWRegister) string { return neuerQuantenWStand(r, r.kodiert()).wurzel }
+	if jeEintrag {
+		mehr, wurzelVon = 1, wurzelNachgerechnet
+		wurzelJeEintragAb(t, 1)
+	} else {
+		wurzelJeEintragAb(t, math.MaxInt64)
+	}
 	gepraegt, offen, geprueft, tot, token := qwtStaende(t)
 	truncateDistTestTables(t)
 	cs := testKnoten(t, "unused-quanten-w-tabelle-realdb-test.json")
@@ -111,11 +127,11 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	z1 := qwtZeilen(t, cs)
-	if len(z1) != 2 || cs.getConfigValueDB(quantenWKonfigSchluessel) != "" {
+	if len(z1) != 2+mehr || cs.getConfigValueDB(quantenWKonfigSchluessel) != "" {
 		t.Fatalf("%d Zeilen, chain_config %q", len(z1), cs.getConfigValueDB(quantenWKonfigSchluessel))
 	}
-	if cs.quantenWWurzel() != neuerQuantenWStand(r1, r1.kodiert()).wurzel || cs.quantenWWurzel() == "" {
-		t.Fatal("Wurzel nicht die des ganzen Registers")
+	if cs.quantenWWurzel() != wurzelVon(r1) || cs.quantenWWurzel() == "" {
+		t.Fatal("Wurzel nicht die des Registers")
 	}
 
 	// Anfrage, Pruefung: nur die Zeile der Note wird geschrieben, die des
@@ -132,7 +148,7 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		nachher := qwtZeilen(t, cs)
-		if len(nachher) != 2 || nachher[tokZeile].xmin != vorher[tokZeile].xmin {
+		if len(nachher) != 2+mehr || nachher[tokZeile].xmin != vorher[tokZeile].xmin {
 			t.Fatal("unveraenderte Zeile neu geschrieben")
 		}
 	}
@@ -157,14 +173,14 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 	for _, z := range z4 {
 		arten[z.art]++
 	}
-	if len(z4) != 2 || arten[quantenWArtTot] != 1 || arten[quantenWArtTok] != 1 {
+	if len(z4) != 2+mehr || arten[quantenWArtTot] != 1 || arten[quantenWArtTok] != 1 {
 		t.Fatalf("nach dem Einloesen: %v", arten)
 	}
 	wurzel := cs.quantenWWurzel()
 
 	// Neustart: dasselbe Register, dieselbe Wurzel.
 	neu := testKnoten(t, "unused-quanten-w-tabelle-realdb-test-2.json")
-	if neu.quantenWWurzel() != wurzel || neu.quantenWStandJetzt().kodiert != r4.kodiert() {
+	if neu.quantenWWurzel() != wurzel || neu.quantenWStandJetzt().alsWert() != r4.kodiert() {
 		t.Fatal("nach dem Neustart ein anderes Register")
 	}
 
@@ -187,7 +203,7 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 			t.Fatalf("Rueckroll: Zeile %s veraendert", k)
 		}
 	}
-	if err := qwtSetzen(t, cs, ctx, r1); err != nil || len(qwtZeilen(t, cs)) != 2 {
+	if err := qwtSetzen(t, cs, ctx, r1); err != nil || len(qwtZeilen(t, cs)) != 2+mehr {
 		t.Fatalf("nach dem Rueckroll weiterschreiben: %v", err)
 	}
 	if err := qwtSetzen(t, cs, ctx, r4); err != nil {
@@ -201,6 +217,19 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 	}
 	if err := qwtSetzen(t, cs, ctx, qwtMit(neuesQuantenWRegister(), token)); err == nil {
 		t.Fatal("geloeschte Zeile still uebergangen")
+	}
+	if jeEintrag {
+		// Auch laden laesst sich die Tabelle so nicht.
+		if err := qwtLaden(cs); err == nil {
+			t.Fatal("Tabelle ohne die geloeschte Zeile geladen")
+		}
+		for _, z := range z4 {
+			if z.art == quantenWArtTot {
+				if _, err := cs.db.Exec(`INSERT INTO `+quantenWTabelle+` (art, k, daten) VALUES ($1, $2, $3)`, z.art, z.k, z.daten); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 	}
 	if err := qwtLaden(cs); err != nil {
 		t.Fatal(err)
@@ -226,7 +255,7 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 	if err := cs.wendeResyncSnapshotAn(g); err != nil {
 		t.Fatalf("Resync: %v", err)
 	}
-	if z := qwtZeilen(t, cs); len(z) != 2 || cs.quantenWWurzel() != wurzel || cs.getConfigValueDB(quantenWKonfigSchluessel) != "" {
+	if z := qwtZeilen(t, cs); len(z) != 2+mehr || cs.quantenWWurzel() != wurzel || cs.getConfigValueDB(quantenWKonfigSchluessel) != "" {
 		t.Fatalf("nach dem Resync: %d Zeilen, chain_config %q", len(z), cs.getConfigValueDB(quantenWKonfigSchluessel))
 	}
 	// Ein Snapshot ohne Register leert die Tabelle.
@@ -253,7 +282,7 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 	if err := qwtLaden(cs); err != nil {
 		t.Fatal(err)
 	}
-	if len(qwtZeilen(t, cs)) != 2 || cs.quantenWWurzel() != wurzel || cs.getConfigValueDB(quantenWKonfigSchluessel) != "" {
+	if len(qwtZeilen(t, cs)) != 2+mehr || cs.quantenWWurzel() != wurzel || cs.getConfigValueDB(quantenWKonfigSchluessel) != "" {
 		t.Fatal("Umzug aus chain_config nicht vollstaendig")
 	}
 	// Hat die Tabelle schon Zeilen (Snapshot-Import in einen laufenden
@@ -311,6 +340,44 @@ func TestQuantenW_Tabelle_RealDB(t *testing.T) {
 	}
 	if err := qwtLaden(cs); err != nil || cs.quantenWWurzel() != wurzel {
 		t.Fatalf("aufgeraeumt, trotzdem nicht ladbar: %v", err)
+	}
+	// Fuer sich gueltige Zeilen, die nicht zum Stand passen (OFFEN Nr. 121):
+	// mit Wurzel je Eintrag laedt der Knoten sie nicht.
+	if jeEintrag {
+		falsch := strings.Repeat("0", 64)
+		for _, f := range []struct{ name, tu string }{
+			{"eine Zeile zu viel", fmt.Sprintf(`INSERT INTO %s (art, k, daten) VALUES ('tot', '%s', '{"k":"%s","zeit":5}')`, quantenWTabelle, tk, tk)},
+			{"eine Zeile fehlt", `DELETE FROM ` + quantenWTabelle + ` WHERE art = 'tot'`},
+			{"Daten geaendert", `UPDATE ` + quantenWTabelle + ` SET daten = regexp_replace(daten, '"zeit":\d+', '"zeit":7') WHERE art = 'tot'`},
+			{"andere Wurzel", `UPDATE ` + quantenWTabelle + ` SET daten = '{"format":1,"wurzel":"` + falsch + `"}' WHERE art = 'stand'`},
+			{"anderes Format", `UPDATE ` + quantenWTabelle + ` SET daten = replace(daten, '"format":1', '"format":2') WHERE art = 'stand'`},
+			{"Format fehlt", `UPDATE ` + quantenWTabelle + ` SET daten = replace(daten, '"format":1,', '') WHERE art = 'stand'`},
+			{"Stand unter anderem K", `UPDATE ` + quantenWTabelle + ` SET k = 'x' WHERE art = 'stand'`},
+			{"nur der Stand", `DELETE FROM ` + quantenWTabelle + ` WHERE art <> 'stand'`},
+		} {
+			sicher := qwtZeilen(t, cs)
+			res, err := cs.db.Exec(f.tu)
+			if err != nil {
+				t.Fatalf("%s: %v", f.name, err)
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				t.Fatalf("%s: nichts geaendert", f.name)
+			}
+			if err := qwtLaden(cs); err == nil {
+				t.Errorf("%s: geladen", f.name)
+			}
+			if _, err := cs.db.Exec(`DELETE FROM ` + quantenWTabelle); err != nil {
+				t.Fatal(err)
+			}
+			for _, z := range sicher {
+				if _, err := cs.db.Exec(`INSERT INTO `+quantenWTabelle+` (art, k, daten) VALUES ($1, $2, $3)`, z.art, z.k, z.daten); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := qwtLaden(cs); err != nil || cs.quantenWWurzel() != wurzel {
+				t.Fatalf("%s: aufgeraeumt, trotzdem nicht ladbar: %v", f.name, err)
+			}
+		}
 	}
 	// Mehr Zeilen, als es geben kann.
 	if _, err := cs.db.Exec(`INSERT INTO `+quantenWTabelle+` (art, k, daten)

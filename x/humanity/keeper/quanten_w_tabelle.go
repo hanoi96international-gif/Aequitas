@@ -42,7 +42,7 @@ const (
 	// Grenze plus die, die danach noch sterben).
 	quantenWZeilenHoechstens = quantenWNotenHoechstens + quantenWTokenHoechstens +
 		quantenWToteHoechstens + quantenWNotenHoechstens + quantenWTokenHoechstens + quantenSPraepHoechstens + quantenSBestellHoechstens + quantenSLoseHoechstens + quantenSIPfandHoechstens + quantenSIPfandHoechstens + // Nachweise wie Pfaender
-		quantenS3VormerkungenHoechstens
+		quantenS3VormerkungenHoechstens + 1 // Zeile des Stands (quanten_w_wurzel.go)
 )
 
 // quantenWZeile: Schluessel einer Zeile.
@@ -157,12 +157,13 @@ func quantenWZeileLesen(daten string, v interface{}) error {
 }
 
 // quantenWZeilenLesen: alle Zeilen als Kodierung des ganzen Registers (""
-// ohne Zeilen) und ihre Zahl. Ob das Register so entstehen konnte, prueft
-// danach quantenWRegisterLesen.
-func quantenWZeilenLesen(db sqlExecutor) (string, int, error) {
+// ohne Zeilen), die gespeicherte Wurzel ("" ohne Wurzel je Eintrag,
+// quanten_w_wurzel.go) und die Zahl der Zeilen. Ob das Register so entstehen
+// konnte, prueft danach quantenWRegisterLesen.
+func quantenWZeilenLesen(db sqlExecutor) (kodiert, wurzel string, zahl int, err error) {
 	rows, err := db.Query(`SELECT art, k, daten FROM `+quantenWTabelle+` LIMIT $1`, quantenWZeilenHoechstens+1)
 	if err != nil {
-		return "", 0, fmt.Errorf("quanten_w: Tabelle lesen: %w", err)
+		return "", "", 0, fmt.Errorf("quanten_w: Tabelle lesen: %w", err)
 	}
 	defer rows.Close()
 	var f quantenWRegisterForm
@@ -170,11 +171,11 @@ func quantenWZeilenLesen(db sqlExecutor) (string, int, error) {
 	for rows.Next() {
 		n++
 		if n > quantenWZeilenHoechstens {
-			return "", 0, fmt.Errorf("quanten_w: mehr als %d Zeilen", quantenWZeilenHoechstens)
+			return "", "", 0, fmt.Errorf("quanten_w: mehr als %d Zeilen", quantenWZeilenHoechstens)
 		}
 		var art, k, daten string
 		if err := rows.Scan(&art, &k, &daten); err != nil {
-			return "", 0, fmt.Errorf("quanten_w: Zeile lesen: %w", err)
+			return "", "", 0, fmt.Errorf("quanten_w: Zeile lesen: %w", err)
 		}
 		var kImEintrag string
 		switch art {
@@ -223,18 +224,25 @@ func quantenWZeilenLesen(db sqlExecutor) (string, int, error) {
 			err = quantenWZeileLesen(daten, &e)
 			kImEintrag = e.K
 			f.S3 = append(f.S3, e)
+		case quantenWArtStand:
+			var e quantenWStandForm
+			if err = quantenWZeileLesen(daten, &e); err == nil && e.Format != quantenWFormatEintrag {
+				err = fmt.Errorf("Format %d", e.Format)
+			}
+			kImEintrag = quantenWArtStand
+			f.Format, wurzel = e.Format, e.Wurzel
 		default:
-			return "", 0, fmt.Errorf("quanten_w: Zeile mit unbekannter Art %q", art)
+			return "", "", 0, fmt.Errorf("quanten_w: Zeile mit unbekannter Art %q", art)
 		}
 		if err != nil || kImEintrag != k {
-			return "", 0, fmt.Errorf("quanten_w: Zeile %s %s: Form (%v)", art, kurzHash(k), err)
+			return "", "", 0, fmt.Errorf("quanten_w: Zeile %s %s: Form (%v)", art, kurzHash(k), err)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return "", 0, fmt.Errorf("quanten_w: Tabelle lesen: %w", err)
+		return "", "", 0, fmt.Errorf("quanten_w: Tabelle lesen: %w", err)
 	}
 	if n == 0 {
-		return "", 0, nil
+		return "", "", 0, nil
 	}
 	sort.Slice(f.Noten, func(i, j int) bool { return f.Noten[i].K < f.Noten[j].K })
 	sort.Slice(f.Token, func(i, j int) bool { return f.Token[i].K < f.Token[j].K })
@@ -245,5 +253,5 @@ func quantenWZeilenLesen(db sqlExecutor) (string, int, error) {
 	sort.Slice(f.IPfand, func(i, j int) bool { return f.IPfand[i].K < f.IPfand[j].K })
 	sort.Slice(f.Nachweis, func(i, j int) bool { return f.Nachweis[i].K < f.Nachweis[j].K })
 	sort.Slice(f.S3, func(i, j int) bool { return f.S3[i].K < f.S3[j].K })
-	return f.kodiert(), n, nil
+	return f.kodiert(), wurzel, n, nil
 }
