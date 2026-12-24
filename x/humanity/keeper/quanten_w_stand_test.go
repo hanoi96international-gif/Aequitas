@@ -62,14 +62,14 @@ func TestQuantenWStand_GrenzeUndFremdesUrteil(t *testing.T) {
 	reg := w.cs.quantenWJetzt()
 	for i := 0; i < 3*quantenWStandZuletzt; i++ {
 		k := fmt.Sprintf("%064x", i+1)
-		reg.Tote[k] = qwT0
-		reg.Enden[k] = quantenWEnde{Ende: qwT0 + int64(i), Urteil: quantenWUrteilEingeloest}
+		reg.Tote.setze(k, qwT0)
+		reg.Enden.setze(k, quantenWEnde{Ende: qwT0 + int64(i), Urteil: quantenWUrteilEingeloest})
 	}
 	fremd := fmt.Sprintf("%064x", 999)
-	reg.Tote[fremd] = qwT0
-	reg.Enden[fremd] = quantenWEnde{Ende: qwT0 + 10_000, Urteil: "echt"}
+	reg.Tote.setze(fremd, qwT0)
+	reg.Enden.setze(fremd, quantenWEnde{Ende: qwT0 + 10_000, Urteil: "echt"})
 	ohne := fmt.Sprintf("%064x", 998)
-	reg.Tote[ohne] = qwT0
+	reg.Tote.setze(ohne, qwT0)
 	w.cs.mu.Unlock()
 
 	a := standRechnen(t, w.cs, time.Unix(qwT0, 0))

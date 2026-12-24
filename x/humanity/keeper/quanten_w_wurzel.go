@@ -274,6 +274,23 @@ func quantenWNurAnders[V any](alt, neu, altAus, neuAus map[string]V, gleich func
 	}
 }
 
+// quantenWNurAndersKarte: dasselbe fuer Karten mit geteilten Faechern.
+func quantenWNurAndersKarte[V any](alt, neu, altAus, neuAus *quantenWKarte[V], gleich func(a, b V) bool) {
+	for k := range alt.anders(neu) {
+		a, vorher := alt.lies(k)
+		n, nachher := neu.lies(k)
+		if vorher && nachher && gleich(a, n) {
+			continue
+		}
+		if vorher {
+			altAus.setze(k, a)
+		}
+		if nachher {
+			neuAus.setze(k, n)
+		}
+	}
+}
+
 // quantenWUnterschied: die Zeilen, die sich von alt zu neu aendern, nach
 // (Art, K). Ein Eintrag wird im Register nie geaendert, nur ersetzt; darum
 // genuegt je Eintrag der Vergleich von Zeiger oder Wert, und nur die
@@ -282,18 +299,29 @@ func quantenWUnterschied(alt, neu *quantenWRegister) []quantenWAenderung {
 	a, n := neuesQuantenWRegister(), neuesQuantenWRegister()
 	quantenWNurAnders(alt.Noten, neu.Noten, a.Noten, n.Noten, func(_ string, x, y *quantenWEintrag) bool { return x == y })
 	quantenWNurAnders(alt.Token, neu.Token, a.Token, n.Token, func(_ string, x, y *quantenWSEintrag) bool { return x == y })
-	quantenWNurAnders(alt.Tote, neu.Tote, a.Tote, n.Tote, func(k string, x, y int64) bool { return x == y && alt.Enden[k] == neu.Enden[k] })
+	quantenWNurAndersKarte(&alt.Tote, &neu.Tote, &a.Tote, &n.Tote, func(x, y int64) bool { return x == y })
+	for k := range alt.Enden.anders(&neu.Enden) { // steht in derselben Zeile
+		if alt.Enden.hole(k) == neu.Enden.hole(k) {
+			continue
+		}
+		if z, da := alt.Tote.lies(k); da {
+			a.Tote.setze(k, z)
+		}
+		if z, da := neu.Tote.lies(k); da {
+			n.Tote.setze(k, z)
+		}
+	}
 	quantenWNurAnders(alt.Praep, neu.Praep, a.Praep, n.Praep, func(_ string, x, y quantenSPraep) bool { return x == y })
 	quantenWNurAnders(alt.Best, neu.Best, a.Best, n.Best, func(_ string, x, y *quantenSBestellung) bool { return x == y })
-	quantenWNurAnders(alt.Lose, neu.Lose, a.Lose, n.Lose, func(_ string, x, y []string) bool { return slices.Equal(x, y) })
+	quantenWNurAndersKarte(&alt.Lose, &neu.Lose, &a.Lose, &n.Lose, slices.Equal[[]string])
 	quantenWNurAnders(alt.IPfand, neu.IPfand, a.IPfand, n.IPfand, func(_ string, x, y quantenSIPfand) bool { return x == y })
 	quantenWNurAnders(alt.Nachweis, neu.Nachweis, a.Nachweis, n.Nachweis, func(_ string, x, y *quantenSNachweis) bool { return x == y })
 	quantenWNurAnders(alt.S3, neu.S3, a.S3, n.S3, func(_ string, x, y *quantenS3Vormerkung) bool { return x == y })
-	for k := range a.Tote {
-		a.Enden[k] = alt.Enden[k]
+	for k := range a.Tote.alle() {
+		a.Enden.setze(k, alt.Enden.hole(k))
 	}
-	for k := range n.Tote {
-		n.Enden[k] = neu.Enden[k]
+	for k := range n.Tote.alle() {
+		n.Enden.setze(k, neu.Enden.hole(k))
 	}
 	vorher, nachher := a.form().zeilen(), n.form().zeilen()
 	var out []quantenWAenderung

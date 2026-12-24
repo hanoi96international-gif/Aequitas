@@ -69,7 +69,7 @@ func TestQuantenWUrteil_SchlafendWieBisher(t *testing.T) {
 			t.Fatalf("schlafend (tot=%v): %v", tot, v)
 		}
 		reg := w.cs.quantenWJetzt()
-		if len(reg.Enden) != 0 || strings.Contains(reg.kodiert(), "urteil") || strings.Contains(reg.kodiert(), "ende") {
+		if reg.Enden.zahl() != 0 || strings.Contains(reg.kodiert(), "urteil") || strings.Contains(reg.kodiert(), "ende") {
 			t.Fatalf("schlafend: Urteil im Register: %s", reg.kodiert())
 		}
 	}
@@ -98,7 +98,7 @@ func TestQuantenWUrteil_EingeloestUndTot(t *testing.T) {
 			t.Fatalf("aktiv (%s): %v", f.soll, v)
 		}
 		for _, cs := range []*ChainState{w.cs, w.nach} {
-			if en := cs.quantenWJetzt().Enden[w.p.K]; en.Urteil != f.soll || en.Ende <= z {
+			if en := cs.quantenWJetzt().Enden.hole(w.p.K); en.Urteil != f.soll || en.Ende <= z {
 				t.Fatalf("%s: Register %+v", f.soll, en)
 			}
 		}
@@ -134,15 +134,15 @@ func TestQuantenWUrteil_SpaetesEnde(t *testing.T) {
 			t.Fatalf("aktiv, spaetes Ende: %v", v)
 		}
 		reg := w.cs.quantenWJetzt().kopie()
-		ende := reg.Enden[w.p.K].Ende
-		if !quantenWToteAufraeumen(reg, ende+quantenWToteBehalten-1) || reg.Tote[w.p.K] == 0 {
+		ende := reg.Enden.hole(w.p.K).Ende
+		if !quantenWToteAufraeumen(reg, ende+quantenWToteBehalten-1) || reg.Tote.hole(w.p.K) == 0 {
 			t.Fatal("vor Ablauf nach dem Ende aufgeraeumt")
 		}
 		quantenWToteAufraeumen(reg, ende+quantenWToteBehalten+1)
-		if _, da := reg.Tote[w.p.K]; da {
+		if _, da := reg.Tote.lies(w.p.K); da {
 			t.Fatal("nach Ablauf nicht aufgeraeumt")
 		}
-		if _, da := reg.Enden[w.p.K]; da {
+		if _, da := reg.Enden.lies(w.p.K); da {
 			t.Fatal("Urteil ohne toten Eintrag stehen geblieben")
 		}
 	}
@@ -154,10 +154,10 @@ func TestQuantenWUrteil_RegisterLesen(t *testing.T) {
 	K := strings.Repeat("ab", 32)
 	gut := `{"tote":[{"k":"` + K + `","zeit":5,"ende":9,"urteil":"tot"}]}`
 	r, err := quantenWRegisterLesen(gut)
-	if err != nil || r.Enden[K].Urteil != "tot" || r.Enden[K].Ende != 9 || r.kodiert() != gut {
+	if err != nil || r.Enden.hole(K).Urteil != "tot" || r.Enden.hole(K).Ende != 9 || r.kodiert() != gut {
 		t.Fatalf("Gutfall: %v %+v %s", err, r, r.kodiert())
 	}
-	if r, err := quantenWRegisterLesen(`{"tote":[{"k":"` + K + `","zeit":5}]}`); err != nil || len(r.Enden) != 0 {
+	if r, err := quantenWRegisterLesen(`{"tote":[{"k":"` + K + `","zeit":5}]}`); err != nil || r.Enden.zahl() != 0 {
 		t.Fatalf("ohne Urteil: %v", err)
 	}
 	for _, schlecht := range []string{
@@ -213,7 +213,7 @@ func TestQuantenWUrteil_WNoteEingeloest(t *testing.T) {
 		t.Fatalf("Einloesen: %+v", g)
 	}
 	for _, cs := range []*ChainState{w.cs, w.nach} {
-		if en := cs.quantenWJetzt().Enden[w.p.K]; en.Urteil != quantenWUrteilEingeloest || en.Ende != z+104 {
+		if en := cs.quantenWJetzt().Enden.hole(w.p.K); en.Urteil != quantenWUrteilEingeloest || en.Ende != z+104 {
 			t.Fatalf("Register: %+v", en)
 		}
 	}

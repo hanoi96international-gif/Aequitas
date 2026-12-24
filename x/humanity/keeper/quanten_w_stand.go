@@ -65,14 +65,14 @@ func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostand
 		Aktiv:     quantenWAktiv(jetzt.Unix()),
 		NotenW:    len(reg.Noten),
 		TokenS:    len(reg.Token),
-		Beendet:   len(reg.Tote),
+		Beendet:   reg.Tote.zahl(),
 		TopfMikro: topf,
 		Zuletzt:   []quantenWStandEnde{},
 		Stand:     jetzt.Unix(),
 	}
-	alle := make([]quantenWStandEnde, 0, len(reg.Enden))
-	for k := range reg.Tote {
-		en, ok := reg.Enden[k]
+	alle := make([]quantenWStandEnde, 0, reg.Enden.zahl())
+	for k := range reg.Tote.alle() {
+		en, ok := reg.Enden.lies(k)
 		switch {
 		case !ok:
 			a.UrteilOffen++

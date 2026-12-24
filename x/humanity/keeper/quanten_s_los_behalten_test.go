@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -51,8 +52,8 @@ func TestQuantenSLosBehalten_Schlafend(t *testing.T) {
 	w, _ := bWeltAusgegeben(t)
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt()
-		if len(reg.Lose) != 0 || strings.Contains(reg.kodiert(), `"lose"`) {
-			t.Fatalf("schlafend: Los im Register: %v", reg.Lose)
+		if reg.Lose.zahl() != 0 || strings.Contains(reg.kodiert(), `"lose"`) {
+			t.Fatalf("schlafend: Los im Register: %v", maps.Collect(reg.Lose.alle()))
 		}
 		for z := range reg.form().zeilen() {
 			if z.art == quantenWArtLos {
@@ -81,7 +82,7 @@ func TestQuantenSLosBehalten_Gutfall(t *testing.T) {
 	for _, tot := range []bool{false, true} {
 		w, los := bWeltAusgegeben(t)
 		for _, cs := range []*ChainState{w.cs, w.nach} {
-			if got := cs.quantenWJetzt().Lose[w.p.K]; !slices.Equal(got, los) {
+			if got := cs.quantenWJetzt().Lose.hole(w.p.K); !slices.Equal(got, los) {
 				t.Fatalf("Los im Register %v, gelost %v", got, los)
 			}
 		}
@@ -105,19 +106,19 @@ func TestQuantenSLosBehalten_Gutfall(t *testing.T) {
 			t.Fatalf("nach dem Ende (tot=%v): %v", tot, v)
 		}
 		reg = w.cs.quantenWJetzt()
-		if r, err := quantenWRegisterLesen(reg.kodiert()); err != nil || !slices.Equal(r.Lose[w.p.K], los) {
+		if r, err := quantenWRegisterLesen(reg.kodiert()); err != nil || !slices.Equal(r.Lose.hole(w.p.K), los) {
 			t.Fatalf("nach dem Ende gelesen: %v", err)
 		}
 		// Aufraeumen: bis zum Ablauf nach dem Ende bleibt das Los (Frist),
 		// danach geht es mit dem toten Eintrag.
-		ende := reg.Enden[w.p.K].Ende
+		ende := reg.Enden.hole(w.p.K).Ende
 		k := reg.kopie()
 		quantenWToteAufraeumen(k, ende+quantenSNachweisFrist)
-		if !slices.Equal(k.Lose[w.p.K], los) {
+		if !slices.Equal(k.Lose.hole(w.p.K), los) {
 			t.Fatal("Los vor dem Ende der Frist aufgeraeumt")
 		}
 		quantenWToteAufraeumen(k, ende+quantenWToteBehalten+1)
-		if _, da := k.Lose[w.p.K]; da {
+		if _, da := k.Lose.lies(w.p.K); da {
 			t.Fatal("Los ohne toten Eintrag stehen geblieben")
 		}
 		if _, err := quantenWRegisterLesen(k.kodiert()); err != nil {
@@ -134,8 +135,8 @@ func TestQuantenSLosBehalten_WegAOhneLos(t *testing.T) {
 	losAktiv(t)
 	w := neueQsWelt(t, 128, 80)
 	w.bereit(qwT0)
-	if reg := w.cs.quantenWJetzt(); len(reg.Lose) != 0 {
-		t.Fatalf("Weg A: Los gemerkt: %v", reg.Lose)
+	if reg := w.cs.quantenWJetzt(); reg.Lose.zahl() != 0 {
+		t.Fatalf("Weg A: Los gemerkt: %v", maps.Collect(reg.Lose.alle()))
 	}
 }
 
@@ -149,11 +150,11 @@ func TestQuantenSLosBehalten_SpaetesEndeOhneTot(t *testing.T) {
 	w, _ := bWeltAusgegeben(t)
 	w.einloesen(w.z + 900 + quantenWToteBehalten + 1000)
 	reg := w.cs.quantenWJetzt()
-	if _, tot := reg.Tote[w.p.K]; tot {
+	if _, tot := reg.Tote.lies(w.p.K); tot {
 		t.Fatal("Vorbedingung: spaetes Ende ohne Urteil wurde doch gemerkt")
 	}
-	if len(reg.Lose) != 0 {
-		t.Fatalf("Los ohne Token und ohne toten Eintrag: %v", reg.Lose)
+	if reg.Lose.zahl() != 0 {
+		t.Fatalf("Los ohne Token und ohne toten Eintrag: %v", maps.Collect(reg.Lose.alle()))
 	}
 	if _, err := quantenWRegisterLesen(reg.kodiert()); err != nil {
 		t.Fatalf("Register nicht mehr lesbar: %v", err)
@@ -283,12 +284,12 @@ func losMit(t *testing.T, n int) []string {
 // Los ersetzt oder loescht.
 func TestQuantenSLosBehalten_Kopie(t *testing.T) {
 	r := neuesQuantenWRegister()
-	r.Lose["a"] = []string{"x"}
+	r.Lose.setze("a", []string{"x"})
 	k := r.kopie()
-	delete(k.Lose, "a")
-	k.Lose["b"] = []string{"y"}
-	if len(r.Lose) != 1 || r.Lose["a"] == nil || r.leer() {
-		t.Fatalf("Original veraendert: %v", r.Lose)
+	k.Lose.loesche("a")
+	k.Lose.setze("b", []string{"y"})
+	if r.Lose.zahl() != 1 || r.Lose.hole("a") == nil || r.leer() {
+		t.Fatalf("Original veraendert: %v", maps.Collect(r.Lose.alle()))
 	}
 }
 
@@ -312,7 +313,7 @@ func TestQuantenSLosBehalten_Tabelle_RealDB(t *testing.T) {
 		t.Fatal("keine Zeile der Art los")
 	}
 	neu := testKnoten(t, "unused-quanten-s-los-realdb-test-2.json")
-	if neu.quantenWWurzel() != cs.quantenWWurzel() || !slices.Equal(neu.quantenWJetzt().Lose[w.p.K], los) {
+	if neu.quantenWWurzel() != cs.quantenWWurzel() || !slices.Equal(neu.quantenWJetzt().Lose.hole(w.p.K), los) {
 		t.Fatal("nach dem Neustart ein anderes Register")
 	}
 	// Manipulierte Zeile (Los um ein Konto gekuerzt): Laden scheitert.

@@ -216,16 +216,16 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 	}{
 		{"Noten", func(r *quantenWRegister, k string) { r.Noten[k] = noten[z.IntN(len(noten))] }, func(r *quantenWRegister, k string) { delete(r.Noten, k) }},
 		{"Token", func(r *quantenWRegister, k string) { r.Token[k] = tok[z.IntN(len(tok))] }, func(r *quantenWRegister, k string) { delete(r.Token, k) }},
-		{"Tote", func(r *quantenWRegister, k string) { r.Tote[k] = zahl() }, func(r *quantenWRegister, k string) { delete(r.Tote, k); delete(r.Enden, k) }},
+		{"Tote", func(r *quantenWRegister, k string) { r.Tote.setze(k, zahl()) }, func(r *quantenWRegister, k string) { r.Tote.loesche(k); r.Enden.loesche(k) }},
 		{"Enden", func(r *quantenWRegister, k string) {
-			if _, da := r.Tote[k]; !da {
-				r.Tote[k] = 5
+			if _, da := r.Tote.lies(k); !da {
+				r.Tote.setze(k, 5)
 			}
-			r.Enden[k] = quantenWEnde{Ende: zahl(), Urteil: "echt"}
-		}, func(r *quantenWRegister, k string) { delete(r.Enden, k) }},
+			r.Enden.setze(k, quantenWEnde{Ende: zahl(), Urteil: "echt"})
+		}, func(r *quantenWRegister, k string) { r.Enden.loesche(k) }},
 		{"Praep", func(r *quantenWRegister, k string) { r.Praep[k] = quantenSPraep{Konto: k, Gemeldet: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Praep, k) }},
 		{"Best", func(r *quantenWRegister, k string) { r.Best[k] = &quantenSBestellung{Zeit: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Best, k) }},
-		{"Lose", func(r *quantenWRegister, k string) { r.Lose[k] = []string{fmt.Sprint(zahl())} }, func(r *quantenWRegister, k string) { delete(r.Lose, k) }},
+		{"Lose", func(r *quantenWRegister, k string) { r.Lose.setze(k, []string{fmt.Sprint(zahl())}) }, func(r *quantenWRegister, k string) { r.Lose.loesche(k) }},
 		{"IPfand", func(r *quantenWRegister, k string) { r.IPfand[k] = quantenSIPfand{Betrag: zahl()} }, func(r *quantenWRegister, k string) { delete(r.IPfand, k) }},
 		{"Nachweis", func(r *quantenWRegister, k string) { r.Nachweis[k] = &quantenSNachweis{Ende: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Nachweis, k) }},
 		{"S3", func(r *quantenWRegister, k string) { r.S3[k] = &quantenS3Vormerkung{Zeit: zahl()} }, func(r *quantenWRegister, k string) { delete(r.S3, k) }},
@@ -277,7 +277,7 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 	mitLeerer := r.kopie()
 	mitLeerer.Noten[strings.Repeat("9", 64)] = &quantenWEintrag{}
 	eins := mitLeerer.kopie()
-	eins.Tote[strings.Repeat("8", 64)] = 5
+	eins.Tote.setze(strings.Repeat("8", 64), 5)
 	if aend := quantenWUnterschied(mitLeerer, eins); len(aend) != 1 {
 		t.Errorf("neben einem unveraenderten Eintrag %d Aenderungen", len(aend))
 	}
@@ -337,7 +337,7 @@ func TestQuantenWWurzel_Marke(t *testing.T) {
 	wurzelJeEintragAb(t, 100)
 	voll := func() *quantenWRegister {
 		r := neuesQuantenWRegister()
-		r.Tote[strings.Repeat("a", 64)] = 5
+		r.Tote.setze(strings.Repeat("a", 64), 5)
 		return r
 	}
 	r := voll()
@@ -354,7 +354,9 @@ func TestQuantenWWurzel_Marke(t *testing.T) {
 	}
 	// Ohne Eintraege keine Marke: Ein leeres Register sieht nach einem
 	// Neustart sonst anders aus.
-	clear(r.Tote)
+	for k := range r.Tote.alle() {
+		r.Tote.loesche(k)
+	}
 	if r.marke(100); r.JeEintrag {
 		t.Error("leeres Register mit Marke")
 	}

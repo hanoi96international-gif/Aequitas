@@ -76,7 +76,7 @@ func qwtStaende(t *testing.T) (gepraegt, offen, geprueft, tot *quantenWRegister,
 	q.zeit += 2
 	q.takt()
 	tot = w.cs.quantenWJetzt()
-	if len(gepraegt.Noten) != 1 || offen.Noten[w.p.K].note.Anfrage == nil || geprueft.Noten[w.p.K].note.Anfrage != nil || len(tot.Noten) != 0 || len(tot.Tote) != 1 {
+	if len(gepraegt.Noten) != 1 || offen.Noten[w.p.K].note.Anfrage == nil || geprueft.Noten[w.p.K].note.Anfrage != nil || len(tot.Noten) != 0 || tot.Tote.zahl() != 1 {
 		t.Fatal("Voraussetzung: die Ablaeufe liefern nicht die erwarteten Staende")
 	}
 	s := neueQsDienste(t, 64, 24)

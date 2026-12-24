@@ -87,7 +87,7 @@ func TestQuantenSIPfand_Gutfall(t *testing.T) {
 			w.einloesen(z + 50)
 		}
 		ende := w.cs.quantenWJetzt().IPfand[w.p.K].Ende
-		if ende == 0 || ende != w.cs.quantenWJetzt().Enden[w.p.K].Ende {
+		if ende == 0 || ende != w.cs.quantenWJetzt().Enden.hole(w.p.K).Ende {
 			t.Fatalf("Ende nicht festgehalten: %d", ende)
 		}
 		if r := w.praepRegel(ipZurueckTx(w.p.K), ende+quantenSNachweisFrist); r != "quanten_s_pfand_frist" {
@@ -97,7 +97,7 @@ func TestQuantenSIPfand_Gutfall(t *testing.T) {
 		for _, cs := range []*ChainState{w.cs, w.nach} {
 			reg := cs.quantenWJetzt().kopie()
 			quantenWToteAufraeumen(reg, ende+quantenWToteBehalten+1)
-			if _, da := reg.Tote[w.p.K]; da {
+			if _, da := reg.Tote.lies(w.p.K); da {
 				t.Fatal("Vorbedingung: nicht aufgeraeumt")
 			}
 			if _, err := quantenWRegisterLesen(reg.kodiert()); err != nil || reg.IPfand[w.p.K].Betrag != ipPfand {
@@ -393,8 +393,8 @@ func TestQuantenSIPfand_Tabelle_RealDB(t *testing.T) {
 	w.einloesen(qwT0 + 50)
 	reg := w.cs.quantenWJetzt().kopie()
 	quantenWToteAufraeumen(reg, reg.IPfand[w.p.K].Ende+quantenWToteBehalten+1)
-	if len(reg.Tote) != 0 || len(reg.Token) != 0 || len(reg.IPfand) != 1 {
-		t.Fatalf("Vorbedingung: %d Tote, %d Token, %d Pfaender", len(reg.Tote), len(reg.Token), len(reg.IPfand))
+	if reg.Tote.zahl() != 0 || len(reg.Token) != 0 || len(reg.IPfand) != 1 {
+		t.Fatalf("Vorbedingung: %d Tote, %d Token, %d Pfaender", reg.Tote.zahl(), len(reg.Token), len(reg.IPfand))
 	}
 	truncateDistTestTables(t)
 	cs := testKnoten(t, "unused-quanten-s-ipfand-realdb-test.json")

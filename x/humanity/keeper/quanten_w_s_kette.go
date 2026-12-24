@@ -546,8 +546,8 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 			quantenSNachweisAnlegen(u.reg, q.K, neu, an, blockZeit)
 		}
 		// P2a: das Los bleibt nur zusammen mit dem toten Eintrag (Frist, P4).
-		if _, tot := u.reg.Tote[q.K]; !tot {
-			delete(u.reg.Lose, q.K)
+		if _, tot := u.reg.Tote.lies(q.K); !tot {
+			u.reg.Lose.loesche(q.K)
 		}
 	} else {
 		u.reg.Token[q.K] = neu
@@ -576,7 +576,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
 		return quantenWBefund("quanten_w_doppelt", "%s gibt es schon", q.K[:12]), nil
 	}
-	if _, tot := reg.Tote[q.K]; tot {
+	if _, tot := reg.Tote.lies(q.K); tot {
 		return quantenWBefund("quanten_w_doppelt", "%s war schon ausgegeben (tot)", q.K[:12]), nil
 	}
 	// P3: solange das Pfand einer frueheren Inhaberin zu K liegt, kein neuer
@@ -678,7 +678,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 		delete(neu.Best, q.K)
 		// P2a: die Kette behaelt, wer gelost war (quanten_s_los_behalten.go).
 		if quantenSLosBehaltenAktiv(blockZeit) {
-			neu.Lose[q.K] = slices.Clone(b.Los)
+			neu.Lose.setze(q.K, slices.Clone(b.Los))
 		}
 		u.wege = append(u.wege, quantenWWeg{quantenWPfandAddr, wallet, b.Pfand})
 		u.felder.Pfand, u.felder.PfandAn = b.Pfand, wallet
