@@ -155,6 +155,8 @@ func TestSnapshotRuecknahme_UnternehmenNichtSpeicherbar_RealDB(t *testing.T) {
 			if _, err := cs.db.Exec(`ALTER TABLE wirtschaft_unternehmen RENAME COLUMN name TO name_34`); err != nil {
 				t.Fatal(err)
 			}
+			// Andere Tests lassen Zeilen in der Tabelle liegen.
+			vorher := cs.unternehmenFuerSnapshot()
 			err := w.los(t, cs)
 			if _, zurueck := cs.db.Exec(`ALTER TABLE wirtschaft_unternehmen RENAME COLUMN name_34 TO name`); zurueck != nil {
 				t.Fatal(zurueck)
@@ -164,8 +166,8 @@ func TestSnapshotRuecknahme_UnternehmenNichtSpeicherbar_RealDB(t *testing.T) {
 			}
 			schnappSperreFrei(t, cs)
 			schnappWieVorher(t, cs)
-			if n := len(cs.unternehmenFuerSnapshot()); n != 0 {
-				t.Errorf("%d Unternehmen im Speicher, erwartet keines", n)
+			if nachher := cs.unternehmenFuerSnapshot(); !reflect.DeepEqual(nachher, vorher) {
+				t.Errorf("%d Unternehmen im Speicher, vorher %d", len(nachher), len(vorher))
 			}
 		})
 	}

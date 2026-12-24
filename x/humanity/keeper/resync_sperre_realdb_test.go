@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -278,17 +279,20 @@ func TestFremdeSperre(t *testing.T) {
 func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 	for _, f := range []struct {
 		name      string
-		scheitert int32 // so viele Abrufe scheitern
-		selbst    bool  // Leiter ist dieser Knoten
-		panik     bool  // der erste Neustart paniert
-		vermerk   bool  // der Vermerk fuer den Neustart ist erst beim fuenften Versuch speicherbar
+		scheitert int32  // so viele Abrufe scheitern
+		selbst    bool   // Leiter ist dieser Knoten
+		panik     bool   // der erste Neustart paniert
+		vermerk   bool   // der Vermerk fuer den Neustart ist erst beim fuenften Versuch speicherbar
+		fehlt     string // diese Einstellung des Starts kommt erst beim fuenften Versuch
 		neustart  bool
 	}{
-		{"beim dritten Versuch", 2, false, false, false, false},
-		{"nie", 1 << 30, false, false, false, true},
-		{"nie, mit einer Panik", 1 << 30, false, true, false, true},
-		{"nie, Vermerk zuerst nicht speicherbar", 1 << 30, false, false, true, true},
-		{"selbst der Leiter", 0, true, false, false, true},
+		{"beim dritten Versuch", 2, false, false, false, "", false},
+		{"nie", 1 << 30, false, false, false, "", true},
+		{"nie, mit einer Panik", 1 << 30, false, true, false, "", true},
+		{"nie, Vermerk zuerst nicht speicherbar", 1 << 30, false, false, true, "", true},
+		{"nie, zuerst ohne Quelle fuer den Start", 1 << 30, false, false, false, "BOOTSTRAP_SNAPSHOT_URL", true},
+		{"nie, zuerst ohne Unterzeichner fuer den Start", 1 << 30, false, false, false, "BOOTSTRAP_SIGNER", true},
+		{"selbst der Leiter", 0, true, false, false, "", true},
 	} {
 		t.Run(f.name, func(t *testing.T) {
 			cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
@@ -296,6 +300,11 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 			v, p, w := leitungStandVersuche, leitungStandPause, leiterWarten
 			t.Cleanup(func() { leitungStandVersuche, leitungStandPause, leiterWarten = v, p, w })
 			leitungStandVersuche, leitungStandPause, leiterWarten = 3, time.Millisecond, 30*time.Millisecond
+			t.Setenv("BOOTSTRAP_SNAPSHOT_URL", "https://quelle.example/api/snapshot")
+			t.Setenv("BOOTSTRAP_SIGNER", "0xquelle")
+			if f.fehlt != "" {
+				t.Setenv(f.fehlt, "")
+			}
 			s := snapshotMitFremderKonfig()
 			s.Height = 5000
 			url, signer := signierterPeer(t, s)
@@ -314,6 +323,9 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 					if _, err := cs.db.Exec(`DROP TRIGGER test_config_schreiben ON chain_config`); err != nil {
 						t.Error(err)
 					}
+				}
+				if f.fehlt != "" && n == 5 {
+					os.Setenv(f.fehlt, "jetzt gesetzt") //nolint:errcheck // t.Setenv stellt sie zurueck
 				}
 				if n <= f.scheitert {
 					http.Error(rw, "kaputt", http.StatusInternalServerError)
@@ -362,7 +374,7 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 			}
 			if n := abrufe.Load(); f.selbst && n != 0 {
 				t.Error("der Knoten holt seinen eigenen Snapshot")
-			} else if f.panik && n != 4 || f.vermerk && n != 5 {
+			} else if f.panik && n != 4 || (f.vermerk || f.fehlt != "") && n != 5 {
 				t.Errorf("%d Abrufe bis zum Neustart", n)
 			}
 		})
@@ -406,6 +418,9 @@ func TestSelbstheilung_HoechstensEinerUndSperreAbEnde_RealDB(t *testing.T) {
 	case <-zweiter:
 	case <-time.After(10 * time.Second):
 		t.Error("der zweite Ausloeser wartet auf den ersten Resync")
+	}
+	if dag.lastAutoResyncSuppressedLogAt.Load() == 0 {
+		t.Error("der uebergangene Ausloeser steht nicht im Log")
 	}
 	freigeben()
 	<-erster

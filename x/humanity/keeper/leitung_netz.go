@@ -544,9 +544,13 @@ func (dag *BlockDAG) leitungStandHolen(l *Leitung, versuch int) (fertig bool) {
 	if versuch < leitungStandVersuche {
 		return false
 	}
-	// Wie die Selbstheilung: Der Start holt den Stand (AutoResyncRequested).
-	// Ohne den Vermerk liefe der Knoten nach dem Neustart mit dem alten weiter;
-	// dann lieber weiter versuchen.
+	// Wie die Selbstheilung: Der Start holt den Stand (AutoResyncRequested), aus
+	// der eingestellten Quelle. Ohne sie oder ohne den Vermerk liefe der Knoten
+	// nach dem Neustart mit dem alten weiter; dann lieber weiter versuchen.
+	if os.Getenv("BOOTSTRAP_SNAPSHOT_URL") == "" || os.Getenv("BOOTSTRAP_SIGNER") == "" {
+		fmt.Println("[LEITUNG] ✗ Kein Neustart: Ohne BOOTSTRAP_SNAPSHOT_URL und BOOTSTRAP_SIGNER holt der Start keinen Zustand. Dieser Knoten baut keine Bloecke, bis ein anderer Leiter antwortet; bitte beide setzen")
+		return false
+	}
 	if err := dag.state.setConfigValueDB(autoResyncPendingKey, "1"); err != nil {
 		fmt.Printf("[LEITUNG] ✗ Vermerk fuer den Neustart nicht gespeichert: %v\n", err)
 		return false

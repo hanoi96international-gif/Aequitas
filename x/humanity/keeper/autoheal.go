@@ -377,12 +377,22 @@ func (dag *BlockDAG) triggerAutoResyncEndgueltig(reason string) {
 	dag.triggerAutoResyncMitBeweis(reason, true)
 }
 
+// unterdrueckungMelden: Darf jetzt eine Zeile sagen, dass ein Ausloeser
+// uebergangen wurde? Hoechstens eine je Minute, gleich aus welchem Grund.
+func (dag *BlockDAG) unterdrueckungMelden() bool {
+	jetzt, zuletzt := time.Now().UnixNano(), dag.lastAutoResyncSuppressedLogAt.Load()
+	return jetzt-zuletzt > int64(time.Minute) && dag.lastAutoResyncSuppressedLogAt.CompareAndSwap(zuletzt, jetzt)
+}
+
 func (dag *BlockDAG) triggerAutoResyncMitBeweis(reason string, endgueltig bool) {
 	// Hoechstens eine Heilung: Ein Resync kann laenger dauern als die kurze
 	// Sperre (ResyncFromSnapshotURL wartet auf fremde Sperren). Ein zweiter
 	// Ausloeser stellte sich sonst hinter ihm an und ersetzte den frisch
 	// geheilten Zustand gleich noch einmal.
 	if !dag.selbstheilungLaeuft.CompareAndSwap(false, true) {
+		if dag.unterdrueckungMelden() {
+			fmt.Printf("[AUTO-HEAL] ⏸ Divergence detected and actionable, but SUPPRESSED: a resync is already running: %s\n", reason)
+		}
 		return
 	}
 	defer dag.selbstheilungLaeuft.Store(false)
@@ -408,9 +418,7 @@ func (dag *BlockDAG) triggerAutoResyncMitBeweis(reason string, endgueltig bool) 
 		//
 		// Rate-limited because four independent detection paths can each
 		// reach this once a minute and one entry per window says all of it.
-		nowNano := time.Now().UnixNano()
-		last := dag.lastAutoResyncSuppressedLogAt.Load()
-		if nowNano-last > int64(time.Minute) && dag.lastAutoResyncSuppressedLogAt.CompareAndSwap(last, nowNano) {
+		if dag.unterdrueckungMelden() {
 			remaining := time.Duration(int64(cooldown.Seconds())-(time.Now().Unix()-lastAt)) * time.Second
 			note := ""
 			if lastResyncFailed {
