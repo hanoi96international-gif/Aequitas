@@ -495,7 +495,7 @@ type BlockDAG struct {
 	// process was killed before its transactions' effects were confirmed
 	// committed to chain_accounts (see ensureReplayedColumn's comment for the
 	// live incident). NewBlockchain fills it from the startup window;
-	// unfertigeUnterFenster adds the rows below unfertigeUnter, the lowest
+	// unfertigeUnterFenster reads the rows below unfertigeUnter, the lowest
 	// height of that window. Consumed and cleared by repairUnreplayedBlocks()
 	// once dag.evm is available (verifyZKProof needs it, and EVM isn't wired up
 	// until after NewBlockchain returns — see UnfertigeBloeckeNachholen).
@@ -2052,6 +2052,11 @@ func (dag *BlockDAG) RefreshBootHeightAfterSnapshotImport(resyncHappened bool) e
 		dag.blocks = make(map[string]*Block)
 		dag.tips = make(map[string]bool)
 		dag.nachgespieltLeeren()
+		// Der Resync hat die Zeilen der eigenen Bloecke ueber dem Snapshot
+		// geloescht. Kommt einer von einem Peer zurueck und wartet noch auf das
+		// Nachspielen, muss die Pruefung in ProduceBlock ihn in chain_blocks
+		// sehen, sonst entstuende ein zweiter auf dieselben Eltern.
+		dag.eigeneHoehenLeeren()
 		dag.bootHeight = 0
 		dag.startupTime = time.Now().Unix()
 		// FIX (P0, 2026-07-04 — fourth layer of the same incident): a resync
@@ -2230,6 +2235,16 @@ func (dag *BlockDAG) eigeneBloeckeInDB() bool {
 	dag.eigeneBloeckeDa.Store(da)
 	dag.eigeneBloeckeGeprueft.Store(true)
 	return da
+}
+
+// eigeneHoehenLeeren vergisst nach einem Resync, welche Hoehen dieser Prozess
+// erzeugt hat; der naechste Versuch uebernimmt die nachgespielten Bloecke des
+// Vorgaengers neu aus der Datenbank.
+func (dag *BlockDAG) eigeneHoehenLeeren() {
+	dag.producedHeightsMu.Lock()
+	defer dag.producedHeightsMu.Unlock()
+	dag.producedHeights = make(map[int64]bool)
+	dag.vorgaengerUebernommen.Store(false)
 }
 
 func (dag *BlockDAG) uebernimmEigeneBloeckeDesVorgaengers(proposer string) {
@@ -7413,7 +7428,11 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 
 	// Fix 4: Deduplication guard — if this block has already been replayed,
 	// skip it. Prevents double-credits when a block is delivered more than once.
-	if dag.nachgespieltImSpeicher(block.Hash) {
+	//
+	// Die Reparatur (force) glaubt nur der Zeile: Der Merker sagt auch fuer eine
+	// frische Kopie bis bootHeight ja, die zustandEnthaelt uebersprungen hat,
+	// obwohl der Block unfertig ist. Ihn wendet die Reparatur an.
+	if dag.nachgespieltImSpeicher(block.Hash) && !(force && dag.state != nil && dag.state.db != nil) {
 		return true // already successfully replayed
 	}
 	// FIX (audit 2026-08-16, proven double-credit/double-spend): the
@@ -10894,6 +10913,11 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 	for _, anc := range ancestors {
 		if anc.NichtNachgespielt {
 			anc.kopfGespeichert = true // aus chain_blocks geladen, wie in der Reparatur
+			// Sein Elternblock kann unfertig unter dem Ladefenster liegen; dann
+			// wartet er auf die Reparatur, die diesen zuerst nachspielt.
+			if dag.elternteilUnfertig(anc) {
+				return false
+			}
 		}
 		if !dag.replayTransactions(anc, false) {
 			return false
@@ -10931,8 +10955,11 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 // zurueck; dann steht keine Zeile mehr fuer den naechsten Start, und der Block
 // kommt wieder von den Peers.
 func (dag *BlockDAG) repairUnreplayedBlocks() {
-	// Zuerst: Was unter dem Fenster liegt, wird vor allem anderen nachgespielt.
-	unten := dag.unfertigeUnterFenster()
+	started := time.Now()
+	offen := make(map[string]bool) // in diesem Durchgang gescheitert
+	repaired := 0
+	// Zuerst, was unter dem Fenster liegt, eine Seite nach der anderen.
+	dag.unfertigeUnterFenster(func(seite []*Block) { repaired += dag.unfertigeNachspielen(seite, offen) })
 	// defer reicht: Unter der Sperre stehen nur eine Zuweisung und ein
 	// Leeren, ohne halben Zwischenstand.
 	gap := func() []*Block {
@@ -10940,15 +10967,23 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 		defer dag.mu.Unlock()
 		g := dag.unreplayedAtBoot
 		dag.unreplayedAtBoot = nil
-		return append(g, unten...)
+		return g
 	}()
+	repaired += dag.unfertigeNachspielen(gap, offen)
+	if repaired+len(offen) > 0 {
+		fmt.Printf("[REPAIR] Done: %d block(s) repaired, %d failed, in %s\n", repaired, len(offen), time.Since(started).Round(time.Second))
+	}
+}
+
+// unfertigeNachspielen spielt die Bloecke von gap in kanonischer Reihenfolge nach
+// und sagt, wie viele gelangen. Wer scheitert oder auf einen Elternblock wartet,
+// kommt in offen.
+func (dag *BlockDAG) unfertigeNachspielen(gap []*Block, offen map[string]bool) (repaired int) {
 	if len(gap) == 0 {
-		return
+		return 0
 	}
 	sort.Slice(gap, func(i, j int) bool { return nachspielReihenfolge(gap[i], gap[j]) })
 	fmt.Printf("[REPAIR] Found %d block(s) saved but never confirmed replayed (likely a past crash mid-replay) — repairing in the background\n", len(gap))
-	started := time.Now()
-	repaired, failed := 0, 0
 	// FIX (2026-07-25 night, same incident as the SafeGoroutine call site in
 	// evm_rpc.go): replayMu used to be held for the ENTIRE pass. Fine when the
 	// backlog was a handful of blocks; with a multi-thousand-block backlog it
@@ -10963,7 +10998,6 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 	// Verlaesst das Nachspielen replayMu durch eine Panik oder
 	// runtime.Goexit, Neustart unter der Sperre (nachspielSperre), wie in
 	// AddPeerBlock.
-	offen := make(map[string]bool) // in diesem Durchgang gescheitert
 	for _, b := range gap {
 		ok := func() bool {
 			torOffen, torVerlassen := dag.resyncTorAbwarten(reparaturTorFrist)
@@ -10991,11 +11025,10 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 			repaired++
 		} else {
 			offen[b.Hash] = true
-			failed++
 			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) still failed to replay or waits for its parent — will retry again on next restart\n", b.Height, b.Hash[:min(16, len(b.Hash))])
 		}
 	}
-	fmt.Printf("[REPAIR] Done: %d block(s) repaired, %d failed, in %s\n", repaired, failed, time.Since(started).Round(time.Second))
+	return repaired
 }
 
 // triggerSoftRetryFlush starts a soft-retry flush pass if none is already
