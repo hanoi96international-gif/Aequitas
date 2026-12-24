@@ -22,10 +22,10 @@ found"). Solche Namen vergibt Railway an jeden neuen Dienst, der sie
 beansprucht -- eine Abfrage dorthin bekaeme die Antwort eines Fremden.
 
 Geprueft wird jede versionierte Textdatei: Workflows, Skripte, Knoten,
-Explorer, Vorlagen, jede README. Kommentare duerfen eine Adresse nennen
-(Geschichte), ausfuehrbare Zeilen nicht. Ausgenommen sind Dokumente (docs/,
-forschung/, andere *.md), Go-Tests und die Werkzeuge, die mit den alten
-Adressen arbeiten. Eine IP zaehlt auch mit Strichen (188-172-229-121), wie im
+Explorer, Vorlagen und jede README ausserhalb von docs/ und forschung/.
+Kommentare duerfen eine Adresse nennen (Geschichte), ausfuehrbare Zeilen
+nicht. Ausgenommen sind Dokumente (alles unter docs/ und forschung/, andere
+*.md), Go-Tests und die Werkzeuge, die mit den alten Adressen arbeiten. Eine IP zaehlt auch mit Strichen (188-172-229-121), wie im
 Explorer und in Namen von sslip.io.
 --selbsttest prueft den Waechter an einem erfundenen Repo.
 """

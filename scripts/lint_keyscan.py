@@ -29,10 +29,12 @@ accept-new, ask und Variablen sind Verstoesse), known_hosts nie nach
 dort: immer. Gefunden in bio-vergleichsdienst-neuer-c1.yml, der danach
 Zugangsdaten auf den Server schreibt.
 
-Vierte Regel (24.12.2026): Jede Datei, in die ssh-keyscan schreibt, wird
-danach mit ssh-keygen -lf gelesen, also ihr Fingerabdruck verglichen (als
-ganze Datei oder Zeile fuer Zeile in einer Schleife). Sonst steht ein
-ungepruefter Schluessel in known_hosts.
+Vierte Regel (24.12.2026): Jede Datei, in die ssh-keyscan schreibt (mit > oder
+tee, auch ueber mehrere Zeilen), wird danach mit ssh-keygen -lf gelesen und der
+Fingerabdruck verglichen: mit = oder grep -q in derselben Zeile, ueber eine
+Variable oder Zeile fuer Zeile in einer Schleife. Sonst steht ein ungepruefter
+Schluessel in known_hosts. Der Waechter faengt Versehen ab; einen neuen
+Workflow muss trotzdem jemand lesen.
 
 Geprueft werden die Workflows und alles unter .github/, deploy/ und scripts/,
 was eine Shell ausfuehrt.
@@ -47,7 +49,7 @@ SCAN = re.compile(r"ssh-keyscan [^\n]*?>\s*(~/\.ssh/[\w.-]+)")
 FILTER = "grep -v '^#'"
 STRENG = re.compile(r"StrictHostKeyChecking[\s=]+[\"']?([^\s\"';,\\]*)", re.I)
 OHNE_LISTE = re.compile(r"UserKnownHostsFile[\s=]+[\"']?/dev/null", re.I)
-JEDER_SCAN = re.compile(r"ssh-keyscan [^\n]*?(?<!2)>{1,2}\s*[\"']?((?:~|/|\$)[^\s\"';)]+)")
+JEDER_SCAN = re.compile(r"ssh-keyscan [^\n]*?(?:(?<!2)>{1,2}|\|\s*tee(?:\s+-a)?\s)\s*[\"']?([^\s\"';)|&>]+)")
 IRGENDEINER = re.compile(r"ssh-keygen -lf (~/\.ssh/[\w.-]+)[^\n]*\|\s*grep -q")
 
 
@@ -71,6 +73,7 @@ def befunde(name, text):
             continue
         if OHNE_LISTE.search(zeile) or any(w.lower() != "yes" for w in STRENG.findall(zeile)):
             fehler.append(f"{name}:{nr}: nimmt einen unbekannten Host-Schluessel an -- pinnen und StrictHostKeyChecking=yes")
+    text = re.sub(r"\\\n\s*", " ", text)  # fortgesetzte Zeilen
     for m in JEDER_SCAN.finditer(text):
         datei = m.group(1)
         if datei == "/dev/null" or text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("#"):
@@ -81,10 +84,20 @@ def befunde(name, text):
         if datei.startswith("/tmp/") and not re.search(d, re.sub(r"grep -c \. " + d, "", rest)):
             continue
         schleife = re.search(r"done\s*<\s*[\"']?" + d, rest)
-        if not re.search(r"ssh-keygen -lf [\"']?" + d, rest) and \
-                not (schleife and "ssh-keygen -lf" in rest[:schleife.start()]):
+        if not any(verglichen(z, rest) for z in rest.splitlines() if re.search(r"ssh-keygen -lf [\"']?" + d, z)) and \
+                not (schleife and any(verglichen(z, rest) for z in rest[:schleife.start()].splitlines() if "ssh-keygen -lf" in z)):
             fehler.append(f"{name}: ssh-keyscan nach {datei}, aber der Fingerabdruck wird danach nicht verglichen")
     return fehler
+
+
+def verglichen(zeile, rest):
+    """Die Zeile mit ssh-keygen -lf vergleicht selbst oder fuellt eine Variable, die rest vergleicht."""
+    if zeile.lstrip().startswith("#"):
+        return False
+    if re.search(r"\|\s*grep -qx", zeile) or re.search(r"\[ \"\$\(ssh-keygen -lf .*\)\" = ", zeile):
+        return True
+    v = re.match(r"(?:.*[\s;])?(\w+)=\"?\$\(.*ssh-keygen -lf ", zeile)
+    return bool(v and re.search(r"\"\$\{?" + v.group(1) + r"\}?\" !?==? ", rest))
 
 
 def dateien():
@@ -101,13 +114,13 @@ def dateien():
 
 
 def selbsttest():
-    zaehlen = '[ "$(grep -c . ~/.ssh/kh1)" = 1 ] || exit 1\nssh-keygen -lf ~/.ssh/kh1\n'
+    zaehlen = '[ "$(grep -c . ~/.ssh/kh1)" = 1 ] || exit 1\n[ "$(ssh-keygen -lf ~/.ssh/kh1)" = "$FP" ]\n'
     faelle = [
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh1\n" + zaehlen, 1),
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh1\n" + zaehlen, 0),
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null | grep -v '^#' > ~/.ssh/kh1\n" + zaehlen, 0),
         # Ohne strenge Zaehlung (nur Fingerabdruck) ist der Filter nicht noetig.
-        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh1\nssh-keygen -lf ~/.ssh/kh1\n", 0),
+        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh1\n[ \"$(ssh-keygen -lf ~/.ssh/kh1)\" = \"$FP\" ]\n", 0),
         # Gezaehlt wird eine Datei, in die nichts geschrieben wird.
         (zaehlen, 1),
         # Zwei Scans in dieselbe Datei, einer ohne Filter.
@@ -123,7 +136,7 @@ def selbsttest():
          "ssh-keygen -lf ~/.ssh/kh | awk '{print $2}' | grep -qx \"$FP\"\n", 0),
         # Alle Typen, aber nur die passende Zeile behalten (Vergleich mit =): in Ordnung.
         ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\n"
-         "while read -r z; do f=\"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - | awk '{print $2}')\"; done < ~/.ssh/alle\n", 0),
+         "while read -r z; do f=\"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - | awk '{print $2}')\"\n[ \"$f\" = \"$FP\" ] || exit 1; done < ~/.ssh/alle\n", 0),
     ]
     faelle += [
         ("ssh -o StrictHostKeyChecking=accept-new root@$H true\n", 1),
@@ -143,9 +156,18 @@ def selbsttest():
         ("ssh-keyscan -t ed25519 \"$H\" >> ~/.ssh/known_hosts\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh\nssh-keygen -lf ~/.ssh/kh2\n", 1),
         ("ssh-keygen -lf ~/.ssh/kh\nssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh\n", 1),
-        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > \"$RUNNER_TEMP/kh\"\nssh-keygen -lf \"$RUNNER_TEMP/kh\"\n", 0),
-        ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\nwhile read -r z; do ssh-keygen -lf - <<<\"$z\"; done < ~/.ssh/alle\n", 0),
+        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > \"$RUNNER_TEMP/kh\"\n[ \"$(ssh-keygen -lf \"$RUNNER_TEMP/kh\" | awk '{print $2}')\" = \"$FP\" ]\n", 0),
+        ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\nwhile read -r z; do ssh-keygen -lf - <<<\"$z\" | grep -qx \"$FP\"; done < ~/.ssh/alle\n", 0),
         ("# ssh-keyscan $H > ~/.ssh/known_hosts\n", 0),
+        ("ssh-keyscan -t ed25519 \"$H\" | tee ~/.ssh/known_hosts\n", 1),
+        ("ssh-keyscan -t ed25519 \"$H\" | tee -a ~/.ssh/known_hosts >/dev/null\n", 1),
+        ("ssh-keyscan -t ed25519 \\\n  \"$H\" \\\n  > ~/.ssh/known_hosts\n", 1),
+        ("ssh-keyscan -t ed25519 \"$H\" > .ssh/known_hosts\n", 1),
+        ("ssh-keyscan -t ed25519 \"$H\" >/dev/null 2>&1\n", 0),
+        # Gelesen, aber nicht verglichen.
+        ("ssh-keyscan -t ed25519 \"$H\" > ~/.ssh/kh\nssh-keygen -lf ~/.ssh/kh\n", 1),
+        ("ssh-keyscan -t ed25519 \"$H\" > ~/.ssh/kh\nF=\"$(ssh-keygen -lf ~/.ssh/kh | awk '{print $2}')\"\necho \"$F\"\n", 1),
+        ("ssh-keyscan -t ed25519 \"$H\" > ~/.ssh/kh\nF=\"$(ssh-keygen -lf ~/.ssh/kh | awk '{print $2}')\"\n[ \"$F\" = \"$FP\" ] || exit 1\n", 0),
         ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\nwhile read -r z; do echo \"$z\"; done < ~/.ssh/alle\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" > /tmp/kh\n[ \"$(grep -c . /tmp/kh)\" = 1 ]\n", 0),
         ("ssh-keyscan -t ed25519 \"$H\" > /tmp/kh\n[ \"$(grep -c . /tmp/kh)\" = 1 ]\ncp /tmp/kh ~/.ssh/known_hosts\n", 1),

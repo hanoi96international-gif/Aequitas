@@ -156,7 +156,8 @@ Was daraus folgt:
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
   - **Folge-PR von E7, #851** (dieser): die Hinweise H1 bis H4, H6 und H8 der Prüfung 6490210480 von
-    #850 und die sieben Hinweise der Prüfung 6490396492 (Mergen: ja). Es fehlen Nachprüfung, CI, Merge.
+    #850, die sieben Hinweise der Prüfung 6490396492 und die zwei der Nachprüfung 6490446691 (beide
+    Mergen: ja). Es fehlen die kurze Nachprüfung des letzten Commits, CI, Merge.
     H5 (Datenschutzerklärung) wartet auf den Standort, siehe unten.
   - **App #239, Nr. 169:** Phrase ohne Bildschirmfotos und Vorschau. Es fehlen Prüfung, CI, die
     Probebauten (Android 51496794926, iOS 51496805984), Merge.
