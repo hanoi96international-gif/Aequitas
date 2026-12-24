@@ -33,6 +33,7 @@ func unfertigAufbau(t *testing.T, n int) *unfertigTest {
 	if !cs.useDB {
 		t.Fatal("keine Datenbank")
 	}
+	cs.ensureReplayedColumn() // wie nach dem Laden der Bloecke beim Start
 	u := &unfertigTest{t: t, cs: cs, sender: distTestAddr(n), empfaenger: distTestAddr(n + 1), marke: time.Now().Format("150405.000000000")}
 	cs.mu.Lock()
 	err := cs.saveAccountToDB(&AccountState{Address: u.sender, Balance: NewDecimal(100)})
@@ -536,6 +537,30 @@ func TestUnfertig_UnterDemFenster_RealDB(t *testing.T) {
 	u.zeile(alt, true)
 	u.zeile(kind, true)
 	u.pruefen("danach", 95, 12, "kind")
+}
+
+// beiPanik ruft bei jeder Meldung einer abgefangenen Panik auf, in derselben
+// Goroutine.
+type beiPanik func()
+
+func (f beiPanik) Write(p []byte) (int, error) { f(); return len(p), nil }
+
+// Eine Panik beim Lesen beendet nur diesen Versuch: Der naechste liest die Liste,
+// und die Reparatur laeuft weiter.
+func TestUnfertig_PanikBeimLesen(t *testing.T) {
+	pause, aus := unfertigePause, panikAusgabe
+	defer func() { unfertigePause, panikAusgabe = pause, aus }()
+	unfertigePause = time.Millisecond
+	dag := &BlockDAG{unfertigeUnter: 12} // ohne state paniert das Lesen
+	meldungen := 0
+	panikAusgabe = beiPanik(func() {
+		if meldungen++; meldungen == 3 {
+			dag.state = &ChainState{}
+		}
+	})
+	if bloecke := dag.unfertigeUnterFenster(); len(bloecke) != 0 || meldungen != 3 {
+		t.Errorf("%d Bloecke nach %d Paniken, erwartet keiner nach drei", len(bloecke), meldungen)
+	}
 }
 
 // Oberhalb des Fensters liest die Reparatur nichts nach: Dort legt der laufende

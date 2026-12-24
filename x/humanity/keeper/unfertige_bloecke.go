@@ -63,20 +63,29 @@ func (cs *ChainState) langeAbfrage(frist time.Duration, lesen func(context.Conte
 // unfertigeUnterFenster liest die unfertigen Bloecke unter dem Fenster, das der
 // Start geladen hat. Ohne sie fehlte ihre Wirkung ohne Meldung; darum versucht
 // es das, bis es gelingt, und solange wartet die ganze Reparatur. Der Knoten
-// laeuft daneben weiter. Reicht langeFrist fuer die ganze Tabelle nicht, gelingt
-// es, sobald idx_chain_blocks_unfertig gebaut ist (lower_indizes.go).
+// laeuft daneben weiter; eine Panik beim Lesen beendet nur den einen Versuch
+// (SafeCall). Reicht langeFrist fuer die ganze Tabelle nicht, gelingt es, sobald
+// idx_chain_blocks_unfertig gebaut ist (lower_indizes.go).
 func (dag *BlockDAG) unfertigeUnterFenster() []*Block {
 	if dag.unfertigeUnter <= 0 {
 		return nil
 	}
-	for {
-		blocks, err := dag.state.LoadUnreplayedBlocksFromDB(dag.unfertigeUnter)
-		if err == nil {
-			return blocks
+	var blocks []*Block
+	gelesen := false
+	for !gelesen {
+		SafeCall("unfertige-lesen", func() {
+			b, err := dag.state.LoadUnreplayedBlocksFromDB(dag.unfertigeUnter)
+			if err != nil {
+				fmt.Printf("[REPAIR] ✗ Could not read which blocks below #%d are not replayed yet: %v — next try in %s\n", dag.unfertigeUnter, err, unfertigePause)
+				return
+			}
+			blocks, gelesen = b, true
+		})
+		if !gelesen {
+			time.Sleep(unfertigePause)
 		}
-		fmt.Printf("[REPAIR] ✗ Could not read which blocks below #%d are not replayed yet: %v — next try in %s\n", dag.unfertigeUnter, err, unfertigePause)
-		time.Sleep(unfertigePause)
 	}
+	return blocks
 }
 
 // zustandEnthaelt sagt, ob der geladene Zustand die Wirkung von block schon

@@ -4171,6 +4171,7 @@ func (cs *ChainState) IsBlockReplayedInDB(hash string) (bool, error) {
 	if cs.db == nil {
 		return false, nil
 	}
+	cs.ensureReplayedColumn()
 	var replayed bool
 	err := cs.db.QueryRow(`SELECT replayed FROM chain_blocks WHERE hash = $1`, hash).Scan(&replayed)
 	if errors.Is(err, sql.ErrNoRows) {
