@@ -52,7 +52,7 @@ func TestReplayBackoff_SkipDoesNotResetClock(t *testing.T) {
 // ist. Mit force spielt er den Block nach. Ein leerer Block spielt hier
 // sauber nach: Der Erfolg loescht den Eintrag, und der Block steht danach als
 // nachgespielt im Speicher. Das traegt in diesem Test nur das Ende eines
-// erfolgreichen Nachspielens ein (nachspielErfolgMerken): skipHeight greift
+// erfolgreichen Nachspielens ein (nachspielErfolgMerken): bootHeight greift
 // bei force nicht, und ohne Datenbank gibt es keinen Rueckhalt aus ihr.
 func TestReplayBackoff_ReparaturWirdNieZurueckgestellt(t *testing.T) {
 	dag, _ := newDeterminismTestDAG()

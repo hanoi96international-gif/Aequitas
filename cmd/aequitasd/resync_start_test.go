@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+// Die Reparatur unfertiger Bloecke startet erst, wenn dag.evm steht
+// (NewAPIServer) und Import, Resync und bootHeight erledigt sind. MISSBRAUCH,
+// doppelte Anwendung: Liefe sie vorher, traefe sie den alten Zustand, waehrend
+// ein Snapshot ihn ersetzt, der den Block schon enthaelt.
+func TestStart_ReparaturNachImportUndResync(t *testing.T) {
+	liste := mainAnweisungen(t)
+	rpc := enthaeltAufruf(liste, "keeper", "NewAPIServer")
+	hoehe := enthaeltAufruf(liste, "bc", "RefreshBootHeightAfterSnapshotImport")
+	reparatur := direkterAufruf(liste, "bc", "UnfertigeBloeckeNachholen")
+	if !(0 <= rpc && rpc < hoehe && hoehe < reparatur) {
+		t.Errorf("Reihenfolge in main: NewAPIServer %d, Hoehe %d, Reparatur %d", rpc, hoehe, reparatur)
+	}
+}
+
 // Der Resync im Start laesst das Tor zu (keeper.ResyncFromSnapshotURL), bis main
 // resyncFertig ruft. Missbrauch: Ginge es vorher auf, naehme der Knoten Bloecke
 // ueber /api/blocks/push an, solange sein Block-Graph noch der alte ist. Riefe

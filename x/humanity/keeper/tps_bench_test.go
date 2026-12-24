@@ -115,8 +115,7 @@ func TestSimulateMaxTPS_Ingestion(t *testing.T) {
 				txHash := fmt.Sprintf("0xbench-%d-%d", senderIdx, j)
 				tmpl := Transaction{Type: "transfer", Wallet: addr, To: recipient, Amount: 0.0001, TxHash: txHash}
 				if _, _, err := state.TransferAtomic(addr, recipient, 0.0001, tmpl); err != nil {
-					atomic.AddInt64(&failed, 1)
-					if failed <= 5 {
+					if n := atomic.AddInt64(&failed, 1); n <= 5 {
 						t.Logf("transfer %d/%d for sender %d failed: %v", j, txsPerSender, senderIdx, err)
 					}
 					continue
@@ -236,8 +235,7 @@ func TestSimulateMaxTPS_MultipleHotRecipients(t *testing.T) {
 				txHash := fmt.Sprintf("0xbench-multihot-%d-%d", senderIdx, j)
 				tmpl := Transaction{Type: "transfer", Wallet: addr, To: to, Amount: 0.0001, TxHash: txHash}
 				if _, _, err := state.TransferAtomic(addr, to, 0.0001, tmpl); err != nil {
-					atomic.AddInt64(&failed, 1)
-					if failed <= 5 {
+					if n := atomic.AddInt64(&failed, 1); n <= 5 {
 						t.Logf("transfer %d/%d for sender %d failed: %v", j, txsPerSender, senderIdx, err)
 					}
 					continue
@@ -339,8 +337,7 @@ func TestSimulateMaxTPS_IngestionDisjointRecipients(t *testing.T) {
 				txHash := fmt.Sprintf("0xbench-disjoint-%d-%d", senderIdx, j)
 				tmpl := Transaction{Type: "transfer", Wallet: from, To: to, Amount: 0.0001, TxHash: txHash}
 				if _, _, err := state.TransferAtomic(from, to, 0.0001, tmpl); err != nil {
-					atomic.AddInt64(&failed, 1)
-					if failed <= 5 {
+					if n := atomic.AddInt64(&failed, 1); n <= 5 {
 						t.Logf("transfer %d/%d for sender %d failed: %v", j, txsPerSender, senderIdx, err)
 					}
 					continue
@@ -474,8 +471,7 @@ func TestSimulateMaxTPS_WarmSteadyState(t *testing.T) {
 				txHash := fmt.Sprintf("0xbench-warm-%d-%d", pairIdx, j)
 				tmpl := Transaction{Type: "transfer", Wallet: from, To: to, Amount: 0.0001, TxHash: txHash}
 				if _, _, err := state.TransferAtomic(from, to, 0.0001, tmpl); err != nil {
-					atomic.AddInt64(&failed, 1)
-					if failed <= 5 {
+					if n := atomic.AddInt64(&failed, 1); n <= 5 {
 						t.Logf("transfer %d/%d for pair %d failed: %v", j, txsPerPair, pairIdx, err)
 					}
 					continue

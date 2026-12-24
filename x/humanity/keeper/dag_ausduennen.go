@@ -27,7 +27,7 @@ import (
 // chain_blocks.transactions_z. calculateBlockHash hasht ueber TxRoot, wenn
 // Transactions leer ist -- ein ausgeduennter Block hasht identisch.
 //
-// DIE ZWEI REGELN, DIE DAS SICHER MACHEN.
+// DIE DREI REGELN, DIE DAS SICHER MACHEN.
 //
 //  1. Ausgeduennt wird nur, was nachweislich in chain_blocks steht -- die
 //     Kandidaten werden in einer Abfrage gegen die Datenbank geprueft, BEVOR
@@ -40,6 +40,10 @@ import (
 //     zurueck; siehe tx_batch_pull.go, Punkt 3). Wer also GetBlockByHash,
 //     GetBlockByHeight, GetBlocksByHashesForPeer, GetBlocks oder
 //     GetBlocksSince ruft, sieht einen vollstaendigen Block, wie bisher.
+//
+//  3. Ein unfertiger Block (unfertige_bloecke.go) behaelt seinen Rumpf, bis er
+//     nachgespielt ist. Ohne ihn liefe er leer durch, und seine
+//     Ueberweisungen fehlten.
 //
 // Ein Marker im Block unterscheidet "ausgeduennt" von "war schon immer
 // leer": ein Block ohne Transaktionen hat nichts nachzuladen.
@@ -89,7 +93,7 @@ func (dag *BlockDAG) ausduennenEinmal() {
 		defer dag.mu.RUnlock()
 		grenze = dag.height - ausduennAbHoehen
 		for hash, b := range dag.blocks {
-			if b.Height < grenze && !b.ausgeduennt && len(b.Transactions) > 0 && b.TxRoot != "" && !b.IsGenesis {
+			if b.Height < grenze && !b.ausgeduennt && len(b.Transactions) > 0 && b.TxRoot != "" && !b.IsGenesis && dag.nachAussen(b) {
 				kandidaten = append(kandidaten, hash)
 			}
 		}

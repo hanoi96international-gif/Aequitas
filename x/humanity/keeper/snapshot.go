@@ -1438,7 +1438,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		// With max_block_height = 0, the node
 		// restarts at dag.height = 0 and syncs ALL block headers sequentially
 		// from genesis; replay is skipped for heights ≤ snapshot_import_height
-		// (see replayTransactions' skipHeight check), so account state stays
+		// (see zustandEnthaelt), so account state stays
 		// correct. bootHeight is still set correctly via snapshot_import_height
 		// in RefreshBootHeightAfterSnapshotImport.
 		if err := cs.setConfigValueCtx(ctx, "max_block_height", "0"); err != nil {

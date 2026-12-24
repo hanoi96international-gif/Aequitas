@@ -567,6 +567,7 @@ func (n *vierKnotenNetz) starte(t *testing.T, k *vierKnoten) {
 	}
 	p2p.SetDAG(dag)
 	api := NewAPIServer(dag, p2p, cs)
+	dag.UnfertigeBloeckeNachholen() // wie main.go
 	var h http.Handler = serverKette(api.buildMux())
 
 	// Peers: jeder kennt die drei anderen, wie nach der Peer-Anmeldung

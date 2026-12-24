@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -20,6 +19,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // healthBericht: die Teile der Antwort, die aus der Datenbank kommen.
@@ -518,19 +519,35 @@ func lesefehlerVergessen() {
 	clear(lesefehlerZuletzt)
 }
 
-// logVon: was fn auf die Standardausgabe schreibt.
+// logVon: was waehrend fn auf der Standardausgabe landet, auch von Arbeitern, die
+// ein frueherer Test zurueckliess. Umgelenkt wird der Dateideskriptor: Die
+// Variable os.Stdout lesen diese Arbeiter gleichzeitig. Eine Datei statt einer
+// Pipe, damit viel Ausgabe fn nicht anhaelt.
 func logVon(t *testing.T, fn func()) string {
 	t.Helper()
-	r, w, err := os.Pipe()
+	datei, err := os.Create(filepath.Join(t.TempDir(), "ausgabe"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	alt := os.Stdout
-	os.Stdout = w
-	fn()
-	os.Stdout = alt
-	w.Close()
-	b, err := io.ReadAll(r)
+	defer datei.Close()
+	aus := int(os.Stdout.Fd())
+	alt, err := unix.Dup(aus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(alt)
+	if err := unix.Dup2(int(datei.Fd()), aus); err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() {
+			if err := unix.Dup2(alt, aus); err != nil {
+				t.Error(err)
+			}
+		}()
+		fn()
+	}()
+	b, err := os.ReadFile(datei.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
