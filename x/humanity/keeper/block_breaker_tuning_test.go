@@ -14,9 +14,11 @@ func withBreakerTuningReset(t *testing.T) {
 	t.Helper()
 	origThreshold := proposerBreakerFailThreshold
 	origGrace := proposerBreakerOrphanGrace
+	origBlockTime := configuredBlockTimeSeconds
 	t.Cleanup(func() {
 		proposerBreakerFailThreshold = origThreshold
 		proposerBreakerOrphanGrace = origGrace
+		configuredBlockTimeSeconds = origBlockTime
 	})
 }
 

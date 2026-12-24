@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"time"
 
 	"github.com/lib/pq"
@@ -24,14 +26,45 @@ import (
 
 // UnfertigeBloeckeNachholen startet repairUnreplayedBlocks im Hintergrund:
 // Einzelne Bloecke koennen Minuten dauern, und der Knoten soll solange
-// erreichbar sein (am 25.07.2026 antwortete er 35 Minuten lang mit 502). main
+// erreichbar sein (am 25.07.2026 antwortete er 35 Minuten lang mit 502). Was
+// dabei scheitert, versucht es nach einer Pause wieder: Ein Block unter dem
+// Fenster hat sonst bis zum naechsten Start niemanden, der ihn nachspielt, und
+// seine Nachfahren warten auf ihn. main
 // ruft es einmal, nach NewAPIServer (setzt dag.evm) und nach Import, Resync und
 // RefreshBootHeightAfterSnapshotImport: Vorher traefe die Reparatur einen
 // Zustand und eine Hoehe, die gleich ersetzt werden.
 func (dag *BlockDAG) UnfertigeBloeckeNachholen() {
-	if dag.evm != nil {
-		SafeGoroutine("repairUnreplayedBlocks", dag.repairUnreplayedBlocks)
+	if dag.evm == nil {
+		return
 	}
+	SafeGoroutine("repairUnreplayedBlocks", func() {
+		offen := dag.repairUnreplayedBlocks()
+		for pause := unfertigePause; len(offen) > 0; pause = min(2*pause, unfertigePauseMax) {
+			time.Sleep(pause)
+			SafeCall("repairUnreplayedBlocks", func() { offen = dag.gescheiterteNochmal(offen) })
+		}
+	})
+}
+
+// gescheiterteNochmal versucht die Bloecke in offen noch einmal und gibt
+// zurueck, was danach offen ist; nil, wenn von ihnen keiner mehr unfertig in
+// chain_blocks steht. Andere unfertige Zeilen laesst es liegen: Der laufende
+// Knoten legt selbst Koepfe ab, die er gerade nachspielt, und Geschwister unter
+// bootHeight sind Sache des naechsten Starts.
+func (dag *BlockDAG) gescheiterteNochmal(offen map[string]bool) map[string]bool {
+	versucht, repaired := 0, 0
+	dag.unfertigeSeitenweise(math.MaxInt64, func(seite []*Block) {
+		seite = slices.DeleteFunc(seite, func(b *Block) bool { return !offen[b.Hash] })
+		versucht += len(seite)
+		repaired += dag.unfertigeNachspielen(seite, offen)
+	})
+	if versucht > 0 {
+		fmt.Printf("[REPAIR] Next try: %d of %d block(s) repaired\n", repaired, versucht)
+	}
+	if repaired == versucht {
+		return nil
+	}
+	return offen
 }
 
 // langeFrist gilt statt der 5 s von statement_timeout fuer LoadBlocksFromDB
@@ -39,9 +72,17 @@ func (dag *BlockDAG) UnfertigeBloeckeNachholen() {
 // laeuft, wartet ein Resync ohne Snapshot-Hoehe (TRUNCATE chain_blocks) auf sie.
 const langeFrist = 2 * time.Minute
 
-// unfertigePause: Abstand zwischen zwei Versuchen in unfertigeUnterFenster. In
-// Tests kuerzer.
+// unfertigePause: Abstand zwischen zwei Versuchen in unfertigeSeitenweise und
+// der erste Abstand fuer gescheiterteNochmal; dort verdoppelt er sich bis
+// unfertigePauseMax. In Tests kuerzer.
 var unfertigePause = time.Minute
+
+const unfertigePauseMax = time.Hour
+
+// berichtigenFrist gilt je Abschnitt in unfertigeImSnapshotBerichtigen. So lange
+// haelt er hoechstens einen Resync auf, und der bricht nach resyncTorLeerMax ab.
+// In Tests kuerzer.
+var berichtigenFrist = 30 * time.Second
 
 // langeAbfrage ruft lesen mit einer eigenen Verbindung, deren Abfragen bis zu
 // frist dauern duerfen. Danach gilt fuer die Verbindung wieder die Vorgabe; nach
@@ -61,8 +102,16 @@ func (cs *ChainState) langeAbfrage(frist time.Duration, lesen func(context.Conte
 	return lesen(ctx, conn)
 }
 
-// unfertigeUnterFenster liest die unfertigen Bloecke unter dem Fenster, das der
-// Start geladen hat, seitenweise von unten nach oben und gibt jede Seite an
+// unfertigeUnterFenster ist unfertigeSeitenweise fuer die Bloecke unter dem
+// Fenster, das der Start geladen hat.
+func (dag *BlockDAG) unfertigeUnterFenster(nachspielen func(seite []*Block)) {
+	if dag.unfertigeUnter > 0 {
+		dag.unfertigeSeitenweise(dag.unfertigeUnter, nachspielen)
+	}
+}
+
+// unfertigeSeitenweise liest die unfertigen Bloecke unter der Hoehe unter
+// seitenweise von unten nach oben und gibt jede Seite an
 // nachspielen; hoechstens eine steht im Speicher. Vorher berichtigt es die
 // Zeilen, die der Snapshot enthaelt. Ohne diese Bloecke fehlte ihre Wirkung ohne
 // Meldung; darum versucht es jeden Schritt, bis er gelingt, und solange wartet
@@ -70,15 +119,12 @@ func (cs *ChainState) langeAbfrage(frist time.Duration, lesen func(context.Conte
 // beendet nur den einen Versuch (SafeCall). Reicht langeFrist fuer die ganze
 // Tabelle nicht, gelingt es, sobald idx_chain_blocks_unfertig gebaut ist
 // (lower_indizes.go).
-func (dag *BlockDAG) unfertigeUnterFenster(nachspielen func(seite []*Block)) {
-	if dag.unfertigeUnter <= 0 {
-		return
-	}
+func (dag *BlockDAG) unfertigeSeitenweise(unter int64, nachspielen func(seite []*Block)) {
 	bisEsGelingt := func(was string, schritt func() error) {
 		for fertig := false; !fertig; {
 			SafeCall("unfertige-lesen", func() {
 				if err := schritt(); err != nil {
-					fmt.Printf("[REPAIR] ✗ Could not %s below #%d: %v — next try in %s\n", was, dag.unfertigeUnter, err, unfertigePause)
+					fmt.Printf("[REPAIR] ✗ Could not %s: %v — next try in %s\n", was, err, unfertigePause)
 					return
 				}
 				fertig = true
@@ -88,12 +134,12 @@ func (dag *BlockDAG) unfertigeUnterFenster(nachspielen func(seite []*Block)) {
 			}
 		}
 	}
-	bisEsGelingt("mark the blocks of the snapshot as replayed", dag.unfertigeImSnapshotBerichtigen)
+	bisEsGelingt("mark the blocks of the snapshot as replayed", func() error { return dag.unfertigeImSnapshotBerichtigen(unter) })
 	for nach := int64(-1); ; {
 		var seite []*Block
 		var bis int64
 		bisEsGelingt("read which blocks are not replayed yet", func() (err error) {
-			seite, bis, err = dag.state.LoadUnreplayedBlocksFromDB(nach, dag.unfertigeUnter)
+			seite, bis, err = dag.state.LoadUnreplayedBlocksFromDB(nach, unter)
 			return err
 		})
 		if bis == nach {
@@ -105,28 +151,47 @@ func (dag *BlockDAG) unfertigeUnterFenster(nachspielen func(seite []*Block)) {
 }
 
 // unfertigeImSnapshotBerichtigen: Was der Snapshot enthaelt, gilt als
-// nachgespielt (wie in zustandEnthaelt), hier mit einer Anweisung fuer alle
-// Zeilen unter dem Fenster. Ein Knoten, der nach einem Resync die Kette von unten
-// lud, kann sehr viele davon haben. Hinter dem Resync-Tor: Die Hoehe gilt nur,
-// solange kein Resync Zustand und Bloecke ersetzt.
-func (dag *BlockDAG) unfertigeImSnapshotBerichtigen() error {
+// nachgespielt (wie in zustandEnthaelt), hier fuer alle Zeilen unter der Hoehe
+// unter, ohne die Bloecke zu laden. Ein Knoten, der nach einem Resync die Kette
+// von unten lud, kann sehr viele davon haben; darum abschnittsweise von unten
+// nach oben, und zwischen zwei Abschnitten kommt ein wartender Resync dran.
+func (dag *BlockDAG) unfertigeImSnapshotBerichtigen(unter int64) error {
 	if dag.state.db == nil {
 		return nil
 	}
+	dag.state.ensureReplayedColumn()
+	for nach := int64(-1); ; {
+		bis, err := dag.abschnittBerichtigen(nach, unter)
+		if err != nil || bis == nach {
+			return err
+		}
+		nach = bis
+	}
+}
+
+// abschnittBerichtigen berichtigt von nach aufwaerts etwa unfertigeJeSeite
+// Zeilen und gibt die Hoehe zurueck, bis zu der es kam; nach, wenn keine mehr da
+// ist. Hinter dem Resync-Tor: Die Hoehe des Snapshots gilt nur, solange kein
+// Resync Zustand und Bloecke ersetzt; darum liest jeder Abschnitt sie neu.
+func (dag *BlockDAG) abschnittBerichtigen(nach, unter int64) (bis int64, err error) {
 	offen, verlassen := dag.resyncTorAbwarten(reparaturTorFrist)
 	if !offen {
-		return errors.New("a resync is still running")
+		return nach, errors.New("a resync is still running")
 	}
 	defer verlassen()
-	dag.state.ensureReplayedColumn()
-	return dag.state.langeAbfrage(langeFrist, func(ctx context.Context, conn *sql.Conn) error {
+	bis = nach
+	err = dag.state.langeAbfrage(berichtigenFrist, func(ctx context.Context, conn *sql.Conn) error {
 		snapshot, err := dag.state.configZahlDB(ctx, "snapshot_import_height")
 		if err != nil || snapshot == 0 {
 			return err
 		}
-		_, err = conn.ExecContext(ctx, `UPDATE chain_blocks SET replayed = true WHERE NOT replayed AND height <= $1 AND height < $2`, snapshot, dag.unfertigeUnter)
+		if err := conn.QueryRowContext(ctx, unfertigeSeitenende, nach, min(unter, snapshot+1), unfertigeJeSeite).Scan(&bis); err != nil || bis == nach {
+			return err
+		}
+		_, err = conn.ExecContext(ctx, `UPDATE chain_blocks SET replayed = true WHERE NOT replayed AND height > $1 AND height <= $2`, nach, bis)
 		return err
 	})
+	return bis, err
 }
 
 // zustandEnthaelt sagt, ob der geladene Zustand die Wirkung von block schon
@@ -178,9 +243,17 @@ func (dag *BlockDAG) unfertigenEinhaengen(block *Block) {
 	einhaengen.entsperren()
 }
 
+// inzwischenNachgespielt: Ein Elternblock, der in der Reparatur scheiterte, kann
+// seitdem auf dem gewoehnlichen Weg nachgespielt sein. Fehlt seine Zeile oder ist
+// sie nicht lesbar, wartet der Block weiter.
+func (dag *BlockDAG) inzwischenNachgespielt(hash string) bool {
+	schon, err := dag.state.IsBlockReplayedInDB(hash)
+	return err == nil && schon
+}
+
 // elternteilUnfertig: Steht ein Elternblock noch unfertig in chain_blocks? Bis
 // zur Hoehe des Snapshots zaehlt er nicht, der Zustand enthaelt ihn. Nicht lesbar
-// heisst ja: Dann wartet der Block auf den naechsten Start. Ein Elternblock ohne
+// heisst ja: Dann wartet der Block auf den naechsten Versuch. Ein Elternblock ohne
 // Zeile zaehlt nicht: Ein Kind wird erst gespeichert, wenn seine Elternbloecke
 // bekannt sind; ohne Zeile sind die, die ein Resync durch den Snapshot ersetzt.
 func (dag *BlockDAG) elternteilUnfertig(block *Block) bool {

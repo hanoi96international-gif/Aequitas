@@ -10947,16 +10947,17 @@ func (dag *BlockDAG) replayInCanonicalOrder(block *Block) bool {
 // dependency between them (e.g. a balance a later TX in the gap spends)
 // resolves the same way replayInCanonicalOrder already guarantees for live
 // blocks. A block that still fails to replay here stays false in
-// chain_blocks and is retried again on the next restart — never silently
+// chain_blocks and is returned in offen: UnfertigeBloeckeNachholen tries it
+// again, and so does the next start — never silently
 // dropped; its unreplayed descendants wait with it. A repaired block enters
 // tips and height only now (unfertigenEinhaengen). Fehlt sein Kopf beim
 // Markieren, weil eine scheiternde Zustellung desselben Blocks ihn inzwischen
 // geloescht hat (kopfGespeichert, OFFEN Nr. 141), rollt das Nachspielen
 // zurueck; dann steht keine Zeile mehr fuer den naechsten Start, und der Block
 // kommt wieder von den Peers.
-func (dag *BlockDAG) repairUnreplayedBlocks() {
+func (dag *BlockDAG) repairUnreplayedBlocks() (offen map[string]bool) {
 	started := time.Now()
-	offen := make(map[string]bool) // in diesem Durchgang gescheitert
+	offen = make(map[string]bool)
 	repaired := 0
 	// Zuerst, was unter dem Fenster liegt, eine Seite nach der anderen.
 	dag.unfertigeUnterFenster(func(seite []*Block) { repaired += dag.unfertigeNachspielen(seite, offen) })
@@ -10973,11 +10974,12 @@ func (dag *BlockDAG) repairUnreplayedBlocks() {
 	if repaired+len(offen) > 0 {
 		fmt.Printf("[REPAIR] Done: %d block(s) repaired, %d failed, in %s\n", repaired, len(offen), time.Since(started).Round(time.Second))
 	}
+	return offen
 }
 
 // unfertigeNachspielen spielt die Bloecke von gap in kanonischer Reihenfolge nach
 // und sagt, wie viele gelangen. Wer scheitert oder auf einen Elternblock wartet,
-// kommt in offen.
+// kommt in offen, wer gelingt, faellt heraus.
 func (dag *BlockDAG) unfertigeNachspielen(gap []*Block, offen map[string]bool) (repaired int) {
 	if len(gap) == 0 {
 		return 0
@@ -10999,7 +11001,8 @@ func (dag *BlockDAG) unfertigeNachspielen(gap []*Block, offen map[string]bool) (
 	// runtime.Goexit, Neustart unter der Sperre (nachspielSperre), wie in
 	// AddPeerBlock.
 	for _, b := range gap {
-		ok := func() bool {
+		wartet := slices.ContainsFunc(b.ParentHashes, func(ph string) bool { return offen[ph] && !dag.inzwischenNachgespielt(ph) })
+		ok := !wartet && func() bool {
 			torOffen, torVerlassen := dag.resyncTorAbwarten(reparaturTorFrist)
 			if !torOffen {
 				return false
@@ -11013,8 +11016,7 @@ func (dag *BlockDAG) unfertigeNachspielen(gap []*Block, offen map[string]bool) (
 			b.kopfGespeichert = true
 			// Wie replayInCanonicalOrder: kein Block ohne seinen Elternblock, auch
 			// wenn dessen Zeile nicht zu lesen war und er darum in gap fehlt.
-			ok := !slices.ContainsFunc(b.ParentHashes, func(ph string) bool { return offen[ph] }) &&
-				!dag.elternteilUnfertig(b) && dag.replayTransactions(b, true)
+			ok := !dag.elternteilUnfertig(b) && dag.replayTransactions(b, true)
 			if ok {
 				dag.unfertigenEinhaengen(b)
 			}
@@ -11023,9 +11025,12 @@ func (dag *BlockDAG) unfertigeNachspielen(gap []*Block, offen map[string]bool) (
 		}()
 		if ok {
 			repaired++
-		} else {
-			offen[b.Hash] = true
-			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) still failed to replay or waits for its parent — will retry again on next restart\n", b.Height, b.Hash[:min(16, len(b.Hash))])
+			delete(offen, b.Hash)
+			continue
+		}
+		offen[b.Hash] = true
+		if !wartet { // sonst steht schon der Elternblock in der Ausgabe
+			fmt.Printf("[REPAIR] ✗ Block #%d (%s...) still failed to replay or waits for its parent — will be tried again\n", b.Height, b.Hash[:min(16, len(b.Hash))])
 		}
 	}
 	return repaired

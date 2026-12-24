@@ -15,8 +15,7 @@ import (
 // entry point; this verifies it also updates the value the status endpoint
 // reads, so the two can never drift apart again.
 func TestConfiguredBlockTimeSeconds_ReflectsRealValue(t *testing.T) {
-	original := configuredBlockTimeSeconds
-	defer func() { configuredBlockTimeSeconds = original }()
+	withBreakerTuningReset(t)
 
 	TuneProposerBreakerForBlockTime(1500 * time.Millisecond)
 	if got := ConfiguredBlockTimeSeconds(); got != 1.5 {

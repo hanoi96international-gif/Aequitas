@@ -907,7 +907,7 @@ func TestUnfertig_Seitenweise_RealDB(t *testing.T) {
 	frist := reparaturTorFrist
 	reparaturTorFrist = 50 * time.Millisecond
 	oeffnen := u.dag.resyncTorSchliessen()
-	if err := u.dag.unfertigeImSnapshotBerichtigen(); err == nil {
+	if err := u.dag.unfertigeImSnapshotBerichtigen(9); err == nil {
 		t.Error("waehrend eines Resyncs berichtigt")
 	}
 	oeffnen()
@@ -930,7 +930,7 @@ func TestUnfertig_Seitenweise_RealDB(t *testing.T) {
 	for _, b := range imSnapshot {
 		u.zeile(b, true)
 	}
-	if log := logVon(t, u.dag.repairUnreplayedBlocks); !strings.Contains(log, "Done: 5 block(s) repaired, 1 failed") {
+	if log := logVon(t, func() { u.dag.repairUnreplayedBlocks() }); !strings.Contains(log, "Done: 5 block(s) repaired, 1 failed") {
 		t.Errorf("gezaehlt ueber alle Seiten: %s", log)
 	}
 	u.zeile(fuenf, true)
@@ -938,4 +938,241 @@ func TestUnfertig_Seitenweise_RealDB(t *testing.T) {
 		u.zeile(b, false)
 	}
 	u.pruefen("nach der Reparatur", 5, 10, "basis")
+}
+
+// markierenScheitert laesst das Markieren von b so oft scheitern: der Block wird
+// angewandt und zurueckgerollt, wie bei einem kurzen Fehler der Datenbank.
+// versuche zaehlt, wie oft es versucht wurde.
+func (u *unfertigTest) markierenScheitert(b *Block, mal int) (versuche func() int, weg func()) {
+	u.t.Helper()
+	ausfuehren := func(q string) {
+		u.t.Helper()
+		if _, err := u.cs.db.Exec(q); err != nil {
+			u.t.Fatal(err)
+		}
+	}
+	weg = func() {
+		ausfuehren(`DROP TRIGGER IF EXISTS markieren_kaputt ON chain_blocks; DROP FUNCTION IF EXISTS markieren_kaputt; DROP SEQUENCE IF EXISTS markieren_versuche`)
+	}
+	weg()
+	u.t.Cleanup(weg)
+	ausfuehren(`CREATE SEQUENCE markieren_versuche`)
+	ausfuehren(fmt.Sprintf(`CREATE FUNCTION markieren_kaputt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+		IF nextval('markieren_versuche') <= %d THEN RAISE EXCEPTION 'markieren kaputt'; END IF; RETURN NEW; END $$`, mal))
+	ausfuehren(fmt.Sprintf(`CREATE TRIGGER markieren_kaputt BEFORE UPDATE ON chain_blocks FOR EACH ROW
+		WHEN (OLD.hash = '%s' AND NEW.replayed) EXECUTE FUNCTION markieren_kaputt()`, b.Hash))
+	return func() (n int) {
+		if err := u.cs.db.QueryRow(`SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM markieren_versuche`).Scan(&n); err != nil {
+			u.t.Error(err)
+		}
+		return n
+	}, weg
+}
+
+// altUndKind: alt liegt unter dem Ladefenster, sein Kind darin; beide unfertig.
+func altUndKind(t *testing.T, n int) (u *unfertigTest, alt, kind *Block) {
+	u = unfertigAufbau(t, n)
+	alt, kind = u.block("alt", "basis", 11, 90, true), u.block("kind", "alt", 12, 5, true)
+	delete(u.dag.blocks, alt.Hash)
+	u.dag.unreplayedAtBoot = slices.DeleteFunc(u.dag.unreplayedAtBoot, func(b *Block) bool { return b.Hash == alt.Hash })
+	u.dag.unfertigeUnter = 12
+	return u, alt, kind
+}
+
+// Ein Block unter dem Ladefenster scheitert nur voruebergehend (OFFEN Nr. 188):
+// Der naechste Versuch holt ihn und seinen Nachfahren nach, der Reihe nach und
+// jeden einmal; wer weiter scheitert, bleibt allein offen. Einen Kopf, den der
+// laufende Knoten gerade erst abgelegt hat, fasst er nicht an.
+func TestUnfertig_GescheiterteNochmal_RealDB(t *testing.T) {
+	u, alt, kind := altUndKind(t, 755)
+	unlesbar := u.block("unlesbar", "basis", 11, 1, true)
+	stur := u.block("stur", "unlesbar", 12, 1, true) // sein Elternblock ist nie zu lesen
+	if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET parent_hashes = 'kaputt' WHERE hash = $1`, unlesbar.Hash); err != nil {
+		t.Fatal(err)
+	}
+	u.dag.unreplayedAtBoot = slices.DeleteFunc(u.dag.unreplayedAtBoot, func(b *Block) bool { return b.Hash == unlesbar.Hash })
+	u.markierenScheitert(alt, 2)
+	offen := u.dag.repairUnreplayedBlocks()
+	fremd := u.block("fremd", "basis", 11, 1, false)
+	if err := u.cs.SaveBlockToDB(fremd, false); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 2; i++ {
+		if len(offen) != 3 || !offen[alt.Hash] || !offen[kind.Hash] || !offen[stur.Hash] {
+			t.Fatalf("offen nach Versuch %d: %v", i, offen)
+		}
+		u.pruefen(fmt.Sprintf("Versuch %d", i), 0, 10, "basis")
+		offen = u.dag.gescheiterteNochmal(offen)
+	}
+	if len(offen) != 1 || !offen[stur.Hash] {
+		t.Errorf("danach offen: %v, erwartet nur den, dessen Elternblock nicht zu lesen ist", offen)
+	}
+	u.zeile(stur, false)
+	u.zeile(alt, true)
+	u.zeile(kind, true)
+	u.zeile(fremd, false)
+	u.pruefen("nachgeholt", 95, 12, "basis", "kind")
+}
+
+// Der gescheiterte Elternblock steht beim naechsten Versuch nicht mehr unfertig
+// in chain_blocks: Hat ihn der gewoehnliche Weg nachgespielt, kommt sein Kind
+// dran. Fehlt seine Zeile, wartet das Kind; sonst fehlte seine Wirkung.
+func TestUnfertig_ElternblockInzwischen_RealDB(t *testing.T) {
+	for _, nachgespielt := range []bool{true, false} {
+		u, alt, kind := altUndKind(t, 757)
+		_, weg := u.markierenScheitert(alt, 1)
+		offen := u.dag.repairUnreplayedBlocks()
+		weg()
+		q := `UPDATE chain_blocks SET replayed = true WHERE hash = $1`
+		if !nachgespielt {
+			q = `DELETE FROM chain_blocks WHERE hash = $1`
+		}
+		if _, err := u.cs.db.Exec(q, alt.Hash); err != nil {
+			t.Fatal(err)
+		}
+		offen = u.dag.gescheiterteNochmal(offen)
+		u.zeile(kind, nachgespielt)
+		if nachgespielt != (offen == nil) {
+			t.Errorf("Elternblock nachgespielt %v, danach offen %v", nachgespielt, offen)
+		}
+	}
+}
+
+// Zwischen dem Lesen und dem Anwenden verschwindet die Zeile eines Blocks unter
+// dem Fenster. Er scheitert, und sein Kind im Fenster wartet auf ihn, obwohl
+// chain_blocks den Elternblock nicht mehr kennt.
+func TestUnfertig_OffeneSeitenHaltenDasFensterAuf_RealDB(t *testing.T) {
+	u, alt, kind := altUndKind(t, 759)
+	durchgaenge := 0
+	resyncTorZwischenHaken = func() {
+		if durchgaenge++; durchgaenge == 2 { // der erste berichtigt den Snapshot
+			if err := u.cs.DeleteBlockFromDB(alt.Hash); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	defer func() { resyncTorZwischenHaken = nil }()
+	if offen := u.dag.repairUnreplayedBlocks(); len(offen) != 2 || durchgaenge != 2 {
+		t.Errorf("offen %v nach %d Durchgaengen, erwartet beide nach zwei", offen, durchgaenge)
+	}
+	u.zeile(kind, false)
+	u.pruefen("Elternblock fehlt", 0, 10, "basis")
+}
+
+// Scheitert ein Block immer wieder, werden die Abstaende laenger; sobald es geht,
+// ist er dran, und danach endet die Reparatur.
+func TestUnfertig_VersucheWerdenSeltener_RealDB(t *testing.T) {
+	u, alt, kind := altUndKind(t, 761)
+	pause := unfertigePause
+	unfertigePause = 10 * time.Millisecond
+	defer func() { unfertigePause = pause }()
+	NewEVMRPCServer(u.dag, u.cs)
+	versuche, weg := u.markierenScheitert(alt, math.MaxInt32)
+	u.dag.UnfertigeBloeckeNachholen()
+	time.Sleep(1500 * time.Millisecond)
+	if n := versuche(); n < 2 || n > 8 {
+		t.Errorf("%d Versuche in 1,5 s, erwartet zwei bis acht", n)
+	}
+	weg()
+	for ende := time.Now().Add(20 * time.Second); !u.dag.nachgespieltImSpeicher(kind.Hash); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatal("kein weiterer Versuch")
+		}
+	}
+	u.dag.replayMu.Lock() // das Einhaengen abwarten
+	u.dag.replayMu.Unlock()
+	u.pruefen("danach", 95, 12, "basis", "kind")
+}
+
+// Das Berichtigen haelt einen Resync nur einen Abschnitt lang auf. Zwischen zwei
+// Abschnitten kommt er dran, und danach gilt seine Hoehe.
+func TestUnfertig_BerichtigenInAbschnitten_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 763)
+	jeSeite, frist := unfertigeJeSeite, reparaturTorFrist
+	unfertigeJeSeite, reparaturTorFrist = 2, 50*time.Millisecond
+	defer func() { unfertigeJeSeite, reparaturTorFrist, resyncTorZwischenHaken = jeSeite, frist, nil }()
+	u.konfig("snapshot_import_height", "7")
+	var bloecke []*Block
+	for h := int64(1); h <= 8; h++ {
+		bloecke = append(bloecke, u.block(fmt.Sprint("s", h), "davor", h, 1, true))
+	}
+	stand := func(wo string, bis int64) {
+		t.Helper()
+		for _, b := range bloecke {
+			if _, ist := kopfZeile(t, u.cs, b.Hash); ist != (b.Height <= bis) {
+				t.Errorf("%s: Block #%d nachgespielt %v", wo, b.Height, ist)
+			}
+		}
+	}
+	durchgaenge := 0
+	var oeffnen func()
+	resyncTorZwischenHaken = func() {
+		if durchgaenge++; durchgaenge == 2 {
+			oeffnen = u.dag.resyncTorSchliessen()
+		}
+	}
+	if err := u.dag.unfertigeImSnapshotBerichtigen(9); err == nil {
+		t.Error("ein Resync laeuft, aber kein Fehler")
+	}
+	resyncTorZwischenHaken = nil
+	if err := u.dag.warteBisResyncTorLeer(time.Second); err != nil {
+		t.Error(err)
+	}
+	stand("ein Resync kommt dazwischen", 2)
+	oeffnen()
+	resyncTorZwischenHaken = func() { // nach dem ersten Abschnitt gilt eine andere Hoehe
+		if durchgaenge++; u.cs.getConfigValueDB("snapshot_import_height") == "7" {
+			if _, ist := kopfZeile(t, u.cs, bloecke[3].Hash); ist {
+				u.konfig("snapshot_import_height", "5")
+			}
+		}
+	}
+	if err := u.dag.unfertigeImSnapshotBerichtigen(9); err != nil {
+		t.Error(err)
+	}
+	stand("kleinere Hoehe nach dem Resync", 5)
+	resyncTorZwischenHaken = nil
+	u.konfig("snapshot_import_height", "7")
+	if err := u.dag.unfertigeImSnapshotBerichtigen(7); err != nil {
+		t.Error(err)
+	}
+	stand("nur unter der verlangten Hoehe", 6)
+}
+
+// MISSBRAUCH, Resync gesperrt: Kommt ein Abschnitt an chain_blocks nicht heran,
+// gibt er das Tor frei, bevor ein wartender Resync aufgibt.
+func TestUnfertig_BerichtigenGibtDasTorFrei_RealDB(t *testing.T) {
+	if berichtigenFrist >= resyncTorLeerMax {
+		t.Errorf("ein Abschnitt dauert bis zu %s, ein Resync wartet nur %s", berichtigenFrist, resyncTorLeerMax)
+	}
+	u := unfertigAufbau(t, 765)
+	u.konfig("snapshot_import_height", "11")
+	offen := u.block("offen", "basis", 11, 10, true)
+	frist := berichtigenFrist
+	berichtigenFrist = 300 * time.Millisecond
+	defer func() { berichtigenFrist = frist }()
+	sperre, err := u.cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sperre.Rollback()
+	if _, err := sperre.Exec(`LOCK TABLE chain_blocks IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	fertig := innerhalb(t, "berichtigen", 200*time.Millisecond, 10*time.Second, func() {
+		if err := u.dag.unfertigeImSnapshotBerichtigen(12); err == nil {
+			t.Error("gesperrte Tabelle, aber kein Fehler")
+		}
+	})
+	select {
+	case <-fertig:
+	case <-time.After(20 * time.Second):
+		t.Error("haelt das Tor, solange die Tabelle gesperrt ist")
+	}
+	sperre.Rollback()
+	<-fertig
+	if err := u.dag.warteBisResyncTorLeer(time.Second); err != nil {
+		t.Error(err)
+	}
+	u.zeile(offen, false)
 }
