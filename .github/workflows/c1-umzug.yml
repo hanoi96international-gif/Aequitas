@@ -1,24 +1,46 @@
-name: C1-Umzug (Inventar, Probe, Umziehen, Zurueck)
+name: C1-Umzug (Inventar, Bereitstellen, Umziehen, Starten, Zurueck)
 # Umzug von C1 auf einen neuen Server (geplant 23.12.2026). Ablauf und
 # Abnahme: docs/UMZUG_C1_2026-12-23.md.
 #
 #   inventar   nur lesend: was liegt auf C1 (Container, Volumes, Pfade,
 #              Groessen) -- nie Werte (deploy/umzug-inventar.sh)
-#   vorbereiten  neuer Server: Docker, Firewall, Repos, Images bauen
-#              (deploy/server-vorbereiten.sh) -- startet NICHTS. Vor probe.
+#   bereitstellen  vorbereiten, abbilder und probe nacheinander in einem
+#              Lauf (eine Freigabe). C1 laeuft weiter.
+#   vorbereiten  neuer Server: Docker, Firewall, Repos
+#              (deploy/server-vorbereiten.sh) -- baut und startet nichts.
+#   abbilder   die Images der laufenden Container verschluesselt auf den
+#              neuen Server (deploy/umzug-abbilder.sh). C1 laeuft weiter.
+#              Nach jedem Deploy auf C1 wiederholen; umziehen prueft es.
 #   probe      Transport-Probe, C1 laeuft weiter: der neue Server erzeugt
 #              einen age-Schluessel, C1 packt alles verschluesselt an ihn,
 #              er entpackt, zaehlt und LOESCHT wieder. Beliebig oft.
 #   umziehen   ERNST: C1 haelt ALLE Container an (Neustart aus), packt,
-#              der neue Server packt an Ort und Stelle aus. Gestartet wird
-#              dort noch nichts (Ablaufplan). Bestaetigung "C1 UMZIEHEN".
+#              der neue Server packt an Ort und Stelle aus und startet
+#              alles (deploy/umzug-starten.sh). Vor dem Anhalten prueft er,
+#              dass dort alles bereitliegt. Bestaetigung "C1 UMZIEHEN".
+#   komplett   bereitstellen und umziehen nacheinander in einem Lauf (eine
+#              Freigabe). Scheitert ein Schritt vor dem Anhalten, laeuft C1
+#              weiter. Bestaetigung "C1 UMZIEHEN".
+#   starten    nur der zweite Teil von umziehen, falls das Starten scheiterte.
+#              Bestaetigung "C1 STARTEN". Beliebig oft. Gibt es den alten
+#              Server nicht mehr (Abo beendet): "C1 STARTEN ALT WEG".
+#   alt-aus    den alten Server herunterfahren, sobald starten auf dem neuen
+#              ganz durchlief und er Bloecke erzeugt. Bestaetigung "ALT AUS". Vor dem Ziel-PR.
 #   zurueck    Rueckweg: alles auf dem neuen Server anhalten, dann auf dem
 #              alten wieder starten, was vorher lief. Bestaetigung "ZURUECK".
-#   aufraeumen Umzugsschluessel auf dem neuen Server loeschen (nach Abnahme).
+#   aufraeumen Umzugsschluessel und container.json auf dem neuen Server
+#              loeschen (nach der Abnahme, auch nach dem Ziel-PR).
+#
+# umziehen und komplett halten vorher an, wenn ein anderer Lauf an den
+# Servern arbeitet oder wartet, und zwischen 02:00 und 04:15 UTC (naechtliche
+# Sicherungen) und zwischen 17:45 und 20:00 UTC (Tagesrunde).
+#
+# Die Schritte sind mit Attrappen geprueft: scripts/test_c1_umzug_workflow.py.
 #
 # SICHERHEIT. Nie zwei Knoten mit demselben Validator-Schluessel: umziehen
-# prueft, dass der alte Knoten nicht mehr antwortet; zurueck haelt zuerst den
-# neuen an und prueft das, bevor der alte startet. Der Runner sieht nur
+# und starten pruefen, dass der alte Knoten nicht mehr antwortet und dort kein
+# Container laeuft; zurueck haelt zuerst den neuen an und prueft das, bevor
+# der alte startet. Der Runner sieht nur
 # age-Chiffrat (Empfaenger: Schluessel, den der neue Server selbst erzeugt
 # hat); das Log nur Namen, Anzahlen, Groessen. Der Host-Schluessel des neuen
 # Servers kommt aus der Anbieter-Konsole (Eingabe), nicht vom Runner.
@@ -28,7 +50,7 @@ on:
       phase:
         description: Phase
         type: choice
-        options: [inventar, vorbereiten, probe, umziehen, zurueck, aufraeumen]
+        options: [inventar, bereitstellen, vorbereiten, abbilder, probe, umziehen, komplett, starten, alt-aus, zurueck, aufraeumen]
         default: inventar
       neu_ip:
         description: IPv4 des neuen Servers (nicht fuer inventar)
@@ -37,10 +59,11 @@ on:
         description: "ed25519-Host-Schluessel des neuen Servers, SHA256:... (Anbieter-Konsole)"
         required: false
       bestaetigung:
-        description: 'umziehen: "C1 UMZIEHEN", zurueck: "ZURUECK"'
+        description: 'umziehen, komplett: "C1 UMZIEHEN", starten: "C1 STARTEN", alt-aus: "ALT AUS", zurueck: "ZURUECK"'
         required: false
 permissions:
   contents: read
+  actions: read # arbeitet oder wartet ein anderer Lauf an den Servern?
 concurrency:
   group: c1-umzug
   cancel-in-progress: false
@@ -48,7 +71,7 @@ jobs:
   umzug:
     runs-on: ubuntu-latest
     environment: produktion
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       C1: 188.172.229.121
     steps:
@@ -64,23 +87,31 @@ jobs:
           python3 - <<'PY'
           import ipaddress, os, re, sys
           phase, ip, fp, ok = (os.environ[k].strip() for k in ("PHASE", "IP", "FP", "OK"))
-          if phase not in ("inventar", "vorbereiten", "probe", "umziehen", "zurueck", "aufraeumen"):
+          if phase not in ("inventar", "bereitstellen", "vorbereiten", "abbilder", "probe", "umziehen", "komplett", "starten", "alt-aus", "zurueck", "aufraeumen"):
               sys.exit("::error::phase unbekannt")
-          if phase != "inventar":
+          if phase == "inventar":
+              ip = fp = ""  # ungeprueft, dort nicht gebraucht
+          else:
               try:
                   a = ipaddress.IPv4Address(ip)
               except ValueError:
                   sys.exit("::error::neu_ip: keine IPv4-Adresse")
-              if not a.is_global or ip == "188.172.229.121":
+              # aufraeumen laeuft auch nach dem Ziel-PR, dann ist C1 schon neu.
+              if not a.is_global or (ip == "188.172.229.121" and phase != "aufraeumen"):
                   sys.exit("::error::neu_ip: nicht oeffentlich oder die alte IP")
               if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", fp):
                   sys.exit("::error::neu_fingerabdruck: Form SHA256:<43 Zeichen>")
-          if phase == "umziehen" and ok != "C1 UMZIEHEN":
+          if phase in ("umziehen", "komplett") and ok != "C1 UMZIEHEN":
               sys.exit('::error::bestaetigung muss "C1 UMZIEHEN" lauten')
+          if phase == "starten" and ok not in ("C1 STARTEN", "C1 STARTEN ALT WEG"):
+              sys.exit('::error::bestaetigung muss "C1 STARTEN" oder "C1 STARTEN ALT WEG" lauten')
+          if phase == "alt-aus" and ok != "ALT AUS":
+              sys.exit('::error::bestaetigung muss "ALT AUS" lauten')
           if phase == "zurueck" and ok != "ZURUECK":
               sys.exit('::error::bestaetigung muss "ZURUECK" lauten')
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write(f"PHASE={phase}\nNEU={ip}\nNEU_FP={fp}\n")
+              f.write(f"ALT_DARF_FEHLEN={'ja' if ok == 'C1 STARTEN ALT WEG' else 'nein'}\n")
           PY
       - name: Schluessel und Host-Schluessel
         env:
@@ -90,10 +121,23 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s' "$KEY" | perl -0777 -pe 's/\r//g; s/(?:-|\xE2\x80[\x93\x94])+ *(BEGIN|END) OPENSSH PRIVATE KEY *(?:-|\xE2\x80[\x93\x94])+/-----$1 OPENSSH PRIVATE KEY-----/g; unless (/-----BEGIN OPENSSH PRIVATE KEY-----/) { (my $z = $_) =~ s/\s//g; if ($z =~ m|^[A-Za-z0-9+/]+=*$|) { require MIME::Base64; my $d = MIME::Base64::decode_base64($z); if ($d =~ /-----BEGIN OPENSSH PRIVATE KEY-----/) { $_ = $d; } elsif ($d =~ /\Aopenssh-key-v1\x00/) { $_ = qq{-----BEGIN OPENSSH PRIVATE KEY-----\n$z\n-----END OPENSSH PRIVATE KEY-----\n}; } } } s/\s*(-----BEGIN OPENSSH PRIVATE KEY-----)\s*(.*?)\s*(-----END OPENSSH PRIVATE KEY-----)\s*/my ($k, $b, $f) = ($1, $2, $3); $b =~ s|\s||g; $b =~ s|(.{70})|$1\n|g; $b =~ s|\n\z||; "$k\n$b\n$f\n"/se' > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
           # Alter C1: gepinnt wie ueberall.
-          ssh-keyscan -t ed25519 188.172.229.121 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh1
-          [ "$(grep -c . ~/.ssh/kh1)" = 1 ] || { echo "::error::Host-Schluessel von C1: nicht genau eine ed25519-Zeile"; exit 1; }
-          [ "$(ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}')" = "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA" ] || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
-          cp ~/.ssh/kh1 ~/.ssh/known_hosts
+          for _ in 1 2 3; do
+            ssh-keyscan -T 10 -t ed25519 188.172.229.121 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh1
+            [ ! -s ~/.ssh/kh1 ] || break
+            sleep 10
+          done
+          if [ "$PHASE" = starten ] && [ "$ALT_DARF_FEHLEN" = ja ] && [ ! -s ~/.ssh/kh1 ]; then
+            # Der Betreiber sagt, den alten Server gibt es nicht mehr. Dazu
+            # verlangt starten ein gueltiges Ausgepacktes: Das gibt es nur,
+            # wenn der alte vorher gesperrt und angehalten war, und ein
+            # Rueckweg macht es ungueltig, bevor der alte wieder startet.
+            # Nicht erreichbar allein heisst nicht aus: darum das Wort dazu.
+            echo "ALT_WEG=ja" >> "$GITHUB_ENV"; : > ~/.ssh/known_hosts
+          else
+            [ "$(grep -c . ~/.ssh/kh1)" = 1 ] || { echo "::error::Host-Schluessel von C1: nicht genau eine ed25519-Zeile"; exit 1; }
+            [ "$(ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}')" = "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA" ] || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
+            cp ~/.ssh/kh1 ~/.ssh/known_hosts
+          fi
           # Neuer Server: gegen die Eingabe aus der Anbieter-Konsole.
           if [ "$PHASE" != inventar ]; then
             ssh-keyscan -t ed25519 "$NEU" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh2
@@ -104,43 +148,145 @@ jobs:
       - name: Inventar (nur lesend)
         if: env.PHASE == 'inventar'
         run: ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@$C1 'bash -s' < deploy/umzug-inventar.sh
-      - name: Neuen Server vorbereiten (startet nichts)
-        if: env.PHASE == 'vorbereiten'
+      - name: Neuer Server -- Anmeldung geht, dort laeuft noch nichts
+        if: env.PHASE == 'vorbereiten' || env.PHASE == 'abbilder' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
         run: |
           set -eu
-          if ! ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 root@$NEU true; then
+          S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20"
+          if ! $S root@$NEU true; then
             echo "::error::Anmeldung per Schluessel scheitert. Beim Anbieter den SSH-Schluessel 'Aequitas' hinterlegen."
             exit 1
           fi
-          ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 root@$NEU 'bash -s' < deploy/server-vorbereiten.sh
-      - name: Packen (alt) und Auspacken (neu)
-        if: env.PHASE == 'probe' || env.PHASE == 'umziehen'
+          # Nach dem Umzug nicht noch einmal: Pakete, Repo und Marken der
+          # Images gehoeren dann dem laufenden Knoten.
+          L="$($S root@$NEU 'if command -v docker >/dev/null; then docker ps -q; fi')"
+          [ -z "$L" ] || { echo "::error::Auf dem neuen Server laufen schon Container -- hier wird nichts mehr vorbereitet"; exit 1; }
+      - name: Neuen Server vorbereiten (startet nichts)
+        if: env.PHASE == 'vorbereiten' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
+        run: |
+          ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 root@$NEU 'OHNE_BAU=ja bash -s' < deploy/server-vorbereiten.sh
+      - name: Images der laufenden Container uebertragen
+        if: env.PHASE == 'abbilder' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
         run: |
           set -euo pipefail
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
-          MODUS=probe; [ "$PHASE" = umziehen ] && MODUS=ernst
           EMPF="$($S root@$NEU "MODUS=schluessel bash -s" < deploy/umzug-auspacken.sh | tail -1)"
-          case "$EMPF" in age1*) ;; *) echo "::error::neuer Server lieferte keinen age-Schluessel"; exit 1 ;; esac
-          [ "${#EMPF}" = 62 ] || { echo "::error::age-Schluessel hat nicht 62 Zeichen"; exit 1; }
-          echo "Empfaenger (oeffentlich): ${EMPF:0:12}..."
-          # Das Skript wird zuerst auf die Box kopiert, weil stdin den Datenstrom traegt.
-          $S root@$NEU 'mkdir -p /root/.umzug && cat > /root/.umzug/auspacken.sh' < deploy/umzug-auspacken.sh
-          $S root@$C1 "MODUS=$MODUS EMPF=$EMPF bash -s" < deploy/umzug-packen.sh \
-            | $S root@$NEU "MODUS=$MODUS bash /root/.umzug/auspacken.sh"
-      - name: Alter Knoten schweigt (nach umziehen)
-        if: env.PHASE == 'umziehen'
+          [[ "$EMPF" =~ ^age1[a-z0-9]{58}$ ]] || { echo "::error::neuer Server lieferte keinen age-Schluessel"; exit 1; }
+          $S root@$NEU 'cat > /root/.umzug/auspacken.sh && rm -f /root/.umzug/abbilder' < deploy/umzug-auspacken.sh
+          LISTE="$($S root@$C1 "MODUS=liste bash -s" < deploy/umzug-abbilder.sh)"
+          $S root@$C1 "MODUS=packen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
+            | $S root@$NEU "MODUS=abbilder bash /root/.umzug/auspacken.sh"
+          # Erst nach dem vollstaendigen Laden: umziehen vergleicht damit.
+          printf '%s\n' "$LISTE" | $S root@$NEU 'cat > /root/.umzug/abbilder'
+          $S root@$NEU 'cat > /root/.umzug/dienste.py' < deploy/umzug-dienste.py
+          $S root@$C1 "MODUS=einstellungen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
+            | $S root@$NEU "MODUS=nachbaubar bash /root/.umzug/auspacken.sh"
+          printf '%s\n' "$LISTE"
+      - name: Transport-Probe (C1 laeuft weiter)
+        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
+        run: MODUS=probe bash deploy/umzug-transport.sh
+      - name: Ruhige Zeit, kein anderer Lauf an den Servern
+        if: env.PHASE == 'umziehen' || env.PHASE == 'komplett'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          UHR="$((10#$(date -u +%H%M)))"
+          if [ "$UHR" -ge 200 ] && [ "$UHR" -lt 415 ]; then echo "::error::02:00 bis 04:15 UTC laufen die Sicherungen -- nichts angehalten"; exit 1; fi
+          if [ "$UHR" -ge 1745 ] && [ "$UHR" -lt 2000 ]; then echo "::error::17:45 bis 20:00 UTC ist die Tagesrunde -- nichts angehalten"; exit 1; fi
+          for s in queued in_progress waiting pending requested; do
+            L="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$s&per_page=100" -q '.workflow_runs[] | "\(.id) \(.path)"')"
+            while read -r id pfad; do
+              { [ -n "$id" ] && [ "$id" != "$GITHUB_RUN_ID" ]; } || continue
+              pfad="${pfad%%@*}"
+              case "$pfad" in dynamic/*) continue ;; esac  # von GitHub selbst (Dependabot)
+              # Was es hier nicht gibt, kann niemand beurteilen: anhalten.
+              if [ ! -f "$pfad" ] || grep -qE '^ +environment: (produktion|sicherung)' "$pfad"; then
+                echo "::error::Lauf $id ($pfad) ist im Zustand $s -- erst abwarten oder abbrechen. Nichts angehalten."; exit 1
+              fi
+            done <<<"$L"
+          done
+      - name: Vor dem Anhalten -- liegt auf dem neuen Server alles bereit?
+        if: env.PHASE == 'umziehen' || env.PHASE == 'komplett'
+        run: |
+          set -euo pipefail
+          S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
+          STAND="$(curl -fsS -m 20 "http://$C1:8080/api/status" | jq -r '"\(.git_commit) \(.height) \(.validator_address | ascii_downcase)"')"
+          [[ "$STAND" =~ ^[0-9a-f]{7,40}\ [1-9][0-9]*\ 0x[0-9a-f]{40}$ ]] || { echo "::error::Stand des alten Knotens nicht lesbar -- nichts angehalten"; exit 1; }
+          # Was still steht, startet auch drueben nicht: erst hier in Ordnung bringen.
+          DA="$($S root@$C1 'docker ps -a --format "{{.Names}} {{.State}}"')"
+          STILL="$(awk '$2 != "running" {print $1}' <<<"$DA" | tr '\n' ' ')"
+          [ -z "$STILL" ] || { echo "::error::Auf dem alten Server laeuft nicht: $STILL-- nichts angehalten"; exit 1; }
+          for c in aequitas-node aequitas-postgres aequitas-caddy aequitas-coordinator aequitas-matching proof-postgres proof-server; do
+            grep -qx "$c running" <<<"$DA" || { echo "::error::Auf dem alten Server fehlt $c -- nichts angehalten"; exit 1; }
+          done
+          LISTE="$($S root@$C1 "MODUS=liste bash -s" < deploy/umzug-abbilder.sh)"
+          [[ "$LISTE" =~ ^[a-zA-Z0-9_.:\ -]+($'\n'[a-zA-Z0-9_.:\ -]+)*$ ]] || { echo "::error::Liste der Images unlesbar -- nichts angehalten"; exit 1; }
+          EMPF="$($S root@$NEU "MODUS=schluessel bash -s" < deploy/umzug-auspacken.sh | tail -1)"
+          [[ "$EMPF" =~ ^age1[a-z0-9]{58}$ ]] || { echo "::error::neuer Server lieferte keinen age-Schluessel"; exit 1; }
+          # Beim Auspacken liegen die Daten kurz doppelt: zweimal die Groesse plus 5 GB.
+          BYTES="$($S root@$C1 "MODUS=messen EMPF=$EMPF bash -s" < deploy/umzug-packen.sh)"
+          [[ "$BYTES" =~ ^[1-9][0-9]{0,12}$ ]] || { echo "::error::Groesse der Daten nicht lesbar -- nichts angehalten"; exit 1; }
+          $S root@$NEU "MODUS=bereit COMMIT=${STAND%% *} PLATZ_GB=$((BYTES * 2 / 1073741824 + 5)) ABBILDER='$LISTE' bash -s" < deploy/umzug-starten.sh
+          $S root@$NEU 'cat > /root/.umzug/auspacken.sh' < deploy/umzug-auspacken.sh
+          $S root@$NEU 'cat > /root/.umzug/dienste.py' < deploy/umzug-dienste.py
+          $S root@$C1 "MODUS=einstellungen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
+            | $S root@$NEU "MODUS=nachbaubar bash /root/.umzug/auspacken.sh"
+          $S root@$NEU 'cat > /root/.umzug/alt-stand' <<<"$STAND"
+          echo "Stand des alten Knotens (Commit, Hoehe, Adresse): $STAND"
+      - name: Umziehen -- alt anhalten und packen, neu auspacken
+        if: env.PHASE == 'umziehen' || env.PHASE == 'komplett'
+        run: MODUS=ernst bash deploy/umzug-transport.sh
+      - name: Alter Knoten schweigt (vor dem Starten)
+        if: env.PHASE == 'umziehen' || env.PHASE == 'komplett' || env.PHASE == 'starten'
         run: |
           set -eu
+          if [ "${ALT_WEG:-nein}" != ja ]; then
+            # Ohne Pipe: scheitert docker, scheitert auch dieser Schritt.
+            N="$(ssh -o StrictHostKeyChecking=yes -o BatchMode=yes root@$C1 'if [ -e /root/Aequitas/deploy/validator/.env ]; then echo ungesperrt; fi; docker ps -q')"
+            [ -z "$N" ] || { echo "::error::Auf dem alten Server laufen noch Container, oder er ist nicht gesperrt. Neuen Server NICHT starten."; exit 1; }
+          fi
           if curl -fsS -m 5 "http://$C1:8080/api/status" >/dev/null 2>&1; then
             echo "::error::Der alte Knoten antwortet noch! Neuen Server NICHT starten."; exit 1
           fi
-          echo "Alter Knoten antwortet nicht mehr. Weiter nach Ablaufplan (Schritt: Zielwechsel)."
+          echo "Alter Knoten antwortet nicht mehr."
+      - name: Auf dem neuen Server starten
+        if: env.PHASE == 'umziehen' || env.PHASE == 'komplett' || env.PHASE == 'starten'
+        run: |
+          set -euo pipefail
+          S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
+          $S root@$NEU 'cat > /root/.umzug/dienste.py' < deploy/umzug-dienste.py
+          # Erst auf die Box, dann starten: Ein Befehl, der die Standardeingabe
+          # liest, kann so den Rest des Skripts nicht verschlucken.
+          $S root@$NEU 'cat > /root/.umzug/starten.sh' < deploy/umzug-starten.sh
+          $S root@$NEU "MODUS=starten ALT_IP=$C1 NEU_IP=$NEU bash /root/.umzug/starten.sh"
+      - name: Alten Server herunterfahren
+        if: env.PHASE == 'alt-aus'
+        run: |
+          set -euo pipefail
+          S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
+          $S root@$NEU 'test -s /root/.umzug/fertig' || { echo "::error::Auf dem neuen Server ist das Starten nicht zu Ende gelaufen -- erst phase starten"; exit 1; }
+          hoehe() { curl -fsS -m 10 "http://$NEU:8080/api/status" | jq -r '.height | numbers'; }
+          A="$(hoehe)"; sleep 30; B="$(hoehe)"
+          [ -n "$A" ] && [ -n "$B" ] && [ "$B" -gt "$A" ] || { echo "::error::Der neue Knoten erzeugt keine Bloecke -- der alte Server bleibt an"; exit 1; }
+          N="$($S root@$C1 'docker ps -q')"
+          [ -z "$N" ] || { echo "::error::Auf dem alten Server laufen noch Container -- nicht der erwartete Stand"; exit 1; }
+          # In einer Minute, damit diese Verbindung sauber endet.
+          $S root@$C1 'shutdown -h +1 >/dev/null 2>&1 && echo "Der alte Server faehrt herunter."'
+          stumm=0
+          for _ in $(seq 1 24); do
+            sleep 15
+            if [ -n "$(ssh-keyscan -T 5 -t ed25519 "$C1" 2>/dev/null | grep -v '^#')" ]; then stumm=0; else stumm=$((stumm + 1)); fi
+            [ "$stumm" -lt 3 ] || { echo "Alter Server ist aus. Neuer Knoten: Hoehe $A -> $B."; exit 0; }
+          done
+          echo "::error::Der alte Server antwortet nach 6 min noch"; exit 1
       - name: Zurueck (neu anhalten, alt starten)
         if: env.PHASE == 'zurueck'
         run: |
           set -euo pipefail
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
-          $S root@$NEU 'for c in $(docker ps --format "{{.Names}}"); do docker update --restart=no "$c" >/dev/null; docker stop -t 60 "$c" >/dev/null; done; echo "neu laeuft: $(docker ps -q | wc -l) Container"'
+          $S root@$NEU 'mkdir -p /root/.umzug && cat > /root/.umzug/starten.sh' < deploy/umzug-starten.sh
+          $S root@$NEU 'MODUS=anhalten bash /root/.umzug/starten.sh'
           if curl -fsS -m 5 "http://$NEU:8080/api/status" >/dev/null 2>&1; then
             echo "::error::Der neue Knoten antwortet noch -- den alten NICHT starten."; exit 1
           fi

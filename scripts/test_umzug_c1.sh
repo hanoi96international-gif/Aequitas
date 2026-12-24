@@ -72,6 +72,12 @@ bash deploy/umzug-zurueck.sh >/dev/null || fehl "Rueckweg scheitert"
 [ "$(docker inspect umzugtest-dienst --format '{{.State.Status}} {{.HostConfig.RestartPolicy.Name}}')" = "running unless-stopped" ] || fehl "Rueckweg: Dienst nicht wie vorher"
 printf 'umzugtest-dienst; rm -rf /tmp/x unless-stopped\n' > /root/.umzug/gestoppt
 bash deploy/umzug-zurueck.sh >/dev/null 2>&1 && fehl "Rueckweg nahm eine verdorbene Liste an"
+# Ein Dienst, der gleich wieder endet, gilt nicht als gestartet.
+docker create --name umzugtest-kurz "$BILD" true >/dev/null
+echo 'umzugtest-kurz no' > /root/.umzug/gestoppt
+bash deploy/umzug-zurueck.sh >/dev/null 2>"$T/kurz.log" && fehl "Rueckweg meldet Erfolg, obwohl ein Dienst nicht laeuft"
+grep -q 'umzugtest-kurz laeuft nicht' "$T/kurz.log" || fehl "falsche Meldung (Dienst laeuft nicht)"
+docker rm -f umzugtest-kurz >/dev/null
 # Wieder ernst packen fuer den Rest der Probe.
 MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh 2>/dev/null > "$T/e.age" || fehl "zweites ernstes Packen scheitert"
 
