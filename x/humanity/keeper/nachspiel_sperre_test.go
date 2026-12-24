@@ -77,7 +77,7 @@ func TestRepairUnreplayedBlocks_PanikStartetNeuUnterSperre(t *testing.T) {
 	dag.state = nil
 	dag.unreplayedAtBoot = []*Block{{Hash: "luecke", Height: 7}}
 	code, _, replayGehalten := dagNeustartMerken(t, dag)
-	if r := panikAuffangen(dag.repairUnreplayedBlocks); r == nil {
+	if r := panikAuffangen(func() { dag.repairUnreplayedBlocks() }); r == nil {
 		t.Fatal("Testaufbau: keine Panik beim Nachspielen in der Reparatur")
 	}
 	if *code != 9 || !*replayGehalten {
