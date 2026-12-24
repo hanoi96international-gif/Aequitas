@@ -7454,9 +7454,10 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			return true
 		}
 	}
-	// Backoff guard (see replayFailures' own comment): force=true is ONLY
-	// repairUnreplayedBlocks, a deliberate, operator-relevant, once-per-restart
-	// retry that must always actually attempt — never rate-limited. Every
+	// Backoff guard (see replayFailures' own comment): force=true is ONLY the
+	// repair (unfertigeNachspielen), which spaces its own attempts
+	// (UnfertigeBloeckeNachholen) and must always actually attempt — never
+	// rate-limited here. Every
 	// other (force=false) caller is a new block arrival that may be re-walking
 	// an ancestor it has already retried recently; skip cheaply instead of
 	// redoing the full transaction loop below.

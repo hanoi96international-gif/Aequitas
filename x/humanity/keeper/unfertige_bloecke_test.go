@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1035,6 +1036,106 @@ func TestUnfertig_ElternblockInzwischen_RealDB(t *testing.T) {
 		if nachgespielt != (offen == nil) {
 			t.Errorf("Elternblock nachgespielt %v, danach offen %v", nachgespielt, offen)
 		}
+	}
+}
+
+// Ist nicht zu lesen, ob der Elternblock inzwischen nachgespielt ist, wartet das
+// Kind (OFFEN Nr. 202).
+func TestUnfertig_InzwischenNichtLesbar_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 765)
+	alt := u.block("alt", "basis", 11, 90, true)
+	if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET replayed = true WHERE hash = $1`, alt.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if !u.dag.inzwischenNachgespielt(alt.Hash) {
+		t.Fatal("die Zeile sagt nachgespielt")
+	}
+	db := u.cs.db
+	defer func() { u.cs.db = db }()
+	zu, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zu.Close()
+	u.cs.db = zu
+	if u.dag.inzwischenNachgespielt(alt.Hash) {
+		t.Error("nicht lesbar gilt als nachgespielt")
+	}
+}
+
+// Eine Panik in einem wiederholten Versuch beendet nur diesen: Der naechste holt
+// den Block und sein Kind nach (OFFEN Nr. 202).
+func TestUnfertig_PanikImVersuch_RealDB(t *testing.T) {
+	u, alt, kind := altUndKind(t, 767)
+	pause := unfertigePause
+	unfertigePause = 10 * time.Millisecond
+	defer func() { unfertigePause = pause }()
+	NewEVMRPCServer(u.dag, u.cs)
+	u.markierenScheitert(alt, 1)
+	// Durch das Tor gehen je Durchgang erst das Berichtigen, dann alt. Der vierte
+	// Gang ist alt im ersten wiederholten Versuch.
+	var gaenge atomic.Int32
+	resyncTorZwischenHaken = func() {
+		if gaenge.Add(1) == 4 {
+			panic("Versuch kaputt (Test)")
+		}
+	}
+	defer func() { resyncTorZwischenHaken = nil }()
+	u.dag.UnfertigeBloeckeNachholen()
+	for ende := time.Now().Add(20 * time.Second); !u.dag.nachgespieltImSpeicher(kind.Hash); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(ende) {
+			t.Fatalf("nach der Panik kein weiterer Versuch (%d Gaenge)", gaenge.Load())
+		}
+	}
+	u.dag.replayMu.Lock() // das Einhaengen abwarten
+	u.dag.replayMu.Unlock()
+	if n := gaenge.Load(); n < 7 {
+		t.Errorf("%d Gaenge durch das Tor, erwartet mindestens sieben", n)
+	}
+	u.pruefen("danach", 95, 12, "basis", "kind")
+}
+
+// Gescheiterte Versuche der Reparatur zaehlen in die Replay-Mauer (OFFEN
+// Nr. 202): An der Schwelle heilt sich der Knoten, wenn ein anderer Erzeuger auf
+// den Block gebaut hat. Fuehrt ihn nur sein eigener Erzeuger, heilt er sich
+// nicht.
+func TestUnfertig_VersucheZaehlenInDieMauer_RealDB(t *testing.T) {
+	geheilt := heilungMerken(t)
+	for _, belegt := range []bool{true, false} {
+		u, alt, _ := altUndKind(t, 769)
+		_, weg := u.markierenScheitert(alt, math.MaxInt32)
+		waise := &Block{Hash: "waise" + u.marke, Height: 12, ParentHashes: []string{alt.Hash}, Proposer: alt.Proposer}
+		if belegt {
+			waise.Proposer = "0xanderer"
+		}
+		u.dag.orphans = map[string][]*Block{alt.Hash: {waise}}
+		offen := u.dag.repairUnreplayedBlocks()
+		for i := 2; i <= replayMauerSchwelle; i++ {
+			if n := u.dag.ReplayMauerStand()["folgen"]; n != i-1 {
+				t.Errorf("vor Versuch %d gezaehlt: %v", i, n)
+			}
+			select {
+			case g := <-geheilt:
+				t.Fatalf("Heilung vor der Schwelle: %s", g)
+			default:
+			}
+			offen = u.dag.gescheiterteNochmal(offen)
+		}
+		heilt := false
+		for ende := time.Now().Add(20 * time.Second); !heilt && u.dag.replayMauer.abgewehrt.Load() == 0; {
+			select {
+			case <-geheilt:
+				heilt = true
+			case <-time.After(2 * time.Millisecond):
+				if time.Now().After(ende) {
+					t.Fatal("an der Schwelle geschieht nichts")
+				}
+			}
+		}
+		if heilt != belegt {
+			t.Errorf("belegt %v, geheilt %v", belegt, heilt)
+		}
+		weg()
 	}
 }
 

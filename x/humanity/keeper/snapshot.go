@@ -935,6 +935,13 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 // ruft -- genau einmal, nach RefreshBootHeightAfterSnapshotImport. So lange
 // wartet auch jeder andere Resync. Bei einem Fehler ist fertig nil und das Tor
 // wieder offen.
+//
+// Haelt eine fremde Transaktion eine Tabelle, etwa eine Sicherung, scheitert
+// der Austausch nach resyncSperrFrist, ohne etwas zu aendern. Dann geht das Tor
+// auf, der Knoten laeuft resyncSperrPause weiter, und derselbe Snapshot kommt
+// noch einmal dran, hoechstens resyncSperrVersuche mal. Erst danach ist es ein
+// Fehler; ohne das Warten hier startete jede Sicherung einen Knoten neu, der
+// sich gerade heilen will (triggerAutoResyncMitBeweis).
 func (dag *BlockDAG) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) (fertig func(), err error) {
 	dag.resyncLaeuftMu.Lock()
 	oeffnen := func() {}
@@ -951,15 +958,36 @@ func (dag *BlockDAG) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) (f
 	if err != nil {
 		return nil, err
 	}
-	oeffnen = dag.resyncTorSchliessen()
-	if err := dag.warteBisResyncTorLeer(resyncTorLeerMax); err != nil {
-		return nil, err
+	for versuch := 1; versuch <= resyncSperrVersuche; versuch++ {
+		if versuch > 1 {
+			oeffnen()
+			fmt.Printf("[RESYNC] Another transaction holds a table (a backup?) — nothing changed, attempt %d of %d, next in %s: %v\n",
+				versuch-1, resyncSperrVersuche, resyncSperrPause, err)
+			time.Sleep(resyncSperrPause)
+		}
+		oeffnen = dag.resyncTorSchliessen()
+		if err := dag.warteBisResyncTorLeer(resyncTorLeerMax); err != nil {
+			return nil, err
+		}
+		if err = dag.state.wendeResyncSnapshotAn(g); err == nil {
+			return ende, nil
+		}
+		if !sperreAbgelaufen(err) {
+			break
+		}
 	}
-	if err := dag.state.wendeResyncSnapshotAn(g); err != nil {
-		return nil, err
-	}
-	return ende, nil
+	return nil, err
 }
+
+// Warten eines Resyncs auf fremde Sperren: je Anweisung hoechstens
+// resyncSperrFrist unter cs.mu, dazwischen resyncSperrPause bei offenem Tor,
+// zusammen gut fuenf Minuten. Die Sicherung des Zustands (backup-ledger.sh)
+// laesst die Bloecke aus. Variablen nur, damit ein Test sie verkuerzen kann.
+var (
+	resyncSperrFrist    = 2 * time.Second
+	resyncSperrPause    = 15 * time.Second
+	resyncSperrVersuche = 20
+)
 
 // resyncSnapshot: ein abgerufener und vollstaendig gepruefter Snapshot fuer
 // den ersetzenden Resync. Nur holeResyncSnapshot erzeugt ihn -- nach
@@ -1153,6 +1181,12 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		cs.setActiveTx(nil)
 		sperre.entsperren()
 		tx.Rollback()
+		// saveAccountToDBCtx hat den Konten des Snapshots schon Versionen
+		// gegeben, die mit dem Rollback nicht gelten. Ohne sie zurueckzusetzen
+		// scheiterte ein zweiter Versuch mit demselben Snapshot daran.
+		for _, acc := range snap.Accounts {
+			acc.Version = 0
+		}
 		return stepErr
 	}
 
@@ -1195,6 +1229,13 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	// every other query on this connection is untouched.
 	if _, err := tx.Exec(`SET LOCAL statement_timeout = 0`); err != nil {
 		return fail(fmt.Errorf("resync: could not lift the statement timeout: %w", err))
+	}
+	// Die Arbeit hat keine Frist, das Warten auf fremde Sperren schon: Eine
+	// laufende Sicherung (pg_dump) haelt jede Tabelle bis zu ihrem Ende, und
+	// hier ist cs.mu gesperrt. Laeuft die Frist ab, bleibt alles, wie es war,
+	// und ResyncFromSnapshotURL versucht es bei offenem Tor spaeter wieder.
+	if _, err := tx.Exec(fmt.Sprintf(`SET LOCAL lock_timeout = %d`, resyncSperrFrist.Milliseconds())); err != nil {
+		return fail(fmt.Errorf("resync: could not set the lock timeout: %w", err))
 	}
 	if _, err := tx.Exec(`TRUNCATE chain_accounts, nullifiers, bio_registrations`); err != nil {
 		return fail(fmt.Errorf("resync: could not clear chain_accounts/nullifiers/bio_registrations: %w", err))

@@ -51,6 +51,11 @@ func (dag *BlockDAG) UnfertigeBloeckeNachholen() {
 // chain_blocks steht. Andere unfertige Zeilen laesst es liegen: Der laufende
 // Knoten legt selbst Koepfe ab, die er gerade nachspielt, und Geschwister unter
 // bootHeight sind Sache des naechsten Starts.
+//
+// Jeder gescheiterte Versuch zaehlt in die Replay-Mauer wie auf dem gewoehnlichen
+// Weg: Scheitert derselbe Block replayMauerSchwelle-mal ohne einen Erfolg
+// dazwischen und ist belegt, dass das Netz ihn fuehrt, heilt sich der Knoten
+// (loeseHeilungAus). Mit unfertigePause ist das nach etwa drei Minuten moeglich.
 func (dag *BlockDAG) gescheiterteNochmal(offen map[string]bool) map[string]bool {
 	versucht, repaired := 0, 0
 	dag.unfertigeSeitenweise(math.MaxInt64, func(seite []*Block) {
@@ -80,7 +85,8 @@ var unfertigePause = time.Minute
 const unfertigePauseMax = time.Hour
 
 // berichtigenFrist gilt je Abschnitt in unfertigeImSnapshotBerichtigen. So lange
-// haelt er hoechstens einen Resync auf, und der bricht nach resyncTorLeerMax ab.
+// haelt er hoechstens einen Resync auf, solange die Datenbank antwortet; schweigt
+// sie, bricht der Resync nach resyncTorLeerMax ohne Aenderung ab.
 // In Tests kuerzer.
 var berichtigenFrist = 30 * time.Second
 
@@ -116,9 +122,9 @@ func (dag *BlockDAG) unfertigeUnterFenster(nachspielen func(seite []*Block)) {
 // Zeilen, die der Snapshot enthaelt. Ohne diese Bloecke fehlte ihre Wirkung ohne
 // Meldung; darum versucht es jeden Schritt, bis er gelingt, und solange wartet
 // die ganze Reparatur. Der Knoten laeuft daneben weiter; eine Panik beim Lesen
-// beendet nur den einen Versuch (SafeCall). Reicht langeFrist fuer die ganze
-// Tabelle nicht, gelingt es, sobald idx_chain_blocks_unfertig gebaut ist
-// (lower_indizes.go).
+// beendet nur den einen Versuch (SafeCall). Reicht die Frist fuer die ganze
+// Tabelle nicht (berichtigenFrist je Abschnitt, langeFrist je Seite), gelingt
+// es, sobald idx_chain_blocks_unfertig gebaut ist (lower_indizes.go).
 func (dag *BlockDAG) unfertigeSeitenweise(unter int64, nachspielen func(seite []*Block)) {
 	bisEsGelingt := func(was string, schritt func() error) {
 		for fertig := false; !fertig; {
