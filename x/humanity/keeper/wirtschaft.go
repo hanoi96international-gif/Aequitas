@@ -721,6 +721,9 @@ func liegegeldFuerStand(stand, umsatz float64) float64 {
 //
 // Vor der Aktivierung gilt die bisherige Gebuehr mit Aufschlag unveraendert --
 // sonst aendert sich das Nachspielen bestehender Bloecke.
+//
+// Die Buchfuehrung wird nur gelesen (kontoAnsichtLocked): Eine Ueberweisung,
+// die danach abgelehnt wird, hinterlaesst dort nichts.
 func (cs *ChainState) gebuehrMitWirtschaft(from, to string, fromArt, toArt kontoart, amount, guthaben float64, jetzt int64) float64 {
 	if !wirtschaftAktiv(jetzt) {
 		return ueberweisungsGebuehrFuer(amount, guthaben)
@@ -732,7 +735,7 @@ func (cs *ChainState) gebuehrMitWirtschaft(from, to string, fromArt, toArt konto
 	case artMensch:
 		w := cs.wirt()
 		var frei float64
-		w.mitSperre(func() { frei = math.Max(0, menschFreiAusgabenMonat-w.kontoLocked(from, jetzt).Ausgegeben) })
+		w.mitSperre(func() { frei = math.Max(0, menschFreiAusgabenMonat-w.kontoAnsichtLocked(from, jetzt).Ausgegeben) })
 		return grundGebuehr(math.Max(0, amount-frei))
 	case artUnternehmen:
 		if toArt == artMensch {

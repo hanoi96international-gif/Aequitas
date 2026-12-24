@@ -851,6 +851,9 @@ type zuruecknahmeKey struct{}
 // eingetragen hat (blockRollbackSnapshot.neueNullifier), und jedes
 // Zurueckrollen mit dem Schnappschuss (Fehler vor dem Commit, Commit ohne
 // Wirkung, Panik oder runtime.Goexit in fn) nimmt ihn aus cs.nullifiers.
+// ensureAccountLoadedCtx liest daraus, welche Adressen keine Zeile haben
+// (blockRollbackSnapshot.ohneZeile). ctx gilt deshalb nur, solange cs.mu seit
+// dem Schnappschuss gehalten ist.
 func mitZuruecknahme(ctx context.Context, snap *blockRollbackSnapshot) context.Context {
 	return context.WithValue(ctx, zuruecknahmeKey{}, snap)
 }
@@ -2514,6 +2517,15 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 		return
 	}
 	if cs.db == nil {
+		return
+	}
+	// Der Schnappschuss des laufenden Vorgangs hat dieselbe Frage schon
+	// gestellt: keine Zeile. cs.mu ist seitdem gehalten, und legt der Vorgang
+	// das Konto an, steht es im Speicher. Ein Ziel ohne Konto kann jeder
+	// nennen; ohne diese Abkuerzung kostete jede solche Ueberweisung eines
+	// Stapels eine eigene Abfrage unter der Sperre.
+	if snap := zuruecknahmeAus(ctx); snap != nil && snap.ohneZeile[addr] {
+		cs.kontoLesbar(addr) // wie unten bei sql.ErrNoRows
 		return
 	}
 	acc := &AccountState{Address: addr}
@@ -6611,8 +6623,11 @@ func (cs *ChainState) transferMutateLocked(ctx context.Context, from, to string,
 	}
 	// abgelehnt: eine der Pruefungen unten. Hat der Verfall oben schon
 	// gebucht, ist etwas geaendert, und der Fehler bleibt ein gewoehnlicher.
+	// fromLost gehoert dazu: Holt der Verfall einen kleinen Rest aus dem Pool,
+	// koennen die Anteile dafuer auf 0 runden; dann ist das Konto gleich, der
+	// Pool aber nicht.
 	abgelehnt := func(err error) error {
-		if *fromAcc == vorherFrom {
+		if fromLost == 0 && *fromAcc == vorherFrom {
 			return nichtsGeaendert{err}
 		}
 		return err
@@ -9041,7 +9056,11 @@ type accountSnapshot struct {
 
 type blockRollbackSnapshot struct {
 	accounts []accountSnapshot
-	pool     *PoolState // nil if cs.pool was nil
+	// ohneZeile: die Adressen aus accounts mit existed und unbekannt false.
+	// Fuer sie hat die Datenbank geantwortet, dass es keine Zeile gibt
+	// (ensureAccountLoadedCtx fragt dann nicht noch einmal).
+	ohneZeile map[string]bool
+	pool      *PoolState // nil if cs.pool was nil
 	// chainConfig captures StateRoot-relevant chain_config keys (currently
 	// just last_ubi_at — see StateRoot's getConfigValue("last_ubi_at") call)
 	// before a block's transactions are replayed.
@@ -9301,6 +9320,14 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 			}
 		}
 	}
+	for _, s := range snap.accounts {
+		if !s.existed && !s.unbekannt {
+			if snap.ohneZeile == nil {
+				snap.ohneZeile = map[string]bool{}
+			}
+			snap.ohneZeile[s.address] = true
+		}
+	}
 	if cs.pool != nil {
 		poolCopy := *cs.pool
 		snap.pool = &poolCopy
@@ -9470,9 +9497,13 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 	}
 	cs.vorbehaltZurueck(snap.vorbehalte)
 	// Wer sich seit dem Schnappschuss nicht geaendert hat, wird nicht noch
-	// einmal geschrieben: Jedes Speichern eines Kontos erhoeht seine Version im
-	// Speicher; ist sie gleich, hat es auch seine Zeile niemand geaendert.
-	// Ebenso der Pool, den jeder erst im Speicher aendert.
+	// einmal geschrieben. Verglichen wird das ganze Konto samt Version: Die
+	// Vorgaenge zwischen Schnappschuss und Zuruecknehmen speichern ein Konto
+	// mit saveAccountToDBCtx oder saveAccountsToDBBatchCtx, und beide erhoehen
+	// die Version im Speicher; ist sie gleich, hat keiner die Zeile geaendert.
+	// (Der WAL-Flush und der Vermerk des 14-Tage-Hinweises erhoehen sie nicht;
+	// beide laufen nicht dazwischen.) Ebenso der Pool, den jeder erst im
+	// Speicher aendert.
 	var toDelete []string
 	var toSave []*AccountState
 	for _, s := range snap.accounts {
