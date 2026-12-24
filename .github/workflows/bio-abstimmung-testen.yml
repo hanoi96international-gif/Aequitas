@@ -41,9 +41,10 @@ jobs:
           # Nur ed25519, genau eine Zeile, fester Fingerabdruck; ssh danach nur
           # mit ed25519. Vorher reichte EIN passender Schluessel unter allen
           # Typen, und ssh konnte einen ungeprueften anderen Typ aushandeln.
-          ssh-keyscan -t ed25519 "$HOST" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/known_hosts
-          [ "$(grep -c . ~/.ssh/known_hosts)" = 1 ] || { echo "::error::Host-Schluessel: nicht genau eine ed25519-Zeile"; exit 1; }
-          [ "$(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}')" = "$FP" ] || { echo "::error::Host-Schluessel passt nicht"; exit 1; }
+          ssh-keyscan -t ed25519 "$HOST" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh1
+          [ "$(grep -c . ~/.ssh/kh1)" = 1 ] || { echo "::error::Host-Schluessel: nicht genau eine ed25519-Zeile"; exit 1; }
+          [ "$(ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}')" = "$FP" ] || { echo "::error::Host-Schluessel passt nicht"; exit 1; }
+          cp ~/.ssh/kh1 ~/.ssh/known_hosts
       - name: Abstimmung vom Coordinator auf ${{ matrix.box }}
         env:
           HOST: ${{ matrix.host }}

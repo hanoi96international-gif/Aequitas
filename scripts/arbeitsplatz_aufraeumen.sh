@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Haelt den Platz in der Cloud-Umgebung einer Sitzung frei. Geloescht wird nur,
 # was sich neu bauen laesst: alte Eintraege im Bau-Cache von Go und alte
-# Testprogramme (*.test, nur ELF-Dateien) direkt in ORDNER. Arbeitskopien, Datenbanken, Logs und
-# alles andere bleiben. Nicht fuer Server oder eigene Rechner: Ohne
+# Testprogramme direkt in ORDNER. Als Testprogramm gilt jede ELF-Datei namens
+# *.test; ein anderes Programm darf dort nicht so heissen. Arbeitskopien,
+# Datenbanken, Logs und alles andere bleiben. Nicht fuer Server oder eigene Rechner: Ohne
 # CLAUDE_CODE_REMOTE=true bricht es ab.
 #
 #   arbeitsplatz_aufraeumen.sh einmal ORDNER   jetzt, wenn weniger als 20 GB frei sind
@@ -35,12 +36,14 @@ aufraeumen() {
   jetzt="$vorher"
   [ "$jetzt" -lt "$SOLL_KB" ] || return 0
   cache="$(go env GOCACHE)"
-  cache="$(cd "$cache" && pwd -P)" # find folgt keinem Verweis und braucht den Pfad ohne "/" am Ende
+  # find folgt keinem Verweis und braucht den Pfad ohne "/" am Ende. Vor dem
+  # ersten Bau gibt es den Ordner nicht.
+  if [ -d "$cache" ]; then cache="$(cd "$cache" && pwd -P)"; else cache=""; fi
   for alter in 720 240 120; do
     find "$ORDNER" -maxdepth 1 -type f -name '*.test' -mmin "+$alter" \
-      -exec sh -c '[ "$(head -c 4 "$1" | tail -c 3)" = ELF ]' _ {} \; -delete
+      -exec sh -c '[ "$(head -c 4 "$1" | od -An -tx1)" = " 7f 45 4c 46" ]' _ {} \; -delete
     # Nur ein echter Cache von Go: README und Ordner mit zwei Hex-Zeichen.
-    if grep -qs 'Go build system' "$cache/README"; then
+    if [ -n "$cache" ] && grep -qs 'Go build system' "$cache/README"; then
       find "$cache" -mindepth 2 -maxdepth 2 -type f -path "$cache/[0-9a-f][0-9a-f]/*" -mmin "+$alter" -delete
     fi
     jetzt="$(frei)"
@@ -54,7 +57,9 @@ case "$1" in
   # Als eigener Aufruf: hinter "||" bricht bash in einer Funktion nicht mehr ab.
   # Die Sperre haelt nur die Wache selbst, nicht das sleep, das sie ueberlebt.
   wache)
-    exec 9> "$ORDNER/.aufraeumen.sperre"
+    command -v flock > /dev/null || { echo "flock fehlt, keine Wache gestartet"; exit 1; }
+    [ ! -L "$ORDNER/.aufraeumen.sperre" ] || { echo "die Sperrdatei ist ein Verweis"; exit 1; }
+    exec 9>> "$ORDNER/.aufraeumen.sperre"
     flock -n 9 || { echo "eine Wache laeuft schon"; exit 0; }
     while :; do
       bash "$0" einmal "$ORDNER" 9>&- || echo "Aufraeumen gescheitert, naechster Versuch in 10 Minuten"

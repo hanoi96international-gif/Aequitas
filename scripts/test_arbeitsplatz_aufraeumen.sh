@@ -25,13 +25,13 @@ aufbauen() {
   touch -d "9 days ago" "$D/cache/README"
   datei 9999 cache/trim.txt; datei 9999 cache/fuzz/x/y; datei 9999 cache/ab/tief/er; datei 9999 cache/laden/x; datei 9999 cache/abc/x; datei 9999 fremd/wichtig
   datei 800 cache/ab/sehralt-d; datei 300 cache/0f/alt-a; datei 130 cache/0f/zweistunden-a; datei 100 cache/0f/neu-a
-  datei 800 ablage/alt.test "$ELF"; datei 100 ablage/neu.test "$ELF"; datei 9999 ablage/notiz.test; datei 9999 ablage/lauf.log; datei 9999 ablage/kopie/arbeit.go
+  datei 800 ablage/alt.test "$ELF"; datei 100 ablage/neu.test "$ELF"; datei 9999 ablage/notiz.test; datei 9999 ablage/fast.test 'xELF\002'; datei 9999 ablage/lauf.log; datei 9999 ablage/kopie/arbeit.go
   datei 9999 ablage/kopie/arbeit.test "$ELF"; datei 9999 fremd/wichtig "$ELF"; ln -s "$D/fremd" "$D/cache/cd"; mkdir -p "$D/cache/0f"; ln -sfn "$D/fremd/wichtig" "$D/cache/0f/link-a"; touch -h -d "9 days ago" "$D/cache/0f/link-a"; ln -s "$D/fremd/wichtig" "$D/ablage/link.test"; touch -h -d "9 days ago" "$D/ablage/link.test"
 }
 lauf() { printf '%s\n' "$1" | tr ' ' '\n' > "$D/frei"; CLAUDE_CODE_REMOTE="${WO-true}" PATH="$D/bin:$PATH" bash "$SKRIPT" "${2:-einmal}" "${3:-$D/ablage}" > "$D/aus" 2>&1; }
 da() { local f; for f in "$@"; do [ -e "$D/$f" ] || fehl "geloescht: $f"; done; }
 weg() { local f; for f in "$@"; do [ ! -e "$D/$f" ] || fehl "noch da: $f"; done; }
-IMMER="cache/README cache/laden/x cache/abc/x cache/0f/link-a cache/trim.txt cache/fuzz/x/y cache/ab/tief/er cache/0f/neu-a ablage/neu.test ablage/lauf.log ablage/notiz.test ablage/kopie/arbeit.go ablage/kopie/arbeit.test ablage/link.test fremd/wichtig"
+IMMER="cache/README cache/laden/x cache/abc/x cache/0f/link-a cache/trim.txt cache/fuzz/x/y cache/ab/tief/er cache/0f/neu-a ablage/neu.test ablage/lauf.log ablage/notiz.test ablage/fast.test ablage/kopie/arbeit.go ablage/kopie/arbeit.test ablage/link.test fremd/wichtig"
 
 aufbauen; lauf $((20 * GB)) || fehl "genug Platz"
 da $IMMER cache/ab/sehralt-d cache/0f/alt-a ablage/alt.test
@@ -51,6 +51,12 @@ for pfad in cachelink cache/; do
   lauf 1 || fehl "Cache als $pfad"
   da $IMMER; weg cache/ab/sehralt-d cache/0f/alt-a cache/0f/zweistunden-a
 done
+
+# Vor dem ersten Bau gibt es den Cache nicht: Testprogramme gehen trotzdem.
+aufbauen; sed -i "s|echo \".*\"|echo \"$D/nochkeiner\"|" "$D/bin/go"
+lauf 1 || fehl "ohne Cache"
+da $IMMER cache/ab/sehralt-d; weg ablage/alt.test
+sed -i "s|echo \".*\"|echo \"$D/cache\"|" "$D/bin/go"
 
 # Kein Cache von Go: nichts darin anfassen.
 for readme in "etwas anderes" ""; do
@@ -95,4 +101,14 @@ lauf 1 wache || true
 printf '#!/bin/sh\necho x >> "%s"; kill "$PPID"\n' "$D/runden" > "$D/bin/sleep"
 lauf 1 wache || true
 [ -s "$D/runden" ] || fehl "das sleep einer beendeten Wache haelt die Sperre"
-echo "ok: Arbeitsplatz aufraeumen, 3 Stufen, 16 Fehlerfaelle, Wache"
+# Die Sperrdatei ist ein Verweis: Dessen Ziel bleibt, wie es ist.
+: > "$D/runden"; echo wichtig > "$D/ziel"; ln -sfn "$D/ziel" "$D/ablage/.aufraeumen.sperre"
+lauf 1 wache && fehl "Sperrdatei als Verweis angenommen"
+[ "$(cat "$D/ziel")" = wichtig ] && [ ! -s "$D/runden" ] || fehl "Ziel des Verweises geaendert"
+rm "$D/ablage/.aufraeumen.sperre"
+# Ohne flock gibt es keine Wache, und das ist kein Erfolg.
+mkdir "$D/ohne"; for b in bash awk df dirname go head sleep; do ln -s "$(PATH="$D/bin:$PATH" command -v "$b")" "$D/ohne/$b"; done
+echo 1 > "$D/frei"
+CLAUDE_CODE_REMOTE=true PATH="$D/ohne" bash "$SKRIPT" wache "$D/ablage" > "$D/aus" 2>&1 && fehl "ohne flock"
+grep -q "flock fehlt" "$D/aus" && [ ! -s "$D/runden" ] || fehl "ohne flock: Grund fehlt"
+echo "ok: Arbeitsplatz aufraeumen, 3 Stufen, 19 Fehlerfaelle, Wache"

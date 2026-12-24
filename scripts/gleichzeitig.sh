@@ -4,34 +4,52 @@
 #
 # Jedes Argument ist ein ganzer Befehl fuer bash. Alle laufen zu Ende, auch
 # wenn einer rot ist; danach stehen die Ausgaben nacheinander im Log. Rot ist
-# der Aufruf, sobald ein Befehl rot ist, haengt oder kein Ergebnis hinterlaesst.
+# der Aufruf, sobald ein Befehl rot ist oder haengt.
+# Nach der Frist beendet timeout den Befehl, 10 s spaeter mit Gewalt. Was ein
+# Befehl im Hintergrund zuruecklaesst, endet mit ihm, und alles mit dem Skript.
 # Nur fuer Befehle, die nichts gemeinsam haben (Dateien, Ports, Container).
 set -euo pipefail
 [ $# -ge 1 ] || { echo "Aufruf: $0 BEFEHL..." >&2; exit 2; }
 frist=${GLEICHZEITIG_FRIST:-600}
 w=$(mktemp -d)
-trap 'rm -rf "$w"' EXIT
+declare -A nummer=()
+# timeout fuehrt jeden Befehl in einer eigenen Prozessgruppe mit seiner Nummer.
+beenden() { kill -KILL -- "-$1" 2>/dev/null || true; }
+ende() {
+  for p in "${!nummer[@]}"; do beenden "$p"; done
+  rm -rf "$w"
+}
+trap ende EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 start=$SECONDS
 i=0
 for befehl in "$@"; do
   i=$((i + 1))
-  (
-    e=0
-    timeout "$frist" bash -euo pipefail -c "$befehl" > "$w/$i.aus" 2>&1 < /dev/null || e=$?
-    echo "$e $((SECONDS - start))" > "$w/$i.ergebnis"
-  ) &
+  timeout -k 10 "$frist" bash -euo pipefail -c "$befehl" > "$w/$i.aus" 2>&1 < /dev/null &
+  nummer[$!]=$i
 done
-wait
+ausgang=()
+dauer=()
+while [ "${#nummer[@]}" -gt 0 ]; do
+  e=0
+  wait -n -p fertig "${!nummer[@]}" || e=$?
+  beenden "$fertig"
+  i=${nummer[$fertig]}
+  unset "nummer[$fertig]"
+  ausgang[i]=$e
+  dauer[i]=$((SECONDS - start))
+done
 rot=0
 i=0
 for befehl in "$@"; do
   i=$((i + 1))
-  read -r e dauer < "$w/$i.ergebnis" 2>/dev/null || { e="ohne Ergebnis"; dauer="?"; }
-  echo "::group::$befehl ($dauer s)"
-  cat "$w/$i.aus" 2>/dev/null || true
+  e=${ausgang[i]}
+  echo "::group::$befehl (${dauer[i]} s)"
+  cat "$w/$i.aus"
   echo "::endgroup::"
   if [ "$e" != 0 ]; then
-    [ "$e" != 124 ] || e="nach $frist s abgebrochen"
+    if [ "$e" = 124 ] || [ "$e" = 137 ] && [ "${dauer[i]}" -ge "$frist" ]; then e="nach $frist s abgebrochen"; fi
     echo "::error title=gleichzeitig::rot ($e): $befehl"
     rot=1
   fi

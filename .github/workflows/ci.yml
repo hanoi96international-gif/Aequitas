@@ -478,7 +478,8 @@ jobs:
           if-no-files-found: error
           # Ein wiederholter Teil ersetzt sein Ergebnis.
           overwrite: true
-          retention-days: 3
+          # So lange laesst GitHub einen einzelnen Job neu starten.
+          retention-days: 30
 
   # Pflichtpruefung fuer main (docs/github/MAIN_SCHUTZ.md). always(): GitHub
   # wertet eine UEBERSPRUNGENE Pflichtpruefung als bestanden; ohne always()
