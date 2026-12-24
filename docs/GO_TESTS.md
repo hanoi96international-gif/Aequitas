@@ -3,7 +3,10 @@
 Aus `docs/SITZUNG_UEBERGABE.md` (Arbeitsweise) hierher verschoben am 06.12.2026, damit die
 Übergabe kurz bleibt (AGENTS.md: höchstens etwa 150 Zeilen). Der Inhalt ist unverändert.
 
-- Lokale Go-Tests: zuerst `df -h /`, bei vollem Platz `go clean -cache`; nach
+- Platz in der Cloud-Umgebung: zu Beginn einer Sitzung und nach einer Pause der Umgebung
+  `nohup scripts/arbeitsplatz_aufraeumen.sh wache ABLAGEORDNER > ABLAGEORDNER/aufraeumen.log 2>&1 &`
+  starten. Unter 20 GB frei löscht es alte Einträge im Bau-Cache von Go und alte `*.test`, sonst nichts.
+- Lokale Go-Tests: bei vollem Platz `go clean -cache`; nach
   einem Neustart `pg_ctlcluster 16 main start`. Datenbank-Tests nur mit
   `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
   und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen;

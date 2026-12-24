@@ -3,7 +3,8 @@
 # beim ersten Treffer auf, der Schreiber davor bricht ab, und die ganze Pipe
 # gilt als gescheitert -- also als "nicht gefunden". Geprueft mit
 # nachgebautem docker und dockerd an den Stellen, an denen das eine
-# Schutzpruefung still uebergaenge: Treffer vorn, danach viel Ausgabe.
+# Schutzpruefung still uebergaenge: Treffer vorn, danach viel Ausgabe. Beim
+# Aufraeumen steht dazu je ein benutztes Volume und Image mitten in der Liste.
 #
 #   aufraeumen-c1.sh    benutztes Volume, benutztes Image
 #   server-haerten.sh   Log-Schalter in der docker-Einheit, dockerd --validate
@@ -20,11 +21,11 @@ cat > "$T/bin/docker" <<'E2'
 hex() { printf '%064x\n' "$1"; }
 case "$*" in
   "ps -aq") echo c1 ;;
-  inspect*Mounts*) hex 1; seq -f '%064.0f' 1000 9999 ;;      # Volume 1 vorn, viele danach
+  inspect*Mounts*) hex 1; seq -f '%064.0f' 1000 9999 ;;      # Volume 1 vorn, 5000 in der Mitte
   inspect*Image*) echo "sha256:$(hex 1)"; seq -f 'sha256:%064.0f' 1000 9999 ;;
-  "volume ls -q") hex 1; hex 2 ;;
+  "volume ls -q") hex 1; hex 2; seq -f '%064.0f' 5000 5000 ;;
   "volume inspect"*) echo "$PROBE" ;;
-  images*) echo "sha256:$(hex 1) benutzt:1"; echo "sha256:$(hex 2) frei:1" ;;
+  images*) echo "sha256:$(hex 1) benutzt:1"; echo "sha256:$(hex 2) frei:1"; seq -f 'sha256:%064.0f benutzt:2' 5000 5000 ;;
   "system df"*) : ;;
   *) echo "unerwartet: docker $*" >&2; exit 9 ;;
 esac
@@ -49,7 +50,7 @@ funktion() { # datei name: die Funktion aus dem Skript, nicht leer
   [ -s "$T/f.sh" ] || { echo "FEHLER: $2 fehlt in $1"; exit 1; }
 }
 
-# --- Aufraeumen: Volume 1 und Image 1 sind benutzt, 2 ist frei.
+# --- Aufraeumen: Volume und Image 1 und 5000 sind benutzt, 2 ist frei.
 aus="$(FALL=x MODUS=pruefen bash "$WURZEL/deploy/aufraeumen-c1.sh" 2>&1)" || fehl "aufraeumen scheitert: $aus"
 grep -q '^=== Volumes: 1 anonyme' <<< "$aus" || fehl "aufraeumen: benutztes Volume gilt als frei: $aus"
 grep -q '^=== Images: 1 unbenutzte' <<< "$aus" || fehl "aufraeumen: benutztes Image gilt als frei: $aus"

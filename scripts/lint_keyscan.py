@@ -16,7 +16,7 @@ mit `grep -c .` auf genau eine Zeile geprueft wird, bekommt die Ausgabe ohne
 Kommentarzeilen. `--selbsttest` prueft den Waechter an erfundenen Schritten.
 
 Zweite Regel (28.10.2026): Wird ein Fingerabdruck nur unter den Zeilen
-gesucht (`ssh-keygen -lf DATEI | ... grep -q`), muss der Scan in DATEI auf
+gesucht (`ssh-keygen -lf DATEI | ... grep -qx`), muss der Scan in DATEI auf
 `-t ed25519` beschraenkt sein. Sonst reicht EIN passender Schluessel unter
 allen Typen, die anderen landen ungeprueft in known_hosts, und ssh kann
 einen davon aushandeln (gefunden in zwei aus privaten Repos uebernommenen
@@ -30,19 +30,29 @@ dort: immer. Gefunden in bio-vergleichsdienst-neuer-c1.yml, der danach
 Zugangsdaten auf den Server schreibt.
 
 Vierte Regel (24.12.2026): Jede Datei, in die ssh-keyscan schreibt, wird danach
-mit ssh-keygen -lf gelesen und der Fingerabdruck verglichen: mit = oder
-grep -qx in derselben Zeile, ueber eine Variable oder Zeile fuer Zeile in einer
-Schleife. Ein Vergleich, dem nur "|| true" folgt, zaehlt nicht. Sonst steht ein
-ungepruefter Schluessel in known_hosts.
+mit dem erwarteten Fingerabdruck verglichen, in genau einer dieser Formen
+(WERT = "SHA256:..." oder eine Variable; hinter dem Befehl darf
+`| awk '{print $2}'` stehen):
+  [ "$(ssh-keygen -lf DATEI)" = WERT ] || { echo "..."; exit 1; }
+  ssh-keygen -lf DATEI | grep -qx WERT || { echo "..."; exit 1; }
+  V="$(ssh-keygen -lf DATEI)", in der naechsten Zeile
+     [ "$V" = WERT ] || { echo "..."; exit 1; }   oder
+     if [ "$V" != WERT ]; then / echo "..." / exit 1 / fi
+Statt der Klammer geht auch nur `exit 1`. Zwischen Scan und Vergleich stehen
+nur weitere Scans, Vergleiche, Zaehlungen und das Ende einer Schleife, die es
+noch einmal versucht. Sonst waere die Datei schon benutzt, bevor sie geprueft
+ist.
 
 Fuenfte Regel (24.12.2026): Ein Scan steht nur in einer dieser Formen da:
   ssh-keyscan ... [| grep -v '^#'] > DATEI      am Anfang der Zeile
-  { ssh-keyscan ...; echo "..."; } [| ...] > DATEI
-  [ -n "$(ssh-keyscan ...)" ]                   nur: antwortet jemand?
+  [ -n "$(ssh-keyscan ... [| grep -v '^#'])" ]  nur: antwortet jemand?
+  { ssh-keyscan ...; echo "..."; } [| ...] > /tmp/DATEI
+     Gegenprobe mit einem zweiten Schluessel; danach kommt /tmp nur noch in
+     `grep -c . /tmp/DATEI` vor
 Jede andere Form ist ein Verstoss, auch wenn sie in Ordnung waere (tee,
-Variable, <<<, Gruppe ueber mehrere Zeilen, Text in echo): Dort saehe der
-Waechter nicht, wohin der Schluessel geht. Er faengt Versehen ab; einen neuen
-Workflow muss trotzdem jemand lesen.
+Variable, <<<, Schleife, Gruppe ueber mehrere Zeilen, Text in echo): Dort
+saehe der Waechter nicht, wohin der Schluessel geht. Er faengt Versehen ab;
+einen neuen Workflow muss trotzdem jemand lesen.
 
 Geprueft werden die Workflows und alles unter .github/, deploy/ und scripts/,
 was eine Shell ausfuehrt.
@@ -52,69 +62,92 @@ import os
 import re
 import sys
 
-ZAEHLEN = re.compile(r'grep -c \. (~/\.ssh/[\w.-]+)\)" = 1')
-SCAN = re.compile(r"ssh-keyscan [^\n]*?>\s*(~/\.ssh/[\w.-]+)")
 FILTER = "grep -v '^#'"
 STRENG = re.compile(r"StrictHostKeyChecking[\s=]+[\"']?([^\s\"';,\\]*)", re.I)
 OHNE_LISTE = re.compile(r"UserKnownHostsFile[\s=]+[\"']?/dev/null", re.I)
-JEDER_SCAN = re.compile(r"ssh-keyscan [^\n]*?(?<!2)>{1,2}\s*[\"']?([^\s\"';)|&>]+)")
-NUR_ANTWORT = re.compile(r"\[ -[nz] \"\$\(ssh-keyscan [^()`]*\)\" \]")
-FORM = re.compile(r"(?:- )?(?:run: )?(?:ssh-keyscan [^|;&<>()`{}]+(?:2>/dev/null )?|"
-                  r"\{ ssh-keyscan [^|;&<>()`{}]+(?:2>/dev/null)?; echo \"[^\"$`]*\"; \} )"
-                  r"(?:\| (?:grep -v '\^#'|\{ grep -v '\^#' \|\| true; \}) )?>{1,2} ?[\"']?[^\s\"';)|&<>]+[\"']?(?: 2>&1)?")
-FOLGENLOS = re.compile(r"\|\|\s*(?:true|:)\s*$")
-IRGENDEINER = re.compile(r"ssh-keygen -lf (~/\.ssh/[\w.-]+)[^\n]*\|\s*grep -q")
+NUR_ANTWORT = re.compile(r"\[ -[nz] \"\$\(ssh-keyscan [^|;&<>()`{}]+(?:2>/dev/null)?(?: \| grep -v '\^#')?\)\" \]")
+BEFEHL = r"ssh-keyscan [^|;&<>()`{}]+(?:2>/dev/null)?"
+SIEB = r"(?: \| (?:grep -v '\^#'|\{ grep -v '\^#' \|\| true; \}))?"
+ZIEL = r" ?> ?[\"']?([^\s\"';)|&<>]+)[\"']?"
+SCAN = re.compile(r"(?:- )?(?:run: )?" + BEFEHL + SIEB + ZIEL + r"(?: 2>&1)?")
+GEGENPROBE = re.compile(r"\{ " + BEFEHL + r"; echo \"[^\"$`]*\"; \}" + SIEB + r" > (/tmp/[\w.-]+)")
+PFAD = r"[\"']?([^\s\"')|]+)[\"']?"
+WERT = r"[\"'](?:SHA256:[\w+/]+|\$\w+|\$\{\w+\})[\"']"
+ENDE = r" \|\| (?:exit 1|\{ echo \"[^\"`]*\"; exit 1; \})"
+LISTE = r"ssh-keygen -lf " + PFAD + r"(?: \| awk '\{print \$2\}')?"
+ZAEHLUNG = re.compile(r"\[ \"\$\(grep -c \. " + PFAD + r"\)\" = 1 \]" + ENDE)
+GLEICH = re.compile(r"\[ \"\$\(" + LISTE + r"\)\" = " + WERT + r" \]" + ENDE)
+GESUCHT = re.compile(LISTE + r" \| grep -qx " + WERT + ENDE)
+# c1-umzug.yml: Der alte Server durfte beim Starten schon weg sein. Dann bleibt
+# known_hosts leer; sonst folgt der Vergleich.
+UMZUG = ('if [ "$PHASE" = starten ] && [ "$ALT_DARF_FEHLEN" = ja ] && [ ! -s ~/.ssh/kh1 ]; then',
+         'echo "ALT_WEG=ja" >> "$GITHUB_ENV"; : > ~/.ssh/known_hosts', "else")
+NOCHMAL = re.compile(r"\[ ! -s " + PFAD + r" \] \|\| break|sleep \d+|done")
+GEMERKT = re.compile(r"(\w+)=\"\$\(" + LISTE + r"\)\"")
 
 
 def befunde(name, text):
     fehler = []
-    for datei in set(ZAEHLEN.findall(text)):
-        scans = [m for m in SCAN.finditer(text) if m.group(1) == datei]
-        if not scans:
-            fehler.append(f"{name}: {datei} wird gezaehlt, aber kein ssh-keyscan schreibt hinein")
-        for m in scans:
-            if FILTER not in m.group(0):
-                fehler.append(f"{name}: ssh-keyscan nach {datei} ohne {FILTER} -- "
-                              "OpenSSH 10 schreibt eine Kommentarzeile, die Zaehlung bricht ab")
-    for datei in set(IRGENDEINER.findall(text)):
-        for m in SCAN.finditer(text):
-            if m.group(1) == datei and "-t ed25519" not in m.group(0):
-                fehler.append(f"{name}: Fingerabdruck wird unter allen Schluesseltypen in {datei} gesucht -- "
-                              "ssh-keyscan -t ed25519 verwenden, sonst landen ungepruefte Typen in known_hosts")
-    for nr, zeile in enumerate(text.splitlines(), 1):
-        if zeile.lstrip().startswith("#"):
-            continue
+    zeilen = ["" if z.lstrip().startswith("#") else z for z in text.splitlines()]
+    for nr, zeile in enumerate(zeilen, 1):
         if OHNE_LISTE.search(zeile) or any(w.lower() != "yes" for w in STRENG.findall(zeile)):
             fehler.append(f"{name}:{nr}: nimmt einen unbekannten Host-Schluessel an -- pinnen und StrictHostKeyChecking=yes")
-    text = re.sub(r"\\\n\s*", " ", text)  # fortgesetzte Zeilen
-    for zeile in text.splitlines():
-        z = NUR_ANTWORT.sub("", zeile).strip()
-        if not z.startswith("#") and re.search(r"ssh-keyscan(?![\w.-])", z) and not FORM.fullmatch(z):
+    # Fortgesetzte Zeilen zusammen; Kommentare sind schon weg, denn ein "\" an
+    # ihrem Ende setzt nichts fort.
+    zeilen = [z.strip() for z in re.sub(r"\\\n\s*", " ", "\n".join(zeilen)).split("\n")]
+    zeilen = [z for z in zeilen if z]
+    ziele = set()
+    for i, z in enumerate(zeilen):
+        if not re.search(r"ssh-keyscan(?![\w.-])", NUR_ANTWORT.sub("", z)):
+            continue
+        probe = GEGENPROBE.fullmatch(z)
+        if probe:
+            rest = "\n".join(zeilen[i + 1:]).replace(f"grep -c . {probe.group(1)})", "")
+            if "/tmp" in rest:
+                fehler.append(f"{name}: die Gegenprobe {probe.group(1)} wird nicht nur gezaehlt")
+            continue
+        scan = SCAN.fullmatch(z)
+        if not scan:
             fehler.append(f"{name}: ssh-keyscan in unbekannter Form -- in eine Datei schreiben und den Fingerabdruck vergleichen: {z[:80]}")
-    for m in JEDER_SCAN.finditer(text):
-        datei = m.group(1)
-        if datei == "/dev/null" or text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("#"):
-            continue
-        rest = text[m.end():]
-        d = re.escape(datei) + r"(?![\w.-])"
-        # Eine reine Gegenprobe in /tmp: danach nur noch gezaehlt, nie benutzt.
-        if datei.startswith("/tmp/") and not re.search(d, re.sub(r"grep -c \. " + d, "", rest)):
-            continue
-        schleife = re.search(r"done\s*<\s*[\"']?" + d, rest)
-        if not any(verglichen(z, rest) for z in rest.splitlines() if re.search(r"ssh-keygen -lf [\"']?" + d, z)) and \
-                not (schleife and any(verglichen(z, rest) for z in rest[:schleife.start()].splitlines() if "ssh-keygen -lf" in z)):
-            fehler.append(f"{name}: ssh-keyscan nach {datei}, aber der Fingerabdruck wird danach nicht verglichen")
+        elif scan.group(1) != "/dev/null":
+            ziele.add(scan.group(1))
+            grund = ungeprueft(zeilen[i + 1:], scan.group(1), z)
+            if grund:
+                fehler.append(f"{name}: ssh-keyscan nach {scan.group(1)}: {grund}")
+    for z in zeilen:
+        m = ZAEHLUNG.match(z)
+        if m and m.group(1) not in ziele:
+            fehler.append(f"{name}: {m.group(1)} wird gezaehlt, aber kein ssh-keyscan schreibt hinein")
     return fehler
 
 
-def verglichen(zeile, rest):
-    """Die Zeile mit ssh-keygen -lf vergleicht selbst oder fuellt eine Variable, die rest vergleicht."""
-    if zeile.lstrip().startswith("#") or FOLGENLOS.search(zeile):
-        return False
-    if re.search(r"\|\s*grep -qx", zeile) or re.search(r"\[ \"\$\(ssh-keygen -lf .*\)\" = ", zeile):
+def ungeprueft(danach, datei, scan):
+    """Warum die Datei nicht als verglichen gilt; leer, wenn sie es ist."""
+    for i, z in enumerate(danach):
+        zaehlung = ZAEHLUNG.fullmatch(z)
+        if zaehlung and zaehlung.group(1) == datei and FILTER not in scan:
+            return f"ohne {FILTER} -- OpenSSH 10 schreibt eine Kommentarzeile, die Zaehlung bricht ab"
+        gesucht, gleich, gemerkt = GESUCHT.fullmatch(z), GLEICH.fullmatch(z), GEMERKT.fullmatch(z)
+        if gesucht and gesucht.group(1) == datei:
+            return "" if "-t ed25519 " in scan else (
+                "Fingerabdruck wird unter allen Schluesseltypen gesucht -- "
+                "ssh-keyscan -t ed25519 verwenden, sonst landen ungepruefte Typen in known_hosts")
+        if gleich and gleich.group(1) == datei:
+            return ""
+        if gemerkt and gemerkt.group(2) == datei and bricht_ab(danach[i + 1:], gemerkt.group(1)):
+            return ""
+        if not (zaehlung or gesucht or gleich or SCAN.fullmatch(z) or NOCHMAL.fullmatch(z) or z in UMZUG):
+            return f"vor dem Vergleich des Fingerabdrucks steht: {z[:80]}"
+    return "der Fingerabdruck wird danach nicht verglichen"
+
+
+def bricht_ab(danach, name):
+    """Die naechsten Zeilen vergleichen die Variable und brechen bei Ungleichheit ab."""
+    var = r"\[ \"\$(?:" + name + r"|\{" + name + r"\})\" "
+    if danach and re.fullmatch(var + "= " + WERT + r" \]" + ENDE, danach[0]):
         return True
-    v = re.match(r"(?:.*[\s;])?(\w+)=\"?\$\(.*ssh-keygen -lf ", zeile)
-    return bool(v and any(not FOLGENLOS.search(m) for m in re.findall(r"\"\$\{?" + v.group(1) + r"\}?\" !?==? .*", rest)))
+    return bool(len(danach) > 3 and re.fullmatch("if " + var + "!= " + WERT + r" \]; then", danach[0])
+                and re.fullmatch(r"echo \"[^\"`]*\"", danach[1]) and danach[2:4] == ["exit 1", "fi"])
 
 
 def dateien():
@@ -131,13 +164,13 @@ def dateien():
 
 
 def selbsttest():
-    zaehlen = '[ "$(grep -c . ~/.ssh/kh1)" = 1 ] || exit 1\n[ "$(ssh-keygen -lf ~/.ssh/kh1)" = "$FP" ]\n'
+    zaehlen = '[ "$(grep -c . ~/.ssh/kh1)" = 1 ] || exit 1\n[ "$(ssh-keygen -lf ~/.ssh/kh1)" = "$FP" ] || exit 1\n'
     faelle = [
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh1\n" + zaehlen, 1),
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh1\n" + zaehlen, 0),
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null | grep -v '^#' > ~/.ssh/kh1\n" + zaehlen, 0),
         # Ohne strenge Zaehlung (nur Fingerabdruck) ist der Filter nicht noetig.
-        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh1\n[ \"$(ssh-keygen -lf ~/.ssh/kh1)\" = \"$FP\" ]\n", 0),
+        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh1\n[ \"$(ssh-keygen -lf ~/.ssh/kh1)\" = \"$FP\" ] || exit 1\n", 0),
         # Gezaehlt wird eine Datei, in die nichts geschrieben wird.
         (zaehlen, 1),
         # Zwei Scans in dieselbe Datei, einer ohne Filter.
@@ -145,15 +178,15 @@ def selbsttest():
         # Angriff: alle Typen gescannt, ein passender reicht -- ein fremder
         # RSA-Schluessel neben dem echten ed25519 kaeme durch.
         ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/kh\n"
-         "ssh-keygen -lf ~/.ssh/kh | awk '{print $2}' | grep -qx \"$FP\"\n", 1),
+         "ssh-keygen -lf ~/.ssh/kh | awk '{print $2}' | grep -qx \"$FP\" || exit 1\n", 1),
         ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/known_hosts\n"
          "ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}' | grep -qx \"$FP\" || exit 1\n", 1),
         # Auf ed25519 beschraenkt: in Ordnung.
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh\n"
-         "ssh-keygen -lf ~/.ssh/kh | awk '{print $2}' | grep -qx \"$FP\"\n", 0),
-        # Alle Typen, aber nur die passende Zeile behalten (Vergleich mit =): in Ordnung.
+         "ssh-keygen -lf ~/.ssh/kh | awk '{print $2}' | grep -qx \"$FP\" || { echo \"falsch\"; exit 1; }\n", 0),
+        # Eine Schleife ueber alle Typen ist keine der Formen.
         ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\n"
-         "while read -r z; do f=\"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - | awk '{print $2}')\"\n[ \"$f\" = \"$FP\" ] || exit 1; done < ~/.ssh/alle\n", 0),
+         "while read -r z; do f=\"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - | awk '{print $2}')\"\n[ \"$f\" = \"$FP\" ] || exit 1; done < ~/.ssh/alle\n", 1),
     ]
     faelle += [
         ("ssh -o StrictHostKeyChecking=accept-new root@$H true\n", 1),
@@ -173,8 +206,8 @@ def selbsttest():
         ("ssh-keyscan -t ed25519 \"$H\" >> ~/.ssh/known_hosts\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh\nssh-keygen -lf ~/.ssh/kh2\n", 1),
         ("ssh-keygen -lf ~/.ssh/kh\nssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh\n", 1),
-        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > \"$RUNNER_TEMP/kh\"\n[ \"$(ssh-keygen -lf \"$RUNNER_TEMP/kh\" | awk '{print $2}')\" = \"$FP\" ]\n", 0),
-        ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\nwhile read -r z; do ssh-keygen -lf - <<<\"$z\" | grep -qx \"$FP\"; done < ~/.ssh/alle\n", 0),
+        ("ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > \"$RUNNER_TEMP/kh\"\n[ \"$(ssh-keygen -lf \"$RUNNER_TEMP/kh\" | awk '{print $2}')\" = \"$FP\" ] || exit 1\n", 0),
+        ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\nwhile read -r z; do ssh-keygen -lf - <<<\"$z\" | grep -qx \"$FP\"; done < ~/.ssh/alle\n", 1),
         ("# ssh-keyscan $H > ~/.ssh/known_hosts\n", 0),
         ("ssh-keyscan -t ed25519 \"$H\" | tee ~/.ssh/known_hosts\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" | tee -a ~/.ssh/known_hosts >/dev/null\n", 1),
@@ -208,8 +241,53 @@ def selbsttest():
         ("ssh-keyscan -t ed25519 \"$H\" > ~/.ssh/kh\nF=\"$(ssh-keygen -lf ~/.ssh/kh | awk '{print $2}')\"\necho \"$F\"\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" > ~/.ssh/kh\nF=\"$(ssh-keygen -lf ~/.ssh/kh | awk '{print $2}')\"\n[ \"$F\" = \"$FP\" ] || exit 1\n", 0),
         ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\nwhile read -r z; do echo \"$z\"; done < ~/.ssh/alle\n", 1),
-        ("ssh-keyscan -t ed25519 \"$H\" > /tmp/kh\n[ \"$(grep -c . /tmp/kh)\" = 1 ]\n", 0),
+        ("ssh-keyscan -t ed25519 \"$H\" > /tmp/kh\n[ \"$(grep -c . /tmp/kh)\" = 1 ]\n", 1),
         ("ssh-keyscan -t ed25519 \"$H\" > /tmp/kh\n[ \"$(grep -c . /tmp/kh)\" = 1 ]\ncp /tmp/kh ~/.ssh/known_hosts\n", 1),
+    ]
+    # Die Formen selbst, und was knapp daneben liegt.
+    scan = "ssh-keyscan -t ed25519 \"$H\" 2>/dev/null > ~/.ssh/kh\n"
+    lf = "ssh-keygen -lf ~/.ssh/kh | awk '{print $2}'"
+    gleich, merk = f'[ "$({lf})" = "$FP" ]', f'F="$({lf})"\n'
+    probe = "{ ssh-keyscan -t ed25519 \"$H\"; echo \"h ssh-ed25519 AAAA\"; } > /tmp/kh\n"
+    faelle += [(scan + t, n) for t, n in [
+        (f"{gleich} || {{ echo \"::error::passt nicht\"; exit 1; }}\n", 0),
+        (f"{lf} | grep -qx 'SHA256:abc+/1' || exit 1\n", 0),
+        (merk + '[ "${F}" = "SHA256:abc" ] || exit 1\n', 0),
+        (merk + 'if [ "$F" != "$FP" ]; then\n  echo "$F"\n  exit 1\nfi\n', 0),
+        # Der Vergleich hat keine Folge.
+        *[(gleich + e, 1) for e in ("\n", " || true;\n", " || true # x\n", " || echo falsch\n", "; true\n", " || exit 0\n",
+                                    " || { echo \"$(exit 1)\"; }\n",
+                                    " || { echo \"falsch\"; }\n", " || { echo \"falsch\"; exit 0; }\n", " && exit 1\n", " || exit 1 || true\n")],
+        (f"if {gleich}; then echo ok; fi\n", 1),
+        (f"{lf} | grep -qx \"$FP\" || echo falsch\n", 1),
+        (f"{lf} | grep -q \"$FP\" || exit 1\n", 1),
+        (merk + 'if [ "$F" != "$FP" ]; then\n  echo "$F"\nfi\n', 1),
+        (merk + 'if [ "$F" != "$FP" ]; then\n  echo "$F"\n  exit 0\nfi\n', 1),
+        (merk + 'if [ "$F" = "$FP" ]; then\n  echo "$F"\n  exit 1\nfi\n', 1),
+        (merk + 'F="$FP"\n[ "$F" = "$FP" ] || exit 1\n', 1),
+        # Verglichen mit nichts, mit sich selbst oder in einer anderen Datei.
+        (merk + '[ "$F" != "" ] || exit 1\n', 1),
+        (merk + '[ "$F" = "" ] || exit 1\n', 1),
+        (f'[ "$({lf})" = "$({lf})" ] || exit 1\n', 1),
+        (gleich.replace("/kh", "/kh2") + " || exit 1\n", 1),
+        (lf.replace("/kh", "/kh2") + " | grep -qx \"$FP\" || exit 1\n", 1),
+        # Vor dem Vergleich benutzt.
+        (f"cp ~/.ssh/kh ~/.ssh/known_hosts\n{gleich} || exit 1\n", 1),
+        (f"cp ~/.ssh/k* ~/.ssh/known_hosts\n{gleich} || exit 1\n", 1),
+        (f"cd ~/.ssh && cp kh known_hosts\n{gleich} || exit 1\n", 1),
+        # Ein Kommentar mit \\ am Ende setzt nichts fort.
+        (f"# Vergleich \\\n{gleich} || exit 1\n", 0),
+    ]]
+    faelle += [
+        ("# Kommentar \\\nssh-keyscan -t ed25519 \"$H\" > ~/.ssh/known_hosts\n", 1),
+        ("ssh-keyscan \"$H\" 2>/dev/null > \"$RUNNER_TEMP/kh\"\nssh-keygen -lf \"$RUNNER_TEMP/kh\" | grep -qx \"$FP\" || exit 1\n", 1),
+        ("[ -n \"$(ssh-keyscan -t ed25519 \"$H\" 2>/dev/null | tee ~/.ssh/known_hosts)\" ]\n", 1),
+        ("[ -n \"$(ssh-keyscan -t ed25519 \"$H\" > ~/.ssh/known_hosts)\" ]\n", 1),
+        ("if [ -n \"$(ssh-keyscan -T 5 -t ed25519 \"$H\" 2>/dev/null | grep -v '^#')\" ]; then echo an; fi\n", 0),
+        (probe + "echo \"$(grep -c . /tmp/kh)\"\n", 0),
+        (probe + "cp /tmp/k* ~/.ssh/known_hosts\n", 1),
+        (probe + "cd /tmp && cp kh ~/.ssh/known_hosts\n", 1),
+        (probe.replace("/tmp/kh", "~/.ssh/kh"), 1),
     ]
     falsch = 0
     for i, (text, n) in enumerate(faelle):
