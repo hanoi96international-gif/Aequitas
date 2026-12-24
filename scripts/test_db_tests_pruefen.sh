@@ -168,9 +168,9 @@ while IFS= read -r t; do
     fehler=1
   fi
 done < "$D/liste"
-# Der Job db-tests ruft beide Pruefungen auf.
+# ci.yml ruft beide Pruefungen auf.
 for muss in 'bash scripts/db_tests_pruefen.sh muster "$name" "$1" "${2:-}"' \
-            'bash scripts/db_tests_pruefen.sh abschluss alle_tests.txt .github/db-tests-uebersprungen.txt out_*.txt'; do
+            'bash scripts/db_tests_pruefen.sh abschluss teile/alle_realdb.txt .github/db-tests-uebersprungen.txt teile/out_*.txt'; do
   if grep -qF -- "$muss" "$CI"; then
     echo "ok: ci.yml ruft: $muss"
   else

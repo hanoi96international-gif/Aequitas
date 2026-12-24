@@ -12,7 +12,10 @@ Aus `docs/SITZUNG_UEBERGABE.md` (Arbeitsweise) hierher verschoben am 06.12.2026,
   und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen;
   `go test -race` wie in der CI ohne diese drei Variablen (sonst rot). WAL-Tests
   vor dem Abgleich oder mit Absturz ohne ihn: `walArbeiterAngehalten` (#741).
-- CI `db-tests`: Jede Gruppe hat zwei eigene Datenbanken und läuft mit
+- CI `db-tests`: Die Tests laufen auf drei Rechnern (`db-tests-teil`: realdb, quanten,
+  rest); das erste Wort nach `run_group` nennt den Rechner. Der Job `db-tests` danach ist die
+  Pflichtprüfung: grün nur, wenn alle Teile grün sind und zusammen jeden Test ausgeführt haben
+  (`scripts/test_db_tests_teile.py` prüft die Aufteilung). Jede Gruppe hat zwei eigene Datenbanken und läuft mit
   `-count=1` (ein Ergebnis aus dem Go-Cache macht den Job rot). `rest` am Ende
   nimmt jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
   herausnimmt, muss eine andere Gruppe nehmen; neue Gruppen vor `rest`. Ein Test,

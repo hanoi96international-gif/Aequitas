@@ -49,6 +49,10 @@ for anders in "s/^AEQUITAS_RPC_RATE_LIMIT_MAX=.*/&2000/" "s/^AEQUITAS_RPC_RATE_L
   grep -q "Ratengrenze je IP nach dem Neustart nicht auf der Vorgabe" "$D/aus" || fehl "Grund fehlt: $anders"
 done
 
+# Ein Schalter fehlt im Container: 16 von 17 reichen nicht.
+lauf "MemTotal: 8131072 kB" "/^AEQUITAS_BLOCK_AUS_SPEICHER=/d" && fehl "16 von 17 Schaltern angenommen"
+grep -q "nur 16 von 17 Schaltern" "$D/aus" || fehl "Grund fehlt: Schalter"
+
 for kaputt in "" "MemTotal: viel kB" "MemTotal: 900000 kB"; do
   lauf "$kaputt" && fehl "Speicher \"$kaputt\" angenommen"
   [ "$(cat "$D/val/.env")" = "$(printf 'ANNAHME_ROLLE=annehmend\nGOMEMLIMIT=4764MiB')" ] || fehl "\"$kaputt\": .env geaendert"

@@ -17,21 +17,21 @@ printf '#!/bin/sh\n[ "$*" = "env GOCACHE" ] && echo "%s"\n' "$D/cache" > "$D/bin
 printf '#!/bin/sh\necho x >> "%s"; [ "$(wc -l < "%s")" -lt 3 ] || kill "$PPID"\n' "$D/runden" "$D/runden" > "$D/bin/sleep"
 chmod +x "$D"/bin/*
 
-GB=$((1024 * 1024))
-datei() { mkdir -p "$(dirname "$D/$2")"; echo inhalt > "$D/$2"; touch -d "$1 minutes ago" "$D/$2"; }
+GB=$((1024 * 1024)); ELF='\177ELF\002'
+datei() { mkdir -p "$(dirname "$D/$2")"; printf '%b' "${3-inhalt}" > "$D/$2"; touch -d "$1 minutes ago" "$D/$2"; }
 aufbauen() {
   rm -rf "$D/cache" "$D/ablage" "$D/fremd"; mkdir -p "$D/cache" "$D/ablage" "$D/fremd"
   echo "This directory holds cached build artifacts from the Go build system." > "$D/cache/README"
   touch -d "9 days ago" "$D/cache/README"
-  datei 9999 cache/trim.txt; datei 9999 cache/fuzz/x/y; datei 9999 cache/ab/tief/er; datei 9999 cache/laden/x; datei 9999 fremd/wichtig
+  datei 9999 cache/trim.txt; datei 9999 cache/fuzz/x/y; datei 9999 cache/ab/tief/er; datei 9999 cache/laden/x; datei 9999 cache/abc/x; datei 9999 fremd/wichtig
   datei 800 cache/ab/sehralt-d; datei 300 cache/0f/alt-a; datei 130 cache/0f/zweistunden-a; datei 100 cache/0f/neu-a
-  datei 800 ablage/alt.test; datei 100 ablage/neu.test; datei 9999 ablage/lauf.log; datei 9999 ablage/kopie/arbeit.go
-  datei 9999 ablage/kopie/arbeit.test; ln -s "$D/fremd" "$D/cache/cd"; ln -s "$D/fremd/wichtig" "$D/ablage/link.test"; touch -h -d "9 days ago" "$D/ablage/link.test"
+  datei 800 ablage/alt.test "$ELF"; datei 100 ablage/neu.test "$ELF"; datei 9999 ablage/notiz.test; datei 9999 ablage/lauf.log; datei 9999 ablage/kopie/arbeit.go
+  datei 9999 ablage/kopie/arbeit.test "$ELF"; datei 9999 fremd/wichtig "$ELF"; ln -s "$D/fremd" "$D/cache/cd"; mkdir -p "$D/cache/0f"; ln -sfn "$D/fremd/wichtig" "$D/cache/0f/link-a"; touch -h -d "9 days ago" "$D/cache/0f/link-a"; ln -s "$D/fremd/wichtig" "$D/ablage/link.test"; touch -h -d "9 days ago" "$D/ablage/link.test"
 }
 lauf() { printf '%s\n' "$1" | tr ' ' '\n' > "$D/frei"; CLAUDE_CODE_REMOTE="${WO-true}" PATH="$D/bin:$PATH" bash "$SKRIPT" "${2:-einmal}" "${3:-$D/ablage}" > "$D/aus" 2>&1; }
 da() { local f; for f in "$@"; do [ -e "$D/$f" ] || fehl "geloescht: $f"; done; }
 weg() { local f; for f in "$@"; do [ ! -e "$D/$f" ] || fehl "noch da: $f"; done; }
-IMMER="cache/README cache/laden/x cache/trim.txt cache/fuzz/x/y cache/ab/tief/er cache/0f/neu-a ablage/neu.test ablage/lauf.log ablage/kopie/arbeit.go ablage/kopie/arbeit.test ablage/link.test fremd/wichtig"
+IMMER="cache/README cache/laden/x cache/abc/x cache/0f/link-a cache/trim.txt cache/fuzz/x/y cache/ab/tief/er cache/0f/neu-a ablage/neu.test ablage/lauf.log ablage/notiz.test ablage/kopie/arbeit.go ablage/kopie/arbeit.test ablage/link.test fremd/wichtig"
 
 aufbauen; lauf $((20 * GB)) || fehl "genug Platz"
 da $IMMER cache/ab/sehralt-d cache/0f/alt-a ablage/alt.test
@@ -44,6 +44,13 @@ da $IMMER cache/0f/alt-a cache/0f/zweistunden-a; weg cache/ab/sehralt-d ablage/a
 # Es bleibt knapp: bis zwei Stunden, nie juenger.
 aufbauen; lauf $((20 * GB - 1)) || fehl "alle Stufen"
 da $IMMER; weg cache/ab/sehralt-d cache/0f/alt-a cache/0f/zweistunden-a ablage/alt.test
+
+# Der Cache ist ein Verweis, oder sein Pfad endet auf "/".
+for pfad in cachelink cache/; do
+  aufbauen; ln -sfn "$D/cache" "$D/cachelink"; sed -i "s|echo \".*\"|echo \"$D/$pfad\"|" "$D/bin/go"
+  lauf 1 || fehl "Cache als $pfad"
+  da $IMMER; weg cache/ab/sehralt-d cache/0f/alt-a cache/0f/zweistunden-a
+done
 
 # Kein Cache von Go: nichts darin anfassen.
 for readme in "etwas anderes" ""; do
@@ -60,6 +67,14 @@ lauf 1 einmal "$HOME" && fehl "Ordner ausserhalb von /tmp angenommen"
 ln -sfn "$HOME" "$D/heim"; lauf 1 einmal "$D/heim" && fehl "Verweis aus /tmp hinaus angenommen"
 lauf 1 einmal "$D/gibtsnicht" && fehl "fehlender Ordner angenommen"
 lauf 1 alles && fehl "unbekannter Aufruf angenommen"
+CLAUDE_CODE_REMOTE=true PATH="$D/bin:$PATH" bash "$SKRIPT" einmal "$D/ablage" "$D/fremd" > "$D/aus" 2>&1 && fehl "zwei Ordner angenommen"
+# Der Name endet auf einen Zeilenumbruch: nicht im Ordner daneben aufraeumen.
+mkdir -p "$D/ablage"$'\n'; lauf 1 einmal "$D/ablage"$'\n' && fehl "Ordner mit Zeilenumbruch am Ende angenommen"
+# df nennt keine Zahl: nichts loeschen, und der Lauf scheitert.
+for kb in "" - 12x; do
+  lauf "$kb" && fehl "df nennt \"$kb\" und gilt als Erfolg"
+  grep -q "keinen freien Platz" "$D/aus" || fehl "df \"$kb\": Grund fehlt"
+done
 da $IMMER cache/ab/sehralt-d cache/0f/alt-a ablage/alt.test
 
 # Die Wache macht weiter, auch wenn ein Durchgang scheitert.
@@ -68,4 +83,16 @@ lauf 1 wache || true
 [ "$(wc -l < "$D/runden")" = 3 ] || fehl "Wache: $(wc -l < "$D/runden") Durchgaenge"
 grep -q "Aufraeumen gescheitert" "$D/aus" || fehl "Wache nennt den Fehler nicht"
 da $IMMER cache/ab/sehralt-d
-echo "ok: Arbeitsplatz aufraeumen, 3 Stufen, 10 Fehlerfaelle, Wache"
+
+# Eine zweite Wache endet sofort; ist die erste weg, startet die naechste, auch
+# wenn deren sleep noch laeuft.
+exec 8> "$D/ablage/.aufraeumen.sperre"; flock 8; : > "$D/runden"
+lauf 1 wache || fehl "zweite Wache"
+grep -q "laeuft schon" "$D/aus" && [ ! -s "$D/runden" ] || fehl "zwei Wachen zugleich"
+exec 8>&-
+printf '#!/bin/sh\nkill "$PPID"; exec /bin/sleep 5\n' > "$D/bin/sleep"
+lauf 1 wache || true
+printf '#!/bin/sh\necho x >> "%s"; kill "$PPID"\n' "$D/runden" > "$D/bin/sleep"
+lauf 1 wache || true
+[ -s "$D/runden" ] || fehl "das sleep einer beendeten Wache haelt die Sperre"
+echo "ok: Arbeitsplatz aufraeumen, 3 Stufen, 16 Fehlerfaelle, Wache"
