@@ -487,10 +487,6 @@ func (dag *BlockDAG) letzterEigenerBlockHash() string {
 	return ""
 }
 
-// leitungUeberholtLaeuft verhindert, dass zwei Meldungen zwei Aufraeumarbeiten
-// gleichzeitig starten.
-var leitungUeberholtMu sync.Mutex
-
 // leitungUeberholt: dieser Knoten war Leiter und hat die Leitung NICHT durch
 // eigene Uebergabe verloren (Ausfall, Netztrennung). Was er in den letzten
 // Sekunden angenommen, aber noch nicht in Bloecken verteilt hat, kennt der
@@ -504,8 +500,8 @@ var leitungUeberholtMu sync.Mutex
 // nicht geschehen. Das ist dieselbe Regel wie bei jeder Kette: bestaetigt ist,
 // was in einem Block steht.
 func (dag *BlockDAG) leitungUeberholt(term uint64) {
-	leitungUeberholtMu.Lock()
-	defer leitungUeberholtMu.Unlock()
+	dag.leitungUeberholtMu.Lock()
+	defer dag.leitungUeberholtMu.Unlock()
 	cs := dag.state
 	l := cs.leitung.Load()
 	if l == nil {
@@ -535,6 +531,12 @@ func (dag *BlockDAG) leitungUeberholt(term uint64) {
 
 // leitungStandHolen ist ein Versuch von leitungUeberholt. false: noch einmal.
 func (dag *BlockDAG) leitungStandHolen(l *Leitung, versuch int) (fertig bool) {
+	// Der Vermerk zuerst: Endet der Prozess, bevor der Zustand da ist (Deploy,
+	// Absturz, Neustart von Hand), holt ihn der naechste Start. Ein gelungener
+	// Resync loescht ihn (PerformResync).
+	ctx, abbrechen := context.WithTimeout(context.Background(), leitungVermerkFrist)
+	vermerk := dag.state.setConfigValueDBCtx(ctx, autoResyncPendingKey, "1")
+	abbrechen()
 	err := dag.standVomLeiter(l)
 	if err == nil {
 		fmt.Println("[LEITUNG] ✓ Zustand vom neuen Leiter uebernommen")
@@ -548,11 +550,11 @@ func (dag *BlockDAG) leitungStandHolen(l *Leitung, versuch int) (fertig bool) {
 	// der eingestellten Quelle. Ohne sie oder ohne den Vermerk liefe der Knoten
 	// nach dem Neustart mit dem alten weiter; dann lieber weiter versuchen.
 	if os.Getenv("BOOTSTRAP_SNAPSHOT_URL") == "" || os.Getenv("BOOTSTRAP_SIGNER") == "" {
-		fmt.Println("[LEITUNG] ✗ Kein Neustart: Ohne BOOTSTRAP_SNAPSHOT_URL und BOOTSTRAP_SIGNER holt der Start keinen Zustand. Dieser Knoten baut keine Bloecke, bis ein anderer Leiter antwortet; bitte beide setzen")
+		fmt.Println("[LEITUNG] ✗ Kein Neustart: Ohne BOOTSTRAP_SNAPSHOT_URL und BOOTSTRAP_SIGNER holt der Start keinen Zustand. Dieser Knoten baut keine Bloecke, bis ein anderer Leiter antwortet; bitte beide setzen und neu starten")
 		return false
 	}
-	if err := dag.state.setConfigValueDB(autoResyncPendingKey, "1"); err != nil {
-		fmt.Printf("[LEITUNG] ✗ Vermerk fuer den Neustart nicht gespeichert: %v\n", err)
+	if vermerk != nil {
+		fmt.Printf("[LEITUNG] ✗ Kein Neustart: Vermerk nicht gespeichert: %v\n", vermerk)
 		return false
 	}
 	fmt.Println("[LEITUNG] Neustart, der Start holt den Zustand")
@@ -568,6 +570,7 @@ var (
 	leitungStandVersuche = 10
 	leitungStandPause    = 30 * time.Second
 	leiterWarten         = time.Minute
+	leitungVermerkFrist  = 5 * time.Second
 )
 
 // standVomLeiter ersetzt den eigenen Zustand durch den des jetzigen Leiters.

@@ -85,6 +85,7 @@ func TestPerformResync_DrosselnderPeerMachtKnotenNichtTaub(t *testing.T) {
 	t.Cleanup(freigeben)                             // vor srv.Close: ein haengender Abruf haelt sonst den Server
 
 	dag := newGhostdagTestDAG()
+	dag.state = newTestState()
 	var torJeZu atomic.Bool
 	stop := make(chan struct{})
 	beobachter := make(chan struct{})
@@ -158,6 +159,7 @@ func TestPerformResync_HoechstensEinerZugleich(t *testing.T) {
 	t.Cleanup(freigeben)
 
 	dag := newGhostdagTestDAG()
+	dag.state = newTestState()
 	const n = 4
 	var wg sync.WaitGroup
 	fehler := make(chan error, n)

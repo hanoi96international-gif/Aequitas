@@ -1079,6 +1079,9 @@ type BlockDAG struct {
 	// resyncLaeuftMu: hoechstens ein Resync zugleich, vom Abruf bis zum Ende
 	// des Austauschs (ResyncFromSnapshotURL).
 	resyncLaeuftMu sync.Mutex
+	// leitungUeberholtMu: zwei Meldungen, dass die Leitung verloren ist, raeumen
+	// nacheinander auf (leitungUeberholt).
+	leitungUeberholtMu sync.Mutex
 	// resyncBootstrapURL/resyncSigner/resyncPrimaryURL cache the three values
 	// StartDivergenceAutoHeal was configured with, so triggerAutoResync
 	// (autoheal.go) can call PerformResync without needing its own signature

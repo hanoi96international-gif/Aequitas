@@ -282,7 +282,7 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 		scheitert int32  // so viele Abrufe scheitern
 		selbst    bool   // Leiter ist dieser Knoten
 		panik     bool   // der erste Neustart paniert
-		vermerk   bool   // der Vermerk fuer den Neustart ist erst beim fuenften Versuch speicherbar
+		vermerk   bool   // der Vermerk fuer den Neustart ist erst nach dem fuenften Versuch speicherbar
 		fehlt     string // diese Einstellung des Starts kommt erst beim fuenften Versuch
 		neustart  bool
 	}{
@@ -309,7 +309,7 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 			s.Height = 5000
 			url, signer := signierterPeer(t, s)
 			var abrufe atomic.Int32
-			var offen atomic.Bool
+			var offen, ohneVermerk atomic.Bool
 			peer := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/api/snapshot" {
 					http.NotFound(rw, r)
@@ -319,6 +319,9 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 					offen.Store(true)
 				}
 				n := abrufe.Add(1)
+				if !f.vermerk && cs.getConfigValueDB(autoResyncPendingKey) != "1" {
+					ohneVermerk.Store(true)
+				}
 				if f.vermerk && n == 5 {
 					if _, err := cs.db.Exec(`DROP TRIGGER test_config_schreiben ON chain_config`); err != nil {
 						t.Error(err)
@@ -365,6 +368,9 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 			if dag.resyncInProgress.Load() {
 				t.Error("am Ende ist das Tor zu")
 			}
+			if ohneVermerk.Load() {
+				t.Error("endet der Prozess waehrend eines Versuchs, weiss der Start nichts davon")
+			}
 			vermerk := cs.getConfigValueDB(autoResyncPendingKey) == "1"
 			if f.neustart != (neustarts == 1 && zuBeimNeustart && vermerk) || !f.neustart && (neustarts != 0 || vermerk) {
 				t.Errorf("Neustarts %d (Tor zu: %v), Vermerk %v; Neustart erwartet: %v", neustarts, zuBeimNeustart, vermerk, f.neustart)
@@ -374,10 +380,53 @@ func TestLeitungUeberholt_BleibtZuBisDerZustandDaIst_RealDB(t *testing.T) {
 			}
 			if n := abrufe.Load(); f.selbst && n != 0 {
 				t.Error("der Knoten holt seinen eigenen Snapshot")
-			} else if f.panik && n != 4 || (f.vermerk || f.fehlt != "") && n != 5 {
+			} else if f.panik && n != 4 || f.fehlt != "" && n != 5 || f.vermerk && n != 6 {
 				t.Errorf("%d Abrufe bis zum Neustart", n)
 			}
 		})
+	}
+}
+
+// Haelt jemand die Zeile des Vermerks, holt der Knoten den Zustand trotzdem.
+func TestLeitungUeberholt_VermerkHaeltNichtAuf_RealDB(t *testing.T) {
+	datenbankFristAnheben(t)
+	cs, dag := finalitaetTestAufbau(t, "5000", "4900", "4800")
+	configMerken(t, cs, autoResyncPendingKey)
+	frist := leitungVermerkFrist
+	t.Cleanup(func() { leitungVermerkFrist = frist })
+	leitungVermerkFrist = 100 * time.Millisecond
+	resyncLokalErlauben(t)
+	var abrufe atomic.Int32
+	peer := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		abrufe.Add(1)
+		http.Error(rw, "kaputt", http.StatusInternalServerError)
+	}))
+	t.Cleanup(peer.Close)
+	if err := cs.setConfigValueDB(autoResyncPendingKey, ""); err != nil {
+		t.Fatal(err)
+	}
+	fremd, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fremd.Rollback() //nolint:errcheck // Test
+	if _, err := fremd.Exec(`UPDATE chain_config SET value = '' WHERE key = $1`, autoResyncPendingKey); err != nil {
+		t.Fatal(err)
+	}
+	fertig := make(chan bool, 1)
+	go func() {
+		defer close(fertig)
+		fertig <- dag.leitungStandHolen(&Leitung{ich: "0xich", leiter: "0xer", urls: map[string]string{"0xer": peer.URL}}, 1)
+	}()
+	select {
+	case da := <-fertig:
+		if da || abrufe.Load() != 1 {
+			t.Fatalf("fertig %v nach %d Abrufen", da, abrufe.Load())
+		}
+	case <-time.After(15 * time.Second):
+		t.Error("der Versuch wartet auf die Zeile des Vermerks")
+		fremd.Rollback() //nolint:errcheck // Test
+		<-fertig
 	}
 }
 

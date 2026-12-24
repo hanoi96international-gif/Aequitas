@@ -673,6 +673,20 @@ func checkpointRiegel(t *testing.T, cs *ChainState, riegel int) (freigeben func(
 	return freigeben
 }
 
+// datenbankFristAnheben: ohne das braeche schon die Datenbank eine Anweisung
+// nach 5 s ab, und der Test saehe die Frist des Knotens nicht. Vor dem Aufbau
+// aufrufen.
+func datenbankFristAnheben(t *testing.T) {
+	t.Helper()
+	url := os.Getenv("DATABASE_URL")
+	if strings.Contains(url, "?") {
+		url += "&"
+	} else {
+		url += "?"
+	}
+	t.Setenv("DATABASE_URL", url+"statement_timeout=60000")
+}
+
 // datenbankWartet kehrt zurueck, sobald in dieser Datenbank jemand auf eine
 // Sperre dieser Art wartet.
 func datenbankWartet(t *testing.T, cs *ChainState, art string) {
@@ -843,14 +857,7 @@ func TestCheckpointSpeichern_KeineVerklemmungMitResync_RealDB(t *testing.T) {
 // danach speichert der naechste Checkpoint wieder.
 func TestCheckpointSpeichern_HaengtNichtEwig_RealDB(t *testing.T) {
 	const riegel = 7166002
-	// Ohne das braeche schon die Datenbank die Anweisung nach 5 s ab.
-	url := os.Getenv("DATABASE_URL")
-	if strings.Contains(url, "?") {
-		url += "&"
-	} else {
-		url += "?"
-	}
-	t.Setenv("DATABASE_URL", url+"statement_timeout=60000")
+	datenbankFristAnheben(t)
 	cs, _ := finalitaetTestAufbau(t, "6000", "4900", "4800")
 	configSchreibenAendern(t, cs, "finalized_height", fmt.Sprintf(`IF NEW.value = '4950' THEN PERFORM pg_advisory_xact_lock(%d); END IF`, riegel))
 	freigeben := checkpointRiegel(t, cs, riegel)

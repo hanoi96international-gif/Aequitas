@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -211,10 +212,14 @@ func TestLastPeerActivityAt_ReturnsMoreRecentOfTheTwoSignals(t *testing.T) {
 // inside fetchAndValidateSnapshot, ahead of any cs.db/cs.mu access.
 func TestPerformResync_ClearsInProgressFlagOnFailure(t *testing.T) {
 	dag := newGhostdagTestDAG()
+	dag.state = newTestState() // die eigene Hoehe, vor dem Abruf gelesen
 	const unreachable = "http://127.0.0.1:1"
 	err := dag.PerformResync(unreachable, "0x0000000000000000000000000000000000000001", "")
 	if err == nil {
 		t.Fatal("expected an error from an unreachable bootstrap URL")
+	}
+	if !strings.Contains(err.Error(), "download failed") {
+		t.Fatalf("failed before the download: %v", err)
 	}
 	if dag.resyncInProgress.Load() {
 		t.Fatal("resyncInProgress must be cleared even after a failed resync")

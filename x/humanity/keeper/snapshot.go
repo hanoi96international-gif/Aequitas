@@ -1010,6 +1010,14 @@ func (cs *ChainState) holeResyncSnapshot(peerURL, expectedSignerHex string) (*re
 	if expectedSignerHex == "" {
 		return nil, fmt.Errorf("RESYNC_FROM_SNAPSHOT requires BOOTSTRAP_SIGNER set — refusing to replace local state from an unverified source")
 	}
+	// Ist die eigene Hoehe nicht zu lesen, weist pruefeResyncRueckschritt jeden
+	// Snapshot ab. Dann hier schon aufhoeren: Ein Abruf kostete den Peer einen
+	// ganzen Export und verbrauchte die 30 s, die er je Absenderadresse
+	// drosselt, auch fuer andere Knoten hinter derselben Adresse. Der
+	// ueberholte Leiter versucht es immer wieder (leitungStandHolen).
+	if _, err := cs.maxBlockHeightLesen(context.Background()); err != nil {
+		return nil, fmt.Errorf("refusing resync: own height not readable: %w", err)
+	}
 	// Waits out the peer's 30s public-tier throttle instead of failing on it.
 	// A recovering node polls that same peer for blocks continuously, so a 429
 	// here is ordinary; see fetchSnapshotWaitingOutRateLimit.
