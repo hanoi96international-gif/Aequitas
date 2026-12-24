@@ -4166,14 +4166,17 @@ func (cs *ChainState) kopfAlsNachgespieltMarkieren(ctx context.Context, hash str
 // adds no cost to blocks the fast path already recognizes.
 //
 // An unreadable row is an error, not "not replayed": the caller must not apply
-// the block then.
+// the block then. Waiting for a connection and the lookup together take at most
+// kontoAnsichtFrist.
 func (cs *ChainState) IsBlockReplayedInDB(hash string) (bool, error) {
 	if cs.db == nil {
 		return false, nil
 	}
 	cs.ensureReplayedColumn()
+	ctx, abbrechen := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbrechen()
 	var replayed bool
-	err := cs.db.QueryRow(`SELECT replayed FROM chain_blocks WHERE hash = $1`, hash).Scan(&replayed)
+	err := cs.db.QueryRowContext(ctx, `SELECT replayed FROM chain_blocks WHERE hash = $1`, hash).Scan(&replayed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -4623,46 +4626,57 @@ func (cs *ChainState) bloeckeAusZeilen(rows *sql.Rows) map[string]*Block {
 	return blocks
 }
 
-// LoadUnreplayedBlocksFromDB returns every chain_blocks row below height unter
-// with replayed = false. LoadBlocksFromDB loads the startup window above it; a
+// LoadUnreplayedBlocksFromDB returns the next page of chain_blocks rows with
+// replayed = false above height nach and below height unter: whole heights, at
+// least unfertigeJeSeite rows if there are that many. bis is the last height of
+// the page, nach if there was none; the next page starts above it.
+// LoadBlocksFromDB loads the startup window above it; a
 // block needing repair can be arbitrarily far behind the current tip
 // (confirmed live: Contabo1's one broken block was ~8,500 blocks behind by the
 // time this was diagnosed) and would otherwise never even be fetched, let alone
-// repaired. This should only ever return a handful of rows in practice —
-// replayed only stays false when a process is killed mid-replay (see
-// ensureReplayedColumn's comment) — so the startup loader's RAM concern doesn't
-// apply. Until idx_chain_blocks_unfertig exists (lower_indizes.go) the query
+// repaired. There is usually nothing to return — replayed only stays false when a
+// process is killed mid-replay (see ensureReplayedColumn's comment) — but nothing
+// bounds the number of such rows, hence the pages. Until idx_chain_blocks_unfertig exists (lower_indizes.go) the query
 // reads the whole table; hence langeFrist instead of the 5 s of
 // statement_timeout.
-func (cs *ChainState) LoadUnreplayedBlocksFromDB(unter int64) (blocks []*Block, err error) {
+func (cs *ChainState) LoadUnreplayedBlocksFromDB(nach, unter int64) (blocks []*Block, bis int64, err error) {
 	if cs.db == nil {
-		return nil, nil
+		return nil, nach, nil
 	}
 	cs.ensureGHOSTDAGColumns()
 	cs.ensureReplayedColumn()
 	cs.ensureTxRootColumn() // auch pq_stempel: ohne Spalte scheitert die Abfrage
 	err = cs.langeAbfrage(langeFrist, func(ctx context.Context, conn *sql.Conn) error {
-		blocks, err = unfertigeLesen(ctx, conn, unter)
+		blocks, bis, err = unfertigeLesen(ctx, conn, nach, unter)
 		return err
 	})
-	return blocks, err
+	return blocks, bis, err
 }
 
+// unfertigeJeSeite: So viele unfertige Bloecke haelt die Reparatur etwa zugleich
+// im Speicher (dazu die Geschwister auf der letzten Hoehe). In Tests kleiner.
+var unfertigeJeSeite = 1000
+
 // unfertigeAbfrage passt zum Teilindex idx_chain_blocks_unfertig: Seine Bedingung
-// (NOT replayed) muss darin stehen.
+// (NOT replayed) muss darin stehen, ebenso in unfertigeSeitenende.
 const unfertigeAbfrage = `SELECT hash, height, parent_hashes, proposer, timestamp, humans, state_root,
 	                 signature, transactions, COALESCE(transactions_z, ''::bytea),
 	                 COALESCE(selected_parent,''), COALESCE(blue_score,0), COALESCE(blues,'[]'),
 	                 COALESCE(tx_root,''), COALESCE(pq_stempel,'')
-	          FROM chain_blocks WHERE NOT replayed AND height < $1`
+	          FROM chain_blocks WHERE NOT replayed AND height > $1 AND height <= $2`
 
-func unfertigeLesen(ctx context.Context, conn *sql.Conn, unter int64) ([]*Block, error) {
-	rows, err := conn.QueryContext(ctx, unfertigeAbfrage, unter)
+const unfertigeSeitenende = `SELECT COALESCE(max(height), $1) FROM (
+	          SELECT height FROM chain_blocks WHERE NOT replayed AND height > $1 AND height < $2 ORDER BY height LIMIT $3) seite`
+
+func unfertigeLesen(ctx context.Context, conn *sql.Conn, nach, unter int64) (blocks []*Block, bis int64, err error) {
+	if err := conn.QueryRowContext(ctx, unfertigeSeitenende, nach, unter, unfertigeJeSeite).Scan(&bis); err != nil || bis == nach {
+		return nil, bis, err
+	}
+	rows, err := conn.QueryContext(ctx, unfertigeAbfrage, nach, bis)
 	if err != nil {
-		return nil, fmt.Errorf("LoadUnreplayedBlocksFromDB query failed: %w", err)
+		return nil, 0, fmt.Errorf("LoadUnreplayedBlocksFromDB query failed: %w", err)
 	}
 	defer rows.Close()
-	var blocks []*Block
 	for rows.Next() {
 		var b Block
 		var parentHashesRaw, txsRaw, bluesRaw string
@@ -4695,9 +4709,9 @@ func unfertigeLesen(ctx context.Context, conn *sql.Conn, unter int64) ([]*Block,
 		blocks = append(blocks, &b)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("LoadUnreplayedBlocksFromDB: rows broke off: %w", err)
+		return nil, 0, fmt.Errorf("LoadUnreplayedBlocksFromDB: rows broke off: %w", err)
 	}
-	return blocks, nil
+	return blocks, bis, nil
 }
 
 // LoadBlockFromDBByHeight loads a single block header at the given height

@@ -78,12 +78,13 @@ func TestLowerIndizes_AbfragenBenutzenIndex_RealDB(t *testing.T) {
 	if _, err := db.Exec(`ANALYZE chain_blocks`); err != nil {
 		t.Fatal(err)
 	}
-	p = plan(unfertigeAbfrage, 15000)
-	if strings.Contains(p, "Seq Scan") || !strings.Contains(p, "idx_chain_blocks_unfertig") {
-		t.Errorf("unfertige Bloecke ohne Teilindex:\n%s", p)
+	for _, p := range []string{plan(unfertigeSeitenende, 0, 15000, 1000), plan(unfertigeAbfrage, 0, 15000)} {
+		if strings.Contains(p, "Seq Scan") || !strings.Contains(p, "idx_chain_blocks_unfertig") {
+			t.Errorf("unfertige Bloecke ohne Teilindex:\n%s", p)
+		}
 	}
-	if offen, err := cs.LoadUnreplayedBlocksFromDB(15000); err != nil || len(offen) != 2 {
-		t.Errorf("%d unfertige Bloecke unter 15000, %v; erwartet 2", len(offen), err)
+	if offen, bis, err := cs.LoadUnreplayedBlocksFromDB(0, 15000); err != nil || len(offen) != 2 || bis != 10000 {
+		t.Errorf("%d unfertige Bloecke unter 15000 bis Hoehe %d, %v; erwartet 2 bis 10000", len(offen), bis, err)
 	}
 
 	// Und dasselbe Ergebnis wie vorher: gemischt geschriebene Adresse findet

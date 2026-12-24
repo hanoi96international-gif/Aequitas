@@ -240,7 +240,8 @@ func (cs *ChainState) pruefeAnnahmeTorFuer(konten ...string) error {
 // ErrNichtLeiter: mit rotierendem Leiter nimmt gerade ein anderer an. Die
 // Anfrage wird normalerweise weitergeleitet; diese Antwort kommt nur, wenn
 // das nicht ging (Leiterwechsel laeuft, Leiter kurz nicht erreichbar).
-// -32005 in RPC: wiederholbar.
+// -32005 in RPC: wiederholbar. Kommt sie erst nach dem Verbrauch der Nonce, ist es
+// -32603 mit nonceUsedNote (transferFailed).
 var ErrNichtLeiter = fmt.Errorf("dieser Knoten ist gerade nicht der Leiter und konnte nicht weiterleiten " +
 	"(Leiterwechsel laeuft) -- bitte in wenigen Sekunden erneut versuchen")
 

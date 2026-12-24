@@ -28,7 +28,10 @@ package keeper
 //     vorher geflusht, bis von diesem Absender nichts mehr offen ist
 //     (walVorSeriellLeeren).
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // walRohAuswahlLocked: das naechste Buendel (hoechstens max Eintraege) aus der
 // Warteschlange -- OHNE an der ersten Ueberweisung eines Absenders
@@ -131,6 +134,10 @@ func (cs *ChainState) walRohOffenFuer(from string) int {
 	defer cs.walFlushMu.Unlock()
 	return cs.walRohOffen[from]
 }
+
+// errFruehereUeberweisungenOffen: walVorSeriellLeeren ist gescheitert, nichts ist
+// gebucht.
+var errFruehereUeberweisungenOffen = errors.New("server busy: earlier transfers of this sender are still being written, try again shortly")
 
 // walVorSeriellLeeren: vor dem seriellen Weg einer signierten Ueberweisung
 // alles Offene dieses Absenders nach Postgres bringen. Liefert false, wenn

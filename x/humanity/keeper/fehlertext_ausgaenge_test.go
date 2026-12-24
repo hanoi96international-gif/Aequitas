@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -78,6 +79,7 @@ func TestPublicErrorText_GemeinsameAusgaenge(t *testing.T) {
 			"mpc: reading /srv/geheim/tripel: open /srv/geheim/tripel: no such file or directory":     internalErrorText,
 			`mpc: allocator is unreachable: Post "http://10.0.0.5:8080/x": context deadline exceeded`: internalErrorText,
 			"Transfer failed: transfer applied but not durable: write /data/wal/7: no space left":     internalUnknownText,
+			"triples: open tripel/3.bin: no such file or directory":                                   internalErrorText,
 			"insufficient balance": "insufficient balance",
 			"bescheinigung: only entries starting with v3:, v3k: or pq:": "bescheinigung: only entries starting with v3:, v3k: or pq:",
 			"bescheinigung: malformed or too many pq entries":            "bescheinigung: malformed or too many pq entries",
@@ -120,9 +122,13 @@ func TestFailedTransferText(t *testing.T) {
 		{os.NewSyscallError("fsync", os.ErrInvalid), internalNonceUsedText},
 		{fmt.Errorf("commit failed, outcome unknown (not rolled back): %w", &pq.Error{Message: "geheim"}), internalUnknownText},
 		{fmt.Errorf("transfer applied but not durable: %w", &fs.PathError{Op: "write", Path: "/geheim", Err: syscall.ENOSPC}), internalUnknownText},
+		{errors.New("commit failed, outcome unknown (not rolled back): geheim"), internalUnknownText}, // auch ohne bekannten Typ
+		{errFruehereUeberweisungenOffen, errFruehereUeberweisungenOffen.Error() + nonceUsedNote},
+		{fmt.Errorf("%w: gleich", ErrAnnahmePausiert), ErrAnnahmePausiert.Error() + ": gleich" + nonceUsedNote},
+		{ErrNichtLeiter, ErrNichtLeiter.Error() + nonceUsedNote},
 	} {
-		if got := failedTransferText("0xab", f.err); got != f.soll {
-			t.Errorf("%v: %q", f.err, got)
+		if got, offen := failedTransferText("0xab", f.err); got != f.soll || offen != (f.soll == internalUnknownText) {
+			t.Errorf("%v: %q, offen %v", f.err, got, offen)
 		}
 	}
 	if strings.Contains(internalNonceUsedText, "retry") || publicErrorText(internalNonceUsedText) != internalNonceUsedText {
@@ -411,13 +417,15 @@ func TestMPCRefuse_GrundNurImLog(t *testing.T) {
 // Wer an den gemeinsamen Ausgaengen vorbei einen Fehlertext schreibt, umgeht den
 // Filter. Gesucht wird in jeder Funktion mit einem http.ResponseWriter nach
 // err.Error() und nach einem Fehler als Argument von fmt, auch ueber den Umweg
-// einer Variablen oder Map. Erlaubt sind nur die Stellen, deren Text der Knoten
+// einer Variablen, einer Map oder einer Hilfsfunktion, die ihn als string
+// oder in einer Map zurueckgibt. Erlaubt sind nur die Stellen, deren Text der Knoten
 // selbst schreibt: aus der Pruefung der Anfrage (Form, Unterschrift, Pause der
-// Annahme) oder schon ohne Grund (nichtErreichbar).
+// Annahme) oder schon ohne Grund (nichtErreichbar), und registerOnV7: Es vergleicht
+// den Text nur und gibt den Fehler als error zurueck.
 func TestFehlertext_KeinWegVorbei(t *testing.T) {
-	erlaubt := map[string]int{"register.go": 1, "swap.go": 10, "validator_selfservice.go": 1, "../mpc/httptransport.go": 2}
+	erlaubt := map[string]int{"register.go": 2, "swap.go": 10, "validator_selfservice.go": 1, "../mpc/httptransport.go": 2}
 	gefiltert := regexp.MustCompile(`^(jsonError|mpcJSONError|mpcRefuse|writeError|errorResponse|publicErrorText|stateErrorText|jsonStateError|fmt\.Print(f|ln)|log\.\w+|Log\.\w+|errors\.(Is|As)|strings\.(Contains|HasPrefix))$`)
-	fehler := regexp.MustCompile(`^(err|\w+Err|grund)$`)
+	fehler := regexp.MustCompile(`^(e|err|err[A-Z0-9]\w*|\w+Err|\w*[fF]ehler|grund|cause)$`)
 	eigene := regexp.MustCompile(`(?:jsonError\(w, |mpcJSONError\(w, [\w.]+, |Message: |writeError\(w, -?\d+, )"((?:[^"\\]|\\.)*)"`)
 	dateien, _ := filepath.Glob("*.go")
 	andere, _ := filepath.Glob("../mpc/*.go")
@@ -425,6 +433,7 @@ func TestFehlertext_KeinWegVorbei(t *testing.T) {
 		t.Fatalf("%d und %d Dateien", len(dateien), len(andere))
 	}
 	gezaehlt := 0
+	inhalt, helfer := map[string][]byte{}, map[string]bool{}
 	for _, name := range append(dateien, andere...) {
 		if strings.HasSuffix(name, "_test.go") {
 			continue
@@ -433,7 +442,17 @@ func TestFehlertext_KeinWegVorbei(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := fehlertexteAmFilterVorbei(t, name, roh, gefiltert, fehler); n != erlaubt[name] {
+		inhalt[name] = roh
+	}
+	// Bis keine neue Hilfsfunktion dazukommt: Eine kann eine andere rufen.
+	for vorher := -1; vorher != len(helfer); {
+		vorher = len(helfer)
+		for name, roh := range inhalt {
+			fehlertexteAmFilterVorbei(t, name, roh, gefiltert, fehler, helfer)
+		}
+	}
+	for name, roh := range inhalt {
+		if n := fehlertexteAmFilterVorbei(t, name, roh, gefiltert, fehler, helfer); n != erlaubt[name] {
 			t.Errorf("%s: %d Antworten mit einem Fehlertext am Filter vorbei, erlaubt %d -- jsonError, mpcJSONError oder stateErrorText benutzen", name, n, erlaubt[name])
 		}
 		// Eine eigene Meldung, die wie der Treiber anfaengt, kaeme nie an.
@@ -455,13 +474,27 @@ func b(w http.ResponseWriter) { m := map[string]string{}; m["error"] = err.Error
 func c(w http.ResponseWriter) { fmt.Fprintf(w, "%v", err) }
 var d = func(w http.ResponseWriter) { m := fmt.Sprintf("x: %v", dbErr); w.Write([]byte(m)) }
 func gut(w http.ResponseWriter) { jsonError(w, "x: "+err.Error(), 500); fmt.Printf("%v", err) }
-func ohneAntwort() string { return err.Error() }`
-	if n := fehlertexteAmFilterVorbei(t, "umwege.go", []byte(umwege), gefiltert, fehler); n != 4 {
-		t.Errorf("Gegenprobe: %d Umwege gefunden, erwartet 4", n)
+func hilfe() (int, string) { return 1, err.Error() }
+func hilfe2() string { _, s := hilfe(); return s }
+func e(w http.ResponseWriter) { json.NewEncoder(w).Encode(hilfe2()) }
+func gut2(w http.ResponseWriter) { jsonError(w, hilfe2(), 500) }
+func keineHilfe() (string, error) { return "", fmt.Errorf("x: %w", err) }
+func gut3(w http.ResponseWriter) { s, _ := keineHilfe(); w.Write([]byte(s)) }
+func (a A) karte() map[string]any { return map[string]any{"x": err.Error()} }
+func f(w http.ResponseWriter) { holen(w, a.karte) }`
+	probe := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		fehlertexteAmFilterVorbei(t, "umwege.go", []byte(umwege), gefiltert, fehler, probe)
+	}
+	if n := fehlertexteAmFilterVorbei(t, "umwege.go", []byte(umwege), gefiltert, fehler, probe); n != 6 || len(probe) != 3 {
+		t.Errorf("Gegenprobe: %d Umwege gefunden, erwartet 6; Hilfsfunktionen %v", n, probe)
 	}
 }
 
-func fehlertexteAmFilterVorbei(t *testing.T, name string, roh []byte, gefiltert, fehler *regexp.Regexp) (n int) {
+// Zaehlt die Fehlertexte, die in einer Funktion mit http.ResponseWriter am Filter
+// vorbeigehen. Eine Funktion ohne ihn, die einen Fehlertext enthaelt und string oder
+// eine Map zurueckgibt, kommt in helfer; ihr Aufruf zaehlt dann wie err.Error().
+func fehlertexteAmFilterVorbei(t *testing.T, name string, roh []byte, gefiltert, fehler *regexp.Regexp, helfer map[string]bool) (n int) {
 	t.Helper()
 	datei, err := parser.ParseFile(token.NewFileSet(), name, roh, 0)
 	if err != nil {
@@ -490,10 +523,16 @@ func fehlertexteAmFilterVorbei(t *testing.T, name string, roh []byte, gefiltert,
 		if !ok {
 			return true
 		}
-		treffer := false
+		// Auch als Wert uebergeben: holen(..., a.healthBauen).
+		treffer := slices.ContainsFunc(c.Args, func(arg ast.Expr) bool {
+			x, ok := arg.(*ast.SelectorExpr)
+			return ok && helfer[x.Sel.Name]
+		})
 		if f, ok := c.Fun.(*ast.SelectorExpr); ok && f.Sel.Name == "Error" && len(c.Args) == 0 {
 			treffer = true
-		} else if strings.HasPrefix(gerufen(c), "fmt.") {
+		} else if g := gerufen(c); helfer[g[strings.LastIndex(g, ".")+1:]] {
+			treffer = true
+		} else if strings.HasPrefix(g, "fmt.") {
 			for _, arg := range c.Args {
 				if id, ok := arg.(*ast.Ident); ok && fehler.MatchString(id.Name) {
 					treffer = true
@@ -503,7 +542,7 @@ func fehlertexteAmFilterVorbei(t *testing.T, name string, roh []byte, gefiltert,
 		if !treffer {
 			return true
 		}
-		inAntwort := false
+		inAntwort, gibtText := false, ""
 		for i := len(pfad) - 1; i >= 0; i-- {
 			var typ *ast.FuncType
 			switch x := pfad[i].(type) {
@@ -513,6 +552,14 @@ func fehlertexteAmFilterVorbei(t *testing.T, name string, roh []byte, gefiltert,
 				}
 			case *ast.FuncDecl:
 				typ = x.Type
+				if typ.Results != nil && gerufen(c) != "fmt.Errorf" {
+					for _, r := range typ.Results.List {
+						_, karte := r.Type.(*ast.MapType)
+						if id, ok := r.Type.(*ast.Ident); karte || ok && id.Name == "string" {
+							gibtText = x.Name.Name
+						}
+					}
+				}
 			case *ast.FuncLit:
 				typ = x.Type
 			}
@@ -527,6 +574,8 @@ func fehlertexteAmFilterVorbei(t *testing.T, name string, roh []byte, gefiltert,
 		}
 		if inAntwort {
 			n++
+		} else if gibtText != "" && gibtText != "String" && gibtText != "Error" { // sonst zaehlte jedes x.String()
+			helfer[gibtText] = true
 		}
 		return true
 	})

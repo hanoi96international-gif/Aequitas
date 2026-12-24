@@ -31,7 +31,9 @@ import (
 //
 // Dazu ein Teilindex auf chain_blocks fuer Bloecke, die nicht nachgespielt sind
 // (LoadUnreplayedBlocksFromDB): fast immer leer, ohne ihn liest die Abfrage bei
-// jedem Start die ganze Tabelle.
+// jedem Start die ganze Tabelle. Dafuer ist das Markieren eines nachgespielten
+// Blocks kein HOT-Update mehr: Es schreibt in jeden Index der Tabelle, einmal je
+// Block eines anderen Erzeugers.
 var lowerIndizes = []struct{ name, definition string }{
 	{"idx_evm_nonces_lower", "evm_nonces (lower(address))"},
 	{"idx_evm_storage_lower", "evm_storage (lower(address), slot)"},

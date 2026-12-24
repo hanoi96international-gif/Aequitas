@@ -1642,17 +1642,7 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 		}
 		_, _, err := s.state.TransferAtomic(senderAddr, toAddr, valueFloat, pendingTxTemplate)
 		if err != nil {
-			// Transfer failed — mark receipt as failed so MetaMask shows correct status.
-			sh := s.txMetaShardFor(txHash)
-			sh.mu.Lock()
-			sh.status[txHash] = false
-			sh.note(txHash)
-			sh.mu.Unlock()
-			s.state.SaveTxReceipt(txHash, senderAddr, toAddr, "0x0", "")
-			if istWiederholbareAnnahmeAblehnung(err) {
-				return nil, &RPCError{Code: -32005, Message: err.Error()}
-			}
-			return nil, &RPCError{Code: -32603, Message: failedTransferText(senderAddr, err)}
+			return nil, s.transferFailed(txHash, senderAddr, toAddr, err)
 		}
 		// Letzter unvermessener Aufruf dieser Funktion. Er gilt als billig
 		// ("markiert nur den Spiegel, ein Arbeiter leert ihn"), und genau
@@ -1709,17 +1699,7 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 		}
 		_, _, _, err := s.state.TransferWithV7FeeAtomic(senderAddr, toAddr, amountFloat, pendingTxV7Template)
 		if err != nil {
-			// Mark as failed
-			sh := s.txMetaShardFor(txHash)
-			sh.mu.Lock()
-			sh.status[txHash] = false
-			sh.note(txHash)
-			sh.mu.Unlock()
-			s.state.SaveTxReceipt(txHash, senderAddr, toAddr, "0x0", "")
-			if istWiederholbareAnnahmeAblehnung(err) {
-				return nil, &RPCError{Code: -32005, Message: err.Error()}
-			}
-			return nil, &RPCError{Code: -32603, Message: failedTransferText(senderAddr, err)}
+			return nil, s.transferFailed(txHash, senderAddr, toAddr, err)
 		}
 		s.state.SyncBalancesToEVM(V7_CONTRACT_ADDR, senderAddr, toAddr)
 		fmt.Printf("[RPC] ✓ Token transfer %.4f AEQ (with V7 fee): %s → %s\n", amountFloat, senderAddr, toAddr)
@@ -1855,6 +1835,28 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 	// succeeds since there's nothing to execute.
 	s.state.SaveTxReceipt(txHash, senderAddr, toAddrForReceipt, "0x1", "")
 	return txHash, nil
+}
+
+// transferFailed writes the receipt and the answer of a transfer whose nonce is
+// already reserved. If it may have been booked, there is no receipt: the wallet
+// shows it as pending until a block carries it (quittungAusBlock), instead of
+// "failed", after which a person would pay a second time.
+func (s *EVMRPCServer) transferFailed(txHash, from, to string, err error) *RPCError {
+	text, unknown := failedTransferText(from, err)
+	sh := s.txMetaShardFor(txHash)
+	sh.mu.Lock()
+	if unknown {
+		delete(sh.status, txHash)
+	} else {
+		sh.status[txHash] = false
+		sh.note(txHash)
+	}
+	sh.mu.Unlock()
+	if !unknown {
+		s.state.SaveTxReceipt(txHash, from, to, "0x0", "")
+	}
+	// Never -32005 ("the same again"): the nonce is used.
+	return &RPCError{Code: -32603, Message: text}
 }
 
 func (s *EVMRPCServer) getTransactionReceipt(params []json.RawMessage) (interface{}, *RPCError) {

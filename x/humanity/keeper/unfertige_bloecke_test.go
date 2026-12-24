@@ -195,7 +195,7 @@ func TestUnfertig_ImSnapshotNichtNochEinmal_RealDB(t *testing.T) {
 		u.pruefen(fmt.Sprintf("force %v", force), 5, 21, "darueber")
 		u.zeile(enthalten, true)
 		u.zeile(darueber, true)
-		if offen, err := u.cs.LoadUnreplayedBlocksFromDB(math.MaxInt64); err != nil || slices.ContainsFunc(offen, func(b *Block) bool { return b.Hash == enthalten.Hash }) {
+		if offen, _, err := u.cs.LoadUnreplayedBlocksFromDB(0, math.MaxInt64); err != nil || slices.ContainsFunc(offen, func(b *Block) bool { return b.Hash == enthalten.Hash }) {
 			t.Errorf("force %v: der naechste Start haelt ihn weiter fuer unfertig (%v)", force, err)
 		}
 	}
@@ -455,7 +455,7 @@ func TestUnfertig_ElternblockUnlesbar_RealDB(t *testing.T) {
 		if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET parent_hashes = 'kaputt' WHERE hash = $1`, eltern.Hash); err != nil {
 			t.Fatal(err)
 		}
-		geladen, err := u.cs.LoadUnreplayedBlocksFromDB(math.MaxInt64)
+		geladen, _, err := u.cs.LoadUnreplayedBlocksFromDB(0, math.MaxInt64)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -478,9 +478,17 @@ func TestUnfertig_AbbruchBeimLesenIstFehler_RealDB(t *testing.T) {
 	u := unfertigAufbau(t, 725)
 	u.block("eins", "basis", 11, 10, true)
 	u.block("zwei", "eins", 12, 5, true)
+	// Die zweite Zeile scheitert erst beim Lesen ihres Rumpfs, nicht schon beim
+	// Bestimmen der Seite.
+	var spalten string
+	if err := u.cs.db.QueryRow(`SELECT string_agg(CASE column_name WHEN 'transactions'
+			THEN '(1 / (height - 12))::text' ELSE quote_ident(column_name) END, ', ' ORDER BY ordinal_position)
+		FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'chain_blocks'`).Scan(&spalten); err != nil {
+		t.Fatal(err)
+	}
 	for _, q := range []string{`ALTER TABLE chain_blocks RENAME TO chain_blocks_echt`,
 		`CREATE VIEW chain_blocks AS SELECT * FROM chain_blocks_echt WHERE height = 11
-			UNION ALL SELECT * FROM chain_blocks_echt WHERE height = 12 AND 1 / (height - 12) > 0`} {
+			UNION ALL SELECT ` + spalten + ` FROM chain_blocks_echt WHERE height = 12`} {
 		if _, err := u.cs.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -492,7 +500,7 @@ func TestUnfertig_AbbruchBeimLesenIstFehler_RealDB(t *testing.T) {
 			}
 		}
 	}()
-	if bloecke, err := u.cs.LoadUnreplayedBlocksFromDB(math.MaxInt64); err == nil || !strings.Contains(err.Error(), "rows broke off") {
+	if bloecke, _, err := u.cs.LoadUnreplayedBlocksFromDB(0, math.MaxInt64); err == nil || !strings.Contains(err.Error(), "rows broke off") {
 		t.Errorf("%d unfertige Bloecke, Fehler %v", len(bloecke), err)
 	}
 	if bloecke, err := u.cs.LoadBlocksFromDB(1); err == nil || !strings.Contains(err.Error(), "division by zero") {
@@ -506,9 +514,10 @@ func TestUnfertig_AbbruchBeimLesenIstFehler_RealDB(t *testing.T) {
 func TestUnfertig_UnterDemFenster_RealDB(t *testing.T) {
 	u := unfertigAufbau(t, 741)
 	alt := u.block("alt", "basis", 11, 90, true)
+	null := u.block("null", "davor", 0, 1, true) // auch die unterste Hoehe
 	kind := u.block("kind", "alt", 12, 5, true)
 	u.dag.blocks, u.dag.tips = map[string]*Block{kind.Hash: kind}, map[string]bool{}
-	u.dag.unreplayedAtBoot = slices.DeleteFunc(u.dag.unreplayedAtBoot, func(b *Block) bool { return b.Hash == alt.Hash })
+	u.dag.unreplayedAtBoot = slices.DeleteFunc(u.dag.unreplayedAtBoot, func(b *Block) bool { return b.Hash != kind.Hash })
 	u.dag.unfertigeUnter = 12
 	pause := unfertigePause
 	unfertigePause = 20 * time.Millisecond
@@ -534,9 +543,10 @@ func TestUnfertig_UnterDemFenster_RealDB(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("die Reparatur endet nicht")
 	}
-	u.zeile(alt, true)
-	u.zeile(kind, true)
-	u.pruefen("danach", 95, 12, "kind")
+	for _, b := range []*Block{null, alt, kind} {
+		u.zeile(b, true)
+	}
+	u.pruefen("danach", 96, 12, "kind")
 }
 
 // beiPanik ruft bei jeder Meldung einer abgefangenen Panik auf, in derselben
@@ -558,8 +568,9 @@ func TestUnfertig_PanikBeimLesen(t *testing.T) {
 			dag.state = &ChainState{}
 		}
 	})
-	if bloecke := dag.unfertigeUnterFenster(); len(bloecke) != 0 || meldungen != 3 {
-		t.Errorf("%d Bloecke nach %d Paniken, erwartet keiner nach drei", len(bloecke), meldungen)
+	dag.unfertigeUnterFenster(func(seite []*Block) { t.Errorf("%d Bloecke ohne Datenbank", len(seite)) })
+	if meldungen != 3 {
+		t.Errorf("%d Paniken, erwartet drei", meldungen)
 	}
 }
 
@@ -664,12 +675,27 @@ func TestUnfertig_NichtLesbarHeisstNichtAnwenden_RealDB(t *testing.T) {
 	}()
 	u.pruefen("nicht lesbar", 0, 10, "basis")
 	freigeben := vollerPool(t, u.cs)
-	<-innerhalb(t, "zustandEnthaelt", kontoAnsichtFrist-time.Second, kontoAnsichtFrist+3*time.Second, func() {
+	hoehe := innerhalb(t, "zustandEnthaelt", kontoAnsichtFrist-time.Second, kontoAnsichtFrist+3*time.Second, func() {
 		if _, err := u.dag.zustandEnthaelt(b, false); err == nil {
 			t.Error("voller Pool: kein Fehler")
 		}
 	})
+	zeile := innerhalb(t, "IsBlockReplayedInDB", kontoAnsichtFrist-time.Second, kontoAnsichtFrist+3*time.Second, func() {
+		if _, err := u.cs.IsBlockReplayedInDB(b.Hash); err == nil {
+			t.Error("voller Pool: kein Fehler beim Lesen der Zeile")
+		}
+	})
+	spaetestens := time.After(kontoAnsichtFrist + 5*time.Second)
+	for _, fertig := range []chan struct{}{hoehe, zeile} {
+		select {
+		case <-fertig:
+		case <-spaetestens:
+			t.Error("eine Abfrage wartet ohne Frist auf eine Verbindung")
+		}
+	}
 	freigeben()
+	<-hoehe
+	<-zeile
 }
 
 // Ein unfertiger Vorfahr, dessen Zeile inzwischen fehlt, wird wie in der
@@ -711,4 +737,205 @@ func TestUnfertig_ReparaturInKanonischerReihenfolge_RealDB(t *testing.T) {
 	u.dag.unreplayedAtBoot[1].BlueScore = 5
 	u.dag.repairUnreplayedBlocks()
 	u.pruefen("nach der Reparatur", 70, 11, "leicht", "schwer")
+}
+
+// MISSBRAUCH, doppelte Anwendung: Die Zeile sagt "nachgespielt", der Merker im
+// Speicher ist leer, und nur das Lesen der Zeile scheitert; alles danach ginge
+// wieder. Der Block wird nicht noch einmal angewandt.
+func TestUnfertig_NurDieZeileNichtLesbar_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 745)
+	b := u.block("fertig", "basis", 11, 10, false)
+	if err := u.cs.SaveBlockToDB(b, false); err != nil {
+		t.Fatal(err)
+	}
+	b.kopfGespeichert = true
+	if !u.dag.replayTransactions(b, false) {
+		t.Fatal("nicht angewandt")
+	}
+	u.dag.nachgespieltLeeren()
+	sperre, err := u.cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sperre.Rollback()
+	if _, err := sperre.Exec(`LOCK TABLE chain_blocks IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	// Nur dieses Lesen zaehlt: Danach wartet sofort die naechste Abfrage der
+	// Tabelle, und auch die darf nicht der Grund der Abweisung sein.
+	wartet := func() (ja bool) {
+		if err := u.cs.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND query LIKE 'SELECT replayed FROM chain_blocks%')`).Scan(&ja); err != nil {
+			t.Error(err)
+		}
+		return ja
+	}
+	bis := func(was string, ja func() bool) {
+		t.Helper()
+		for ende := time.Now().Add(15 * time.Second); !ja(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(ende) {
+				t.Fatal(was)
+			}
+		}
+	}
+	ergebnis := make(chan bool, 1)
+	go func() { ergebnis <- u.dag.replayTransactions(b, false) }()
+	bis("das Lesen der Zeile wartet nicht auf die Sperre", wartet)
+	bis("das Lesen der Zeile endet nicht", func() bool { return !wartet() })
+	sperre.Rollback()
+	if <-ergebnis {
+		t.Error("angenommen, obwohl unbekannt war, ob er schon angewandt ist")
+	}
+	u.pruefen("nach dem Lesefehler", 10, 10, "basis")
+}
+
+// Der unfertige Elternblock eines unfertigen Vorfahren liegt unter dem
+// Ladefenster: Der Vorfahr wartet, bis die Reparatur beide der Reihe nach
+// nachgespielt hat.
+func TestUnfertig_VorfahrWartetAufSeinenElternblock_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 747)
+	alt := u.block("alt", "basis", 11, 90, true)
+	kind := u.block("kind", "alt", 12, 5, true)
+	enkel := u.block("enkel", "kind", 13, 1, false)
+	delete(u.dag.blocks, alt.Hash)
+	u.dag.unreplayedAtBoot = slices.DeleteFunc(u.dag.unreplayedAtBoot, func(b *Block) bool { return b.Hash == alt.Hash })
+	u.dag.unfertigeUnter = 12
+	if u.dag.replayInCanonicalOrder(enkel) {
+		t.Error("Enkel angenommen, obwohl ein Vorfahr auf seinen Elternblock wartet")
+	}
+	u.zeile(kind, false)
+	u.pruefen("vor der Reparatur", 0, 10, "basis")
+	u.dag.repairUnreplayedBlocks()
+	if !u.dag.replayInCanonicalOrder(enkel) {
+		t.Error("Enkel nach der Reparatur abgewiesen")
+	}
+	u.pruefen("nach der Reparatur", 96, 12, "basis", "kind")
+}
+
+// Eine frische Kopie eines unfertigen Blocks bis bootHeight gilt als angewandt
+// (zustandEnthaelt). Die Reparatur glaubt der Zeile, nicht diesem Merker.
+func TestUnfertig_ReparaturGlaubtDerZeile_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 749)
+	offen := u.block("offen", "davor", 9, 10, true)
+	kopie := *offen
+	kopie.NichtNachgespielt = false
+	if !u.dag.replayTransactions(&kopie, false) || !u.dag.nachgespieltImSpeicher(offen.Hash) {
+		t.Fatal("die Kopie gilt nicht als angewandt; dann prueft der Test nichts")
+	}
+	u.dag.repairUnreplayedBlocks()
+	u.zeile(offen, true)
+	u.pruefen("nach der Reparatur", 10, 10, "basis", "offen")
+	u.dag.unreplayedAtBoot = []*Block{offen}
+	u.dag.repairUnreplayedBlocks()
+	u.pruefen("zweite Reparatur", 10, 10, "basis", "offen")
+}
+
+// MISSBRAUCH, Doppelsignatur: Ein Resync im laufenden Prozess loescht die eigenen
+// Bloecke ueber dem Snapshot. Kommt einer von einem Peer zurueck und ist noch
+// nicht nachgespielt, entsteht auf seiner Hoehe kein zweiter, obwohl dieser
+// Prozess sie schon einmal erzeugt hat.
+func TestUnfertig_KeinZweiterBlockNachResync_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 751)
+	selbst := "0x00000000000000000000000000000000000000ba"
+	u.dag.selfProposer, u.dag.nodeID = selbst, selbst
+	u.dag.bootTime = time.Now().Add(-time.Minute)
+	loeschen := func() { u.cs.db.Exec(`DELETE FROM chain_blocks WHERE lower(proposer) = $1`, selbst) }
+	loeschen()
+	t.Cleanup(loeschen)
+	u.dag.producedHeights = map[int64]bool{11: true}
+	u.dag.vorgaengerUebernommen.Store(true)
+	if err := u.dag.RefreshBootHeightAfterSnapshotImport(true); err != nil {
+		t.Fatal(err)
+	}
+	basis := &Block{Hash: "basis" + u.marke, Height: 10}
+	u.dag.blocks, u.dag.tips = map[string]*Block{basis.Hash: basis}, map[string]bool{basis.Hash: true}
+	u.dag.height, u.dag.bootHeight = 10, 10
+	zurueck := u.block("zurueck", "basis", 11, 10, true)
+	vorgaenger := u.block("vorgaenger", "davor", 9, 1, false)
+	if err := u.cs.SaveBlockToDB(vorgaenger, true); err != nil {
+		t.Fatal(err)
+	}
+	for b, zeit := range map[*Block]int64{zurueck: time.Now().Unix(), vorgaenger: u.dag.bootTime.Unix() - 60} {
+		if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET proposer = $2, timestamp = $3 WHERE hash = $1`, b.Hash, selbst, zeit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	produktionLetzterGrnd.Store("")
+	if b := u.dag.ProduceBlock(); b != nil {
+		t.Fatalf("zweiter eigener Block #%d auf %v", b.Height, b.ParentHashes)
+	}
+	if grund, _ := produktionLetzterGrnd.Load().(string); grund != "zweite_instanz_gleiche_hoehe" {
+		t.Fatalf("Grund %q", grund)
+	}
+	if !u.dag.ownsProducedHeight(9) {
+		t.Error("der nachgespielte Block des Vorgaengers gilt nach dem Resync als fremd")
+	}
+}
+
+// Viele unfertige Bloecke: Die Reparatur haelt hoechstens eine Seite im Speicher,
+// trennt keine Hoehe, laesst nach einem gescheiterten Block nichts aus und
+// berichtigt die Zeilen im Snapshot, ohne sie zu laden.
+func TestUnfertig_Seitenweise_RealDB(t *testing.T) {
+	u := unfertigAufbau(t, 753)
+	jeSeite := unfertigeJeSeite
+	unfertigeJeSeite = 2
+	defer func() { unfertigeJeSeite = jeSeite }()
+	u.konfig("snapshot_import_height", "4")
+	imSnapshot := []*Block{u.block("s3", "genesis", 3, 50, true), u.block("s4", "s3", 4, 50, true)}
+	fuenf := u.block("h5", "s4", 5, 1, true)
+	u.block("h6a", "h5", 6, 1, true)
+	u.block("h6b", "h5", 6, 1, true)
+	u.block("h6c", "h5", 6, 1, true)
+	sieben := []*Block{u.block("h7a", "h6a", 7, 1, true), u.block("h7b", "h6a", 7, 1, true)}
+	u.block("h8a", "h6b", 8, 1, true)
+	wartet := u.block("h8b", "h7a", 8, 1, true)
+	neun := u.block("h9", "h8a", 9, 1, true)
+	u.dag.blocks, u.dag.unreplayedAtBoot = map[string]*Block{"basis" + u.marke: u.dag.blocks["basis"+u.marke]}, nil
+	u.dag.unfertigeUnter = 9 // h9 liegt im Fenster, oben ebenso
+	oben := u.block("oben", "h9", 9, 1, true)
+	delete(u.dag.blocks, oben.Hash)
+	u.dag.unreplayedAtBoot = nil
+	// Eine Seite nur mit unlesbaren Bloecken: Danach geht es weiter, und wer auf
+	// einen davon baut, wartet.
+	for _, b := range sieben {
+		if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET parent_hashes = 'kaputt' WHERE hash = $1`, b.Hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Solange ein Resync laeuft, gilt die Hoehe des Snapshots nicht: Keine Zeile
+	// wird berichtigt.
+	frist := reparaturTorFrist
+	reparaturTorFrist = 50 * time.Millisecond
+	oeffnen := u.dag.resyncTorSchliessen()
+	if err := u.dag.unfertigeImSnapshotBerichtigen(); err == nil {
+		t.Error("waehrend eines Resyncs berichtigt")
+	}
+	oeffnen()
+	reparaturTorFrist = frist
+	for _, b := range imSnapshot {
+		u.zeile(b, false)
+	}
+	var seiten []string
+	u.dag.unfertigeUnterFenster(func(seite []*Block) {
+		namen := []string{}
+		for _, b := range seite {
+			namen = append(namen, strings.TrimSuffix(b.Hash, u.marke))
+		}
+		slices.Sort(namen)
+		seiten = append(seiten, strings.Join(namen, " "))
+	})
+	if ist := strings.Join(seiten, "|"); ist != "h5 h6a h6b h6c||h8a h8b" {
+		t.Errorf("Seiten %q", ist)
+	}
+	for _, b := range imSnapshot {
+		u.zeile(b, true)
+	}
+	if log := logVon(t, u.dag.repairUnreplayedBlocks); !strings.Contains(log, "Done: 5 block(s) repaired, 1 failed") {
+		t.Errorf("gezaehlt ueber alle Seiten: %s", log)
+	}
+	u.zeile(fuenf, true)
+	for _, b := range append(sieben, wartet, neun) {
+		u.zeile(b, false)
+	}
+	u.pruefen("nach der Reparatur", 5, 10, "basis")
 }
