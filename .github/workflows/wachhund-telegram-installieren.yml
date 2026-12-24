@@ -33,7 +33,8 @@ name: Wachhund (Telegram und/oder ntfy) auf C1 einrichten
 #
 # Alles liegt danach in /root/wachhund/env (Modus 600) auf der Box. Ein Lauf
 # ohne Kanal behaelt, was dort steht: Beim Umzug von C1 zieht die Datei mit,
-# der Cron-Eintrag nicht.
+# der Cron-Eintrag nicht. Kommt nur Telegram dazu, bleibt der hinterlegte
+# ntfy-Kanal daneben bestehen.
 
 on:
   workflow_dispatch:

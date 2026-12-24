@@ -53,6 +53,11 @@ lauf "${LEER[@]}" || fehl "hinterlegtes Telegram nicht uebernommen"
 grep -qx "TELEGRAM_BOT_TOKEN=123:abc_DEF-9" "$W/env" && grep -qx "TELEGRAM_CHAT_ID=-100200" "$W/env" || fehl "Telegram nicht behalten"
 if grep -q "abc_DEF" "$T/aus"; then fehl "Token steht im Log"; fi
 
+# Nur Telegram angegeben: Der hinterlegte ntfy-Kanal bleibt daneben bestehen.
+hinterlegen "" "" "$K"
+lauf TOKEN=9:neu CHAT=77 NTFY_KANAL= || fehl "Telegram neben hinterlegtem ntfy nicht angenommen"
+grep -qx "NTFY_KANAL=$K" "$W/env" && grep -qx "TELEGRAM_BOT_TOKEN=9:neu" "$W/env" || fehl "ntfy-Kanal durch Telegram ersetzt"
+
 # Angriffe und Luecken: Abbruch, Datei unveraendert, kein Cron, nichts
 # gesendet, nichts ausgefuehrt.
 abgewiesen() {  # Name

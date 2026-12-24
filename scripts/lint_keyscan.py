@@ -21,6 +21,12 @@ gesucht (`ssh-keygen -lf DATEI | ... grep -q`), muss der Scan in DATEI auf
 allen Typen, die anderen landen ungeprueft in known_hosts, und ssh kann
 einen davon aushandeln (gefunden in zwei aus privaten Repos uebernommenen
 Workflows).
+
+Dritte Regel (24.12.2026): Kein Workflow nimmt einen unbekannten Host-
+Schluessel an (StrictHostKeyChecking no, off oder accept-new, known_hosts
+nach /dev/null). Die Runner sind jedes Mal frisch, "beim ersten Mal annehmen"
+heisst dort: immer. Gefunden in bio-vergleichsdienst-neuer-c1.yml, der danach
+Zugangsdaten auf den Server schreibt.
 """
 import glob
 import re
@@ -29,6 +35,7 @@ import sys
 ZAEHLEN = re.compile(r'grep -c \. (~/\.ssh/[\w.-]+)\)" = 1')
 SCAN = re.compile(r"ssh-keyscan [^\n]*?>\s*(~/\.ssh/[\w.-]+)")
 FILTER = "grep -v '^#'"
+BLIND = re.compile(r"StrictHostKeyChecking[= ]+[\"']?(?:accept-new|no|off)\b|UserKnownHostsFile[= ]+[\"']?/dev/null", re.I)
 IRGENDEINER = re.compile(r"ssh-keygen -lf (~/\.ssh/[\w.-]+)[^\n]*\|\s*grep -q")
 
 
@@ -47,6 +54,9 @@ def befunde(name, text):
             if m.group(1) == datei and "-t ed25519" not in m.group(0):
                 fehler.append(f"{name}: Fingerabdruck wird unter allen Schluesseltypen in {datei} gesucht -- "
                               "ssh-keyscan -t ed25519 verwenden, sonst landen ungepruefte Typen in known_hosts")
+    for nr, zeile in enumerate(text.splitlines(), 1):
+        if not zeile.lstrip().startswith("#") and BLIND.search(zeile):
+            fehler.append(f"{name}:{nr}: nimmt einen unbekannten Host-Schluessel an -- pinnen und StrictHostKeyChecking=yes")
     return fehler
 
 
@@ -74,6 +84,15 @@ def selbsttest():
         # Alle Typen, aber nur die passende Zeile behalten (Vergleich mit =): in Ordnung.
         ("ssh-keyscan \"$H\" 2>/dev/null > ~/.ssh/alle\n"
          "f=\"$(printf '%s\\n' \"$z\" | ssh-keygen -lf - | awk '{print $2}')\"\n", 0),
+    ]
+    faelle += [
+        ("ssh -o StrictHostKeyChecking=accept-new root@$H true\n", 1),
+        ("ssh -o StrictHostKeyChecking=no root@$H true\n", 1),
+        ("ssh -o 'stricthostkeychecking off' root@$H true\n", 1),
+        ("ssh -o UserKnownHostsFile=/dev/null root@$H true\n", 1),
+        ("printf 'StrictHostKeyChecking accept-new\\n' >> ~/.ssh/config\n", 1),
+        ("ssh -o StrictHostKeyChecking=yes root@$H true\n", 0),
+        ("# frueher StrictHostKeyChecking=no\n", 0),
     ]
     falsch = 0
     for i, (text, n) in enumerate(faelle):

@@ -4,8 +4,9 @@
 Massgeblich ist die Bootstrap-Adresse im Knoten (x/humanity/keeper/p2p.go,
 defaultBootstrapC1). Geprueft wird:
 
-1. Jede oeffentliche IPv4-Adresse in ausfuehrbaren Zeilen der Workflows und
-   der Skripte, die sie auf Server schicken, ist diese IP -- ausser einer
+1. Jede oeffentliche IPv4-Adresse in ausfuehrbaren Zeilen der Workflows,
+   der Skripte, die sie auf Server schicken, der Vorlagen fuer neue
+   Validatoren und des Explorers ist diese IP -- ausser einer
    festen Liste fremder, harmloser Adressen (oeffentliche DNS-Resolver, der
    Webhoster der Website). Eine vergessene Stelle nach dem Umzug (oder ein
    Tippfehler) faellt so im CI auf, nicht mitten im Umzug.
@@ -61,13 +62,15 @@ def pruefen(wurzel):
         fehler.append(f"p2p.go: C1 {c1} steht in lint_alte_hosts.py als abgeschaltet")
 
     wf = sorted(glob.glob(os.path.join(wurzel, ".github/workflows/*.yml")) + glob.glob(os.path.join(wurzel, ".github/workflows/*.yaml")))
-    skripte = sorted(glob.glob(os.path.join(wurzel, ".github/neustart/*.sh")) + glob.glob(os.path.join(wurzel, "deploy/*.sh")))
+    skripte = sorted(glob.glob(os.path.join(wurzel, ".github/neustart/*.sh")) + glob.glob(os.path.join(wurzel, "deploy/*.sh"))
+                     + [p for p in glob.glob(os.path.join(wurzel, "deploy/validator/**"), recursive=True, include_hidden=True) if os.path.isfile(p)]
+                     + glob.glob(os.path.join(wurzel, "x/humanity/keeper/assets/explorer.*")))
     fps = {}
     for pfad in wf + skripte:
         rel = os.path.relpath(pfad, wurzel)
         with open(pfad, encoding="utf-8") as f:
             for nr, zeile in enumerate(f, 1):
-                if zeile.lstrip().startswith("#"):
+                if zeile.lstrip().startswith(("//", "<!--") if "/assets/" in rel else "#"):
                     continue
                 for ip in IP_MUSTER.findall(zeile):
                     try:
@@ -126,6 +129,16 @@ def selbsttest():
             if ist != soll:
                 ok = False
                 print(f"SELBSTTEST FALSCH: {name}: erwartet {'ok' if soll else 'Fehler'}")
+    # Eine fremde Adresse im Explorer und in einem Skript fuer Validatoren
+    for rel, zeile in (("x/humanity/keeper/assets/explorer.js", "'k':'/ip4/45.33.32.156/tcp/4001',"),
+                       ("deploy/validator/tief/start.sh", "curl http://45.33.32.156:8080")):
+        with tempfile.TemporaryDirectory() as d:
+            baue(d, "93.184.216.34", ["C1: 93.184.216.34"])
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            open(os.path.join(d, rel), "w").write(zeile + "\n")
+            if not pruefen(d):
+                ok = False
+                print(f"SELBSTTEST FALSCH: fremde Adresse in {rel} nicht erkannt")
     # Seeds zeigen woanders hin
     with tempfile.TemporaryDirectory() as d:
         baue(d, "93.184.216.34", ["C1: 93.184.216.34"])
