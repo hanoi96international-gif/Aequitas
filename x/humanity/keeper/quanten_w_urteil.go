@@ -69,6 +69,9 @@ type quantenWTot struct {
 	Urteil string
 }
 
+// zuletzt: ab hier zaehlt, wie lange der Eintrag bleibt (quantenWToteBehalten).
+func (t quantenWTot) zuletzt() int64 { return max(t.Zeit, t.Ende) }
+
 // toteMerken: K endet im Block mit blockZeit (zeit = Praege- bzw.
 // Ausgabezeit). Vor dem Stichtag wie bisher: nur gemerkt, wenn die Ausgabe
 // hoechstens quantenWToteBehalten zurueckliegt, ohne Urteil.
