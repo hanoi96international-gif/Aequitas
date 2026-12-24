@@ -9,8 +9,7 @@
 # der private verlaesst ihn nie. Der Runner sieht nichts davon, das Log nur
 # Namen, Anzahlen und Groessen. age authentisiert: ein veraenderter oder
 # abgeschnittener Strom wird beim Entpacken abgewiesen. Vor dem Verschluesseln
-# packt gzip den Strom: Die Datenbank ist zum groessten Teil leer, und solange
-# er laeuft, steht die Kette.
+# packt gzip den Strom: Solange er laeuft, steht die Kette.
 #
 # WAS MIT GEHT: alle Volumes und gebundenen Pfade aller Container, die
 # Konfiguration (deploy/validator/.env, /root/.*.env, /etc/aequitas-

@@ -182,6 +182,10 @@ for s, soll in ((PROBE, ["probe"]), (ERNST, ["ernst"]), (IMAGES, ["abbilder"])):
     r = lauf(s, [("MODUS=schluessel", [(0, "age1" + "q" * 50 + "$(id);x")]), ("^ssh ", [(0, "")])])
     pruefe(f"{s}: ungueltiger Empfaenger", r[0] != 0 and not modi(r), r)
 
+for s, grenze in ((PROBE, 20), (IMAGES, 45)):
+    pruefe(f"{s}: Zeitgrenze fehlt", 0 < SCHRITTE[s].get("timeout-minutes", 0) <= grenze)
+pruefe("Ernst: darf nicht an einer Zeitgrenze mitten im Packen enden", "timeout-minutes" not in SCHRITTE[ERNST])
+
 # --- Alter Knoten schweigt --------------------------------------------------
 S = "Alter Knoten schweigt (vor dem Starten)"
 STUMM = ("^curl ", [(7, "")])

@@ -167,6 +167,7 @@ jobs:
         run: |
           ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 root@$NEU 'OHNE_BAU=ja bash -s' < deploy/server-vorbereiten.sh
       - name: Images der laufenden Container uebertragen
+        timeout-minutes: 45
         if: env.PHASE == 'abbilder' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
         run: |
           set -euo pipefail
@@ -182,7 +183,10 @@ jobs:
           $S root@$C1 "MODUS=einstellungen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
             | $S root@$NEU "MODUS=nachbaubar bash /root/.umzug/auspacken.sh"
           printf '%s\n' "$LISTE"
+      # So lange wie die Probe steht im Ernst die Kette: Dauert sie zu lange,
+      # endet der Lauf hier, bevor etwas angehalten ist.
       - name: Transport-Probe (C1 laeuft weiter)
+        timeout-minutes: 20
         if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'umziehen' || env.PHASE == 'komplett'
         run: MODUS=probe bash deploy/umzug-transport.sh
       - name: Ruhige Zeit, kein anderer Lauf an den Servern

@@ -21,7 +21,7 @@ for f in known_hosts packen.sh auspacken.sh; do [ -s "/root/.umzug/$f" ] || { ec
 exec 8>/root/.umzug/holen
 flock -n 8 || { echo "hier laeuft noch eine Uebertragung -- abwarten" >&2; exit 1; }
 # dd aendert nichts am Strom, es nennt am Ende Menge und Tempo.
-ssh -o UserKnownHostsFile=/root/.umzug/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 \
+ssh -o UserKnownHostsFile=/root/.umzug/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
     "root@$C1" "MODUS=$QUELLE EMPF=$EMPF bash -s" < /root/.umzug/packen.sh \
   | dd bs=1M iflag=fullblock \
   | MODUS="$MODUS" bash /root/.umzug/auspacken.sh
