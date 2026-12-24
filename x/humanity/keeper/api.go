@@ -222,22 +222,34 @@ func stateErrorText(what, subject string, err error) string {
 	return textForInternal(err.Error())
 }
 
+// nonceUsedNote follows a refusal that asks to try again but comes after the
+// nonce was reserved: sending the same transaction again is refused.
+const nonceUsedNote = " -- nothing was booked, but the nonce of this transaction is used: sign a new one"
+
 // failedTransferText is what the sender of a failed transfer over JSON-RPC may
-// read.
-func failedTransferText(sender string, err error) string {
-	if !isInternalError(err) {
-		return "Transfer failed: " + err.Error()
+// read. unknown = it may have been booked.
+func failedTransferText(sender string, err error) (text string, unknown bool) {
+	switch {
+	case outcomeUnknown(err.Error()):
+		fmt.Printf("[API] transfer of %s, outcome unknown: %.1000q\n", sender, err.Error())
+		return internalUnknownText, true
+	case istWiederholbareAnnahmeAblehnung(err), errors.Is(err, errFruehereUeberweisungenOffen):
+		return publicErrorText(err.Error()) + nonceUsedNote, false
+	case isInternalError(err):
+		stateErrorText("transfer", sender, err) // for the log
+		return internalNonceUsedText, false
 	}
-	if text := stateErrorText("transfer", sender, err); text != internalErrorText {
-		return text
-	}
-	return internalNonceUsedText
+	return "Transfer failed: " + err.Error(), false
 }
 
-// textForInternal: "not durable" is a transfer that is booked in memory while its
+// outcomeUnknown: "not durable" is a transfer that is booked in memory while its
 // record did not reach the disk (transfer_wal.go).
+func outcomeUnknown(msg string) bool {
+	return strings.Contains(msg, "outcome unknown") || strings.Contains(msg, "applied but not durable")
+}
+
 func textForInternal(msg string) string {
-	if strings.Contains(msg, "outcome unknown") || strings.Contains(msg, "applied but not durable") {
+	if outcomeUnknown(msg) {
 		return internalUnknownText
 	}
 	return internalErrorText
@@ -290,11 +302,13 @@ func isInternalError(err error) bool {
 
 // infrastructureText: lib/pq, database/sql and the TLS packages start every
 // message of theirs with one of these words; a dial or lookup names the host, an
-// HTTP client the URL, and package os the file.
+// HTTP client the URL, and package os the file. The operating system's own texts
+// catch the rest, such as a file with a relative path.
 // The word must stand alone: "bescheinigung.pq: ..." is one of our own.
 var infrastructureText = regexp.MustCompile(`(^|[\s(])((pq|sql|driver|x509|tls): |(dial|read|write) (tcp|udp|unix)\b|lookup \S+( on \S+)?: ` +
 	`|(Get|Head|Post|Put|Patch|Delete) "https?://` +
-	`|(open|create|read|write|sync|close|stat|lstat|rename|remove|unlink|mkdir|truncate|seek|link|chmod|fork/exec) /\S)`)
+	`|(open|create|read|write|sync|close|stat|lstat|rename|remove|unlink|mkdir|truncate|seek|link|chmod|fork/exec) /\S)` +
+	`|: (no such file or directory|permission denied|operation not permitted|no space left on device|input/output error|read-only file system|too many open files|file already closed|connection refused|connection reset by peer|broken pipe|i/o timeout|no route to host|network is unreachable)\b`)
 
 // readBodyLimited reads r.Body capped at maxBytes.
 //

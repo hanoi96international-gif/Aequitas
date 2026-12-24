@@ -65,7 +65,8 @@ var ErrAnnahmePausiert = errors.New("dieser Knoten nimmt gerade nichts an")
 var annahmePausiertAbgelehnt atomic.Int64
 
 // istWiederholbareAnnahmeAblehnung: "gleich nochmal" (-32005), nicht
-// "gescheitert" -- Pause, Leiterwechsel, nur lesend.
+// "gescheitert" -- Pause, Leiterwechsel, nur lesend. Ist die Nonce einer
+// Ueberweisung schon verbraucht, gilt das nicht mehr (failedTransferText).
 func istWiederholbareAnnahmeAblehnung(err error) bool {
 	return errors.Is(err, ErrAnnahmePausiert) || errors.Is(err, ErrNichtLeiter) || errors.Is(err, ErrNurLesend)
 }
@@ -303,7 +304,7 @@ func (cs *ChainState) eigeneBloeckeStocken(jetzt int64) bool {
 func (cs *ChainState) AnnahmePauseStand() map[string]interface{} {
 	grund := ""
 	if err := cs.annahmePauseGrund(); err != nil {
-		grund = err.Error()
+		grund = publicErrorText(err.Error())
 	}
 	return map[string]interface{}{
 		"bedeutung": "Annahme haelt an, solange der Ausgang von vor dem Start nicht verblockt ist oder seit " +

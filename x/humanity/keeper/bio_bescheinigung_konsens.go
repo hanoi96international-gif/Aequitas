@@ -282,7 +282,7 @@ func bescheinigungBeiAnnahme(jetzt int64) bool {
 func BescheinigungStand() map[string]any {
 	k, err := bescheinigungKonf()
 	if err != nil {
-		return map[string]any{"fehler": err.Error()}
+		return map[string]any{"fehler": publicErrorText(err.Error())}
 	}
 	// Die Schluessel selbst (oeffentlich, stehen in der Genesis): der
 	// Coordinator reicht nur v3-Unterschriften weiter, deren Schluessel hier

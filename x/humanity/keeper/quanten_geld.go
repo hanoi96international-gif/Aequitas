@@ -944,7 +944,7 @@ func (cs *ChainState) quantenPraegenAnnehmen(tx Transaction) error {
 	}
 	defer cs.annahmeEnde()
 	if cs.wal != nil && !cs.walVorSeriellLeeren(from) {
-		return fmt.Errorf("server busy: earlier transfers of this sender are still being written, try again shortly")
+		return errFruehereUeberweisungenOffen
 	}
 	return cs.runAtomicWithOutbox([]string{from, to, validatorsPoolAddr, lpPoolAddr, ubiPoolAddr, treasuryPoolAddr}, false, func(ctx context.Context) (Transaction, error) {
 		at := nowUnix()

@@ -6049,7 +6049,7 @@ func (cs *ChainState) TransferAtomic(from, to string, amount float64, pendingTxT
 		// pending_txs, vor noch ungeflushten WAL-Ueberweisungen desselben
 		// Absenders mit kleinerer Nonce. Erst die schreiben.
 		if signiert(pendingTxTemplate) && !cs.walVorSeriellLeeren(from) {
-			return 0, 0, fmt.Errorf("server busy: earlier transfers of this sender are still being written, try again shortly")
+			return 0, 0, errFruehereUeberweisungenOffen
 		}
 	} else if signiert(pendingTxTemplate) {
 		// kein schneller Pfad: transferConcurrent kennt NaechsteNonce nicht
