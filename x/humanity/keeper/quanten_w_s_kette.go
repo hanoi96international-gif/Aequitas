@@ -248,6 +248,7 @@ type quantenWSEintrag struct {
 	Anteile int64
 	Zeit    int64 // Ausgabezeit
 	Stellen [2]string
+	Mensch  string // hinter dem Ausgeber, "" vor dem Stichtag (quanten_w_mensch.go)
 }
 
 func (e *quantenWSEintrag) tiefeKopie() *quantenWSEintrag {
@@ -265,7 +266,7 @@ func (e *quantenWSEintrag) tiefeKopie() *quantenWSEintrag {
 		}
 		t.Anmeldung = &k
 	}
-	return &quantenWSEintrag{token: &t, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen}
+	return &quantenWSEintrag{token: &t, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen, Mensch: e.Mensch}
 }
 
 type quantenWSAnmeldungForm struct {
@@ -305,13 +306,15 @@ type quantenWSTokenForm struct {
 	Pulse string `json:"pulse,omitempty"` // quantenS3Kodieren: Stelle i = Puls Pulse[i]
 	NPuls int    `json:"n_puls,omitempty"`
 	KMin  int    `json:"k_min,omitempty"`
+	// Mensch hinter dem Ausgeber (quanten_w_mensch.go); fehlt vor dem Stichtag.
+	Mensch string `json:"mensch,omitempty"`
 }
 
 func (e *quantenWSEintrag) form(K string) quantenWSTokenForm {
 	t := e.token
 	f := quantenWSTokenForm{K: K, N: t.N, Inhaber: t.Inhaber, Wurzel: hex.EncodeToString(t.Wurzel[:]), Deckung: t.Deckung,
 		Proben: [2]string{hex.EncodeToString(t.Proben[0][:]), hex.EncodeToString(t.Proben[1][:])},
-		T:      t.T, NVal: t.NVal, Tol: t.Tol, C: t.C, Fehl: t.Fehl, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen, ProbeArt: t.ProbeArt}
+		T:      t.T, NVal: t.NVal, Tol: t.Tol, C: t.C, Fehl: t.Fehl, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen, ProbeArt: t.ProbeArt, Mensch: e.Mensch}
 	if t.Pulse != nil {
 		f.Pulse, _ = quantenS3Kodieren(t.Pulse) // gelesen oder gezogen: kodierbar
 		f.NPuls, f.KMin = t.NPuls, t.KMin
@@ -392,7 +395,7 @@ func quantenWSTokenLesen(f quantenWSTokenForm) (*quantenWSEintrag, error) {
 		t.Anmeldung = &quantenSAnmeldung{B: a.B, Stelle: a.Stelle, X: x, Probe: append([]int(nil), a.Probe...),
 			Offen: a.Offen, Treffer: a.Treffer, Fehler: a.Fehler, Zeit: a.Zeit, Salze: salze}
 	}
-	return &quantenWSEintrag{token: t, Anteile: f.Anteile, Zeit: f.Zeit, Stellen: f.Stellen}, nil
+	return &quantenWSEintrag{token: t, Anteile: f.Anteile, Zeit: f.Zeit, Stellen: f.Stellen, Mensch: f.Mensch}, nil
 }
 
 // quantenWSStellenGueltig: zwei verschiedene, kanonische Adressen, keine
@@ -656,12 +659,16 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if !ok {
 		return quantenWBefund("quanten_w_voll", "Topf nimmt keinen Token an (Anteile)"), nil
 	}
+	mensch, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, blockZeit)
+	if err != nil || u.regel != "" {
+		return u, err
+	}
 	neu := reg.kopie()
 	if !quantenWToteAufraeumen(neu, blockZeit) {
 		return quantenWBefund("quanten_w_voll", "zu viele tote Noten und Token im Ausgabefenster"), nil
 	}
-	neu.Token[q.K] = &quantenWSEintrag{token: tok, Anteile: anteile, Zeit: zeit, Stellen: stellen}
-	u := quantenWBescheid{reg: neu, wege: []quantenWWeg{{wallet, quantenWTopfAddr, q.Deckung}}, felder: QuantenWAngaben{Anteile: anteile}}
+	neu.Token[q.K] = &quantenWSEintrag{token: tok, Anteile: anteile, Zeit: zeit, Stellen: stellen, Mensch: mensch}
+	u = quantenWBescheid{reg: neu, wege: []quantenWWeg{{wallet, quantenWTopfAddr, q.Deckung}}, felder: QuantenWAngaben{Anteile: anteile}}
 	// Weg C: die Deckung aus dem Pfandtopf genau einmal in den W-Topf, das
 	// Pfand zurueck an den Ausgeber; die Vormerkung ist verbraucht.
 	if s3 != nil {

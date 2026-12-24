@@ -15,9 +15,9 @@ import (
 // Die Umstellung auf die Wurzel je Eintrag (quanten_w_wurzel.go) gegen eine
 // echte Datenbank: Tabelle, Rueckroll, Neustart, Snapshot.
 func TestQuantenWWurzel_Umstellung_RealDB(t *testing.T) {
+	wurzelJeEintragAb(t, math.MaxInt64)
 	gepraegt, offen, _, tot, token := qwtStaende(t)
 	truncateDistTestTables(t)
-	wurzelJeEintragAb(t, math.MaxInt64)
 	cs := testKnoten(t, "unused-quanten-w-wurzel-realdb-test.json")
 	if !cs.useDB {
 		t.Fatal("erwartet eine echte PostgreSQL-Verbindung")
@@ -170,6 +170,7 @@ func TestQuantenWWurzel_Umstellung_RealDB(t *testing.T) {
 // beim Umstellen und beim Leeren faellt das auf: Der Knoten haelt an, statt mit
 // einer anderen StateRoot weiterzulaufen (OFFEN Nr. 207).
 func TestQuantenWWurzel_TabelleBeschaedigt_RealDB(t *testing.T) {
+	wurzelJeEintragAb(t, math.MaxInt64)
 	gepraegt, offen, _, tot, token := qwtStaende(t)
 	truncateDistTestTables(t)
 	wurzelJeEintragAb(t, math.MaxInt64-1)
@@ -403,9 +404,9 @@ func TestQuantenWWurzel_Reset_RealDB(t *testing.T) {
 		fmt.Println("NICHT ZURUECKGESETZT")
 		os.Exit(1)
 	}
+	wurzelJeEintragAb(t, math.MaxInt64-1)
 	gepraegt, _, _, _, token := qwtStaende(t)
 	eigeneDatenbank(t)
-	wurzelJeEintragAb(t, math.MaxInt64-1)
 	for name, marke := range map[string]bool{"altes Format": false, "umgestellt": true} {
 		cs := testKnoten(t, "unused-quanten-w-reset-realdb-test.json")
 		r := qwtMit(gepraegt, token)

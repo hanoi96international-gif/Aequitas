@@ -481,6 +481,9 @@ func (cs *ChainState) quantenS3VormerkenLocked(ctx context.Context, tx *Transact
 	if mehrere || (n != "" && !umzugNullifierKanonisch(n)) {
 		return quantenWBefund("quanten_s_pfand_mensch", "%s: Nullifier nicht eindeutig", kurzAdresse(wallet)), nil
 	}
+	if _, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, zeit); err != nil || u.regel != "" {
+		return u, err
+	}
 	if !quantenS3KFrei(reg, q.K) {
 		return quantenWBefund("quanten_w_doppelt", "%s gibt es schon", q.K[:12]), nil
 	}

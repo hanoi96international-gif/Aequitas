@@ -91,7 +91,7 @@ func quantenWJeEintragStatus(m map[string]interface{}) {
 // marke setzt JeEintrag am neuen Register einer Transaktion mit der
 // Buchzeit zeit.
 func (r *quantenWRegister) marke(zeit int64) {
-	r.JeEintrag = !r.leer() && (r.JeEintrag || quantenWJeEintragAktiv(zeit))
+	r.JeEintrag = !r.leer() && r.neuesFormat(zeit)
 }
 
 // quantenWSetzenProbe: nur fuer Tests (sonst nil). Sie sieht jeden Wechsel des

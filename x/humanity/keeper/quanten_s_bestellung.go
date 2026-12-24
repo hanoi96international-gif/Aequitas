@@ -279,6 +279,9 @@ func (cs *ChainState) quantenSBestellBescheidLocked(ctx context.Context, tx *Tra
 		if !cs.quantenSPraepIstMenschLocked(ctx, wallet) {
 			return quantenWBefund("quanten_s_praep_mensch", "Ausgeber %s ist kein registrierter Mensch", kurzAdresse(wallet)), nil
 		}
+		if _, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, zeit); err != nil || u.regel != "" {
+			return u, err
+		}
 		if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
 			return quantenWBefund("quanten_w_doppelt", "%s gibt es schon", q.K[:12]), nil
 		}

@@ -102,6 +102,10 @@ Grenze der Physik.
    Stellen, also n ≥ 2k: 1.104 bis 3.520. Vorschlag: n ≤ 4.096.
 4. **Neue, feste Grenzen:** etwa 100.000 lebende Token, eine Grenze je Mensch (E11), Bestellungen
    je Tag. Jede mit Missbrauchstest.
+   **Grenze je Mensch gebaut, schlafend** (`quanten_w_mensch.go`): Ab dem Stichtag aus 1. merkt sich
+   jeder neue Eintrag den Menschen hinter dem Ausgeber (seinen Nullifier; er bleibt beim Umzug auf
+   eine neue Wallet gleich). Je Mensch leben höchstens 4 Noten und Token zusammen, auch wenn er
+   über die Signieradresse seines Validators ausgibt. Die Zahl wächst mit den Grenzen des Registers.
 5. **Laufzeit** (Abschnitt 2): Verlorene Token geben ihren Platz frei.
 6. **Sammelläufe:** Ein IBM-Lauf mit vielen Parametersätzen (je Abschnitt einer, je ein Schuss)
    misst viele Token zugleich. Rechnung, vor jeder Zusage zu messen: 133 Qubits × 10.000
