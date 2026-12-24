@@ -2,12 +2,11 @@
 # Umzug C1, ALTER Server: alles Noetige einpacken und VERSCHLUESSELT an den
 # neuen Server schicken (stdout). Laeuft ueber .github/workflows/c1-umzug.yml:
 #
-#   ssh alt "MODUS=probe|ernst EMPF=age1... bash -s" < deploy/umzug-packen.sh \
-#     | ssh neu "MODUS=... bash -s" < deploy/umzug-auspacken.sh
+# Der neue Server ruft es direkt hier auf (umzug-transport.sh, umzug-holen.sh).
 #
 # VERSCHLUESSELUNG. EMPF ist der oeffentliche age-Schluessel, den der NEUE
 # Server eben selbst erzeugt hat (umzug-auspacken.sh, Phase "schluessel");
-# der private verlaesst ihn nie. Der Runner sieht nur Chiffrat, das Log nur
+# der private verlaesst ihn nie. Der Runner sieht nichts davon, das Log nur
 # Namen, Anzahlen und Groessen. age authentisiert: ein veraenderter oder
 # abgeschnittener Strom wird beim Entpacken abgewiesen. Vor dem Verschluesseln
 # packt gzip den Strom: Die Datenbank ist zum groessten Teil leer, und solange

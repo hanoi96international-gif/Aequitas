@@ -41,9 +41,9 @@ name: C1-Umzug (Inventar, Bereitstellen, Umziehen, Starten, Zurueck)
 # SICHERHEIT. Nie zwei Knoten mit demselben Validator-Schluessel: umziehen
 # und starten pruefen, dass der alte Knoten nicht mehr antwortet und dort kein
 # Container laeuft; zurueck haelt zuerst den neuen an und prueft das, bevor
-# der alte startet. Der Runner sieht nur
-# age-Chiffrat (Empfaenger: Schluessel, den der neue Server selbst erzeugt
-# hat); das Log nur Namen, Anzahlen, Groessen. Der Host-Schluessel des neuen
+# der alte startet. Images und Daten holt der neue Server direkt vom alten
+# (deploy/umzug-transport.sh, umzug-holen.sh), als age-Chiffrat an einen
+# Schluessel, den er selbst erzeugt hat; das Log nennt nur Namen, Anzahlen, Groessen. Der Host-Schluessel des neuen
 # Servers kommt aus der Anbieter-Konsole (Eingabe), nicht vom Runner.
 on:
   workflow_dispatch:
@@ -173,11 +173,9 @@ jobs:
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
           EMPF="$($S root@$NEU "MODUS=schluessel bash -s" < deploy/umzug-auspacken.sh | tail -1)"
           [[ "$EMPF" =~ ^age1[a-z0-9]{58}$ ]] || { echo "::error::neuer Server lieferte keinen age-Schluessel"; exit 1; }
-          $S root@$NEU 'cat > /root/.umzug/auspacken.sh && rm -f /root/.umzug/abbilder' < deploy/umzug-auspacken.sh
+          $S root@$NEU 'rm -f /root/.umzug/abbilder'
           LISTE="$($S root@$C1 "MODUS=liste bash -s" < deploy/umzug-abbilder.sh)"
-          $S root@$C1 "MODUS=packen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
-            | dd bs=1M iflag=fullblock \
-            | $S root@$NEU "MODUS=abbilder bash /root/.umzug/auspacken.sh"
+          MODUS=abbilder bash deploy/umzug-transport.sh
           # Erst nach dem vollstaendigen Laden: umziehen vergleicht damit.
           printf '%s\n' "$LISTE" | $S root@$NEU 'cat > /root/.umzug/abbilder'
           $S root@$NEU 'cat > /root/.umzug/dienste.py' < deploy/umzug-dienste.py
