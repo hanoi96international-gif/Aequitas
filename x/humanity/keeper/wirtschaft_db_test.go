@@ -74,7 +74,9 @@ func TestWirtschaftBuchfuehrungDauerhaft_RealDB(t *testing.T) {
 			t.Fatal(res.err)
 		}
 	}
-	cs.setzeBuchSeit(1_700_000_000)
+	if err := cs.setzeBuchSeit(context.Background(), 1_700_000_000); err != nil {
+		t.Fatal(err)
+	}
 
 	neu := testKnoten(t, "unused-wirtschaft-db-test.json")
 	w := neu.wirt()

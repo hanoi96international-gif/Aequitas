@@ -42,6 +42,15 @@ func sperreAbgelaufen(err error) bool {
 	return errors.As(err, &pqErr) && pqErr.Code == "55P03"
 }
 
+// fremdeSperre: err kommt daher, dass eine andere Transaktion etwas haelt. Die
+// Frist lief ab (sperreAbgelaufen), oder beide warteten aufeinander und Postgres
+// brach diese ab (SQLSTATE 40P01, deadlock_detected). In beiden Faellen ist
+// sicher nichts festgeschrieben, und ein neuer Versuch kann gelingen.
+func fremdeSperre(err error) bool {
+	var pqErr *pq.Error
+	return sperreAbgelaufen(err) || errors.As(err, &pqErr) && pqErr.Code == "40P01"
+}
+
 // registerHumanConcurrent is SCALING_ARCHITECTURE.md Phase 8's first slice:
 // the same shard-locked, non-blocking-lock treatment transferConcurrent
 // (Phase 5) gave the transfer path, applied to registration. Runs under

@@ -418,7 +418,9 @@ func TestSnapshotSetztBuchfuehrungNeu(t *testing.T) {
 		t.Fatal("vor dem Snapshot muss Liegegeld anfallen")
 	}
 	neu := newTestState()
-	neu.unternehmenAusSnapshot(cs.unternehmenFuerSnapshot())
+	if err := neu.unternehmenAusSnapshot(context.Background(), cs.unternehmenFuerSnapshot(), false); err != nil {
+		t.Fatal(err)
+	}
 	if lg := neu.umlaufBetrag(wFirmaA, artUnternehmen, 100_000, nowUnix(), sekundenJeMonat); lg != 0 {
 		t.Fatalf("frisch aus dem Snapshot: ohne Daten kein Liegegeld, bekommen %v", lg)
 	}
@@ -539,7 +541,9 @@ func TestRegisterNachspielenGleich(t *testing.T) {
 	}
 	// Snapshot-Weg
 	neu := newTestState()
-	neu.unternehmenAusSnapshot(a)
+	if err := neu.unternehmenAusSnapshot(context.Background(), a, false); err != nil {
+		t.Fatal(err)
+	}
 	if !neu.wirt().istUnternehmen(wFirmaA) {
 		t.Fatal("Snapshot muss das Register mitbringen")
 	}

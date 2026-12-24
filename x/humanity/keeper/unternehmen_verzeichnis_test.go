@@ -162,7 +162,9 @@ func TestBuergschaftGrenzeUeberstehtSnapshot(t *testing.T) {
 	}
 	neu := newTestState()
 	addHuman(neu, wMensch2, 1000)
-	neu.unternehmenAusSnapshot(cs.unternehmenFuerSnapshot())
+	if err := neu.unternehmenAusSnapshot(context.Background(), cs.unternehmenFuerSnapshot(), false); err != nil {
+		t.Fatal(err)
+	}
 	if err := buerge(neu, ctx, wFirmaA, wMensch2); !errors.Is(err, ErrZustandLehntAb) {
 		t.Fatalf("nach Snapshot: zweite Buergschaft im selben Jahr muss scheitern, bekam %v", err)
 	}

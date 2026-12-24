@@ -378,6 +378,14 @@ func (dag *BlockDAG) triggerAutoResyncEndgueltig(reason string) {
 }
 
 func (dag *BlockDAG) triggerAutoResyncMitBeweis(reason string, endgueltig bool) {
+	// Hoechstens eine Heilung: Ein Resync kann laenger dauern als die kurze
+	// Sperre (ResyncFromSnapshotURL wartet auf fremde Sperren). Ein zweiter
+	// Ausloeser stellte sich sonst hinter ihm an und ersetzte den frisch
+	// geheilten Zustand gleich noch einmal.
+	if !dag.selbstheilungLaeuft.CompareAndSwap(false, true) {
+		return
+	}
+	defer dag.selbstheilungLaeuft.Store(false)
 	var lastAt int64
 	fmt.Sscan(dag.state.getConfigValueDB(autoResyncLastAtKey), &lastAt)
 	cooldown, lastResyncFailed := dag.effectiveAutoHealCooldown(lastAt)
@@ -425,6 +433,8 @@ func (dag *BlockDAG) triggerAutoResyncMitBeweis(reason string, endgueltig bool) 
 			fmt.Printf("[AUTO-HEAL] ✗ In-process resync failed (%v) — falling back to the restart-based resync path.\n", err)
 		} else {
 			fmt.Println("[AUTO-HEAL] ✓ In-process resync succeeded — no restart needed.")
+			// Die Sperre zaehlt ab dem Ende, nicht ab dem Ausloesen.
+			_ = dag.state.setConfigValueDB(autoResyncLastAtKey, fmt.Sprintf("%d", time.Now().Unix()))
 			return
 		}
 	}

@@ -52,8 +52,10 @@ func (dag *BlockDAG) UnfertigeBloeckeNachholen() {
 // Knoten legt selbst Koepfe ab, die er gerade nachspielt, und Geschwister unter
 // bootHeight sind Sache des naechsten Starts.
 //
-// Jeder gescheiterte Versuch zaehlt in die Replay-Mauer wie auf dem gewoehnlichen
-// Weg: Scheitert derselbe Block replayMauerSchwelle-mal ohne einen Erfolg
+// Ein gescheiterter Versuch zaehlt in die Replay-Mauer wie auf dem gewoehnlichen
+// Weg, eine Stoerung der eigenen Datenbank also erst ab
+// replayMauerEigeneSchwelle, und einer, der nur am geschlossenen Resync-Tor
+// ruhte, gar nicht. Scheitert derselbe Block replayMauerSchwelle-mal ohne einen Erfolg
 // dazwischen und ist belegt, dass das Netz ihn fuehrt, heilt sich der Knoten
 // (loeseHeilungAus). Mit unfertigePause ist das nach etwa drei Minuten moeglich.
 func (dag *BlockDAG) gescheiterteNochmal(offen map[string]bool) map[string]bool {
