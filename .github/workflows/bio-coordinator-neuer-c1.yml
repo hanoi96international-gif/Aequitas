@@ -1,7 +1,7 @@
-name: Biometrie -- Coordinator auf dem neuen C1 (netcup) -- zweiter Eingang fuer Registrierungen
+name: Biometrie -- Coordinator auf C1 -- zweiter Eingang fuer Registrierungen
 # Bisher lief nur der Coordinator auf C2: faellt C2 aus, geht keine
 # Registrierung mehr. Dieser Lauf startet einen ZWEITEN, eigenstaendigen
-# Coordinator auf 188.172.229.121 (docs/EIGENER_COORDINATOR.md):
+# Coordinator auf 84.247.160.213 (docs/EIGENER_COORDINATOR.md):
 #   * eigener COORDINATOR_SIGNING_KEY und WALLET_TAG_KEY, AUF DER BOX erzeugt,
 #     nie ausgegeben (Wiederholung laesst vorhandene Schluessel stehen)
 #   * Vergleichsdienst proof1, eigener Proof-Server. Seit C2 abgeschaltet
@@ -32,7 +32,7 @@ jobs:
     environment: produktion
     timeout-minutes: 30
     env:
-      NEU: 188.172.229.121
+      NEU: 84.247.160.213
     steps:
       - name: Schluessel und Host-Pruefung
         env:
@@ -42,7 +42,7 @@ jobs:
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s' "$KEY" | perl -0777 -pe 's/\r//g; s/(?:-|\xE2\x80[\x93\x94])+ *(BEGIN|END) OPENSSH PRIVATE KEY *(?:-|\xE2\x80[\x93\x94])+/-----$1 OPENSSH PRIVATE KEY-----/g; unless (/-----BEGIN OPENSSH PRIVATE KEY-----/) { (my $z = $_) =~ s/\s//g; if ($z =~ m|^[A-Za-z0-9+/]+=*$|) { require MIME::Base64; my $d = MIME::Base64::decode_base64($z); if ($d =~ /-----BEGIN OPENSSH PRIVATE KEY-----/) { $_ = $d; } elsif ($d =~ /\Aopenssh-key-v1\x00/) { $_ = qq{-----BEGIN OPENSSH PRIVATE KEY-----\n$z\n-----END OPENSSH PRIVATE KEY-----\n}; } } } s/\s*(-----BEGIN OPENSSH PRIVATE KEY-----)\s*(.*?)\s*(-----END OPENSSH PRIVATE KEY-----)\s*/my ($k, $b, $f) = ($1, $2, $3); $b =~ s|\s||g; $b =~ s|(.{70})|$1\n|g; $b =~ s|\n\z||; "$k\n$b\n$f\n"/se' > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -t ed25519 $NEU 2>/dev/null > ~/.ssh/known_hosts
-          ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}' | grep -qx 'SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA'
+          ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}' | grep -qx 'SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw'
       - name: Ziehen und starten
         env:
           IMAGE: ghcr.io/hanoi96international-gif/aequitas-biometric-beta/coordinator:latest

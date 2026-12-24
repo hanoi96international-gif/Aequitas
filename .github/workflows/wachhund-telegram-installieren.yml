@@ -31,7 +31,9 @@ name: Wachhund (Telegram und/oder ntfy) auf C1 einrichten
 # Eingabewerte auf der Seite des Laufs anzeigt, liegt nicht in unserer Hand;
 # im Zweifel: neuen Namen abonnieren und diesen Workflow erneut starten.
 #
-# Alles liegt danach in /root/wachhund/env (Modus 600) auf beiden Boxen.
+# Alles liegt danach in /root/wachhund/env (Modus 600) auf der Box. Ein Lauf
+# ohne Kanal behaelt, was dort steht: Beim Umzug von C1 zieht die Datei mit,
+# der Cron-Eintrag nicht.
 
 on:
   workflow_dispatch:
@@ -41,7 +43,7 @@ on:
         required: false
         default: "true"
       ntfy_kanal:
-        description: "ntfy-Kanalname (den du in der ntfy-App abonniert hast). Leer = nur Telegram."
+        description: "ntfy-Kanalname (den du in der ntfy-App abonniert hast). Leer = Telegram oder der auf C1 hinterlegte."
         required: false
         default: ""
 
@@ -59,15 +61,15 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          # Neuer C1 (netcup, Primary seit 26.09.2026); die alte Contabo1
+          # C1 (Primary, seit 24.12.2026 auf diesem Server); die alte Contabo1
           # (173.249.37.118) ist abgeschaltet.
           - name: c1
-            host: 188.172.229.121
+            host: 84.247.160.213
             # Kein Partner, solange C1 der einzige Knoten ist (C2 seit
             # 03.10.2026 abgeschaltet, IP neu vergeben).
             partner: ""
             secret: C1
-            fingerprint: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+            fingerprint: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,8 +98,7 @@ jobs:
           fi
           if [ -n "$T" ] && [ -n "$C" ]; then echo "Telegram: gesetzt"; else echo "Telegram: nicht gesetzt"; fi
           if [ -z "$N" ] && { [ -z "$T" ] || [ -z "$C" ]; }; then
-            echo "::error title=Kein Kanal::Weder ntfy_kanal angegeben noch TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID gesetzt (siehe Kopf dieser Datei)."
-            exit 1
+            echo "Kein Kanal angegeben: Es gilt der auf C1 hinterlegte. Fehlt er, bricht das Einrichten ab."
           fi
 
       - name: Schluessel und Host-Pruefung

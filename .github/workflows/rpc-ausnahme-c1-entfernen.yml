@@ -38,14 +38,14 @@ jobs:
           set -eu
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s' "$KEY" | perl -0777 -pe 's/\r//g; s/(?:-|\xE2\x80[\x93\x94])+ *(BEGIN|END) OPENSSH PRIVATE KEY *(?:-|\xE2\x80[\x93\x94])+/-----$1 OPENSSH PRIVATE KEY-----/g; unless (/-----BEGIN OPENSSH PRIVATE KEY-----/) { (my $z = $_) =~ s/\s//g; if ($z =~ m|^[A-Za-z0-9+/]+=*$|) { require MIME::Base64; my $d = MIME::Base64::decode_base64($z); if ($d =~ /-----BEGIN OPENSSH PRIVATE KEY-----/) { $_ = $d; } elsif ($d =~ /\Aopenssh-key-v1\x00/) { $_ = qq{-----BEGIN OPENSSH PRIVATE KEY-----\n$z\n-----END OPENSSH PRIVATE KEY-----\n}; } } } s/\s*(-----BEGIN OPENSSH PRIVATE KEY-----)\s*(.*?)\s*(-----END OPENSSH PRIVATE KEY-----)\s*/my ($k, $b, $f) = ($1, $2, $3); $b =~ s|\s||g; $b =~ s|(.{70})|$1\n|g; $b =~ s|\n\z||; "$k\n$b\n$f\n"/se' > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -t ed25519 188.172.229.121 2>/dev/null > ~/.ssh/kh1
-          ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}' | grep -qx 'SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA' || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
+          ssh-keyscan -t ed25519 84.247.160.213 2>/dev/null > ~/.ssh/kh1
+          ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}' | grep -qx 'SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw' || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
           cp ~/.ssh/kh1 ~/.ssh/known_hosts
       - name: Ausnahme anzeigen und leeren
         env:
           SCHREIBEN: ${{ inputs.schreiben }}
         run: |
-          ssh -o BatchMode=yes -o ServerAliveInterval=30 root@188.172.229.121 "SCHREIBEN='$SCHREIBEN' bash -s" <<'SKRIPT'
+          ssh -o BatchMode=yes -o ServerAliveInterval=30 root@84.247.160.213 "SCHREIBEN='$SCHREIBEN' bash -s" <<'SKRIPT'
           set -euo pipefail
           cd /root/Aequitas/deploy/validator
           proz() { docker inspect aequitas-node --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^AEQUITAS_RPC_RATE_LIMIT_FREI=' | cut -d= -f2- || true; }
@@ -66,4 +66,4 @@ jobs:
           SKRIPT
       - name: C1 lebt und die Hoehe steigt
         if: ${{ inputs.schreiben }}
-        run: bash deploy/pruefe-knoten.sh http://188.172.229.121:8080
+        run: bash deploy/pruefe-knoten.sh http://84.247.160.213:8080

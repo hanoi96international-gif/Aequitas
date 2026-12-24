@@ -145,7 +145,7 @@ denn von dort kommen zwei Teile des Umschlags.
 3. In einen verschlossenen Umschlag kommen:
    - die Wiederherstellungscodes von GitHub (**Settings → Password and authentication → Recovery
      codes**),
-   - Anmeldung bei netcup und beim Anbieter der Domain,
+   - Anmeldung beim Anbieter des Servers (Contabo) und beim Anbieter der Domain,
    - Zugang zum E-Mail-Konto, an das die Warnungen gehen,
    - ein USB-Stick mit drei Dateien: dem neuen privaten Schlüssel der Biometrie-Sicherung (A15,
      Schritt 2), dem Archiv mit den Schlüsseln der Dienste (A15, Schritt 6; darin ist auch der
@@ -552,19 +552,19 @@ ihn weg.
 
 ### E7 – Umzug auf den neuen Server (24.12.2026)
 
-Das Abo des alten Servers endet, darum heute. **Auf dem alten Server nichts löschen, abschalten oder
-von Hand starten,** bis ich es dir schreibe: Alter und neuer Server dürfen nie gleichzeitig laufen.
+Umgezogen am 24.12. um 03:48 Uhr. **Den alten Server noch nicht löschen,** bis ich es dir schreibe.
 
 1. Erledigt: Schlüssel gesichert, IP und Fingerabdruck des neuen Servers genannt. Hebe die Datei
    `schluessel-c1` aus [Lauf 51458688295](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51458688295)
    auf (sie verschwindet dort nach 3 Tagen) und prüfe, dass du den privaten age-Schlüssel noch hast.
-2. Erledigt: Die DNS-Einträge zeigen seit dem 23.12. auf `84.247.160.213`. App und Website gehen wieder,
-   sobald der neue Server läuft.
-3. Ich schicke dir **einen** Link zum Freigeben (siehe „So gibst du einen Lauf frei“). Der Lauf bereitet
-   den neuen Server vor, probt den Weg und zieht dann um. Dabei steht die Kette einige Minuten.
-4. Läuft der neue Server, schicke ich dir den Link zum Herunterfahren des alten („alt-aus“).
-5. Danach gibst du den Deploy und die Einrichtung der Sicherungen frei, auch mit Links von mir.
-6. In der App Kontostand und Verlauf ansehen.
+2. Erledigt: DNS umgestellt, Umzug freigegeben, der neue Server läuft.
+3. Den [Lauf zum Herunterfahren des alten Servers](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51494929997)
+   freigeben („alt-aus“).
+4. Danach gibst du den Deploy und die Einrichtung von Sicherungen, Wachhund und Anmeldeschutz frei,
+   auch mit Links von mir.
+5. In der App Kontostand und Verlauf ansehen.
+6. Mir sagen, in welcher Stadt oder welchem Land der neue Server steht (im Kundenbereich des Anbieters).
+   Das gehört in die Datenschutzerklärung.
 7. Zum Schluss, nach meinem OK: den alten Server beim Anbieter **neu installieren lassen**, damit die
    Platte überschrieben wird. Darauf lagen alle Schlüssel. Tu das, bevor das Abo endet.
 

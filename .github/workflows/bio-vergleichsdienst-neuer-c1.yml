@@ -1,6 +1,6 @@
-name: Biometrie -- Vergleichsdienst auf dem neuen C1 (netcup) -- Quorum wieder herstellen
+name: Biometrie -- Vergleichsdienst auf C1 -- Quorum wieder herstellen
 # Der Coordinator (C2) verlangt Quorum 2 aus proof1 + proof2. proof1 zeigt
-# seit dem 26.09.2026 per DNS auf den neuen C1 (188.172.229.121), dort lief
+# seit dem 26.09.2026 per DNS auf den neuen C1 (84.247.160.213), dort lief
 # aber kein Vergleichsdienst -- keine Registrierung war moeglich.
 #
 # Wie deploy-validator-to-box.yml, nur fuer die neue Box:
@@ -32,7 +32,7 @@ jobs:
     environment: produktion
     timeout-minutes: 45
     env:
-      NEU: 188.172.229.121
+      NEU: 84.247.160.213
     steps:
       - name: Schluessel
         env:

@@ -1,10 +1,10 @@
-name: Deploy -- C1 (netcup, Primary)
+name: Deploy -- C1 (Primary)
 # Ein Lauf mit der Ausnahme traegt sie im Namen, damit sie vor der Freigabe
 # zu sehen ist; sonst der uebliche Name (Commit-Nachricht oder Workflow).
 run-name: ${{ inputs.ohne_rueckschritt_schutz == 'ja' && 'Deploy C1 -- OHNE Schutz gegen Rueckschritt (von Hand)' || '' }}
 # Ein Push auf main rollt den Knoten aus:
 #   1. Die volle CI (ci.yml)
-#   2. C1 (188.172.229.121, Primary): genau den Commit dieses Laufs bauen
+#   2. C1 (84.247.160.213, Primary): genau den Commit dieses Laufs bauen
 #      (SOLL, deploy/deploy-c1.sh), neu starten, pruefen (antwortet, Hoehe
 #      steigt, meldet SOLL, nimmt_an=true, findet seinen Proxy)
 # Bis zum 23.10.2026 hiess dieser Workflow deploy-c1-dann-c2.yml und zog
@@ -74,7 +74,7 @@ jobs:
     environment: produktion
     timeout-minutes: 60
     env:
-      C1: 188.172.229.121
+      C1: 84.247.160.213
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Genesis passt zur laufenden Kette (Wechsel nur ueber neustart-bei-null.yml)
@@ -142,9 +142,9 @@ jobs:
       - name: Schluessel und Host-Pruefung
         env:
           KEY: ${{ secrets.CONTABO_SSH_KEY }}
-          HOST: 188.172.229.121
+          HOST: 84.247.160.213
           # Host-Schluessel des neuen C1 festgepinnt (ED25519, gelesen am 26.09.2026).
-          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+          FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: bash .github/neustart/ssh-einrichten.sh
       # fern.sh wertet den Lauf nur mit seiner Endmarke als gelungen: Ein
       # Befehl, der die Standardeingabe liest, kann den Rest des Skripts nicht

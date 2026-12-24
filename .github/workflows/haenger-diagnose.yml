@@ -25,13 +25,13 @@ jobs:
           set -eu
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s' "$K1" | perl -0777 -pe 's/\r//g; s/(?:-|\xE2\x80[\x93\x94])+ *(BEGIN|END) OPENSSH PRIVATE KEY *(?:-|\xE2\x80[\x93\x94])+/-----$1 OPENSSH PRIVATE KEY-----/g; unless (/-----BEGIN OPENSSH PRIVATE KEY-----/) { (my $z = $_) =~ s/\s//g; if ($z =~ m|^[A-Za-z0-9+/]+=*$|) { require MIME::Base64; my $d = MIME::Base64::decode_base64($z); if ($d =~ /-----BEGIN OPENSSH PRIVATE KEY-----/) { $_ = $d; } elsif ($d =~ /\Aopenssh-key-v1\x00/) { $_ = qq{-----BEGIN OPENSSH PRIVATE KEY-----\n$z\n-----END OPENSSH PRIVATE KEY-----\n}; } } } s/\s*(-----BEGIN OPENSSH PRIVATE KEY-----)\s*(.*?)\s*(-----END OPENSSH PRIVATE KEY-----)\s*/my ($k, $b, $f) = ($1, $2, $3); $b =~ s|\s||g; $b =~ s|(.{70})|$1\n|g; $b =~ s|\n\z||; "$k\n$b\n$f\n"/se' > ~/.ssh/c1 && chmod 600 ~/.ssh/c1
-          ssh-keyscan -t ed25519 188.172.229.121 2>/dev/null > ~/.ssh/k1
-          ssh-keygen -lf ~/.ssh/k1 | awk '{print $2}' | grep -qx 'SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA'
+          ssh-keyscan -t ed25519 84.247.160.213 2>/dev/null > ~/.ssh/k1
+          ssh-keygen -lf ~/.ssh/k1 | awk '{print $2}' | grep -qx 'SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw'
           cp ~/.ssh/k1 ~/.ssh/known_hosts
       - name: Protokoll
         run: |
           echo "$VON$BIS" | grep -qE '^[0-9T:.Z-]+$'
-          ssh -i ~/.ssh/c1 -o BatchMode=yes root@188.172.229.121 "VON='$VON' BIS='$BIS' bash -s" <<'SKRIPT' | sed -E 's/0x[0-9a-fA-F]{40}/0x…/g; s/0x[0-9a-fA-F]{64}/0x#/g' | cut -c1-400
+          ssh -i ~/.ssh/c1 -o BatchMode=yes root@84.247.160.213 "VON='$VON' BIS='$BIS' bash -s" <<'SKRIPT' | sed -E 's/0x[0-9a-fA-F]{40}/0x…/g; s/0x[0-9a-fA-F]{64}/0x#/g' | cut -c1-400
           docker logs --timestamps --since "$VON" --until "$BIS" aequitas-node 2>&1 \
             | grep -vE 'eth_sendRawTransaction|\[RPC\] ⚡|goroutine [0-9]+ \[(sleep|select|chan receive|IO wait)' \
             | awk '{c[$0]++} END{}1' | head -400

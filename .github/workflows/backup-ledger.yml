@@ -110,10 +110,10 @@ jobs:
         include:
           # contabo1 (173.249.37.118) ist seit dem 24.09.2026 abgeschaltet;
           # die IP vergibt der Anbieter neu -- nie mehr per SSH ansprechen.
-          # Der neue C1 (netcup, Primary seit 26.09.2026) steht hier als c1.
+          # C1 (Primary, seit 24.12.2026 auf diesem Server) steht hier als c1.
           - box: c1
-            host: 188.172.229.121
-            fingerprint: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+            host: 84.247.160.213
+            fingerprint: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
     steps:
       - name: Skip boxes this run does not target
         id: gate

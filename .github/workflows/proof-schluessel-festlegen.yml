@@ -76,8 +76,8 @@ jobs:
       matrix:
         include:
           - box: c1
-            host: 188.172.229.121
-            fp: 'SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA'
+            host: 84.247.160.213
+            fp: 'SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw'
             secret: CONTABO_SSH_KEY
     steps:
       - name: Schluessel und Host-Pruefung

@@ -66,8 +66,8 @@ jobs:
     environment: produktion
     timeout-minutes: 10
     env:
-      C1: 188.172.229.121
-      FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+      C1: 84.247.160.213
+      FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
       SCHRITT: ${{ inputs.schritt }}
       ANDERE: ${{ inputs.andere_repos_umgestellt }}
       WEG_FP: ${{ inputs.fingerabdruck }}

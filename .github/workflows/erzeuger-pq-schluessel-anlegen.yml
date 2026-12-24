@@ -5,7 +5,7 @@ name: Erzeuger -- quantensicherer Stempel-Schluessel (ML-DSA-65) auf C1 anlegen
 # keinen gueltigen ML-DSA-65-Stempel seines Erzeugers traegt (pq_stempel.go).
 # Der Erzeuger stempelt, sobald ERZEUGER_MLDSA_SEED in seiner Umgebung steht.
 #
-# WAS DIESER LAUF TUT (auf C1, 188.172.229.121):
+# WAS DIESER LAUF TUT (auf C1, 84.247.160.213):
 #   anzeigen  nur lesen: ob der Seed gesetzt ist, Erzeugeradresse und
 #             oeffentlicher Schluessel (aus /api/pq/stand?stempel=1).
 #   anlegen   Hat der Knoten noch KEINEN Seed: Seed AUF DER BOX erzeugen
@@ -51,7 +51,7 @@ jobs:
     environment: produktion
     timeout-minutes: 30
     env:
-      C1: 188.172.229.121
+      C1: 84.247.160.213
       MODUS: ${{ inputs.modus }}
       BESTAETIGUNG: ${{ inputs.bestaetigung }}
     steps:
@@ -80,7 +80,7 @@ jobs:
           ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1 || { echo "::error title=CONTABO_SSH_KEY unlesbar::Secret CONTABO_SSH_KEY neu einfuegen (alles von -----BEGIN bis -----END)."; rm -f ~/.ssh/id_ed25519; exit 1; }
           ssh-keyscan -t ed25519 "$C1" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh
           [ "$(grep -c . ~/.ssh/kh)" = 1 ] || { echo "::error::Host-Schluessel von C1: nicht genau eine ed25519-Zeile"; exit 1; }
-          ssh-keygen -lf ~/.ssh/kh | awk '{print $2}' | grep -qx 'SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA' || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
+          ssh-keygen -lf ~/.ssh/kh | awk '{print $2}' | grep -qx 'SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw' || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
           cp ~/.ssh/kh ~/.ssh/known_hosts
 
       - name: Stempel-Schluessel ${{ inputs.modus }}

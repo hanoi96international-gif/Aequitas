@@ -81,7 +81,7 @@ start = [s.get("run", "") for s in n["jobs"]["starten-c1"]["steps"]]
 i_deploy = next((i for i, r in enumerate(start) if "deploy/deploy-c1.sh" in r), -1)
 i_starten = next((i for i, r in enumerate(start) if "starten.sh" in r), -1)
 i_pruefen = next((i for i, r in enumerate(start) if "pruefe-knoten.sh" in r), -1)
-pruefe(i_deploy >= 0 and 'fern.sh 188.172.229.121 "SOLL=$GITHUB_SHA" deploy/deploy-c1.sh' in start[i_deploy],
+pruefe(i_deploy >= 0 and 'fern.sh 84.247.160.213 "SOLL=$GITHUB_SHA" deploy/deploy-c1.sh' in start[i_deploy],
        "neustart-bei-null.yml: deploy-c1.sh nicht mit SOLL=$GITHUB_SHA ueber fern.sh")
 pruefe(i_pruefen > i_starten >= 0 and start[i_pruefen].strip().endswith('"$GITHUB_SHA"'),
        "neustart-bei-null.yml: keine Nachkontrolle mit $GITHUB_SHA nach starten.sh")

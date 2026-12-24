@@ -1,4 +1,4 @@
-# Caddy auf dem neuen C1 (netcup, 188.172.229.121) -- Primary seit 26.09.2026.
+# Caddy auf C1 (84.247.160.213, seit 24.12.2026), dem Primary.
 #
 # Die Domain zeigt auf den Knoten, proof1 auf Proof-Server,
 # Vergleichsdienst und Coordinator dieser Box. Seit 26.09.2026 hat C1 einen

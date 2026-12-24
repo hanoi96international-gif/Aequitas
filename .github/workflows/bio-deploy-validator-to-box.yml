@@ -88,7 +88,7 @@ jobs:
           set -euo pipefail
           # C2 (proof2) ist seit dem 03.10.2026 abgeschaltet, seine IP neu vergeben.
           [ "$BOX" = "contabo1" ] || { echo "::error::unbekannte Box: $BOX"; exit 1; }
-          echo "host=188.172.229.121" >> "$GITHUB_OUTPUT"
+          echo "host=84.247.160.213" >> "$GITHUB_OUTPUT"
           echo "name=proof1.aequitas.digital"  >> "$GITHUB_OUTPUT"
 
       # Root-Schluessel fuer ssh-action, mit der Reparatur am Handy eingefuegter
@@ -119,7 +119,7 @@ jobs:
           # brach ab. Hier nur ed25519, vorher gegen den festen Wert geprueft.
           ssh-keyscan -t ed25519 "$C1_HOST" 2>/dev/null | { grep -v '^#' || true; } > "$RUNNER_TEMP/kh"
           [ "$(grep -c . "$RUNNER_TEMP/kh")" = 1 ] || { echo "::error::Host-Schluessel von $C1_HOST: nicht genau eine ed25519-Zeile"; exit 1; }
-          [ "$(ssh-keygen -lf "$RUNNER_TEMP/kh" | awk '{print $2}')" = "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA" ] || { echo "::error::Host-Schluessel von $C1_HOST passt nicht"; exit 1; }
+          [ "$(ssh-keygen -lf "$RUNNER_TEMP/kh" | awk '{print $2}')" = "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw" ] || { echo "::error::Host-Schluessel von $C1_HOST passt nicht"; exit 1; }
           {
             for v in IMAGE GHCR_USER GHCR_TOKEN SERVICE_AUTH_TOKEN PORT PUBLIC_NAME; do printf 'export %s=%q\n' "$v" "${!v}"; done
             cat <<'SKRIPT'

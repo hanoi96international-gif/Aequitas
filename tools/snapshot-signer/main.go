@@ -14,7 +14,7 @@
 // x/humanity/keeper/snapshot.go): blank the signature, marshal, sha256,
 // ecrecover.
 //
-//	go run ./tools/snapshot-signer http://188.172.229.121:8080
+//	go run ./tools/snapshot-signer http://84.247.160.213:8080
 package main
 
 import (

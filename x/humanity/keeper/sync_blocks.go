@@ -2609,15 +2609,15 @@ const defaultPublicSeed = "https://aequitas.digital"
 // Reihenfolge oben fuer DNS verhindern soll, darf eine abgelaufene IP nicht
 // durch die Hintertuer wieder einfuehren.
 //
-// Der neue C1 (netcup, 188.172.229.121) steht seit dem 26.09.2026 an erster
-// Stelle: er ist der Primary, und aequitas.digital zeigt auf ihn.
+// C1 (84.247.160.213, seit dem 24.12.2026) steht an erster Stelle: er ist der
+// Primary, und aequitas.digital zeigt auf ihn.
 //
 // CONTABO2 (194.163.188.71) IST RAUS, seit dem 03.10.2026; am 21.10.2026
 // meldete die IP einen fremden Host-Schluessel -- sie ist neu vergeben. Aus
 // demselben Grund wie oben steht sie hier nicht mehr.
 var defaultPublicSeeds = []string{
-	"http://188.172.229.121:8080", // neuer C1 (netcup) — Primary seit 26.09.2026
-	defaultPublicSeed,             // canonical domain, consulted last (see above)
+	"http://84.247.160.213:8080", // C1, der Primary
+	defaultPublicSeed,            // canonical domain, consulted last (see above)
 }
 
 // keineSeeds: PRIMARY_NODE_URLS=keine (oder "none") heisst ausdruecklich

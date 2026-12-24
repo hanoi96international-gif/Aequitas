@@ -6,7 +6,7 @@ das Secret gesetzt und die Übung einmal gelaufen ist.
 ## Was gesichert wird
 
 Workflow `.github/workflows/backup-biometrie-verschluesselt.yml`, täglich 02:43 UTC
-und von Hand. Er führt `deploy/backup-biometrie.sh` auf C1 (188.172.229.121) aus.
+und von Hand. Er führt `deploy/backup-biometrie.sh` auf C1 (84.247.160.213) aus.
 
 | Datei im Archiv | Quelle auf C1 | Kopie | Prüfung |
 |---|---|---|---|

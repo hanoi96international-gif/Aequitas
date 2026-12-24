@@ -18,8 +18,8 @@ BOX="${BOX:?BOX setzen}"
 
 # DIE DATENBANK DES LAUFENDEN KNOTENS ZUERST, die Datei nur ohne ihn.
 #
-# Massgeblich ist, womit der Prozess wirklich laeuft. Auf dem neuen C1
-# (netcup) kommt seine Umgebung aus deploy/validator/.env, nicht aus
+# Massgeblich ist, womit der Prozess wirklich laeuft. Auf C1
+# kommt seine Umgebung aus deploy/validator/.env, nicht aus
 # /root/.aequitas.env; beide zeigten am 02.10.2026 auf dieselbe Datenbank,
 # aber nichts garantiert, dass das so bleibt. Das Log nennt Host/Datenbank.
 DATABASE_URL="$(docker inspect aequitas-node --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | grep -E '^DATABASE_URL=' | head -1 | cut -d= -f2- || true)"

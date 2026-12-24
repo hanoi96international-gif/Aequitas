@@ -65,11 +65,10 @@ jobs:
           fail=0
           # C1 (173.249.37.118) ist seit dem 24.09.2026 abgeschaltet, seine IP
           # wird neu vergeben -- ihre Antwort waere nicht mehr unsere Kette.
-          # aequitas.digital zeigt bis zur DNS-Umstellung noch dorthin.
-          # Neuer C1 (netcup, Primary seit 26.09.2026). C2 (194.163.188.71) ist
+          # Die Abfrage geht an C1 (Primary, seit 24.12.2026 auf diesem Server). C2 (194.163.188.71) ist
           # seit dem 03.10.2026 abgeschaltet -- auch seine IP kann neu vergeben
           # werden. Ein neuer zweiter Server kommt HIER dazu.
-          for url in http://188.172.229.121:8080; do
+          for url in http://84.247.160.213:8080; do
             echo "=== $url ==="
             # Exit 2 = no measurement of now (node busy): ask again, red after three.
             # No answer after an old state is red too: nothing was measured.

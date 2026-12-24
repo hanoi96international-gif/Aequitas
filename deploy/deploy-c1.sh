@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# C1 (netcup, Primary) auf den Commit SOLL bringen: genau den Commit, dessen
+# C1 (Primary) auf den Commit SOLL bringen: genau den Commit, dessen
 # CI der aufrufende Lauf geprueft hat, nicht den Stand von main zur Zeit der
 # Freigabe. Laeuft ueber .github/neustart/fern.sh aus deploy-c1.yml und
 # neustart-bei-null.yml, mit der Umgebung SOLL=<Commit des Laufs>.

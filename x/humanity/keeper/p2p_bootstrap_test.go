@@ -162,7 +162,7 @@ func TestBootstrapAddrIsSelf(t *testing.T) {
 func TestDefaultBootstrapNodes_NoDecommissionedHosts(t *testing.T) {
 	// EINS, voruebergehend. Vom 24. bis 26.09.2026 lief genau ein Validator
 	// (Contabo1 abgeschaltet), die Untergrenze war 1; ab dem 26.09.2026 mit
-	// dem neuen C1 (netcup) wieder zwei. Seit dem 03.10.2026 ist Contabo2
+	// dem damals neuen C1 wieder zwei. Seit dem 03.10.2026 ist Contabo2
 	// abgeschaltet und seine IP neu vergeben -- es laeuft nur C1. Eine tote
 	// oder fremde Adresse als zweiten Eintrag zu behalten, nur um die Zahl
 	// zu halten, waere Vertrauen in einen fremden Rechner. Zurueck auf 2,

@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Test fuer deploy/wachhund-einrichten.sh: Ohne Angabe gilt der hinterlegte
+# Kanal; fehlt er oder ist er manipuliert, bricht das Skript ab und aendert
+# nichts. crontab und curl sind Attrappen, /root/wachhund ist ein
+# Testverzeichnis.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+T="$(mktemp -d)"
+trap 'rm -rf "${T:?}"' EXIT
+fehl() { echo "FEHLER: $*" >&2; exit 1; }
+W="$T/wachhund"
+mkdir -p "$T/bin" "$W"
+sed "s#/root/wachhund#$W#g" deploy/wachhund-einrichten.sh > "$T/skript"
+
+cat > "$T/bin/crontab" <<'ATTRAPPE'
+#!/bin/bash
+if [ "$1" = -l ]; then cat "$ATTRAPPE_T/cron" 2>/dev/null; else cat > "$ATTRAPPE_T/cron"; fi
+ATTRAPPE
+cat > "$T/bin/curl" <<'ATTRAPPE'
+#!/bin/bash
+printf '%s\n' "$*" >> "$ATTRAPPE_T/curl"
+case "$*" in
+  *ntfy.sh/*) echo '{"id":"x"}' ;;
+  *telegram*) echo '{"ok":true}' ;;
+  *api/wache*) printf '{}\n200' ;;
+esac
+ATTRAPPE
+chmod +x "$T/bin/crontab" "$T/bin/curl"
+
+lauf() {
+  rm -f "$T/cron" "$T/curl"
+  env -i PATH="$T/bin:$PATH" ATTRAPPE_T="$T" PARTNER= BOXNAME=c1 TESTEN=true "$@" \
+    bash "$T/skript" > "$T/aus" 2>&1
+}
+hinterlegen() {  # Token Chat Kanal
+  printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nNTFY_KANAL=%s\nPARTNER=\nBOXNAME=c1\n' "$1" "$2" "$3" > "$W/env"
+}
+LEER=(TOKEN= CHAT= NTFY_KANAL=)
+K=hinterlegt-0123456789abcdef
+
+hinterlegen "" "" "$K"
+lauf "${LEER[@]}" || { cat "$T/aus"; fehl "hinterlegter Kanal nicht uebernommen"; }
+grep -qx "NTFY_KANAL=$K" "$W/env" || fehl "Kanal nicht behalten"
+grep -q "ntfy.sh/$K" "$T/curl" || fehl "Testnachricht ging nicht an den hinterlegten Kanal"
+[ "$(grep -c wachhund.sh "$T/cron")" = 1 ] || fehl "Cron-Eintrag fehlt"
+if grep -q "$K" "$T/aus"; then fehl "Kanalname steht im Log"; fi
+
+lauf TOKEN= CHAT= NTFY_KANAL=neuer-kanal-0123456789 || fehl "neuer Kanal nicht angenommen"
+grep -qx "NTFY_KANAL=neuer-kanal-0123456789" "$W/env" || fehl "neuer Kanal nicht eingetragen"
+
+hinterlegen "123:abc_DEF-9" "-100200" ""
+lauf "${LEER[@]}" || fehl "hinterlegtes Telegram nicht uebernommen"
+grep -qx "TELEGRAM_BOT_TOKEN=123:abc_DEF-9" "$W/env" && grep -qx "TELEGRAM_CHAT_ID=-100200" "$W/env" || fehl "Telegram nicht behalten"
+if grep -q "abc_DEF" "$T/aus"; then fehl "Token steht im Log"; fi
+
+# Angriffe und Luecken: Abbruch, Datei unveraendert, kein Cron, nichts
+# gesendet, nichts ausgefuehrt.
+abgewiesen() {  # Name
+  cp "$W/env" "$T/vorher"
+  if lauf "${LEER[@]}"; then fehl "angenommen: $1"; fi
+  cmp -s "$W/env" "$T/vorher" || fehl "Datei geaendert: $1"
+  for f in cron curl ausgefuehrt; do [ ! -e "$T/$f" ] || fehl "Nebenwirkung ($f): $1"; done
+}
+hinterlegen "" "" "\$(touch $T/ausgefuehrt)";        abgewiesen "Befehl im Kanal"
+hinterlegen "" "" "abcdefghijklmnop;touch $T/ausgefuehrt"; abgewiesen "Semikolon im Kanal"
+hinterlegen "" "" "zu-kurz";                          abgewiesen "zu kurzer Kanal"
+hinterlegen "" "" "$(printf 'x%.0s' $(seq 65))";      abgewiesen "zu langer Kanal"
+hinterlegen "" "" "";                                 abgewiesen "leere Datei"
+hinterlegen "1:a\$(touch $T/ausgefuehrt)" "1" "";     abgewiesen "Befehl im Token"
+hinterlegen "1:abc" "1;touch $T/ausgefuehrt" "";      abgewiesen "Befehl in der Chat-ID"
+
+rm -f "$W/env"
+if lauf "${LEER[@]}"; then fehl "ohne hinterlegte Datei angenommen"; fi
+[ ! -e "$W/env" ] || fehl "Datei angelegt, obwohl kein Kanal da ist"
+echo "ok: Wachhund behaelt den hinterlegten Kanal, weist kaputte ab"

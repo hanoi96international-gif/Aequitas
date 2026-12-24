@@ -31,7 +31,7 @@ var ssrfNichtOeffentlich = []string{
 	"192.0.0.8",       // IETF-Protokoll
 }
 
-var ssrfOeffentlich = []string{"8.8.8.8", "188.172.229.121", "1.1.1.1", "2606:4700::1111", "100.63.255.255", "100.128.0.1"}
+var ssrfOeffentlich = []string{"8.8.8.8", "84.247.160.213", "1.1.1.1", "2606:4700::1111", "100.63.255.255", "100.128.0.1"}
 
 func TestSSRF_NichtOeffentlich(t *testing.T) {
 	freilisteSichern(t)

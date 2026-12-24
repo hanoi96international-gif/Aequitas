@@ -49,8 +49,8 @@ jobs:
         box:
           # Der alte Contabo1 (173.249.37.118) ist seit dem 24.09.2026 abgeschaltet,
           # die IP vergibt der Anbieter neu -- nie mehr per SSH ansprechen. C1 ist
-          # seit dem 26.09.2026 die netcup-Box (wie backup-ledger.yml, wache.yml).
-          - { name: C1, host: 188.172.229.121, secret: C1, fingerprint: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA" }
+          # seit dem 24.12.2026 dieser Server (wie backup-ledger.yml, wache.yml).
+          - { name: C1, host: 84.247.160.213, secret: C1, fingerprint: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw" }
     runs-on: ubuntu-latest
     environment: produktion
     steps:

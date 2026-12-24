@@ -407,7 +407,7 @@ Aequitas maintains two synchronized ledgers in parallel:
 ### 5.2 Netzwerk-Topologie / Network Topology
 
 ```
-C1 (netcup, Wien, AT)                 weitere Knoten (je eigener Server)
+C1 (Primary)                          weitere Knoten (je eigener Server)
 ├── Validator-Node + eigene DB        ├── Validator-Node + eigene DB
 ├── Proof-Server                      └── (optional) Quantengeld-Messung
 ├── Vergleichsdienst (proof1)              mit eigenem IBM-Quantum-Konto

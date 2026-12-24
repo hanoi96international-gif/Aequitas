@@ -68,7 +68,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      C1: http://188.172.229.121:8080
+      C1: http://84.247.160.213:8080
       MINUTEN: ${{ inputs.minuten || '170' }}
     steps:
       - name: Fenster pruefen (liegt die naechste Verteilungsrunde in diesem Lauf?)
