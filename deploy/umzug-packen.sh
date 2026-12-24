@@ -57,7 +57,7 @@ trap 'rm -rf "$ARBEIT"' EXIT
 V=/root/Aequitas/deploy/validator
 ALLE="$(docker ps -a --format '{{.Names}}' | sort)"
 if [ "$MODUS" = ernst ]; then
-  # Der Rueckweg (umzug-zurueck.sh) wartet, bis dieses Skript zu Ende ist.
+  # An dieser Sperre erkennt der Rueckweg (umzug-zurueck.sh) dieses Skript.
   exec 9>/root/.umzug/sperre
   flock -w "${SPERRE_S:-300}" 9 || { echo "hier laeuft noch ein anderer Umzugsschritt -- Abbruch" >&2; exit 1; }
   # Laeuft nichts, waere die Liste fuer den Rueckweg leer ueberschrieben: Nach
@@ -66,7 +66,8 @@ if [ "$MODUS" = ernst ]; then
   # Je Zeile: Name und bisherige Neustart-Regel (fuer den Rueckweg).
   for c in $(docker ps --format '{{.Names}}' | sort); do
     echo "$c $(docker inspect "$c" --format '{{.HostConfig.RestartPolicy.Name}}')"
-  done > /root/.umzug/gestoppt
+  done > /root/.umzug/gestoppt.neu
+  mv /root/.umzug/gestoppt.neu /root/.umzug/gestoppt  # nie eine halbe Liste
   if [ -e "$V/.env" ]; then mv "$V/.env" "$V/.env.umgezogen"; fi
   echo "Gesperrt: .env heisst hier jetzt .env.umgezogen" >&2
   systemctl stop cron >/dev/null 2>&1 || true

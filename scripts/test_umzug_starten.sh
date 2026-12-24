@@ -36,6 +36,7 @@ case "\${@: -1}" in
 esac
 SH
 printf '#!/bin/sh\nexec %s 0.2\n' "$(command -v sleep)" > "$T/bin/sleep"
+ECHTSCHLAF="$(command -v sleep)"
 chmod +x "$T/bin/"*; ALTPFAD="$PATH"; schnell() { PATH="$T/bin:$ALTPFAD" "$@"; }
 
 # Ein Bau mit "FROM" legt das Image nicht unter seinem Namen ab: selbst holen.
@@ -132,18 +133,31 @@ grep -q 'Endmarke fehlt' "$T/log" || fehl "falsche Meldung (Endmarke)"
 [ ! -e $V/.env ] && [ -s $V/.env.umgezogen ] && [ -z "$(docker ps -q)" ] || fehl "nach gescheitertem Packen nicht gesperrt"
 bash deploy/umzug-zurueck.sh >/dev/null || fehl "Rueckweg nach gescheitertem Packen"
 [ -s $V/.env ] || fehl "Sperre nicht aufgehoben"
+# Packen haengt (Verbindung des Runners abgerissen): Der Rueckweg beendet es
+# samt Kindern und startet alles, statt zu warten.
+frei() { flock -n /root/.umzug/sperre true; }
+haelt() { for _ in $(seq 100); do frei || return 0; sleep 0.1; done; return 1; }
+printf '#!/usr/bin/env bash\ncase " $* " in *" -T "*) touch "%s"; exec %s 300 ;; esac; exec %s "$@"\n' "$T/haengt" "$ECHTSCHLAF" "$(command -v tar)" > "$T/bin/tar"; chmod +x "$T/bin/tar"
+schnell env MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/halb.age" 2>"$T/log" & PACKT=$!
+for _ in $(seq 300); do [ -e "$T/haengt" ] && break; sleep 0.1; done
+[ -e "$T/haengt" ] && ! frei && [ -z "$(docker ps -q)" ] || fehl "Testaufbau: Packen haengt nicht"
+SPERRE_S=1 timeout 60 bash deploy/umzug-zurueck.sh >"$T/log" 2>&1 || fehl "Rueckweg neben haengendem Packen"
+grep -q 'Beende einen haengenden' "$T/log" || fehl "falsche Meldung (haengendes Packen)"
+wait $PACKT && fehl "haengendes Packen endete als Erfolg"
+frei || fehl "das haengende Packen haelt die Sperre noch"
+ls -d /root/.umzug/paket.* >/dev/null 2>&1 && fehl "Rest des Packens (Klartext) liegt noch da"
+[ -s $V/.env ] && [ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "Rueckweg neben haengendem Packen: nicht wie vorher"
+rm "$T/bin/tar"
 schnell env MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh > "$T/e.age" 2>"$T/log" || fehl "Packen"
 [ ! -e $V/.env ] && [ -s $V/.env.umgezogen ] || fehl "alter Server nicht gesperrt"
 (cd $V && docker compose up -d --no-build --pull never node >/dev/null 2>&1) && fehl "Knoten liess sich trotz Sperre auf dem alten Server starten"
 cp /root/.umzug/gestoppt "$T/g"
-schnell env # Ein Schritt laeuft noch: Rueckweg und Packen warten und geben dann auf.
+# Ein Schritt laeuft noch: Packen wartet und gibt dann auf.
 flock /root/.umzug/sperre sleep 100 & HALTER=$!; sleep 0.5
-SPERRE_S=1 bash deploy/umzug-zurueck.sh >/dev/null 2>"$T/log" && fehl "Rueckweg neben laufendem Packen"
-grep -q 'anderer Umzugsschritt' "$T/log" && [ -z "$(docker ps -q)" ] || fehl "Rueckweg: falsche Meldung oder etwas gestartet"
 SPERRE_S=1 MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh >/dev/null 2>"$T/log" && fehl "Packen neben laufendem Schritt"
 grep -q 'anderer Umzugsschritt' "$T/log" || fehl "falsche Meldung (Sperre beim Packen)"
 pkill -P $HALTER || true; wait $HALTER 2>/dev/null || true
-MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh >/dev/null 2>&1 && fehl "zweites Packen ohne laufende Container angenommen"
+schnell env MODUS=ernst EMPF="$EMPF" bash deploy/umzug-packen.sh >/dev/null 2>&1 && fehl "zweites Packen ohne laufende Container angenommen"
 cmp -s /root/.umzug/gestoppt "$T/g" || fehl "Liste fuer den Rueckweg ueberschrieben"
 bash deploy/umzug-zurueck.sh >/dev/null || fehl "Rueckweg"
 [ -s $V/.env ] && [ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "Rueckweg: nicht wie vorher"
@@ -258,15 +272,22 @@ docker stop -t 5 aequitas-node >/dev/null; starten || fehl "zweiter Versuch mit 
 
 schritt "Rueckgabe und noch ein Umzug"
 flock /root/.umzug/sperre sleep 100 & HALTER=$!; sleep 0.5
-for m in anhalten starten; do
-  SPERRE_S=1 MODUS=$m ALT_IP=$ALT NEU_IP=$NEU bash deploy/umzug-starten.sh >"$T/log" 2>&1 && fehl "$m neben laufendem Schritt"
-  grep -q 'anderer Umzugsschritt' "$T/log" || fehl "falsche Meldung (Sperre bei $m)"
-done
+SPERRE_S=1 starten && fehl "starten neben laufendem Schritt"
+grep -q 'anderer Umzugsschritt' "$T/log" || fehl "falsche Meldung (Sperre bei starten)"
 SPERRE_S=1 MODUS=ernst bash deploy/umzug-auspacken.sh < "$T/e.age" >"$T/log" 2>&1 && fehl "Auspacken neben laufendem Schritt"
 grep -q 'anderer Umzugsschritt' "$T/log" || fehl "falsche Meldung (Sperre beim Auspacken)"
 [ "$(docker ps -q | wc -l)" -ge 5 ] || fehl "trotz Sperre angehalten"
 pkill -P $HALTER || true; wait $HALTER 2>/dev/null || true
-MODUS=anhalten bash deploy/umzug-starten.sh >"$T/log" 2>&1 || fehl "Anhalten"
+# starten wartet noch auf Bloecke (Lauf abgebrochen): anhalten beendet es.
+touch "$W/steht"
+MODUS=starten ALT_IP=$ALT NEU_IP=$NEU bash deploy/umzug-starten.sh >"$T/log2" 2>&1 & WARTET=$!
+haelt && sleep 2 && grep -q 'bleibt unberuehrt' "$T/log2" && kill -0 $WARTET || fehl "Testaufbau: starten wartet nicht"
+anhalten() { SPERRE_S=1 MODUS=anhalten schnell timeout 90 bash deploy/umzug-starten.sh >"$T/log" 2>&1; }
+anhalten || fehl "Anhalten neben wartendem starten"
+grep -q 'Beende einen haengenden' "$T/log" || fehl "falsche Meldung (wartendes starten)"
+wait $WARTET && fehl "wartendes starten endete als Erfolg"
+frei || fehl "das wartende starten haelt die Sperre noch"
+rm "$W/steht"
 [ -z "$(docker ps -q)" ] || fehl "nach dem Anhalten laeuft noch etwas"
 [ -z "$(docker inspect $KETTE $DIENSTE --format '{{.HostConfig.RestartPolicy.Name}}' | grep -v '^no$')" ] || fehl "nach dem Anhalten startet noch etwas neu"
 starten && fehl "nach der Rueckgabe gestartet"
@@ -275,6 +296,14 @@ grep -q 'nichts ausgepackt' "$T/log" || fehl "falsche Meldung (Rueckgabe)"
 [ ! -e $V/.env ] || fehl "nach der Rueckgabe liegt noch eine .env da"
 touch "$W/rest" /root/utest-caddy/f.neu
 bereit "$LISTE" || fehl "nach der Rueckgabe nicht wieder bereit"
+# Auspacken wartet auf Daten, die nie kommen: anhalten beendet auch das.
+mkfifo "$T/stumm"; exec 7<>"$T/stumm"; head -c 3000 "$T/e.age" >&7
+MODUS=ernst bash deploy/umzug-auspacken.sh < "$T/stumm" 7>&- >"$T/log2" 2>&1 & WARTET=$!
+haelt && sleep 1 && [ -d /root/.umzug/eingang ] && kill -0 $WARTET || fehl "Testaufbau: Auspacken wartet nicht"
+anhalten || fehl "Anhalten neben wartendem Auspacken"
+wait $WARTET && fehl "wartendes Auspacken endete als Erfolg"
+exec 7>&-; frei || fehl "das wartende Auspacken haelt die Sperre noch"
+[ ! -e /root/.umzug/eingang ] && [ ! -e /root/.umzug/ausgepackt ] && [ -e /root/.umzug/zurueckgegeben ] || fehl "Rest des wartenden Auspackens"
 MODUS=ernst bash deploy/umzug-auspacken.sh < "$T/e.age" 2>"$T/log" || fehl "zweiter Umzug"
 [ ! -e "$W/rest" ] || fehl "Rest des ersten Versuchs im Volume"
 sed -i '/^GOMEMLIMIT=/d' $V/.env

@@ -38,8 +38,25 @@ commit_da() {  # voller Commit zu $1, nur wenn er auf main liegt
   echo "$voll"
 }
 # Immer nur ein Umzugsschritt auf diesem Server: Bricht die Verbindung des
-# Runners ab, laeuft ein Skript hier kurz weiter; der naechste Schritt wartet.
+# Runners ab, laeuft ein Skript hier weiter; der naechste Schritt wartet.
 sperre() { exec 9>"$U/sperre"; flock -w "${SPERRE_S:-300}" 9 || halt "hier laeuft noch ein anderer Umzugsschritt"; }
+# Der Rueckweg wartet nicht (die Kette steht): Er beendet den haengenden
+# Schritt und nimmt die Sperre. Kinder (age, tar, docker) erben die offene
+# Sperrdatei und werden so mit gefunden. Gleich in umzug-zurueck.sh.
+BEENDET=0
+sperre_holen() {
+  local i pids zeichen=TERM
+  for i in $(seq 1 40); do
+    pids="$(find /proc/[0-9]*/fd -maxdepth 1 -lname "$1" 2>/dev/null | cut -d/ -f3 | sort -u | tr '\n' ' ' || true)"
+    [ -n "${pids// /}" ] || break
+    if [ "$i" = 1 ]; then BEENDET=1; echo "Beende einen haengenden Umzugsschritt."; fi
+    if [ "$i" = 20 ]; then zeichen=KILL; fi
+    if [ "$i" = 1 ] || [ "$i" -ge 20 ]; then kill -"$zeichen" $pids 2>/dev/null || true; fi
+    sleep 0.5
+  done
+  exec 9>"$1"
+  flock -w 10 9
+}
 laeuft() { docker ps --format '{{.Names}}' | grep -qx "$1"; }
 
 case "${MODUS:-}" in
@@ -161,15 +178,22 @@ case "${MODUS:-}" in
     ;;
 
   anhalten)
-    sperre
-    A="$(docker ps -a --format '{{.Names}}')" || halt "docker antwortet nicht"
-    for c in $A; do docker update --restart=no "$c" >/dev/null || true; done
-    for c in $(docker ps --format '{{.Names}}'); do docker stop -t 60 "$c" >/dev/null || true; done
+    mkdir -p "$U"
+    sperre_holen "$(readlink -f "$U")/sperre" || halt "ein anderer Umzugsschritt laesst sich nicht beenden -- den alten Server NICHT starten"
+    # Mehrmals: Ein eben beendetes starten kann beim Docker-Dienst noch einen
+    # Container in Auftrag gegeben haben.
+    for _ in 1 2 3; do
+      A="$(docker ps -a --format '{{.Names}}')" || halt "docker antwortet nicht"
+      for c in $A; do docker update --restart=no "$c" >/dev/null || true; done
+      for c in $(docker ps --format '{{.Names}}'); do docker stop -t 60 "$c" >/dev/null || true; done
+      sleep 3
+    done
     L="$(docker ps -q)" || halt "docker antwortet nicht"
     [ -z "$L" ] || halt "hier laufen noch Container -- den alten Server NICHT starten"
     # Erst die Marke, dann ungueltig machen: danach verweigert starten.
     date -u +%Y-%m-%dT%H:%M:%SZ > "$U/zurueckgegeben"
     rm -f "$U/ausgepackt" "$U/fertig"
+    rm -rf "$U/eingang"  # Klartext eines abgebrochenen Auspackens
     if [ -e "$VAL/.env" ]; then mv "$VAL/.env" "$VAL/.env.zurueckgegeben"; fi
     curl -fsS -m 3 http://127.0.0.1:8080/api/status >/dev/null 2>&1 && halt "der Knoten hier antwortet noch"
     echo "Hier laeuft nichts mehr, und starten ist gesperrt."
