@@ -2446,47 +2446,32 @@ func (cs *ChainState) InitSwapNoncesTable() {
 // im gemeinsamen Zustand. Die lokale Tabelle kennt nur, was DIESER Knoten
 // angenommen hat; nimmt im naechsten Term ein anderer an (verteilte
 // Annahme), naennte er sonst eine laengst verbrauchte Nonce.
-func (cs *ChainState) GetSwapNonce(wallet string) int64 {
+//
+// Fehler: Einer der beiden Staende war nicht lesbar. Eine 0 waere dann falsch,
+// der Auftrag mit ihr scheiterte erst bei der Annahme.
+func (cs *ChainState) GetSwapNonce(wallet string) (int64, error) {
 	wallet = strings.ToLower(wallet)
-	gemeinsam := cs.gemeinsameAuftragsNonce(wallet)
-	if cs.db == nil {
-		return gemeinsam
+	gemeinsam, err := cs.gemeinsameAuftragsNonce(wallet)
+	if err != nil || cs.db == nil {
+		return gemeinsam, err
 	}
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
 	var nonce int64
-	cs.db.QueryRow(`SELECT next_nonce FROM swap_nonces WHERE wallet_address = $1`, wallet).Scan(&nonce)
-	if gemeinsam > nonce {
-		return gemeinsam
+	err = cs.db.QueryRowContext(ctx, `SELECT next_nonce FROM swap_nonces WHERE wallet_address = $1`, wallet).Scan(&nonce)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
 	}
-	return nonce
+	return max(nonce, gemeinsam), nil
 }
 
 // gemeinsameAuftragsNonce: NaechsteAuftragsNonce aus dem gemeinsamen Zustand.
-func (cs *ChainState) gemeinsameAuftragsNonce(wallet string) int64 {
+// Ein Konto, das nicht im Speicher steht, liest readAccountGemeldet ohne
+// Sperre und mit Frist, denn /api/nonce fragt jeder fuer jede Adresse.
+func (cs *ChainState) gemeinsameAuftragsNonce(wallet string) (int64, error) {
 	var n int64
-	var ok bool
-	func() {
-		cs.mu.RLock()
-		defer cs.mu.RUnlock()
-		var acc *AccountState
-		acc, ok = cs.accounts.Get(wallet)
-		if ok {
-			n = acc.NaechsteAuftragsNonce
-		}
-	}()
-	if !ok && cs.db != nil {
-		// Kaltes Konto: laden (verlangt die Schreibsperre). defer: Nach einer
-		// Panik ist das Konto entweder ganz geladen oder gar nicht
-		// (ensureAccountLoaded setzt es als Letztes in cs.accounts).
-		func() {
-			cs.mu.Lock()
-			defer cs.mu.Unlock()
-			cs.ensureAccountLoaded(wallet)
-			if acc, ok := cs.accounts.Get(wallet); ok {
-				n = acc.NaechsteAuftragsNonce
-			}
-		}()
-	}
-	return n
+	err := cs.readAccountGemeldet(wallet, func(acc *AccountState) { n = acc.NaechsteAuftragsNonce })
+	return n, err
 }
 
 // RestoreSwapNonce decrements the nonce back to its pre-swap value when a
@@ -2512,12 +2497,17 @@ func (cs *ChainState) ConsumeSwapNonce(wallet string, nonce int64) error {
 	wallet = strings.ToLower(wallet)
 	// Lokale Tabelle zuerst auf den gemeinsamen Stand nachziehen (siehe
 	// GetSwapNonce) -- nie zurueck, nur vor.
-	if g := cs.gemeinsameAuftragsNonce(wallet); g > 0 {
-		cs.db.Exec(`INSERT INTO swap_nonces (wallet_address, next_nonce) VALUES ($1, $2)
-			ON CONFLICT (wallet_address) DO UPDATE SET next_nonce = GREATEST(swap_nonces.next_nonce, $2)`, wallet, g)
+	g, err := cs.gemeinsameAuftragsNonce(wallet)
+	if err != nil {
+		return fmt.Errorf("nonce db error: %w", err)
+	}
+	if g > 0 {
+		if _, err := cs.db.Exec(`INSERT INTO swap_nonces (wallet_address, next_nonce) VALUES ($1, $2)
+			ON CONFLICT (wallet_address) DO UPDATE SET next_nonce = GREATEST(swap_nonces.next_nonce, $2)`, wallet, g); err != nil {
+			return fmt.Errorf("nonce db error: %w", err)
+		}
 	}
 	var result interface{ RowsAffected() (int64, error) }
-	var err error
 	if nonce == 0 {
 		// First-ever swap for this wallet, OR a retry after RestoreSwapNonce
 		// put next_nonce back to 0 (the first attempt consumed the nonce but

@@ -179,6 +179,12 @@ func blockContext(ts uint64) vm.BlockContext {
 
 // ─── FRESH STATE DB ───────────────────────────────────────────────────────────
 
+// aufrufAdressenHoechstens: so viele Adressen darf ein Vertragsaufruf nennen
+// (Absender, Ziel und jedes Wort der Eingabe, das wie eine Adresse aussieht,
+// auch eine kleine Zahl). Die Vertraege der Kette brauchen eine Handvoll; die
+// Eingabe eines eth_call bestimmt der Aufrufer.
+const aufrufAdressenHoechstens = 1000
+
 // newStateDB creates a fresh in-memory StateDB loaded from PostgreSQL.
 // Called before every Deploy or Call to ensure consistent state.
 //
@@ -189,11 +195,12 @@ func blockContext(ts uint64) vm.BlockContext {
 // humans) on the hottest path in this codebase, and the earlier /rpc rate
 // limit (evm_rpc.go) only bounds how OFTEN this runs, not the O(N) cost of
 // each run. onlyAddrs, when non-empty, restricts loading to exactly those
-// addresses (via ChainState.GetAccountsForAddresses, which also correctly
-// pages in a cold/evicted account — GetAllAccounts has no such fallback, so
-// this is strictly more correct for the addresses it's given, not just
-// faster). Passing no addresses preserves the original eager-load-
-// everything behavior — used by DeployContract, a rare, one-time,
+// addresses (via ChainState.GetAccountsForAddresses, which also reads a
+// cold/evicted account from the database, without the write lock —
+// GetAllAccounts has no such fallback, so this is strictly more correct for
+// the addresses it's given, not just faster). More than
+// aufrufAdressenHoechstens addresses are an error. Passing no addresses
+// preserves the original eager-load-everything behavior — used by DeployContract, a rare, one-time,
 // already-completed-for-this-chain's-two-contracts operation where the
 // full-load cost has never mattered and isn't worth touching.
 func (e *EVMEngine) newStateDB(onlyAddrs ...common.Address) (*state.StateDB, state.Database, error) {
@@ -213,11 +220,16 @@ func (e *EVMEngine) newStateDB(onlyAddrs ...common.Address) (*state.StateDB, sta
 	if len(onlyAddrs) == 0 {
 		accountsToLoad = e.chainState.GetAllAccounts()
 	} else {
+		if len(onlyAddrs) > aufrufAdressenHoechstens {
+			return nil, nil, fmt.Errorf("too many address arguments (%d, at most %d)", len(onlyAddrs), aufrufAdressenHoechstens)
+		}
 		addrStrs := make([]string, len(onlyAddrs))
 		for i, a := range onlyAddrs {
 			addrStrs[i] = strings.ToLower(a.Hex())
 		}
-		accountsToLoad = e.chainState.GetAccountsForAddresses(addrStrs)
+		if accountsToLoad, err = e.chainState.GetAccountsForAddresses(addrStrs); err != nil {
+			return nil, nil, err
+		}
 	}
 	for _, acc := range accountsToLoad {
 		addr := common.HexToAddress(acc.Address)

@@ -2405,12 +2405,7 @@ var lastUBIAtLesen = func(cs *ChainState) (int64, error) { return cs.GetLastUBIA
 func (cs *ChainState) GetWealthCapInfo() (capAEQ float64, mult float64, avg float64, humans int) {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
-	cs.accounts.Range(func(_ string, acc *AccountState) bool {
-		if acc.IsHuman {
-			humans++
-		}
-		return true
-	})
+	humans = int(cs.humanCountLocked())
 	mult = cs.bootstrapMultiplierLocked()
 	avg = cs.getAverageBalanceLocked()
 	capAEQ = mult * avg
@@ -8216,27 +8211,58 @@ func (cs *ChainState) GetAllAccounts() []*AccountState {
 	return result
 }
 
-// GetAccountsForAddresses is GetAllAccounts' targeted counterpart: returns
-// the current (demurrage-adjusted) state for exactly the given addresses,
-// paging in any cold account via ensureAccountLoaded rather than silently
-// skipping it. Addresses not found anywhere (never registered, never
-// received anything) are simply omitted from the result — the caller
-// treats a missing entry as a zero balance, matching GetAllAccounts' own
-// implicit behavior for an address absent from cs.accounts.
+// GetAccountsForAddresses returns a read-only snapshot of the current
+// (demurrage-adjusted) state for exactly the given addresses. Addresses with
+// no row (never registered, never received anything) are omitted from the
+// result; the caller treats a missing entry as a zero balance.
 //
-// FIX (G5, beta-launch audit 2026-07-05): added specifically so
-// EVMEngine.newStateDB can load only the handful of accounts a given
-// eth_call/transaction actually touches instead of every registered human
-// via GetAllAccounts — see newStateDB's own comment for the full
-// reasoning. A useful side effect: unlike GetAllAccounts (which only ever
-// sees whatever happens to already be in the in-memory cache, with no DB
-// fallback for a cold/evicted account), this one explicitly pages in each
-// requested address, so it's strictly MORE correct for the specific
-// addresses it's asked about, not just faster.
-func (cs *ChainState) GetAccountsForAddresses(addrs []string) []*AccountState {
-	cs.mu.Lock()
-	defer cs.mu.Unlock()
-	return cs.getAccountsForAddressesLocked(addrs)
+// FIX (G5, beta-launch audit 2026-07-05): added so EVMEngine.newStateDB loads
+// only the handful of accounts a given eth_call/transaction touches instead
+// of every registered human via GetAllAccounts.
+//
+// Der Weg ist oeffentlich erreichbar (eth_call mit beliebigen Adressen).
+// Darum nimmt er nie die Schreibsperre: Was im Speicher steht, kopiert er
+// unter cs.mu.RLock; den Rest liest er danach ohne Sperre in einer Abfrage,
+// hoechstens kontoAnsichtFrist lang, und legt nichts in den Speicher
+// (kontenNurLesenCtx). Ist er nicht zu lesen, meldet er errKontenNichtLesbar,
+// statt die Konten als leer auszugeben.
+func (cs *ChainState) GetAccountsForAddresses(addrs []string) ([]*AccountState, error) {
+	result := make([]*AccountState, 0, len(addrs))
+	anzeigen := func(acc *AccountState) {
+		displayCopy := *acc
+		displayCopy.Balance = effectiveBalance(acc)
+		result = append(result, &displayCopy)
+	}
+	kalt := func() []string {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		var out []string
+		gesehen := make(map[string]bool, len(addrs))
+		for _, addr := range addrs {
+			addr = strings.ToLower(addr)
+			if gesehen[addr] {
+				continue
+			}
+			gesehen[addr] = true
+			if acc, ok := cs.accounts.Get(addr); ok {
+				anzeigen(acc)
+			} else {
+				out = append(out, addr)
+			}
+		}
+		return out
+	}()
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	gelesen, err := cs.kontenNurLesenCtx(ctx, kalt)
+	if err != nil {
+		fmt.Printf("[STATE] ⚠ %d Konten fuer einen Vertragsaufruf nicht lesbar: %v\n", len(kalt), err)
+		return nil, errKontenNichtLesbar
+	}
+	for _, acc := range gelesen {
+		anzeigen(acc)
+	}
+	return result, nil
 }
 
 // GetAccountsForAddressesLocked is GetAccountsForAddresses' lock-free

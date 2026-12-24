@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/lib/pq"
 )
 
 // Audit 14.11.2026, B7: oeffentliche Lesepfade.
@@ -101,6 +103,38 @@ func (cs *ChainState) kontoNurLesenCtx(ctx context.Context, addr string) (*Accou
 	acc.GrantStagedRest = NewDecimal(staffelRest)
 	acc.Version = version
 	return acc, nil
+}
+
+// errKontenNichtLesbar: die Datenbank antwortete nicht oder nicht rechtzeitig.
+// Der Text geht an den Aufrufer, die Ursache nur ins Log.
+var errKontenNichtLesbar = errors.New("account data temporarily unavailable, please retry shortly")
+
+// kontenNurLesenCtx: wie kontoNurLesenCtx fuer mehrere Adressen (klein
+// geschrieben) in einer Abfrage, nur mit den Feldern, die ein Kontostand
+// braucht. Adressen ohne Zeile fehlen im Ergebnis; ein Lesefehler, auch mitten
+// im Ergebnis, ist ein Fehler.
+func (cs *ChainState) kontenNurLesenCtx(ctx context.Context, addrs []string) ([]*AccountState, error) {
+	if cs.db == nil || len(addrs) == 0 {
+		return nil, nil
+	}
+	rows, err := cs.db.QueryContext(ctx,
+		`SELECT lower(address), balance, is_human, COALESCE(last_activity_at, 0)
+		 FROM chain_accounts WHERE lower(address) = ANY($1)`, pq.Array(addrs))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*AccountState
+	for rows.Next() {
+		acc := &AccountState{}
+		var bal float64
+		if err := rows.Scan(&acc.Address, &bal, &acc.IsHuman, &acc.LastActivityAt); err != nil {
+			return nil, err
+		}
+		acc.Balance = NewDecimal(bal)
+		out = append(out, acc)
+	}
+	return out, rows.Err()
 }
 
 // demurrageStatusVon: wie GetDemurrageStatus, nur lesend (ohne den

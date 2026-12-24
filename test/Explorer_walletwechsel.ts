@@ -189,6 +189,7 @@ describe("Website: Wechsel der Wallet", () => {
     for (const [auftrag, feld] of [["doSwap()", "swap-amount"], ["doAddLiquidity()", "addliq-aeq"], ["doRemoveLiquidity()", ""], ["claimFaucet()", ""]]) {
       const s = await mitA();
       s.js("currentPoolAEQ = 1000; currentPoolTUSD = 4000");
+      const anzeige = s.js("estimateSwapOutput(1, true).amountOut");
       if (feld) s.el(feld).value = "1";
       s.el("addliq-tusd").value = "1";
       const wartet = auftrag === "claimFaucet()" ? "personal_sign" : "/api/nonce?wallet=" + A;
@@ -207,9 +208,22 @@ describe("Website: Wechsel der Wallet", () => {
       assert.ok(text.includes(A) && !text.includes(B), text);
       if (auftrag === "doSwap()") {
         assert.equal(gesendet[0].direction, "aeq_to_tusd");
-        // 1 AEQ gibt knapp 4 tUSD, die Gegenrichtung knapp 0,25 AEQ.
-        assert.ok(gesendet[0].min_amount_out > 3 && gesendet[0].min_amount_out < 4, String(gesendet[0].min_amount_out));
+        // 1 % unter der Anzeige: 1 AEQ gibt knapp 4 tUSD, die Gegenrichtung knapp 0,25 AEQ.
+        assert.ok(anzeige > 3.9 && anzeige < 4, String(anzeige));
+        assert.ok(Math.abs(gesendet[0].min_amount_out / anzeige - 0.99) < 1e-6, String(gesendet[0].min_amount_out));
         assert.ok(text.includes("aeq_to_tusd") && !text.includes("tusd_to_aeq"), text);
+      }
+    }
+  });
+
+  it("ohne Nonce (503, 429) wird nichts unterschrieben und nichts gesendet", async () => {
+    for (const status of [503, 429]) {
+      for (const [auftrag, knopf] of [["doSwap()", "swap-btn-go"], ["doAddLiquidity()", "swap-btn-addliq"], ["doRemoveLiquidity()", "swap-btn-removeliq"]]) {
+        const s = await mitA({ ["/api/nonce?wallet=" + A]: { status, body: { error: "x" } } });
+        s.js("currentPoolAEQ = currentPoolTUSD = 1000");
+        for (const feld of ["swap-amount", "addliq-aeq", "addliq-tusd"]) s.el(feld).value = "1";
+        await s.js(auftrag);
+        assert.deepEqual([s.js("unterschrieben").length, s.js("gesendet").length, s.el(knopf).disabled], [0, 0, false], `${auftrag} ${status}`);
       }
     }
   });
@@ -285,6 +299,17 @@ describe("Website: Wechsel der Wallet", () => {
         await s.ruhe();
         assert.deepEqual([s.stand().knopf, s.stand().gesperrt], frei ? ["PROOF READY — CLICK TO REGISTER", false] : ["ALREADY REGISTERED", true], suche);
       }
+    }
+  });
+
+  it("ohne Beweis vom Knoten (404, 429, 503) bleibt der Knopf gesperrt, und die Seite sagt es", async () => {
+    for (const status of [404, 429, 503]) {
+      const s = seite({ "/api/prove/get/abc": { status, body: { error: "x" } } });
+      await s.wechsel(B);
+      s.js(`location.search = "?proofId=abc"; checkProofParams()`);
+      await s.ruhe();
+      assert.deepEqual([s.js("proofData"), s.stand().gesperrt], [null, true], String(status));
+      assert.match(s.el("pval").textContent, /could not be loaded/);
     }
   });
 

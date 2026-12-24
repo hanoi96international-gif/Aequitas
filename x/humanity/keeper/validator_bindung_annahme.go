@@ -135,6 +135,10 @@ func kanonischeSignaturVersuch(sig string) string {
 // Pruefung macht applyValidatorBindungLocked in der Transaktion. Ist etwas
 // nicht lesbar, entscheidet sie.
 func (cs *ChainState) bindungVorpruefen(betreiber, signing string, zeit int64) error {
+	// Eine Frist fuer alle Abfragen zusammen: Der Weg ist oeffentlich. Laeuft
+	// sie ab, entscheidet wie bei jedem Lesefehler die Annahme unter der Sperre.
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
 	bekannt, mensch := func() (bool, bool) {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
@@ -143,7 +147,7 @@ func (cs *ChainState) bindungVorpruefen(betreiber, signing string, zeit int64) e
 	}()
 	if !bekannt {
 		var h bool
-		switch err := cs.db.QueryRow(`SELECT is_human FROM chain_accounts WHERE lower(address) = $1`, betreiber).Scan(&h); {
+		switch err := cs.db.QueryRowContext(ctx, `SELECT is_human FROM chain_accounts WHERE lower(address) = $1`, betreiber).Scan(&h); {
 		case errors.Is(err, sql.ErrNoRows):
 			return validatorZustand("Betreiber %s ist kein registrierter Mensch", kurzAdresse(betreiber))
 		case err != nil:
@@ -156,7 +160,7 @@ func (cs *ChainState) bindungVorpruefen(betreiber, signing string, zeit int64) e
 	}
 	var bisherSigning string
 	var bisherZeit int64
-	if err := cs.db.QueryRow(`SELECT signing_address, bindung_ts FROM validator_register WHERE operator_wallet = $1`,
+	if err := cs.db.QueryRowContext(ctx, `SELECT signing_address, bindung_ts FROM validator_register WHERE operator_wallet = $1`,
 		betreiber).Scan(&bisherSigning, &bisherZeit); err == nil && !validatorNeuer(zeit, signing, bisherZeit, bisherSigning) {
 		return validatorZustand("%s hat schon eine Bindung von %d -- diese (%d) ist nicht neuer", kurzAdresse(betreiber), bisherZeit, zeit)
 	}
@@ -165,7 +169,7 @@ func (cs *ChainState) bindungVorpruefen(betreiber, signing string, zeit int64) e
 	// gueltig unterschriebenen Bindung die Schreibsperre, bis apply sie am
 	// Abstand abweist -- aus vielen Netzen dauernd.
 	var letzte sql.NullInt64
-	if err := cs.db.QueryRow(`SELECT max(bindung_ts) FROM validator_verlauf WHERE operator_wallet = $1`,
+	if err := cs.db.QueryRowContext(ctx, `SELECT max(bindung_ts) FROM validator_verlauf WHERE operator_wallet = $1`,
 		betreiber).Scan(&letzte); err == nil && letzte.Valid && zeit < letzte.Int64+validatorBindungAbstand() {
 		return validatorZustand("%s hat zuletzt um %d gebunden -- die naechste Bindung fruehestens um %d (diese: %d)",
 			kurzAdresse(betreiber), letzte.Int64, letzte.Int64+validatorBindungAbstand(), zeit)

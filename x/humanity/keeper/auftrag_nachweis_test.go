@@ -256,8 +256,8 @@ func TestAuftragsNonce_LokaleTabelleFolgtDemGemeinsamenZustand_RealDB(t *testing
 		t.Fatal(err)
 	}
 	cs.mu.Unlock()
-	if got := cs.GetSwapNonce(w); got != 5 {
-		t.Fatalf("GetSwapNonce %d statt 5", got)
+	if got, err := cs.GetSwapNonce(w); err != nil || got != 5 {
+		t.Fatalf("GetSwapNonce %d statt 5 (%v)", got, err)
 	}
 	if err := cs.ConsumeSwapNonce(w, 3); err == nil {
 		t.Fatal("verbrauchte Nonce 3 angenommen")
@@ -265,7 +265,7 @@ func TestAuftragsNonce_LokaleTabelleFolgtDemGemeinsamenZustand_RealDB(t *testing
 	if err := cs.ConsumeSwapNonce(w, 5); err != nil {
 		t.Fatalf("Nonce 5 abgelehnt: %v", err)
 	}
-	if got := cs.GetSwapNonce(w); got != 6 {
-		t.Fatalf("danach %d statt 6", got)
+	if got, err := cs.GetSwapNonce(w); err != nil || got != 6 {
+		t.Fatalf("danach %d statt 6 (%v)", got, err)
 	}
 }
