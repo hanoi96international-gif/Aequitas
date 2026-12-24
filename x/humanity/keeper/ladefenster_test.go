@@ -66,7 +66,15 @@ func TestNewBlockchain_LadefensterNachResync_RealDB(t *testing.T) {
 			}
 		}
 		slices.Sort(spitzen)
-		fmt.Printf("KIND Hoehe %d bootHeight %d Spitzen %v\n", dag.Height(), dag.bootHeight, spitzen)
+		vorgemerkt := []int64{}
+		for _, b := range dag.unreplayedAtBoot {
+			vorgemerkt = append(vorgemerkt, b.Height)
+			if im := dag.blocks[b.Hash]; im == b || !im.NichtNachgespielt {
+				t.Fatalf("Block %d: vorgemerkt ohne eigene Kopie oder im Speicher nicht als unfertig", b.Height)
+			}
+		}
+		slices.Sort(vorgemerkt)
+		fmt.Printf("KIND Hoehe %d bootHeight %d Spitzen %v Vorgemerkt %v Unter %d\n", dag.Height(), dag.bootHeight, spitzen, vorgemerkt, dag.unfertigeUnter)
 		os.Stdout.Sync()
 		os.Exit(0)
 	}
@@ -85,6 +93,7 @@ func TestNewBlockchain_LadefensterNachResync_RealDB(t *testing.T) {
 		geladen  int
 		boot     int64
 		erwartet string
+		offen    []int64
 	}
 	pruefen := func(name string, f fall) {
 		t.Helper()
@@ -96,29 +105,37 @@ func TestNewBlockchain_LadefensterNachResync_RealDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		aus, err := start("1")
-		erwartet := fmt.Sprintf("KIND Hoehe %d bootHeight %d Spitzen %s\n", f.boot, f.boot, f.erwartet)
+		erwartet := fmt.Sprintf("KIND Hoehe %d bootHeight %d Spitzen %s Vorgemerkt %v Unter %d\n", f.boot, f.boot, f.erwartet, append([]int64{}, f.offen...), f.boot-startupLoadWindow)
 		if err != nil || !strings.Contains(aus, erwartet) || !strings.Contains(aus, fmt.Sprintf("Restored %d durable block(s)", f.geladen)) {
 			t.Errorf("%s, max_block_height %q: %v, erwartet %d geladene Bloecke und %q\n%s", name, f.hoehe, err, f.geladen, erwartet, aus)
 		}
 	}
 	beide, nurOben := fmt.Sprintf("[%d %d]", unten, oben), fmt.Sprintf("[%d]", oben)
 	for _, f := range []fall{
-		{"0", 2, oben, beide},
-		{"", 2, oben, beide},
+		{"0", 2, oben, beide, nil},
+		{"", 2, oben, beide, nil},
 		// Der Knoten laeuft die Kette nach dem Resync gerade von unten ab.
-		{"900000001", 2, oben, beide},
-		{fmt.Sprint(oben), 2, oben, beide},
-		{fmt.Sprint(oben + 1), 1, oben + 1, nurOben},
+		{"900000001", 2, oben, beide, nil},
+		{fmt.Sprint(oben), 2, oben, beide, nil},
+		{fmt.Sprint(oben + 1), 1, oben + 1, nurOben, nil},
 	} {
 		pruefen("gewoehnlich", f)
 	}
-	// Weit ueber der Kette liegt ein Block, dessen Nachspielen ein Absturz
-	// abgebrochen hat: Das Fenster enthaelt trotzdem die eigene Kette.
+	// Direkt ueber der Spitze und weit ueber der Kette liegt je ein Block,
+	// dessen Nachspielen ein Absturz abgebrochen hat. Beide sind geladen, aber
+	// Hoehe, bootHeight und Spitzen bleiben bei der eigenen Kette (OFFEN Nr. 171).
+	// Der unfertige Block unter dem Fenster ist nicht vorgemerkt, ihn liest erst
+	// die Reparatur (unfertigeUnterFenster).
+	ladefensterOffen(t, cs, unten-1)
 	fern := oben + 2*startupLoadWindow
-	ladefensterBloecke(t, cs, fern)
-	ladefensterOffen(t, cs, fern)
-	for _, hoehe := range []string{"0", fmt.Sprint(oben)} {
-		pruefen("abgebrochen", fall{hoehe, 3, fern, fmt.Sprintf("[%d %d %d]", unten, oben, fern)})
+	var vorgemerkt []int64
+	for i, offen := range []int64{oben + 1, fern} {
+		vorgemerkt = append(vorgemerkt, offen)
+		ladefensterBloecke(t, cs, offen)
+		ladefensterOffen(t, cs, offen)
+		for _, hoehe := range []string{"0", fmt.Sprint(oben)} {
+			pruefen("abgebrochen", fall{hoehe, 3 + i, oben, beide, vorgemerkt})
+		}
 	}
 	aus, err := start("ohne-bloecke")
 	if _, zurueck := cs.db.Exec(`ALTER TABLE chain_blocks_weg RENAME TO chain_blocks`); zurueck != nil {

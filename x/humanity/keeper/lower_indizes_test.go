@@ -68,6 +68,24 @@ func TestLowerIndizes_AbfragenBenutzenIndex_RealDB(t *testing.T) {
 		t.Fatalf("LoadNonce liest ohne Index:\n%s", p)
 	}
 
+	// Die unfertigen Bloecke findet der Start ueber den Teilindex, nicht durch
+	// Lesen aller Bloecke.
+	if _, err := db.Exec(`INSERT INTO chain_blocks (hash, height, parent_hashes, proposer, timestamp, replayed)
+		SELECT 'lower-' || g, g, '[]', '', 0, g % 5000 <> 0 FROM generate_series(1, 20000) g`); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(`DELETE FROM chain_blocks WHERE hash LIKE 'lower-%'`) //nolint:errcheck
+	if _, err := db.Exec(`ANALYZE chain_blocks`); err != nil {
+		t.Fatal(err)
+	}
+	p = plan(unfertigeAbfrage, 15000)
+	if strings.Contains(p, "Seq Scan") || !strings.Contains(p, "idx_chain_blocks_unfertig") {
+		t.Errorf("unfertige Bloecke ohne Teilindex:\n%s", p)
+	}
+	if offen, err := cs.LoadUnreplayedBlocksFromDB(15000); err != nil || len(offen) != 2 {
+		t.Errorf("%d unfertige Bloecke unter 15000, %v; erwartet 2", len(offen), err)
+	}
+
 	// Und dasselbe Ergebnis wie vorher: gemischt geschriebene Adresse findet
 	// die klein gespeicherte Zeile.
 	addr := "0x00000000000000000000000000000000000000ff"

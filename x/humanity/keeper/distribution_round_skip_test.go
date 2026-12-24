@@ -126,7 +126,7 @@ func TestIsDistributionRoundTxType_OrdinaryTxTypesAreUnaffected(t *testing.T) {
 // block that genuinely needs replaying.
 func TestIsBlockReplayedInDB_NoDatabaseReportsFalse(t *testing.T) {
 	cs := newTestState()
-	if cs.IsBlockReplayedInDB("0xanything") {
+	if schon, err := cs.IsBlockReplayedInDB("0xanything"); schon || err != nil {
 		t.Fatal("without a database this must report false, never a confident true")
 	}
 }

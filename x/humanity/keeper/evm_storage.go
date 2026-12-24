@@ -4164,13 +4164,19 @@ func (cs *ChainState) kopfAlsNachgespieltMarkieren(ctx context.Context, hash str
 // account writes replay already performs per block. Called only on an
 // in-memory cache MISS, never on the (overwhelmingly common) hit path, so it
 // adds no cost to blocks the fast path already recognizes.
-func (cs *ChainState) IsBlockReplayedInDB(hash string) bool {
+//
+// An unreadable row is an error, not "not replayed": the caller must not apply
+// the block then.
+func (cs *ChainState) IsBlockReplayedInDB(hash string) (bool, error) {
 	if cs.db == nil {
-		return false
+		return false, nil
 	}
 	var replayed bool
 	err := cs.db.QueryRow(`SELECT replayed FROM chain_blocks WHERE hash = $1`, hash).Scan(&replayed)
-	return err == nil && replayed
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return replayed, err
 }
 
 // SaveBlockToDB persists a block header, with replayed marking whether its
@@ -4519,6 +4525,10 @@ func (cs *ChainState) blockZeileArgs(block *Block) ([]interface{}, error) {
 // On large chains, callers should pass (tipHeight - startupLoadWindow) to
 // bound startup RAM — bootHeight guards against re-replay of older blocks
 // even when they are absent from dag.blocks.
+//
+// Bricht das Lesen mittendrin ab, ist das ein Fehler: Eine kuerzere Karte waere
+// ein DAG ohne seine Spitzen. Volle Bloecke brauchen laenger als die 5 s von
+// statement_timeout, darum gilt langeFrist.
 func (cs *ChainState) LoadBlocksFromDB(minHeight int64) (map[string]*Block, error) {
 	if cs.db == nil {
 		return nil, nil
@@ -4531,27 +4541,34 @@ func (cs *ChainState) LoadBlocksFromDB(minHeight int64) (map[string]*Block, erro
 	                 signature, transactions, COALESCE(transactions_z, ''::bytea),
 	                 COALESCE(selected_parent,''), COALESCE(blue_score,0), COALESCE(blues,'[]'),
 	                 COALESCE(replayed,true), COALESCE(tx_root,''), COALESCE(pq_stempel,'')
-	          FROM chain_blocks`
-	var rows *sql.Rows
-	var err error
-	if minHeight > 0 {
-		rows, err = cs.db.Query(baseQuery+" WHERE height >= $1", minHeight)
-	} else {
-		rows, err = cs.db.Query(baseQuery)
+	          FROM chain_blocks WHERE height >= $1`
+	var blocks map[string]*Block
+	laden := func() error {
+		return cs.langeAbfrage(langeFrist, func(ctx context.Context, conn *sql.Conn) error {
+			rows, err := conn.QueryContext(ctx, baseQuery, minHeight)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			blocks = cs.bloeckeAusZeilen(rows)
+			return rows.Err()
+		})
 	}
+	err := laden()
 	if err != nil {
 		fmt.Printf("[BLOCK] LoadBlocksFromDB query error (attempt 1): %v — retrying once\n", err)
 		time.Sleep(2 * time.Second)
-		if minHeight > 0 {
-			rows, err = cs.db.Query(baseQuery+" WHERE height >= $1", minHeight)
-		} else {
-			rows, err = cs.db.Query(baseQuery)
-		}
+		err = laden()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("LoadBlocksFromDB query failed after retry: %w", err)
 	}
-	defer rows.Close()
+	return blocks, nil
+}
+
+// bloeckeAusZeilen liest die Zeilen von LoadBlocksFromDB. Eine unlesbare Zeile
+// wird gemeldet und uebersprungen; ob das Lesen abbrach, sagt rows.Err.
+func (cs *ChainState) bloeckeAusZeilen(rows *sql.Rows) map[string]*Block {
 	blocks := make(map[string]*Block)
 	for rows.Next() {
 		var b Block
@@ -4602,33 +4619,44 @@ func (cs *ChainState) LoadBlocksFromDB(minHeight int64) (map[string]*Block, erro
 		cs.merkeTxRoot(&b)
 		blocks[b.Hash] = &b
 	}
-	return blocks, nil
+	return blocks
 }
 
-// LoadUnreplayedBlocksFromDB returns every chain_blocks row with
-// replayed = false, with NO height bound — unlike LoadBlocksFromDB's
-// startupLoadWindow-bounded load (which exists purely to cap startup RAM on
-// a large chain), a block needing repair can be arbitrarily far behind the
-// current tip (confirmed live: Contabo1's one broken block was ~8,500
-// blocks behind by the time this was diagnosed) and would otherwise never
-// even be fetched, let alone repaired. This should only ever return a
-// handful of rows in practice — replayed only stays false when a process is
-// killed mid-replay (see ensureReplayedColumn's comment) — so an unbounded
-// scan is fine; the startup loader's RAM concern doesn't apply to a query
-// that's normally empty.
-func (cs *ChainState) LoadUnreplayedBlocksFromDB() ([]*Block, error) {
+// LoadUnreplayedBlocksFromDB returns every chain_blocks row below height unter
+// with replayed = false. LoadBlocksFromDB loads the startup window above it; a
+// block needing repair can be arbitrarily far behind the current tip
+// (confirmed live: Contabo1's one broken block was ~8,500 blocks behind by the
+// time this was diagnosed) and would otherwise never even be fetched, let alone
+// repaired. This should only ever return a handful of rows in practice —
+// replayed only stays false when a process is killed mid-replay (see
+// ensureReplayedColumn's comment) — so the startup loader's RAM concern doesn't
+// apply. Until idx_chain_blocks_unfertig exists (lower_indizes.go) the query
+// reads the whole table; hence langeFrist instead of the 5 s of
+// statement_timeout.
+func (cs *ChainState) LoadUnreplayedBlocksFromDB(unter int64) (blocks []*Block, err error) {
 	if cs.db == nil {
 		return nil, nil
 	}
 	cs.ensureGHOSTDAGColumns()
 	cs.ensureReplayedColumn()
-	cs.ensureTxRootColumn()
 	cs.ensureTxRootColumn() // auch pq_stempel: ohne Spalte scheitert die Abfrage
-	rows, err := cs.db.Query(`SELECT hash, height, parent_hashes, proposer, timestamp, humans, state_root,
+	err = cs.langeAbfrage(langeFrist, func(ctx context.Context, conn *sql.Conn) error {
+		blocks, err = unfertigeLesen(ctx, conn, unter)
+		return err
+	})
+	return blocks, err
+}
+
+// unfertigeAbfrage passt zum Teilindex idx_chain_blocks_unfertig: Seine Bedingung
+// (NOT replayed) muss darin stehen.
+const unfertigeAbfrage = `SELECT hash, height, parent_hashes, proposer, timestamp, humans, state_root,
 	                 signature, transactions, COALESCE(transactions_z, ''::bytea),
 	                 COALESCE(selected_parent,''), COALESCE(blue_score,0), COALESCE(blues,'[]'),
 	                 COALESCE(tx_root,''), COALESCE(pq_stempel,'')
-	          FROM chain_blocks WHERE replayed = false`)
+	          FROM chain_blocks WHERE NOT replayed AND height < $1`
+
+func unfertigeLesen(ctx context.Context, conn *sql.Conn, unter int64) ([]*Block, error) {
+	rows, err := conn.QueryContext(ctx, unfertigeAbfrage, unter)
 	if err != nil {
 		return nil, fmt.Errorf("LoadUnreplayedBlocksFromDB query failed: %w", err)
 	}
@@ -4664,6 +4692,9 @@ func (cs *ChainState) LoadUnreplayedBlocksFromDB() ([]*Block, error) {
 		}
 		b.Replayed = false
 		blocks = append(blocks, &b)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("LoadUnreplayedBlocksFromDB: rows broke off: %w", err)
 	}
 	return blocks, nil
 }
@@ -4772,15 +4803,19 @@ func (cs *ChainState) loadBlockFromDBByHeight(height int64, nurNachgespielt bool
 // lookups, the wrong one here), this checks specifically for THIS
 // validator's own row, since two different validators legitimately sharing
 // a height is normal GHOSTDAG operation, not the case this guards against.
+// Unreadable counts as yes: without an answer this node signs no second block.
 func (cs *ChainState) HasBlockFromProposerAtHeight(proposer string, height int64) bool {
 	if cs.db == nil {
 		return false
 	}
 	var exists bool
-	cs.db.QueryRow(
+	if err := cs.db.QueryRow(
 		`SELECT EXISTS(SELECT 1 FROM chain_blocks WHERE height = $1 AND lower(proposer) = lower($2))`,
 		height, proposer,
-	).Scan(&exists)
+	).Scan(&exists); err != nil {
+		fmt.Printf("[BLOCK] ⚠ cannot read whether this validator already has a block at height %d: %v\n", height, err)
+		return true
+	}
 	return exists
 }
 

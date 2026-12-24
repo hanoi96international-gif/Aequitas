@@ -60,7 +60,8 @@ func (dag *BlockDAG) resyncTorSchliessen() (oeffnen func()) {
 }
 
 // resyncTorBetreten: fuer ProduceBlock und AddPeerBlock an der Stelle der
-// bisherigen Pruefung von resyncInProgress. offen=false heisst: Tor zu, nichts
+// bisherigen Pruefung von resyncInProgress; die Reparatur nach dem Start kommt
+// ueber resyncTorAbwarten. offen=false heisst: Tor zu, nichts
 // tun. Bei offen=true muss der Aufrufer verlassen() aufrufen, sobald er fertig
 // ist (defer).
 func (dag *BlockDAG) resyncTorBetreten() (offen bool, verlassen func()) {
@@ -73,6 +74,21 @@ func (dag *BlockDAG) resyncTorBetreten() (offen bool, verlassen func()) {
 		return false, nil
 	}
 	return true, func() { dag.resyncTorDrin.Add(-1) }
+}
+
+// reparaturTorFrist: so lange wartet die Reparatur je Block hoechstens auf das
+// Ende eines Resyncs. Danach bleibt der Block fuer den naechsten Start liegen.
+// Variable nur, damit ein Test die Frist verkuerzen kann.
+var reparaturTorFrist = 10 * time.Minute
+
+// resyncTorAbwarten ist resyncTorBetreten, wartet aber hoechstens max darauf,
+// dass das Tor aufgeht.
+func (dag *BlockDAG) resyncTorAbwarten(max time.Duration) (offen bool, verlassen func()) {
+	for ende := time.Now().Add(max); ; time.Sleep(20 * time.Millisecond) {
+		if offen, verlassen := dag.resyncTorBetreten(); offen || time.Now().After(ende) {
+			return offen, verlassen
+		}
+	}
 }
 
 // resyncTorZwischenHaken: nur fuer Tests -- ein Resync, der genau zwischen

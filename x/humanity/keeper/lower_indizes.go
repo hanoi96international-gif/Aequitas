@@ -28,6 +28,10 @@ import (
 // Tabellensperre) im Hintergrund nach dem Start -- auf einer grossen Tabelle
 // dauert das, blockiert aber weder Lesen noch Schreiben. Schlaegt einer fehl,
 // laufen die Abfragen wie bisher (nur langsamer), nichts wird uebersprungen.
+//
+// Dazu ein Teilindex auf chain_blocks fuer Bloecke, die nicht nachgespielt sind
+// (LoadUnreplayedBlocksFromDB): fast immer leer, ohne ihn liest die Abfrage bei
+// jedem Start die ganze Tabelle.
 var lowerIndizes = []struct{ name, definition string }{
 	{"idx_evm_nonces_lower", "evm_nonces (lower(address))"},
 	{"idx_evm_storage_lower", "evm_storage (lower(address), slot)"},
@@ -36,6 +40,7 @@ var lowerIndizes = []struct{ name, definition string }{
 	{"idx_guardians_wallet_lower", "guardians (lower(wallet_address))"},
 	{"idx_guardians_guardian_lower", "guardians (lower(guardian_address))"},
 	{"idx_registered_nodes_signing_lower", "registered_nodes (lower(signing_address))"},
+	{"idx_chain_blocks_unfertig", "chain_blocks (height) WHERE NOT replayed"},
 }
 
 // doppelteIndizes: frueher hier gebaut, inzwischen doppelt vorhanden. Den

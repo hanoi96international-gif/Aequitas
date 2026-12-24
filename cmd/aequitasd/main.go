@@ -731,6 +731,7 @@ func main() {
 		bc.BridgeHistoricalGap([]string{pURL})
 	}
 	resyncFertig()
+	bc.UnfertigeBloeckeNachholen()
 
 	// One-time cleanup: convert any tUSD stranded in the fee-distribution
 	// pool addresses (from swaps predating distributeSwapFeeCtx's tUSD->AEQ
