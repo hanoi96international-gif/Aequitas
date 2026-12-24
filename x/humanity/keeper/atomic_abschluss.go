@@ -106,7 +106,8 @@ func (a *atomicAbschluss) zurueckrollen() (ok bool) {
 // sicher nichts festgeschrieben ist (errNichtFestgeschrieben).
 //
 // restoreFromRollbackLocked setzt den Speicher auf den Schnappschuss und
-// schreibt die alten Werte noch einmal in die Datenbank. Scheitert das (ein
+// schreibt, was sich seitdem geaendert hatte, mit den alten Werten noch einmal
+// in die Datenbank. Scheitert das (ein
 // Fehler der Datenbank, ein Versionskonflikt), ist nicht mehr sicher, dass
 // Speicher und Datenbank denselben Stand tragen. Dann Neustart wie nach einer
 // Panik (beiPanik): Der Zustand kommt danach aus der Datenbank.

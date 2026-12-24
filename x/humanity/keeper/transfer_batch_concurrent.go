@@ -128,12 +128,7 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	defer func() {
 		if r := recover(); r != nil {
 			fmt.Printf("[PANIC RECOVERED] processTransferBatchConcurrent: %v\n%s\n", r, debug.Stack())
-			for _, req := range batch {
-				select {
-				case req.result <- transferBatchResult{err: errStapelPanik}:
-				default:
-				}
-			}
+			beantworten(errStapelPanik, batch)
 			handled = true
 		}
 	}()

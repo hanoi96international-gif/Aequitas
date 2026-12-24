@@ -95,7 +95,8 @@ func TestAtomic_FehlerUndRueckrollenScheitertStartetNeu_RealDB(t *testing.T) {
 
 	err := cs.runAtomicWithOutbox([]string{atomicA, frisch}, false, func(ctx context.Context) (Transaction, error) {
 		halbeBuchung(t, cs, ctx)
-		cs.kontoUnlesbarMerken(frisch) // Lesefehler waehrend des Vorgangs
+		acct(cs, frisch).Balance = NewDecimal(1) // nur Geaendertes wird zurueckgeschrieben
+		cs.kontoUnlesbarMerken(frisch)           // Lesefehler waehrend des Vorgangs
 		return Transaction{}, errors.New("Vorgang scheitert")
 	})
 	if err == nil {

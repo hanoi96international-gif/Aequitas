@@ -285,6 +285,8 @@ func isInternalError(err error) bool {
 	for _, target := range []error{
 		sql.ErrConnDone, sql.ErrTxDone, sql.ErrNoRows,
 		context.DeadlineExceeded, context.Canceled, driver.ErrBadConn,
+		errVersionConflict, // its message names accounts of others
+		errNichtVersucht,
 	} {
 		if errors.Is(err, target) {
 			return true

@@ -6359,14 +6359,14 @@ func (cs *ChainState) runTransferBatcher() {
 
 // stapelVersuchen commits an entire batch as ONE runAtomicWithOutbox call —
 // reusing that function's existing snapshot/rollback/commit machinery
-// unchanged (see its own comment). A member that surely cannot be booked
-// (sicherNichtBuchbarLocked, pruefeNonceLocked) gets its error before
-// anything is changed for it, and the rest goes on. A member that fails later
-// aborts the transaction: everything is rolled back, and scheitert, err name
-// that member; no other member has an answer yet, and processTransferBatch
-// (stapel_teilen.go) books them again without it. In every other case err is
-// nil and every member has its answer. An infrastructure error (database,
-// timeout) is not one member's own: every member gets it.
+// unchanged (see its own comment). A member refused before anything was
+// changed for it (pruefeNonceLocked, nichtsGeaendert) gets its error, and the
+// rest goes on. A member that fails later aborts the transaction: everything is
+// rolled back, and scheitert, err name that member; no other member has an
+// answer yet, and processTransferBatch (stapel_teilen.go) books them again
+// without it. An infrastructure error (database, timeout) is not one member's
+// own: every member has it as its answer, and it is returned with scheitert -1.
+// Otherwise err is nil and every member has its answer.
 func (cs *ChainState) stapelVersuchen(batch []*transferBatchRequest) (scheitert int, eigener error) {
 	touchedSet := map[string]bool{
 		validatorsPoolAddr: true, lpPoolAddr: true, ubiPoolAddr: true, treasuryPoolAddr: true,
@@ -6419,13 +6419,13 @@ func (cs *ChainState) stapelVersuchen(batch []*transferBatchRequest) (scheitert 
 					continue
 				}
 			}
-			if sErr := cs.sicherNichtBuchbarLocked(ctx, req); sErr != nil {
-				results[i] = transferBatchResult{err: sErr}
-				continue
-			}
 			at := nowUnix()
 			fromLost, toLost, fromAcc, toAcc, gebuehr, mErr := cs.transferMutateLocked(mitBuchZeit(mitgliedCtx, at), req.from, req.to, req.amount)
 			if mErr != nil {
+				if errors.As(mErr, new(nichtsGeaendert)) {
+					results[i] = transferBatchResult{err: mErr}
+					continue
+				}
 				if !isInternalError(mErr) {
 					scheitert, eigener = i, mErr
 				}
@@ -6497,7 +6497,7 @@ func (cs *ChainState) stapelVersuchen(batch []*transferBatchRequest) (scheitert 
 		// flushPoolAccountsIfDirty) already logs once per flush, not once
 		// per item it flushed -- this now matches that convention instead
 		// of being the one exception.
-		fmt.Printf("[STATE] ✓ Batch committed: %d transfer(s), %d account(s) updated\n", len(batch), len(accsToSave))
+		fmt.Printf("[STATE] ✓ Batch committed: %d transfer(s), %d account(s) updated\n", angenommen, len(accsToSave))
 		return last, nil
 	})
 	if eigener != nil {
@@ -6507,8 +6507,8 @@ func (cs *ChainState) stapelVersuchen(batch []*transferBatchRequest) (scheitert 
 		// runAtomicWithOutbox already rolled back every mutation (DB and
 		// in-memory) this batch made — every result computed above is stale.
 		for i := range results {
-			// Eigene Fehler (pruefeNonceLocked, sicherNichtBuchbarLocked)
-			// bleiben stehen: dieses Mitglied wurde gar nicht erst gebucht.
+			// Eigene Fehler (pruefeNonceLocked, nichtsGeaendert) bleiben
+			// stehen: dieses Mitglied wurde gar nicht erst gebucht.
 			if results[i].err != nil {
 				continue
 			}
@@ -6517,6 +6517,9 @@ func (cs *ChainState) stapelVersuchen(batch []*transferBatchRequest) (scheitert 
 	}
 	for i, req := range batch {
 		req.result <- results[i]
+	}
+	if err != nil && !errors.Is(err, errStapelLeer) {
+		return -1, err
 	}
 	return 0, nil
 }
@@ -6578,29 +6581,41 @@ func (cs *ChainState) transferLockedMitGebuehr(ctx context.Context, from, to str
 // gebuehr: die Ueberweisungsgebuehr (ueberweisungsgebuehr.go), die der
 // Absender zusaetzlich zu amount bezahlt; gutgeschrieben wird sie erst, wenn
 // die Ueberweisung in einem Block steht.
+//
+// Ist der Fehler ein nichtsGeaendert, scheiterte sie an einer Pruefung, bevor
+// ein Konto oder der Pool geaendert war.
 func (cs *ChainState) transferMutateLocked(ctx context.Context, from, to string, amount float64) (fromLost, toLost Decimal, fromAcc, toAcc *AccountState, gebuehr float64, err error) {
 	from = strings.ToLower(from)
 	to = strings.ToLower(to)
 	// P1-FIX: reject NaN/Inf amounts — these would corrupt balances via
 	// NewDecimal which uses math.Round (NaN/Inf propagate silently).
 	if err := pruefeUeberweisungsBetrag(amount); err != nil {
-		return 0, 0, nil, nil, 0, err
+		return 0, 0, nil, nil, 0, nichtsGeaendert{err}
 	}
 	// P2-5: reject self-transfers; mirrors AequitasV7.sol behaviour and
 	// prevents double-demurrage settlement on the same account object.
 	if from == to {
-		return 0, 0, nil, nil, 0, fmt.Errorf("self-transfer not allowed")
+		return 0, 0, nil, nil, 0, nichtsGeaendert{errors.New("self-transfer not allowed")}
 	}
 
 	cs.ensureAccountLoadedCtx(ctx, from)
 	cs.ensureAccountLoadedCtx(ctx, to)
 	fromAcc, ok := cs.accounts.Get(from)
 	if !ok {
-		return 0, 0, nil, nil, 0, fmt.Errorf("insufficient balance")
+		return 0, 0, nil, nil, 0, nichtsGeaendert{errors.New("insufficient balance")}
 	}
+	vorherFrom := *fromAcc
 	fromLost, err = cs.settleDemurrageLockedCtx(ctx, fromAcc) // make sure we're checking against the real, decayed balance
 	if err != nil {
 		return 0, 0, nil, nil, 0, fmt.Errorf("could not settle demurrage for sender: %w", err)
+	}
+	// abgelehnt: eine der Pruefungen unten. Hat der Verfall oben schon
+	// gebucht, ist etwas geaendert, und der Fehler bleibt ein gewoehnlicher.
+	abgelehnt := func(err error) error {
+		if *fromAcc == vorherFrom {
+			return nichtsGeaendert{err}
+		}
+		return err
 	}
 	// Gebuehr nach Richtung und Monatsfreibetrag (wirtschaft.go); vor der
 	// Aktivierung genau ueberweisungsGebuehrFuer.
@@ -6610,14 +6625,14 @@ func (cs *ChainState) transferMutateLocked(ctx context.Context, from, to string,
 	toArt := cs.kontoartVon(to, toDa && vorherTo.IsHuman)
 	gebuehr = cs.gebuehrMitWirtschaft(from, to, fromArt, toArt, amount, fromAcc.Balance.Float(), jetztUnix)
 	if fromAcc.Balance.Float() < amount+gebuehr {
-		return 0, 0, nil, nil, 0, fmt.Errorf("insufficient balance")
+		return 0, 0, nil, nil, 0, abgelehnt(errors.New("insufficient balance"))
 	}
 	var standVorherTo float64
 	if toDa {
 		standVorherTo = vorherTo.Balance.Float()
 	}
 	if err := pruefeEmpfaengerWirtschaft(toArt, standVorherTo, amount, jetztUnix); err != nil {
-		return 0, 0, nil, nil, 0, err
+		return 0, 0, nil, nil, 0, abgelehnt(err)
 	}
 	// Ablehnen statt wegnehmen (wirtschaft2.go, C).
 	var vorherToAcc *AccountState
@@ -6625,7 +6640,7 @@ func (cs *ChainState) transferMutateLocked(ctx context.Context, from, to string,
 		vorherToAcc = vorherTo
 	}
 	if err := cs.pruefeVermoegensgrenzeAnnahmeLocked(to, vorherToAcc, toArt, amount, jetztUnix); err != nil {
-		return 0, 0, nil, nil, 0, err
+		return 0, 0, nil, nil, 0, abgelehnt(err)
 	}
 
 	fromAcc.Balance = fromAcc.Balance.Sub(NewDecimal(amount)).Sub(NewDecimal(gebuehr))
@@ -9454,12 +9469,22 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 		cs.quantenWReg.Store(snap.quantenWReg)
 	}
 	cs.vorbehaltZurueck(snap.vorbehalte)
+	// Wer sich seit dem Schnappschuss nicht geaendert hat, wird nicht noch
+	// einmal geschrieben: Jedes Speichern eines Kontos erhoeht seine Version im
+	// Speicher; ist sie gleich, hat es auch seine Zeile niemand geaendert.
+	// Ebenso der Pool, den jeder erst im Speicher aendert.
 	var toDelete []string
+	var toSave []*AccountState
 	for _, s := range snap.accounts {
+		jetzt, da := cs.accounts.Get(s.address)
 		if s.existed {
+			if da && *jetzt == s.state {
+				continue
+			}
 			restored := s.state
 			cs.accounts.Set(s.address, &restored)
-		} else {
+			toSave = append(toSave, &restored)
+		} else if da {
 			cs.accounts.Delete(s.address)
 			// Unbekannt: nur aus dem Speicher. Die Zeile, falls es eine
 			// gibt, ist mit der Transaktion schon auf ihrem wahren Stand,
@@ -9469,21 +9494,13 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 			}
 		}
 	}
-	if snap.pool != nil {
+	var poolToSave *PoolState
+	if snap.pool != nil && (cs.pool == nil || *cs.pool != *snap.pool) {
 		poolCopy := *snap.pool
-		cs.pool = &poolCopy
+		cs.pool, poolToSave = &poolCopy, &poolCopy
 	}
 	// Unlike the public restoreFromRollback, cs.mu stays held through the DB
 	// writes below — see this function's own doc comment for why.
-	var toSave []*AccountState
-	for _, s := range snap.accounts {
-		if s.existed {
-			acc, _ := cs.accounts.Get(s.address)
-			toSave = append(toSave, acc)
-		}
-	}
-	poolToSave := cs.pool
-
 	var firstErr error
 	for _, acc := range toSave {
 		if err := cs.saveAccountToDBCtx(ctx, acc); err != nil && firstErr == nil {
