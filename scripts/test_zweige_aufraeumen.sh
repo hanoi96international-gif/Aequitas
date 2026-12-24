@@ -10,6 +10,19 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 alt() { GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z" "$@"; }
 fehl() { echo "FEHLER: $*" >&2; exit 1; }
+# Steht der Zweig auf dem Server? Laesst sich die Liste nicht lesen oder fehlt
+# darin der Hauptzweig (leere Antwort), bricht der Test ab; "ist weg" darf nie
+# aus einem Lesefehler folgen.
+hat() {
+  local z
+  z="$(git ls-remote --heads origin)" && grep -q "refs/heads/main$" <<<"$z" || fehl "Zweige nicht lesbar"
+  grep -q "refs/heads/$1$" <<<"$z"
+}
+# Abgewiesen heisst: Exit 2 mit dieser Meldung, bevor das Skript etwas liest.
+abgewiesen() {
+  local rc=0 aus; aus="$("${@:2}" 2>&1)" || rc=$?
+  [ "$rc" = 2 ] && [ "$aus" = "$1" ] || fehl "nicht abgewiesen (Exit $rc): ${*:2}"
+}
 
 git init -q --bare "$T/origin.git"
 git init -q -b main "$T/w"; cd "$T/w"
@@ -49,13 +62,15 @@ grep -q "^bleibt  claude/tief/eigen (eigener Inhalt)" <<<"$aus" || fehl "claude/
 grep -q "^weg     squash .*(D Squash-PR #7)" <<<"$aus" || fehl "squash nicht ueber D erkannt"
 for z in eigen offen jung pr_offen_ohne_merge falscher_pr; do grep -q "^bleibt  $z " <<<"$aus" || fehl "$z muss bleiben"; done
 grep -q "^weg     main" <<<"$aus" && fehl "Hauptzweig"
-git ls-remote --heads origin | grep -q refs/heads/gemergt || fehl "pruefen hat geloescht"
+hat gemergt || fehl "pruefen hat geloescht"
 
 # Ungueltige Eingaben
-"$SKRIPT" irgendwas >/dev/null 2>&1 && fehl "falscher Modus angenommen"
-MINDESTALTER_TAGE="1; rm" "$SKRIPT" pruefen >/dev/null 2>&1 && fehl "MINDESTALTER_TAGE nicht geprueft"
+abgewiesen "Modus: pruefen|loeschen" "$SKRIPT" irgendwas
+for a in "1; rm" "-1" "2a"; do
+  abgewiesen "MINDESTALTER_TAGE: nur Ziffern" env MINDESTALTER_TAGE="$a" "$SKRIPT" pruefen
+done
 HOECHSTENS=2 "$SKRIPT" loeschen >/dev/null 2>&1 && fehl "Obergrenze nicht eingehalten"
-git ls-remote --heads origin | grep -q refs/heads/gemergt || fehl "Obergrenze: trotzdem geloescht"
+hat gemergt || fehl "Obergrenze: trotzdem geloescht"
 
 # Zweig zwischen Pruefen und Loeschen bewegen: Lease muss greifen
 # (aus einem zweiten Klon; die lokale Sicht bleibt alt, kein fetch)
@@ -64,9 +79,9 @@ git clone -q "$T/origin.git" "$T/w2"
 set +e; aus="$("$SKRIPT" loeschen)"; rc=$?; set -e; echo "$aus"
 [ "$rc" -ne 0 ] || fehl "bewegter Zweig: Exit 0"
 grep -q "^NICHT geloescht gemergt" <<<"$aus" || fehl "bewegter Zweig geloescht"
-git ls-remote --heads origin | grep -q refs/heads/gemergt || fehl "bewegter Zweig fehlt"
-for z in inhalt squash; do git ls-remote --heads origin | grep -q "refs/heads/$z$" && fehl "$z nicht geloescht"; done
-for z in eigen offen jung main; do git ls-remote --heads origin | grep -q "refs/heads/$z$" || fehl "$z faelschlich geloescht"; done
+hat gemergt || fehl "bewegter Zweig fehlt"
+for z in inhalt squash; do hat "$z" && fehl "$z nicht geloescht"; done
+for z in eigen offen jung main; do hat "$z" || fehl "$z faelschlich geloescht"; done
 grep -q "^geloescht [0-9a-f]\{40\} squash$" <<<"$aus" || fehl "Spitze nicht im Log"
 
 # Liste des Betreibers: "eigen" (eigener Inhalt) nur mit passender Spitze,
@@ -94,12 +109,12 @@ LISTE="$L" BUNDLE="$T/gibtsnicht/x.bundle" "$SKRIPT" loeschen >/dev/null 2>&1 &&
 git bundle create -q "$T/leer.bundle" refs/remotes/origin/main
 aus="$(LISTE="$L" BUNDLE="$T/leer.bundle" "$SKRIPT" loeschen)" || true
 grep -q "^bleibt  eigen (nicht in der Sicherung)" <<<"$aus" || fehl "nicht gesicherter Zweig nicht erkannt"
-git ls-remote --heads origin | grep -q "refs/heads/eigen$" || fehl "nicht gesicherter Zweig geloescht"
+hat eigen || fehl "nicht gesicherter Zweig geloescht"
 LISTE="$L" BUNDLE="$T/s.bundle" NUR_SICHERN=1 "$SKRIPT" loeschen >/dev/null
-git ls-remote --heads origin | grep -q "refs/heads/eigen$" || fehl "Sichern hat geloescht"
+hat eigen || fehl "Sichern hat geloescht"
 aus="$(LISTE="$L" BUNDLE="$T/s.bundle" "$SKRIPT" loeschen)" || true; echo "$aus"
-git ls-remote --heads origin | grep -q "refs/heads/eigen$" && fehl "Liste: eigen nicht geloescht"
-git ls-remote --heads origin | grep -q "refs/heads/falscher_pr$" || fehl "Liste: falscher_pr geloescht"
+hat eigen && fehl "Liste: eigen nicht geloescht"
+hat falscher_pr || fehl "Liste: falscher_pr geloescht"
 git bundle list-heads "$T/s.bundle" | grep -q "^$eigen_sha refs/remotes/origin/eigen$" || fehl "eigen nicht im Bundle"
 git init -q --bare "$T/zurueck.git"; git -C "$T/zurueck.git" fetch -q "$T/s.bundle" "refs/remotes/origin/eigen:refs/heads/eigen"
 [ "$(git -C "$T/zurueck.git" rev-parse eigen)" = "$eigen_sha" ] || fehl "aus dem Bundle nicht wiederherstellbar"

@@ -14,6 +14,15 @@ set -euo pipefail
 cd /root/Aequitas/deploy/validator
 ENVF=.env
 grep -qx 'ANNAHME_ROLLE=annehmend' "$ENVF" || { echo "ABBRUCH: ANNAHME_ROLLE=annehmend fehlt in $ENVF"; exit 1; }
+# Speichergrenze des Knotens (GOMEMLIMIT): hoechstens 60 % des Speichers dieses
+# Servers (wie umzug-starten.sh) und nie mehr als 8 GiB. Daneben laufen
+# Postgres, Proof-Server, Coordinator und Vergleichsdienst. Mit einer hoeheren
+# Grenze beendet das System den Knoten unter Last wegen Speichermangel.
+# Gesetzt wird immer dieser Wert, auch wenn in .env ein kleinerer stand
+# (umzug-starten.sh senkt nur). Gelesen vor der ersten Aenderung.
+MIB="$(awk '/^MemTotal/{print int($2/1024*6/10)}' "${MEMINFO:-/proc/meminfo}")"
+[ "${MIB:-0}" -ge 1024 ] || { echo "ABBRUCH: Speicher dieses Servers nicht lesbar oder unter 1,7 GB"; exit 1; }
+[ "$MIB" -le 8192 ] || MIB=8192
 cp -a "$ENVF" "$ENVF.bak.$(date +%s)"
 
 setze() {
@@ -36,8 +45,7 @@ setze AEQUITAS_RPC_QUIET_TX 1
 setze AEQUITAS_EIGENLAST_BREMSE 0
 setze AEQUITAS_PEER_LAG_BODEN 1500
 setze AEQUITAS_PEER_LAG_SLACK 5
-# 15 GB RAM auf C1 (C2: 11 GB, 5GiB). Postgres braucht ~2 GB, Rest bleibt frei.
-setze GOMEMLIMIT 8GiB
+setze GOMEMLIMIT "${MIB}MiB"
 # Keine Ausnahme von der Ratenbegrenzung (rpc_frei.go). Bis zum 23.10.2026
 # stand hier der Lastgenerator auf C2 (gemessen 26.09.: ohne die Ausnahme
 # 99 % -32005 bei 1.051 Paaren). C2 ist seit dem 03.10.2026 abgeschaltet,

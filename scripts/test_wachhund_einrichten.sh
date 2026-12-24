@@ -53,21 +53,44 @@ lauf "${LEER[@]}" || fehl "hinterlegtes Telegram nicht uebernommen"
 grep -qx "TELEGRAM_BOT_TOKEN=123:abc_DEF-9" "$W/env" && grep -qx "TELEGRAM_CHAT_ID=-100200" "$W/env" || fehl "Telegram nicht behalten"
 if grep -q "abc_DEF" "$T/aus"; then fehl "Token steht im Log"; fi
 
+# Nur Telegram angegeben: Der hinterlegte ntfy-Kanal bleibt daneben bestehen.
+hinterlegen "" "" "$K"
+lauf TOKEN=9:neu CHAT=77 NTFY_KANAL= || fehl "Telegram neben hinterlegtem ntfy nicht angenommen"
+grep -qx "NTFY_KANAL=$K" "$W/env" && grep -qx "TELEGRAM_BOT_TOKEN=9:neu" "$W/env" || fehl "ntfy-Kanal durch Telegram ersetzt"
+
+# Umgekehrt: Ein neuer ntfy-Kanal laesst hinterlegtes Telegram bestehen.
+hinterlegen "123:abc_DEF-9" "@kanal_name" ""
+lauf TOKEN= CHAT= NTFY_KANAL="$K" || fehl "ntfy neben hinterlegtem Telegram nicht angenommen"
+grep -qx "NTFY_KANAL=$K" "$W/env" && grep -qx "TELEGRAM_BOT_TOKEN=123:abc_DEF-9" "$W/env" && grep -qx "TELEGRAM_CHAT_ID=@kanal_name" "$W/env" || fehl "Telegram durch ntfy ersetzt"
+# Halb angegeben zaehlt nicht: Token ohne Chat-ID laesst das hinterlegte Paar.
+lauf TOKEN=9:neu CHAT= NTFY_KANAL= || fehl "halbes Telegram bricht ab"
+grep -qx "TELEGRAM_BOT_TOKEN=123:abc_DEF-9" "$W/env" || fehl "Token und Chat-ID gemischt"
+
 # Angriffe und Luecken: Abbruch, Datei unveraendert, kein Cron, nichts
 # gesendet, nichts ausgefuehrt.
-abgewiesen() {  # Name
+abgewiesen() {  # Name, dann Angaben (Standard: keine)
+  local a=("${@:2}"); [ ${#a[@]} -gt 0 ] || a=("${LEER[@]}")
   cp "$W/env" "$T/vorher"
-  if lauf "${LEER[@]}"; then fehl "angenommen: $1"; fi
+  if lauf "${a[@]}"; then fehl "angenommen: $1"; fi
   cmp -s "$W/env" "$T/vorher" || fehl "Datei geaendert: $1"
   for f in cron curl ausgefuehrt; do [ ! -e "$T/$f" ] || fehl "Nebenwirkung ($f): $1"; done
 }
 hinterlegen "" "" "\$(touch $T/ausgefuehrt)";        abgewiesen "Befehl im Kanal"
+grep -q "Der hinterlegte ntfy-Kanal" "$T/aus" || fehl "Meldung nennt nicht den hinterlegten ntfy-Kanal"
 hinterlegen "" "" "abcdefghijklmnop;touch $T/ausgefuehrt"; abgewiesen "Semikolon im Kanal"
 hinterlegen "" "" "zu-kurz";                          abgewiesen "zu kurzer Kanal"
 hinterlegen "" "" "$(printf 'x%.0s' $(seq 65))";      abgewiesen "zu langer Kanal"
 hinterlegen "" "" "";                                 abgewiesen "leere Datei"
 hinterlegen "1:a\$(touch $T/ausgefuehrt)" "1" "";     abgewiesen "Befehl im Token"
+grep -q "Der hinterlegte Telegram-Kanal" "$T/aus" || fehl "Meldung nennt nicht das hinterlegte Telegram"
 hinterlegen "1:abc" "1;touch $T/ausgefuehrt" "";      abgewiesen "Befehl in der Chat-ID"
+
+# Dasselbe fuer angegebene Werte, und die Meldung nennt die richtige Stelle.
+hinterlegen "" "" "$K"
+abgewiesen "Befehl im angegebenen Kanal" TOKEN= CHAT= NTFY_KANAL="abcdefghijklmnop;touch $T/ausgefuehrt"
+grep -q "Der angegebene ntfy-Kanal" "$T/aus" || fehl "Meldung nennt nicht den angegebenen ntfy-Kanal"
+abgewiesen "Befehl in angegebener Chat-ID" TOKEN=9:neu CHAT="@x;touch $T/ausgefuehrt" NTFY_KANAL=
+grep -q "Der angegebene Telegram-Kanal" "$T/aus" || fehl "Meldung nennt nicht das angegebene Telegram"
 
 rm -f "$W/env"
 if lauf "${LEER[@]}"; then fehl "ohne hinterlegte Datei angenommen"; fi

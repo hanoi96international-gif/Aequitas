@@ -48,6 +48,7 @@ jobs:
       - run: python3 scripts/lint_ssh_schluessel.py
       # Kein Workflow spricht einen abgeschalteten Server an (alte IPs werden
       # neu vergeben). Kopf von scripts/lint_alte_hosts.py.
+      - run: python3 scripts/lint_alte_hosts.py --selbsttest
       - run: python3 scripts/lint_alte_hosts.py
       # Alle Stellen meinen denselben C1 (eine IP, ein gepinnter Host-
       # Schluessel); Umzug mit scripts/c1_ziel_wechseln.py, auf einer Kopie
@@ -67,6 +68,8 @@ jobs:
         timeout-minutes: 6
       # Der Wachhund behaelt beim Einrichten den hinterlegten Kanal.
       - run: bash scripts/test_wachhund_einrichten.sh
+      # Die Speichergrenze des Knotens passt zum Speicher des Servers.
+      - run: bash scripts/test_perf_c1_setzen.sh
       # Die Waechter im Workflow selbst (Bestaetigung, Zeit, alter Server still).
       - run: python3 scripts/test_c1_umzug_workflow.py
       # Aufraeumen auf C1: nur Unbenutztes, Ruecknahme-Image und Daten bleiben.

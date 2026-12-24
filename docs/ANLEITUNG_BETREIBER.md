@@ -558,10 +558,9 @@ Umgezogen am 24.12. um 03:48 Uhr. **Den alten Server noch nicht löschen,** bis 
    `schluessel-c1` aus [Lauf 51458688295](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51458688295)
    auf (sie verschwindet dort nach 3 Tagen) und prüfe, dass du den privaten age-Schlüssel noch hast.
 2. Erledigt: DNS umgestellt, Umzug freigegeben, der neue Server läuft.
-3. Den [Lauf zum Herunterfahren des alten Servers](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51494929997)
-   freigeben („alt-aus“).
-4. Danach gibst du den Deploy und die Einrichtung von Sicherungen, Wachhund und Anmeldeschutz frei,
-   auch mit Links von mir.
+3. Erledigt: Der alte Server ist seit 03:55 Uhr aus.
+4. Du gibst die Einrichtung von Sicherungen, Wachhund und Anmeldeschutz und den Deploy frei, mit
+   Links von mir.
 5. In der App Kontostand und Verlauf ansehen.
 6. Mir sagen, in welcher Stadt oder welchem Land der neue Server steht (im Kundenbereich des Anbieters).
    Das gehört in die Datenschutzerklärung.

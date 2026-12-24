@@ -1,7 +1,7 @@
 name: Biometrie -- Vergleichsdienst auf C1 -- Quorum wieder herstellen
 # Der Coordinator (C2) verlangt Quorum 2 aus proof1 + proof2. proof1 zeigt
-# seit dem 26.09.2026 per DNS auf den neuen C1 (84.247.160.213), dort lief
-# aber kein Vergleichsdienst -- keine Registrierung war moeglich.
+# seit dem 26.09.2026 per DNS auf einen neuen C1, dort lief aber kein
+# Vergleichsdienst -- keine Registrierung war moeglich.
 #
 # Wie deploy-validator-to-box.yml, nur fuer die neue Box:
 #   * Image aus GHCR (kein Build auf der Box), Anmeldung nur fuer diesen Lauf
@@ -45,7 +45,13 @@ jobs:
           # BOX_SSH_KEY -- das war der alte Root-Schluessel von C1 (aequitas-
           # claude-code), seit dem Tausch am 25.10.2026 nicht mehr gueltig.
           printf '%s' "$KEY" | perl -0777 -pe 's/\r//g; s/(?:-|\xE2\x80[\x93\x94])+ *(BEGIN|END) OPENSSH PRIVATE KEY *(?:-|\xE2\x80[\x93\x94])+/-----$1 OPENSSH PRIVATE KEY-----/g; unless (/-----BEGIN OPENSSH PRIVATE KEY-----/) { (my $z = $_) =~ s/\s//g; if ($z =~ m|^[A-Za-z0-9+/]+=*$|) { require MIME::Base64; my $d = MIME::Base64::decode_base64($z); if ($d =~ /-----BEGIN OPENSSH PRIVATE KEY-----/) { $_ = $d; } elsif ($d =~ /\Aopenssh-key-v1\x00/) { $_ = qq{-----BEGIN OPENSSH PRIVATE KEY-----\n$z\n-----END OPENSSH PRIVATE KEY-----\n}; } } } s/\s*(-----BEGIN OPENSSH PRIVATE KEY-----)\s*(.*?)\s*(-----END OPENSSH PRIVATE KEY-----)\s*/my ($k, $b, $f) = ($1, $2, $3); $b =~ s|\s||g; $b =~ s|(.{70})|$1\n|g; $b =~ s|\n\z||; "$k\n$b\n$f\n"/se' > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
-          if ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=20 root@$NEU true 2>/dev/null; then
+          # Host-Schluessel von C1 gepinnt: genau eine ed25519-Zeile, und ihr
+          # Fingerabdruck muss stimmen. Danach gehen Zugangsdaten auf den Server.
+          ssh-keyscan -t ed25519 "$NEU" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh1
+          [ "$(grep -c . ~/.ssh/kh1)" = 1 ] || { echo "::error::Host-Schluessel von C1: nicht genau eine ed25519-Zeile"; exit 1; }
+          [ "$(ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}')" = "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw" ] || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
+          cp ~/.ssh/kh1 ~/.ssh/known_hosts
+          if ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 root@$NEU true 2>/dev/null; then
             echo "Anmeldung klappt"; exit 0
           fi
           # Oeffentlicher Teil (nicht geheim) -- er gehoert auf der neuen Box in
