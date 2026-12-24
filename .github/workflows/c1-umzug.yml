@@ -14,7 +14,7 @@ name: C1-Umzug (Inventar, Bereitstellen, Umziehen, Starten, Zurueck)
 #   probe      Transport-Probe, C1 laeuft weiter: der neue Server erzeugt
 #              einen age-Schluessel, C1 packt alles verschluesselt an ihn,
 #              er entpackt, zaehlt und LOESCHT wieder. Beliebig oft.
-#   umziehen   ERNST: C1 haelt ALLE Container an (Neustart aus), packt,
+#   umziehen   zuerst die probe, dann ERNST: C1 haelt ALLE Container an (Neustart aus), packt,
 #              der neue Server packt an Ort und Stelle aus und startet
 #              alles (deploy/umzug-starten.sh). Vor dem Anhalten prueft er,
 #              dass dort alles bereitliegt. Bestaetigung "C1 UMZIEHEN".
@@ -41,9 +41,9 @@ name: C1-Umzug (Inventar, Bereitstellen, Umziehen, Starten, Zurueck)
 # SICHERHEIT. Nie zwei Knoten mit demselben Validator-Schluessel: umziehen
 # und starten pruefen, dass der alte Knoten nicht mehr antwortet und dort kein
 # Container laeuft; zurueck haelt zuerst den neuen an und prueft das, bevor
-# der alte startet. Der Runner sieht nur
-# age-Chiffrat (Empfaenger: Schluessel, den der neue Server selbst erzeugt
-# hat); das Log nur Namen, Anzahlen, Groessen. Der Host-Schluessel des neuen
+# der alte startet. Images und Daten holt der neue Server direkt vom alten
+# (deploy/umzug-transport.sh, umzug-holen.sh), als age-Chiffrat an einen
+# Schluessel, den er selbst erzeugt hat; das Log nennt nur Namen, Anzahlen, Groessen. Der Host-Schluessel des neuen
 # Servers kommt aus der Anbieter-Konsole (Eingabe), nicht vom Runner.
 on:
   workflow_dispatch:
@@ -167,24 +167,27 @@ jobs:
         run: |
           ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30 root@$NEU 'OHNE_BAU=ja bash -s' < deploy/server-vorbereiten.sh
       - name: Images der laufenden Container uebertragen
+        timeout-minutes: 45
         if: env.PHASE == 'abbilder' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
         run: |
           set -euo pipefail
           S="ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=30"
           EMPF="$($S root@$NEU "MODUS=schluessel bash -s" < deploy/umzug-auspacken.sh | tail -1)"
           [[ "$EMPF" =~ ^age1[a-z0-9]{58}$ ]] || { echo "::error::neuer Server lieferte keinen age-Schluessel"; exit 1; }
-          $S root@$NEU 'cat > /root/.umzug/auspacken.sh && rm -f /root/.umzug/abbilder' < deploy/umzug-auspacken.sh
+          $S root@$NEU 'rm -f /root/.umzug/abbilder'
           LISTE="$($S root@$C1 "MODUS=liste bash -s" < deploy/umzug-abbilder.sh)"
-          $S root@$C1 "MODUS=packen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
-            | $S root@$NEU "MODUS=abbilder bash /root/.umzug/auspacken.sh"
+          MODUS=abbilder bash deploy/umzug-transport.sh
           # Erst nach dem vollstaendigen Laden: umziehen vergleicht damit.
           printf '%s\n' "$LISTE" | $S root@$NEU 'cat > /root/.umzug/abbilder'
           $S root@$NEU 'cat > /root/.umzug/dienste.py' < deploy/umzug-dienste.py
           $S root@$C1 "MODUS=einstellungen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
             | $S root@$NEU "MODUS=nachbaubar bash /root/.umzug/auspacken.sh"
           printf '%s\n' "$LISTE"
+      # So lange wie die Probe steht im Ernst die Kette: Dauert sie zu lange,
+      # endet der Lauf hier, bevor etwas angehalten ist.
       - name: Transport-Probe (C1 laeuft weiter)
-        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
+        timeout-minutes: 20
+        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'umziehen' || env.PHASE == 'komplett'
         run: MODUS=probe bash deploy/umzug-transport.sh
       - name: Ruhige Zeit, kein anderer Lauf an den Servern
         if: env.PHASE == 'umziehen' || env.PHASE == 'komplett'

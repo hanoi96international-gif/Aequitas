@@ -43,7 +43,7 @@ for i, (muster, antworten) in enumerate(regeln):
         open(z, "w").write(str(n + 1))
         rc, text = antworten[min(n, len(antworten) - 1)]
         sys.stdout.write(text); sys.exit(rc)
-sys.exit({"sleep": 0}.get(name, 99))
+sys.exit({"sleep": 0, "ssh-agent": 0, "ssh-add": 0}.get(name, 99))
 '''
 
 
@@ -52,7 +52,9 @@ def lauf(schritt, regeln, **umgebung):
     with tempfile.TemporaryDirectory() as t:
         b = pathlib.Path(t, "bin")
         b.mkdir()
-        for n in ("ssh", "curl", "ssh-keyscan", "ssh-keygen", "gh", "sleep", "date"):
+        pathlib.Path(t, ".ssh").mkdir()
+        pathlib.Path(t, ".ssh/known_hosts").write_text(f"{ALT} ssh-ed25519 AAAA\n")
+        for n in ("ssh", "ssh-agent", "ssh-add", "curl", "ssh-keyscan", "ssh-keygen", "gh", "sleep", "date"):
             (b / n).write_text(ATTRAPPE)
             (b / n).chmod(0o755)
         pathlib.Path(t, "regeln").write_text(json.dumps(regeln))
@@ -166,16 +168,23 @@ for text, kw in (("Dienst steht still", {"da": SIEBEN.replace("matching running"
 # --- Transport -------------------------------------------------------------------
 PROBE, ERNST = "Transport-Probe (C1 laeuft weiter)", "Umziehen -- alt anhalten und packen, neu auspacken"
 packen = lambda s, *extra: lauf(s, [*extra, ("MODUS=schluessel", [(0, EMPF + "\n")]), ("^ssh ", [(0, "")])])
-modi = lambda r: re.findall(r"root@" + re.escape(ALT) + r" MODUS=(\w+)", r[1])
-for s, soll in ((PROBE, ["probe"]), (ERNST, ["ernst"])):
+# Was auf den Servern geschieht, prueft test_umzug_transport.sh mit echtem sshd.
+IMAGES = "Images der laufenden Container uebertragen"
+modi = lambda r: re.findall(rf" -A root@{re.escape(NEU)} C1={re.escape(ALT)} MODUS=(\w+) ", r[1])
+for s, soll in ((PROBE, ["probe"]), (ERNST, ["ernst"]), (IMAGES, ["abbilder"])):
     r = packen(s)
-    pruefe(f"{s}: {modi(r)}", r[0] == 0 and modi(r) == soll and re.search(re.escape(NEU) + rf" MODUS={soll[0]} bash", r[1]), r)
-    r = packen(s, (rf"{re.escape(ALT)} MODUS=", [(1, "")]))
-    pruefe(f"{s}: Packen scheitert auf dem alten Server, Schritt trotzdem gruen", r[0] != 0, r)
-    r = packen(s, (rf"{re.escape(NEU)} MODUS={soll[0]} ", [(1, "")]))
-    pruefe(f"{s}: Auspacken scheitert, Schritt trotzdem gruen", r[0] != 0, r)
+    pruefe(f"{s}: {modi(r)}", r[0] == 0 and modi(r) == soll, r)
+    pruefe(f"{s}: Agent bleibt an", r[1].count("ssh-agent -k") == 1, r)
+    for text, regel in (("Uebertragung", rf" -A root@{re.escape(NEU)} "), ("Agent", "^ssh-agent -s"), ("Schluessel", "^ssh-add ")):
+        r = packen(s, (regel, [(1, "")]))
+        pruefe(f"{s}: {text} scheitert, Schritt trotzdem gruen", r[0] != 0, r)
+        pruefe(f"{s}: {text} scheitert, Images trotzdem als uebertragen vermerkt", "cat > /root/.umzug/abbilder" not in r[1], r)
     r = lauf(s, [("MODUS=schluessel", [(0, "age1" + "q" * 50 + "$(id);x")]), ("^ssh ", [(0, "")])])
     pruefe(f"{s}: ungueltiger Empfaenger", r[0] != 0 and not modi(r), r)
+
+for s, grenze in ((PROBE, 20), (IMAGES, 45)):
+    pruefe(f"{s}: Zeitgrenze fehlt", 0 < SCHRITTE[s].get("timeout-minutes", 0) <= grenze)
+pruefe("Ernst: darf nicht an einer Zeitgrenze mitten im Packen enden", "timeout-minutes" not in SCHRITTE[ERNST])
 
 # --- Alter Knoten schweigt --------------------------------------------------
 S = "Alter Knoten schweigt (vor dem Starten)"
@@ -220,7 +229,7 @@ pruefe("zurueck: gut", r[0] == 0 and r[1].index("MODUS=anhalten") < r[1].index(f
 LEER, VOR, BILD = ["Neuer Server -- Anmeldung geht, dort laeuft noch nichts"], ["Neuen Server vorbereiten (startet nichts)"], ["Images der laufenden Container uebertragen"]
 WACHE = ["Ruhige Zeit, kein anderer Lauf an den Servern", "Vor dem Anhalten -- liegt auf dem neuen Server alles bereit?"]
 ENDE = [ERNST, "Alter Knoten schweigt (vor dem Starten)", "Auf dem neuen Server starten"]
-soll = {"inventar": ["Inventar (nur lesend)"], "bereitstellen": LEER + VOR + BILD + [PROBE], "vorbereiten": LEER + VOR, "abbilder": LEER + BILD, "probe": [PROBE], "umziehen": WACHE + ENDE,
+soll = {"inventar": ["Inventar (nur lesend)"], "bereitstellen": LEER + VOR + BILD + [PROBE], "vorbereiten": LEER + VOR, "abbilder": LEER + BILD, "probe": [PROBE], "umziehen": [PROBE] + WACHE + ENDE,
         "komplett": LEER + VOR + BILD + [PROBE] + WACHE + ENDE, "starten": ENDE[1:], "alt-aus": ["Alten Server herunterfahren"], "zurueck": ["Zurueck (neu anhalten, alt starten)"],
         "aufraeumen": ["Aufraeumen (neuer Server)"]}
 pruefe(f"Phasen im Workflow: {alle}", sorted(alle) == sorted(soll))

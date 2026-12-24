@@ -10,7 +10,7 @@
 #                 verschluesselt (enthaelt deren Umgebung): der neue Server
 #                 prueft damit VOR dem Anhalten, ob er sie nachbauen kann.
 #   MODUS=packen  jedes Image als umzug/<name>:stand markieren und alle in
-#                 einem Strom (docker save) an EMPF verschluesselt ausgeben.
+#                 einem Strom (docker save, gzip) an EMPF verschluesselt ausgeben.
 #
 # Warum die Images mitziehen: Ein Neubau oder "latest" aus der Registry waere
 # ein anderer Stand als der laufende, und auf dem neuen Server gibt es zu den
@@ -44,7 +44,7 @@ case "${MODUS:-}" in
     done < <(liste)
     [ "${#TAGS[@]}" -gt 0 ] || { echo "kein laufender Container" >&2; exit 1; }
     echo "Images: ${TAGS[*]}" >&2
-    docker save "${TAGS[@]}" | "$AGE" -r "$EMPF"
+    docker save "${TAGS[@]}" | gzip -1 | "$AGE" -r "$EMPF"
     ;;
   *) echo "MODUS: liste|einstellungen|packen" >&2; exit 1 ;;
 esac

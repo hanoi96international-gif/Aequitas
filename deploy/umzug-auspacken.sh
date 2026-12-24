@@ -75,7 +75,7 @@ case "$MODUS" in
     # bei jedem Abbruch.
     trap 'rm -rf "$ZIEL"' EXIT
     # -i: zwei tar-Stroeme hintereinander (Manifest, dann die Pfade).
-    age -d -i "$SCHL" | tar -C "$ZIEL" --numeric-owner -xif -
+    age -d -i "$SCHL" | gzip -dc | tar -C "$ZIEL" --numeric-owner -xif -
     M="$ZIEL/umzug-meta"
     [ "$(cat "$ZIEL/umzug-ende/fertig" 2>/dev/null)" = "$(cat "$M/modus" 2>/dev/null)" ] || { echo "Endmarke fehlt -- das Packen ist gescheitert, nichts uebernommen" >&2; exit 1; }
     [ -s "$M/manifest" ] || { echo "Manifest fehlt -- Strom unvollstaendig" >&2; exit 1; }
@@ -134,7 +134,7 @@ case "$MODUS" in
   abbilder)
     [ -s "$SCHL" ] || { echo "kein Umzugsschluessel (erst MODUS=schluessel)" >&2; exit 1; }
     age_da
-    age -d -i "$SCHL" | docker load -q >&2
+    age -d -i "$SCHL" | gzip -dc | docker load -q >&2
     ;;
   nachbaubar)
     [ -s "$SCHL" ] || { echo "kein Umzugsschluessel (erst MODUS=schluessel)" >&2; exit 1; }

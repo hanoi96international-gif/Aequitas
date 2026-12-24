@@ -49,6 +49,16 @@ MODUS=probe EMPF="$EMPF" bash deploy/umzug-packen.sh 2>/dev/null > "$T/p.age"
 MODUS=probe bash deploy/umzug-auspacken.sh < "$T/p.age" 2>/dev/null || fehl "Probe scheitert"
 [ -e /root/umzug-probe ] && fehl "Probe nicht geloescht"
 
+schritt "Strom ist gepackt"
+# Leerraum (wie in der Datenbank) darf nicht in voller Groesse ueber die Leitung.
+head -c 30000000 /dev/zero > /root/umzugtest-daten/leer
+MODUS=probe EMPF="$EMPF" bash deploy/umzug-packen.sh 2>/dev/null > "$T/leer.age"
+[ "$(stat -c %s "$T/leer.age")" -lt $(( $(stat -c %s "$T/p.age") + 1000000 )) ] || fehl "30 MB Leerraum gehen ungepackt ueber die Leitung"
+MODUS=probe bash deploy/umzug-auspacken.sh < "$T/leer.age" 2>/dev/null || fehl "Probe mit Leerraum scheitert"
+rm -f /root/umzugtest-daten/leer
+tar -C / -cf - root/umzugtest-daten | age -r "$EMPF" > "$T/roh.age"
+MODUS=probe bash deploy/umzug-auspacken.sh < "$T/roh.age" >/dev/null 2>&1 && fehl "ungepackter Strom angenommen"
+
 schritt "Manipulation"
 python3 -c "import sys; d=bytearray(open(sys.argv[1],'rb').read()); d[len(d)//2]^=1; open(sys.argv[2],'wb').write(d)" "$T/p.age" "$T/kaputt.age"
 MODUS=probe bash deploy/umzug-auspacken.sh < "$T/kaputt.age" >/dev/null 2>&1 && fehl "manipulierter Strom angenommen"
