@@ -375,7 +375,7 @@ def selbsttest():
     innen = scan + f"{gleich} || exit 1\n"
     tief = "".join("  " + z + "\n" for z in innen.splitlines())
     for anfang, schluss in (("{", "} 2>&1 | tee log"), ("(", ") &"), ("(", ")"), ("if (", "); then echo ok; fi"), ("(", "); true"),
-                            ("echo a | while read -r z; do", "done || true"), ("while read -r z; do", "done | tee log"),
+                            ("echo a | while read -r z; do", "done || true"), ("while read -r z; do", "done | tee log"), ("while true; do", "done"),
                             ("bash <<'X' || true", "X"), ("bash -c '", "' || true"), ("sudo bash -ec '", "'"),
                             ("f() (", ")"), ("f() {", "}"), ("if ! f; then", "fi"), ("case $x in", "esac"), ("K=$(", ")")):
         faelle.append((f"run: |\n  {anfang}\n" + "".join("  " + z + "\n" for z in tief.splitlines()) + f"  {schluss}\n",
