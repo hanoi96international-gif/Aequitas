@@ -148,7 +148,7 @@ def vorher(da=SIEBEN, status=STATUS, liste="aequitas-node sha256:ab\nproof-serve
                     ("MODUS=bereit", [(bereit, "")]), ("MODUS=nachbaubar", [(nachbaubar, "")]), ("^ssh ", [(0, "")])])
 r = vorher()
 pruefe("bereit: gut", r[0] == 0 and "PLATZ_GB=13 " in r[1] and "COMMIT=34ceda18 " in r[1], r)
-for text, kw in (("Dienst steht still", {"da": SIEBEN.replace("matching running", "matching exited")}), ("Dienst fehlt", {"da": SIEBEN.replace("proof-server running\n", "")}),
+for text, kw in (("Dienst steht still", {"da": SIEBEN.replace("matching running", "matching exited")}), ("achter Container steht still", {"da": SIEBEN + "zusatzdienst exited\n"}), ("Dienst fehlt", {"da": SIEBEN.replace("proof-server running\n", "")}),
                  ("Status leer", {"status": "{}"}), ("Commit unlesbar", {"status": STATUS.replace("34ceda18", "x;id")}), ("Liste unlesbar", {"liste": "a'; id; '\n"}),
                  ("kein Empfaenger", {"empf": "age1x"}), ("Groesse leer", {"groesse": "\n"}), ("neuer Server nicht bereit", {"bereit": 1}), ("nicht nachbaubar", {"nachbaubar": 1})):
     r = vorher(**kw)
