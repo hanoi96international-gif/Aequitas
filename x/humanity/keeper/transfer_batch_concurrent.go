@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"runtime/debug"
 )
 
@@ -97,19 +96,17 @@ const parallelBatchPoolSize = 4
 // those same 4 shards, defeating the entire point of sharding.
 //
 // Returns handled=false if this batch could not run this way at all (a
-// cold account anywhere, a contended shard anywhere, or any member would
-// touch a pool address) — the caller MUST fall back to
-// processTransferBatch, completely unchanged, which already handles every
-// case this one doesn't. Returns handled=true once every request's result
-// has been delivered to its own result channel — including the
-// all-or-nothing case where one member's business-logic failure
-// (insufficient balance, self-transfer, invalid amount) fails every member
-// in the batch, the same contract processTransferBatch's own comment
-// documents. If the commit itself reports an error, the node restarts
-// instead (commitOderNeustart) and no member gets a result; only in tests
-// does every member get the commit error. A commit that surely wrote
-// nothing (errNichtFestgeschrieben) is the exception: it is undone like an
-// error before the commit, and every member gets its error.
+// cold account anywhere, a contended shard anywhere, any member would
+// touch a pool address, or any member cannot be booked: insufficient
+// balance, self-transfer, invalid amount) — the caller MUST fall back to
+// processTransferBatch, which handles every case this one doesn't and gives
+// a member that cannot be booked its own error. Nothing is changed and no
+// member has a result then. Returns handled=true once every request's result
+// has been delivered to its own result channel. If the commit itself reports
+// an error, the node restarts instead (commitOderNeustart) and no member gets
+// a result; only in tests does every member get the commit error. A commit
+// that surely wrote nothing (errNichtFestgeschrieben) is the exception: it is
+// undone like an error before the commit, and every member gets its error.
 //
 // The test helper stapelHindernisse (konto_veroeffentlichung_test.go) lists
 // the reasons for handled=false by hand, to explain a test run in which no
@@ -133,7 +130,7 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 			fmt.Printf("[PANIC RECOVERED] processTransferBatchConcurrent: %v\n%s\n", r, debug.Stack())
 			for _, req := range batch {
 				select {
-				case req.result <- transferBatchResult{err: fmt.Errorf("internal error processing transfer batch: %v", r)}:
+				case req.result <- transferBatchResult{err: errStapelPanik}:
 				default:
 				}
 			}
@@ -145,21 +142,12 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		return false
 	}
 
-	// Pre-validate every member's own input, independent of any account
-	// state — same checks transferMutateLocked/transferConcurrent make,
-	// hoisted up front so a malformed request never reaches the
-	// lock-acquisition phase below. Unlike an eligibility bail, these are
-	// real, decided failures: the whole batch fails with a descriptive
-	// error rather than falling back (falling back would just reach the
-	// exact same rejection one step later, via transferMutateLocked).
-	for i, req := range batch {
-		if req.from == req.to {
-			failWholeBatch(batch, fmt.Errorf("batch member %d/%d (%s -> %s) failed: self-transfer not allowed", i+1, len(batch), req.from, req.to))
-			return true
-		}
-		if req.amount <= 0 || math.IsNaN(req.amount) || math.IsInf(req.amount, 0) {
-			failWholeBatch(batch, fmt.Errorf("batch member %d/%d (%s -> %s) failed: invalid transfer amount: %v", i+1, len(batch), req.from, req.to, req.amount))
-			return true
+	// Every member's own input, independent of any account state — same
+	// checks transferMutateLocked/transferConcurrent make, hoisted up front so
+	// a malformed request never reaches the lock-acquisition phase below.
+	for _, req := range batch {
+		if req.from == req.to || pruefeUeberweisungsBetrag(req.amount) != nil {
+			return false
 		}
 	}
 
@@ -243,8 +231,7 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 		}
 		gebuehren[i] = ueberweisungsGebuehrFuer(req.amount, fromAcc.Balance.Float())
 		if fromAcc.Balance.Float() < req.amount+gebuehren[i] {
-			failWholeBatch(batch, fmt.Errorf("batch member %d/%d (%s -> %s) failed: insufficient balance", i+1, len(batch), req.from, req.to))
-			return true
+			return false // only the copies in scratch are changed so far
 		}
 		if cs.wuerdeKappenLocked(req.to, toAcc, toAcc.Balance.Float()+req.amount, capAmt, hasCapAmt) {
 			return false // would overflow the wealth cap somewhere in the batch -- bail, nothing touched yet
@@ -376,10 +363,8 @@ func (cs *ChainState) processTransferBatchConcurrent(batch []*transferBatchReque
 	return true
 }
 
-// failWholeBatch delivers err to every request in batch — the
-// all-or-nothing failure contract processTransferBatch's own comment
-// documents, shared here since processTransferBatchConcurrent has several
-// early-exit points that need the identical behavior.
+// failWholeBatch delivers err to every request in batch: for errors of the
+// database or the commit, which belong to no single member.
 func failWholeBatch(batch []*transferBatchRequest, err error) {
 	for _, req := range batch {
 		req.result <- transferBatchResult{err: err}

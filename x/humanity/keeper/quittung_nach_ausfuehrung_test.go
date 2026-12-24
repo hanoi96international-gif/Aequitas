@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"strings"
 	"testing"
 )
 
@@ -46,11 +47,15 @@ func TestQuittung_ErfolgErstNachDerAusfuehrung(t *testing.T) {
 							erfolgsQuittungen = append(erfolgsQuittungen, x.Pos())
 						}
 					}
+				case "s.ausgangFesthalten":
+					if types.ExprString(x.Args[1]) == "true" {
+						erfolgsMerker = append(erfolgsMerker, x.Pos())
+					}
 				}
 			case *ast.AssignStmt:
-				if len(x.Lhs) == 1 && len(x.Rhs) == 1 && types.ExprString(x.Lhs[0]) == "sh.status[txHash]" {
-					if id, ok := x.Rhs[0].(*ast.Ident); ok && id.Name == "true" {
-						erfolgsMerker = append(erfolgsMerker, x.Pos())
+				for _, l := range x.Lhs {
+					if strings.HasPrefix(types.ExprString(l), "sh.status[") {
+						t.Errorf("Ausgang ohne ausgangFesthalten vermerkt (%s)", fset.Position(x.Pos()))
 					}
 				}
 			}

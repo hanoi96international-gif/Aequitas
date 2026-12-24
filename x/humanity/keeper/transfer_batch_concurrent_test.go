@@ -177,12 +177,11 @@ func TestProcessTransferBatchConcurrent_PoolTouchingMemberFallsBackWhole(t *test
 	}
 }
 
-// TestProcessTransferBatchConcurrent_OneBadMemberFailsWholeBatchCleanly
-// mirrors TestTransferBatch_OneBadMemberFailsWholeBatchCleanly for the
-// parallel path specifically: an insufficient-balance member fails every
-// member in the same batch, and nothing (DB or in-memory) is left
-// half-applied.
-func TestProcessTransferBatchConcurrent_OneBadMemberFailsWholeBatchCleanly(t *testing.T) {
+// TestProcessTransferBatchConcurrent_BadMemberFallsBack: a member that cannot
+// be booked (insufficient balance, self-transfer, invalid amount) sends the
+// batch to processTransferBatch, which gives it its own error. This path
+// changes nothing and answers nobody then.
+func TestProcessTransferBatchConcurrent_BadMemberFallsBack(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	goodFrom := distTestAddr(520)
 	goodTo := distTestAddr(521)
@@ -193,26 +192,25 @@ func TestProcessTransferBatchConcurrent_OneBadMemberFailsWholeBatchCleanly(t *te
 	seedConcurrentTestAccount(t, cs, brokeFrom, 0, time.Now().Unix())
 	seedConcurrentTestAccount(t, cs, brokeTo, 0, time.Now().Unix())
 
-	batch := []*transferBatchRequest{
-		newBatchRequest(goodFrom, goodTo, 10, "0xpbc-badmember-good"),
-		newBatchRequest(brokeFrom, brokeTo, 10, "0xpbc-badmember-broke"),
-	}
-
-	if !cs.processTransferBatchConcurrent(batch) {
-		t.Fatal("want handled=true: this is a real, decided failure (insufficient balance), not an eligibility bail-out")
-	}
-	if res := <-batch[0].result; res.err == nil {
-		t.Error("want the good member to ALSO fail (all-or-nothing), got nil error")
-	}
-	if res := <-batch[1].result; res.err == nil {
-		t.Error("want an error for the broke member")
+	for name, bad := range map[string]*transferBatchRequest{
+		"insufficient balance": newBatchRequest(brokeFrom, brokeTo, 10, "0xpbc-badmember-broke"),
+		"self-transfer":        newBatchRequest(goodTo, goodTo, 1, "0xpbc-badmember-self"),
+		"invalid amount":       newBatchRequest(goodFrom, goodTo, math.NaN(), "0xpbc-badmember-nan"),
+	} {
+		batch := []*transferBatchRequest{newBatchRequest(goodFrom, goodTo, 10, "0xpbc-badmember-good"), bad}
+		if cs.processTransferBatchConcurrent(batch) {
+			t.Errorf("%s: want handled=false, the serial path answers", name)
+		}
+		if len(batch[0].result)+len(batch[1].result) != 0 {
+			t.Errorf("%s: a member already has an answer", name)
+		}
 	}
 
 	cs.mu.RLock()
 	goodFromAcc, _ := cs.accounts.Get(goodFrom)
 	cs.mu.RUnlock()
 	if goodFromAcc.Balance.Float() != 500 {
-		t.Errorf("good member's sender balance = %v, want unchanged 500 (rollback must leave nothing half-applied)", goodFromAcc.Balance.Float())
+		t.Errorf("good member's sender balance = %v, want unchanged 500 (nothing half-applied)", goodFromAcc.Balance.Float())
 	}
 }
 

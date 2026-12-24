@@ -226,10 +226,9 @@ func merkeRPCVorlauf(d time.Duration) {
 //
 // Nach Vorlauf, META, Quittung und Spiegel blieben 46,1 von 192,7 ms
 // unerklaert, und uebrig ist genau dieser Block: ein zweites Lock auf
-// demselben Shard plus sh.note(), das bei vollem Ring zehn Map-Eintraege
-// loescht -- alles unter der Sperre. Zehn Deletes sind fuer sich nichts;
-// unter 1.600 gleichzeitigen Goroutinen auf wenigen Shards ist die Frage
-// aber nicht die Arbeit, sondern das Warten davor.
+// demselben Shard (ausgangFesthalten, nach dem Buchen). Unter 1.600
+// gleichzeitigen Goroutinen auf wenigen Shards ist die Frage nicht die
+// Arbeit, sondern das Warten davor.
 //
 // Ist auch dieser Posten klein, ist sendRawTransaction vollstaendig
 // zerlegt und die Zeit liegt ausserhalb -- im HTTP-/JSON-Mantel oder im

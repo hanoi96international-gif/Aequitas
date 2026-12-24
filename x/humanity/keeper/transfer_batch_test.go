@@ -107,16 +107,11 @@ func TestTransferBatch_ConcurrentSuccessAllCommit(t *testing.T) {
 	}
 }
 
-// TestTransferBatch_OneBadMemberFailsWholeBatchCleanly pins the documented
-// all-or-nothing tradeoff (see processTransferBatch's comment): when a
-// batch contains one transfer that can never succeed (insufficient
-// balance), every member submitted closely enough together to land in the
-// same batch gets an error -- but critically, NOTHING is left half-applied:
-// no sender's balance changes, and a clean retry of the same valid
-// transfers afterward succeeds and produces the exact expected balances,
-// proving runAtomicWithOutbox's rollback fully undid the aborted batch
-// (both DB and in-memory) rather than leaving any partial state.
-func TestTransferBatch_OneBadMemberFailsWholeBatchCleanly(t *testing.T) {
+// TestTransferBatch_OneBadMemberFailsAlone: when a batch contains one transfer
+// that can never succeed (insufficient balance), only that one fails. A valid
+// transfer that lands in the same batch is booked exactly once, and a second
+// one afterwards finds no residue of the first round.
+func TestTransferBatch_OneBadMemberFailsAlone(t *testing.T) {
 	skipUnlessRealDBBenchEnv(t)
 	truncateDistTestTables(t) // Konten eines frueheren Laufs: sonst Versionskonflikt beim Anlegen
 	state := testKnoten(t, "unused-batch-test-2.json")
@@ -156,13 +151,11 @@ func TestTransferBatch_OneBadMemberFailsWholeBatchCleanly(t *testing.T) {
 	if brokeErr == nil {
 		t.Fatal("expected the unfunded sender's transfer to fail")
 	}
-	// This assertion is the actual point of the test: IF the two calls
-	// landed in the same batch, the good transfer must have failed too
-	// (all-or-nothing) -- if the batcher's timing put them in different
-	// batches, goodErr == nil is equally correct (they were never really
-	// coupled). Either way, what must hold is checked below: no partial
-	// balance change survives.
-	t.Logf("goodErr=%v brokeErr=%v (nil goodErr means the two calls landed in different batches, which is fine)", goodErr, brokeErr)
+	// Whether the two calls land in the same batch is up to the batcher's
+	// timing; the valid one must succeed either way.
+	if goodErr != nil {
+		t.Fatalf("the valid transfer failed with its neighbour: %v", goodErr)
+	}
 
 	state.mu.Lock()
 	state.ensureAccountLoaded(goodAddr)
@@ -170,20 +163,16 @@ func TestTransferBatch_OneBadMemberFailsWholeBatchCleanly(t *testing.T) {
 	balanceAfterFirstRound := goodAcc.Balance.Float()
 	state.mu.Unlock()
 
-	if goodErr != nil {
-		// Coupled with the failing sibling and rolled back -- balance must
-		// be untouched.
-		if balanceAfterFirstRound != 500 {
-			t.Fatalf("good sender's balance = %.6f after an aborted batch, want unchanged 500 (rollback left partial state)", balanceAfterFirstRound)
-		}
+	if want := nachGebuehr(500, 10); balanceAfterFirstRound != want {
+		t.Fatalf("good sender's balance = %.6f, want %.6f", balanceAfterFirstRound, want)
 	}
 
-	// Retry the good transfer alone -- must succeed cleanly regardless of
-	// what happened above, proving no residue (stale demurrage timestamp,
-	// stuck version counter, phantom pool credit) survived the abort.
-	tmpl := Transaction{Type: "transfer", Wallet: goodAddr, To: recipient, Amount: 10, TxHash: "0xbatch2-good-retry"}
+	// A second good transfer must succeed cleanly, proving no residue (stale
+	// demurrage timestamp, stuck version counter, phantom pool credit) of the
+	// first round.
+	tmpl := Transaction{Type: "transfer", Wallet: goodAddr, To: recipient, Amount: 10, TxHash: "0xbatch2-good-second"}
 	if _, _, err := state.TransferAtomic(goodAddr, recipient, 10, tmpl); err != nil {
-		t.Fatalf("retry of the valid transfer failed: %v", err)
+		t.Fatalf("second valid transfer failed: %v", err)
 	}
 
 	state.mu.Lock()
@@ -193,7 +182,7 @@ func TestTransferBatch_OneBadMemberFailsWholeBatchCleanly(t *testing.T) {
 	got := goodAccRetry.Balance.Float()
 	want := nachGebuehr(balanceAfterFirstRound, 10)
 	if got != want {
-		t.Errorf("good sender's balance after retry = %.6f, want %.6f", got, want)
+		t.Errorf("good sender's balance after the second transfer = %.6f, want %.6f", got, want)
 	}
 }
 
