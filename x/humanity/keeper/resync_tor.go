@@ -77,7 +77,8 @@ func (dag *BlockDAG) resyncTorBetreten() (offen bool, verlassen func()) {
 }
 
 // reparaturTorFrist: so lange wartet die Reparatur je Block hoechstens auf das
-// Ende eines Resyncs. Danach bleibt der Block fuer den naechsten Start liegen.
+// Ende eines Resyncs. Danach gilt der Versuch als gescheitert, und der naechste
+// kommt nach einer Pause (UnfertigeBloeckeNachholen).
 // Variable nur, damit ein Test die Frist verkuerzen kann.
 var reparaturTorFrist = 10 * time.Minute
 

@@ -1079,6 +1079,9 @@ type BlockDAG struct {
 	// resyncLaeuftMu: hoechstens ein Resync zugleich, vom Abruf bis zum Ende
 	// des Austauschs (ResyncFromSnapshotURL).
 	resyncLaeuftMu sync.Mutex
+	// leitungUeberholtMu: zwei Meldungen, dass die Leitung verloren ist, raeumen
+	// nacheinander auf (leitungUeberholt).
+	leitungUeberholtMu sync.Mutex
 	// resyncBootstrapURL/resyncSigner/resyncPrimaryURL cache the three values
 	// StartDivergenceAutoHeal was configured with, so triggerAutoResync
 	// (autoheal.go) can call PerformResync without needing its own signature
@@ -1094,6 +1097,8 @@ type BlockDAG struct {
 	// paths can each hit the suppression once a minute, and the line is only
 	// worth one entry per window however many of them fired.
 	lastAutoResyncSuppressedLogAt atomic.Int64
+	// selbstheilungLaeuft: triggerAutoResyncMitBeweis laeuft gerade.
+	selbstheilungLaeuft atomic.Bool
 	// orphans holds blocks whose parent isn't known yet, keyed by the missing
 	// parent's hash. When that parent is later added, every block waiting on
 	// it is retried automatically. See AddPeerBlock for why this exists —
@@ -7454,9 +7459,10 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 			return true
 		}
 	}
-	// Backoff guard (see replayFailures' own comment): force=true is ONLY
-	// repairUnreplayedBlocks, a deliberate, operator-relevant, once-per-restart
-	// retry that must always actually attempt — never rate-limited. Every
+	// Backoff guard (see replayFailures' own comment): force=true is ONLY the
+	// repair (unfertigeNachspielen), which spaces its own attempts
+	// (UnfertigeBloeckeNachholen) and must always actually attempt — never
+	// rate-limited here. Every
 	// other (force=false) caller is a new block arrival that may be re-walking
 	// an ancestor it has already retried recently; skip cheaply instead of
 	// redoing the full transaction loop below.

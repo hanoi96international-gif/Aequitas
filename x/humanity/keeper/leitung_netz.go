@@ -487,10 +487,6 @@ func (dag *BlockDAG) letzterEigenerBlockHash() string {
 	return ""
 }
 
-// leitungUeberholtLaeuft verhindert, dass zwei Meldungen zwei Aufraeumarbeiten
-// gleichzeitig starten.
-var leitungUeberholtMu sync.Mutex
-
 // leitungUeberholt: dieser Knoten war Leiter und hat die Leitung NICHT durch
 // eigene Uebergabe verloren (Ausfall, Netztrennung). Was er in den letzten
 // Sekunden angenommen, aber noch nicht in Bloecken verteilt hat, kennt der
@@ -504,8 +500,8 @@ var leitungUeberholtMu sync.Mutex
 // nicht geschehen. Das ist dieselbe Regel wie bei jeder Kette: bestaetigt ist,
 // was in einem Block steht.
 func (dag *BlockDAG) leitungUeberholt(term uint64) {
-	leitungUeberholtMu.Lock()
-	defer leitungUeberholtMu.Unlock()
+	dag.leitungUeberholtMu.Lock()
+	defer dag.leitungUeberholtMu.Unlock()
 	cs := dag.state
 	l := cs.leitung.Load()
 	if l == nil {
@@ -521,23 +517,74 @@ func (dag *BlockDAG) leitungUeberholt(term uint64) {
 	// 2.+3. WAL-Warteschlange und Ausgangskorb.
 	verworfen, geloescht := cs.leitungUnverteiltVerwerfen()
 	fmt.Printf("[LEITUNG] %d WAL-Eintraege und %d Ausgangskorb-Zeilen verworfen\n", verworfen, geloescht)
-	// 4. Zustand vom neuen Leiter.
+	// 4. Zustand vom neuen Leiter. Bis er da ist, bleibt das Tor zu: Der eigene
+	// enthaelt noch, was gerade verworfen wurde, und kein Block darf darauf
+	// bauen. Auch eine Panik ist nur ein gescheiterter Versuch.
+	fertig := false
+	for versuch := 1; !fertig; versuch++ {
+		if versuch > 1 {
+			time.Sleep(leitungStandPause)
+		}
+		SafeCall("leitungStandHolen", func() { fertig = dag.leitungStandHolen(l, versuch) })
+	}
+}
+
+// leitungStandHolen ist ein Versuch von leitungUeberholt. false: noch einmal.
+func (dag *BlockDAG) leitungStandHolen(l *Leitung, versuch int) (fertig bool) {
+	// Der Vermerk zuerst: Endet der Prozess, bevor der Zustand da ist (Deploy,
+	// Absturz, Neustart von Hand), holt ihn der naechste Start. Ein gelungener
+	// Resync loescht ihn (PerformResync).
+	ctx, abbrechen := context.WithTimeout(context.Background(), leitungVermerkFrist)
+	vermerk := dag.state.setConfigValueDBCtx(ctx, autoResyncPendingKey, "1")
+	abbrechen()
+	err := dag.standVomLeiter(l)
+	if err == nil {
+		fmt.Println("[LEITUNG] ✓ Zustand vom neuen Leiter uebernommen")
+		return true
+	}
+	fmt.Printf("[LEITUNG] ✗ Neusynchronisation vom Leiter, Versuch %d von %d: %v\n", versuch, leitungStandVersuche, err)
+	if versuch < leitungStandVersuche {
+		return false
+	}
+	// Wie die Selbstheilung: Der Start holt den Stand (AutoResyncRequested), aus
+	// der eingestellten Quelle. Ohne sie oder ohne den Vermerk liefe der Knoten
+	// nach dem Neustart mit dem alten weiter; dann lieber weiter versuchen.
+	if os.Getenv("BOOTSTRAP_SNAPSHOT_URL") == "" || os.Getenv("BOOTSTRAP_SIGNER") == "" {
+		fmt.Println("[LEITUNG] ✗ Kein Neustart: Ohne BOOTSTRAP_SNAPSHOT_URL und BOOTSTRAP_SIGNER holt der Start keinen Zustand. Dieser Knoten baut keine Bloecke, bis ein anderer Leiter antwortet; bitte beide setzen und neu starten")
+		return false
+	}
+	if vermerk != nil {
+		fmt.Printf("[LEITUNG] ✗ Kein Neustart: Vermerk nicht gespeichert: %v\n", vermerk)
+		return false
+	}
+	fmt.Println("[LEITUNG] Neustart, der Start holt den Zustand")
+	os.Stdout.Sync()
+	atomicNeustart(1)
+	return true // nur erreicht, wenn atomicNeustart im Test ersetzt ist
+}
+
+// Versuche von leitungUeberholt, den Zustand des neuen Leiters zu holen. Jeder
+// wartet selbst schon auf den Leiter (leiterWarten) und auf fremde Sperren
+// (ResyncFromSnapshotURL). Variablen nur, damit ein Test sie verkuerzen kann.
+var (
+	leitungStandVersuche = 10
+	leitungStandPause    = 30 * time.Second
+	leiterWarten         = time.Minute
+	leitungVermerkFrist  = 5 * time.Second
+)
+
+// standVomLeiter ersetzt den eigenen Zustand durch den des jetzigen Leiters.
+// Ist keiner bekannt oder dieser Knoten es selbst, wartet es hoechstens
+// leiterWarten auf einen anderen: Der eigene Snapshot heilte nichts.
+func (dag *BlockDAG) standVomLeiter(l *Leitung) error {
 	addr, u := l.Leiter()
-	for versuch := 0; versuch < 30 && (addr == "" || u == ""); versuch++ {
-		time.Sleep(2 * time.Second)
-		addr, u = l.Leiter()
+	for ende := time.Now().Add(leiterWarten); addr == "" || u == "" || addr == l.ich; addr, u = l.Leiter() {
+		if !time.Now().Before(ende) {
+			return fmt.Errorf("kein anderer Leiter bekannt")
+		}
+		time.Sleep(leiterWarten / 30)
 	}
-	if addr == "" || u == "" {
-		fmt.Println("[LEITUNG] ✗ Neuer Leiter unbekannt -- Neusynchronisation beim naechsten Neustart")
-		cs.setConfigValueDB(autoResyncPendingKey, "1")
-		return
-	}
-	if err := dag.PerformResync(u+"/api/snapshot", addr, u); err != nil {
-		fmt.Printf("[LEITUNG] ✗ Neusynchronisation vom Leiter fehlgeschlagen (%v) -- beim naechsten Neustart\n", err)
-		cs.setConfigValueDB(autoResyncPendingKey, "1")
-		return
-	}
-	fmt.Println("[LEITUNG] ✓ Zustand vom neuen Leiter uebernommen")
+	return dag.PerformResync(u+"/api/snapshot", addr, u)
 }
 
 // leitungUnverteiltVerwerfen: WAL-Warteschlange leeren, laufende Flushes

@@ -89,12 +89,20 @@ func schnappAufbau(t *testing.T) *ChainState {
 	return cs
 }
 
-// schnappSnapshot: ein Snapshot mit genau einem Konto, schnappNeu (Saldo 9).
+// schnappFuellen ergaenzt den Snapshot eines Tests, nil: nichts.
+var schnappFuellen func(*StateSnapshot)
+
+// schnappSnapshot: ein Snapshot mit genau einem Konto, schnappNeu (Saldo 9),
+// und dem, was schnappFuellen ergaenzt.
 func schnappSnapshot() *StateSnapshot {
-	return &StateSnapshot{
+	s := &StateSnapshot{
 		Timestamp: time.Now().Unix(),
 		Accounts:  []*AccountState{{Address: schnappNeu, Balance: NewDecimal(9)}},
 	}
+	if schnappFuellen != nil {
+		schnappFuellen(s)
+	}
+	return s
 }
 
 // schnappWeg: ein Weg, der den Zustand aus schnappSnapshot ersetzt oder

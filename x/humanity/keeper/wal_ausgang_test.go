@@ -480,10 +480,12 @@ func TestWALAusgang_SpeicherungWartetAufHaltbarkeit_RealDB(t *testing.T) {
 	truncateDistTestTables(t)
 	cs := newWALTestState(t, filepath.Join(t.TempDir(), "haltbar.wal"))
 	untergrenzeZuruecksetzen(t, cs)
+	// So lang, dass die Rechenzeit einer Speicherung auch unter Last kurz
+	// dagegen ist: Unterschieden wird einmal warten von dreimal warten.
 	altFrist := walSeqHaltbarFrist
-	walSeqHaltbarFrist = 150 * time.Millisecond
+	walSeqHaltbarFrist = time.Second
 	altPause := walSpeicherungPause
-	walSpeicherungPause = 400 * time.Millisecond
+	walSpeicherungPause = 1500 * time.Millisecond
 	walSchnellpfadDefekt.Store(false)
 	walSpeicherungWartetNichtBis.Store(0)
 	t.Cleanup(func() {

@@ -1372,14 +1372,18 @@ func (cs *ChainState) speichereUnternehmen(ctx context.Context, e *unternehmenEi
 	return nil
 }
 
-func (cs *ChainState) setzeBuchSeit(at int64) {
+// setzeBuchSeit schreibt in die Transaktion aus ctx, wenn sie eine traegt.
+func (cs *ChainState) setzeBuchSeit(ctx context.Context, at int64) error {
 	w := cs.wirt()
 	w.mitSperre(func() { w.buchSeit = at })
 	if cs.db == nil {
-		return
+		return nil
 	}
-	cs.db.Exec(`INSERT INTO wirtschaft_meta (schluessel, wert) VALUES ('buch_seit', $1)
-		ON CONFLICT (schluessel) DO UPDATE SET wert = $1`, at)
+	if _, err := cs.dbExecCtx(ctx).Exec(`INSERT INTO wirtschaft_meta (schluessel, wert) VALUES ('buch_seit', $1)
+		ON CONFLICT (schluessel) DO UPDATE SET wert = $1`, at); err != nil {
+		return fmt.Errorf("buch_seit speichern: %w", err)
+	}
+	return nil
 }
 
 func (cs *ChainState) speichereLetztenUmlauf(ctx context.Context, at int64) {
@@ -1682,16 +1686,24 @@ func (cs *ChainState) unternehmenFuerSnapshot() []*unternehmenEintrag {
 	return out
 }
 
-func (cs *ChainState) unternehmenAusSnapshot(liste []*unternehmenEintrag) {
+// unternehmenAusSnapshot uebernimmt die Unternehmen eines Snapshots in den
+// Speicher und in die Transaktion aus ctx, dieselbe wie die Konten: Scheitert
+// der Import, steht keines davon in der Datenbank. Mit ersetzen (Resync) gelten
+// danach nur sie: Ein Unternehmen, das nur dieser Knoten kennt, rechnete die
+// Umlaufabgabe sonst weiter anders als das Netz. Nach einem Fehler nimmt der
+// Aufrufer den Speicher zurueck (snapshotSicherung).
+func (cs *ChainState) unternehmenAusSnapshot(ctx context.Context, liste []*unternehmenEintrag, ersetzen bool) error {
 	// Nach einem Snapshot fehlt diesem Knoten die Buchfuehrung davor: der
 	// Umsatz zaehlt ab jetzt, und bis 30 Tage Daten da sind, berechnet er
 	// kein Liegegeld (zugunsten der Unternehmen, siehe Kopf).
-	cs.setzeBuchSeit(nowUnix())
-	if len(liste) == 0 {
-		return
+	if err := cs.setzeBuchSeit(ctx, nowUnix()); err != nil {
+		return err
 	}
 	w := cs.wirt()
 	w.mitSperre(func() {
+		if ersetzen {
+			w.unternehmen = map[string]*unternehmenEintrag{}
+		}
 		for _, e := range liste {
 			if e == nil {
 				continue
@@ -1700,11 +1712,19 @@ func (cs *ChainState) unternehmenAusSnapshot(liste []*unternehmenEintrag) {
 			w.unternehmen[cp.Adresse] = &cp
 		}
 	})
-	for _, e := range liste {
-		if e != nil {
-			cs.speichereUnternehmen(context.Background(), e)
+	if ersetzen && cs.db != nil {
+		if _, err := cs.dbExecCtx(ctx).Exec(`DELETE FROM wirtschaft_unternehmen`); err != nil {
+			return fmt.Errorf("unternehmen ersetzen: %w", err)
 		}
 	}
+	for _, e := range liste {
+		if e != nil {
+			if err := cs.speichereUnternehmen(ctx, e); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // abgabeInsGrundeinkommen schreibt eine Abgabe dem UBI-Topf gut (Aufrufer

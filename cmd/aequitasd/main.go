@@ -704,6 +704,9 @@ func main() {
 				}
 			}
 		}
+	} else if resyncMode {
+		fmt.Println("[RESYNC] ✗ Resync requested, but BOOTSTRAP_SNAPSHOT_URL is not set — keeping the local state")
+		chainState.SetBootstrapDegraded("resync requested, but no snapshot source is set")
 	}
 	// FIX (2026-06-28, root cause of Contabo VPS's permanent post-resync
 	// catch-up failure): bc was constructed above (before this whole

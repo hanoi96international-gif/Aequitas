@@ -316,7 +316,9 @@ func TestLiegegeldPruefung_GemeinsamerStichtag(t *testing.T) {
 // er Unternehmen nicht -- er wuerde sonst ehrliche Bloecke verwerfen.
 func TestLiegegeldPruefungNurMitVollemFenster(t *testing.T) {
 	cs, nach, ctx, vor := zweiKnoten(t)
-	nach.setzeBuchSeit(nowUnix())
+	if err := nach.setzeBuchSeit(context.Background(), nowUnix()); err != nil {
+		t.Fatal(err)
+	}
 	vor(tag)
 	cs.mu.Lock()
 	txs, err := cs.umlaufLocked(ctx, nowUnix())

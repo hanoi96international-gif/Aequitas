@@ -640,9 +640,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 	// See processTransferBatch's own comment for why capturing cs.activeTx
 	// into ctx here (cs.mu held throughout) is safe.
 	ctx := withTx(context.Background(), tx)
-	prevPool := cs.pool
-	poolChanged := false
-	vorherRegister := cs.registerSicherungLocked()
+	vorher := cs.snapshotSicherungLocked()
 	for _, acc := range snap.Accounts {
 		acc.Address = strings.ToLower(acc.Address)
 		if existingHumans > 0 && systemAddresses[acc.Address] {
@@ -653,14 +651,12 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 			accountsToPersist = append(accountsToPersist, acc)
 		}
 	}
-	cs.unternehmenAusSnapshot(snap.Unternehmen)
 	cs.umlaufRunde = umlaufRundePruefung{unsicher: true} // wie replaceInMemoryFromSnapshotLocked
 	// FIX 11: Only import pool state on genuine cold start (no humans registered).
 	// Prevents a stale snapshot from overwriting an active pool that temporarily has
 	// zero reserves (e.g., after all liquidity was removed).
 	if snap.Pool != nil && existingHumans == 0 && (cs.pool == nil || (cs.pool.ReserveAEQ.Float() == 0 && cs.pool.ReserveTUSD.Float() == 0)) {
 		cs.pool = snap.Pool
-		poolChanged = true
 	}
 	// nullifiersMu auch unter cs.mu: nullifierBenutzt liest die Map ohne cs.mu
 	// (siehe das Feld nullifiersMu). neueNullifier: nur diese nimmt
@@ -676,7 +672,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 	cs.nullifiersMu.Unlock()
 
 	revertInMemory := func() {
-		cs.registerSicherungZurueckLocked(vorherRegister)
+		cs.snapshotSicherungZurueckLocked(vorher)
 		for _, acc := range accountsToPersist {
 			cs.accounts.Delete(acc.Address)
 		}
@@ -685,12 +681,11 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 			delete(cs.nullifiers, nullifier)
 		}
 		cs.nullifiersMu.Unlock()
-		if poolChanged {
-			cs.pool = prevPool
-		}
 	}
 
-	if cs.db != nil {
+	if cs.db == nil {
+		_ = cs.unternehmenAusSnapshot(ctx, snap.Unternehmen, false) // ohne Datenbank kein Fehler
+	} else {
 		// FIX (audit 2026-06-28 full recheck, P1-2): every DB write below used
 		// to be fire-and-forget (errors discarded, function always returned
 		// nil). In-memory state (cs.accounts/cs.nullifiers/cs.pool) was
@@ -712,6 +707,9 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 				if err := cs.saveAccountToDBCtx(ctx, acc); err != nil {
 					return fmt.Errorf("saving account %s: %w", acc.Address, err)
 				}
+			}
+			if err := cs.unternehmenAusSnapshot(ctx, snap.Unternehmen, false); err != nil {
+				return err
 			}
 			if err := cs.savePoolToDBCtx(ctx); err != nil {
 				return fmt.Errorf("saving pool: %w", err)
@@ -935,6 +933,15 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 // ruft -- genau einmal, nach RefreshBootHeightAfterSnapshotImport. So lange
 // wartet auch jeder andere Resync. Bei einem Fehler ist fertig nil und das Tor
 // wieder offen.
+//
+// Haelt eine fremde Transaktion eine Tabelle, etwa eine Sicherung, scheitert
+// der Austausch nach resyncSperrFrist, ohne etwas zu aendern. Dann geht das Tor
+// auf, der Knoten laeuft resyncSperrPause weiter, und derselbe Snapshot kommt
+// noch einmal dran, hoechstens resyncSperrVersuche mal. Erst danach ist es ein
+// Fehler; ohne das Warten hier startete jede Sicherung einen Knoten neu, der
+// sich gerade heilen will (triggerAutoResyncMitBeweis). Der Snapshot altert
+// dabei: Greift bei einem Versuch die Schranke fuer sein Alter oder den
+// Rueckschritt, ist es sofort ein Fehler.
 func (dag *BlockDAG) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) (fertig func(), err error) {
 	dag.resyncLaeuftMu.Lock()
 	oeffnen := func() {}
@@ -951,15 +958,38 @@ func (dag *BlockDAG) ResyncFromSnapshotURL(peerURL, expectedSignerHex string) (f
 	if err != nil {
 		return nil, err
 	}
-	oeffnen = dag.resyncTorSchliessen()
-	if err := dag.warteBisResyncTorLeer(resyncTorLeerMax); err != nil {
-		return nil, err
+	for versuch := 1; versuch <= resyncSperrVersuche; versuch++ {
+		if versuch > 1 {
+			oeffnen()
+			fmt.Printf("[RESYNC] Another transaction holds a table (a backup?) — nothing changed, attempt %d of %d, next in %s: %v\n",
+				versuch-1, resyncSperrVersuche, resyncSperrPause, err)
+			time.Sleep(resyncSperrPause)
+		}
+		oeffnen = dag.resyncTorSchliessen()
+		if err := dag.warteBisResyncTorLeer(resyncTorLeerMax); err != nil {
+			return nil, err
+		}
+		if err = dag.state.wendeResyncSnapshotAn(g); err == nil {
+			return ende, nil
+		}
+		if !fremdeSperre(err) {
+			break
+		}
 	}
-	if err := dag.state.wendeResyncSnapshotAn(g); err != nil {
-		return nil, err
-	}
-	return ende, nil
+	return nil, err
 }
+
+// Warten eines Resyncs auf fremde Sperren: je Anweisung hoechstens
+// resyncSperrFrist unter cs.mu, dazwischen resyncSperrPause bei offenem Tor.
+// Scheitert jeder Versuch an seiner ersten Sperre, sind das zusammen gut fuenf
+// Minuten; je Versuch kommen hoechstens resyncTorLeerMax fuer laufende
+// Blockdurchgaenge dazu. Die Sicherung des Zustands (backup-ledger.sh)
+// laesst die Bloecke aus. Variablen nur, damit ein Test sie verkuerzen kann.
+var (
+	resyncSperrFrist    = 2 * time.Second
+	resyncSperrPause    = 15 * time.Second
+	resyncSperrVersuche = 20
+)
 
 // resyncSnapshot: ein abgerufener und vollstaendig gepruefter Snapshot fuer
 // den ersetzenden Resync. Nur holeResyncSnapshot erzeugt ihn -- nach
@@ -979,6 +1009,14 @@ type resyncSnapshot struct {
 func (cs *ChainState) holeResyncSnapshot(peerURL, expectedSignerHex string) (*resyncSnapshot, error) {
 	if expectedSignerHex == "" {
 		return nil, fmt.Errorf("RESYNC_FROM_SNAPSHOT requires BOOTSTRAP_SIGNER set — refusing to replace local state from an unverified source")
+	}
+	// Ist die eigene Hoehe nicht zu lesen, weist pruefeResyncRueckschritt jeden
+	// Snapshot ab. Dann hier schon aufhoeren: Ein Abruf kostete den Peer einen
+	// ganzen Export und verbrauchte die 30 s, die er je Absenderadresse
+	// drosselt, auch fuer andere Knoten hinter derselben Adresse. Der
+	// ueberholte Leiter versucht es immer wieder (leitungStandHolen).
+	if _, err := cs.maxBlockHeightLesen(context.Background()); err != nil {
+		return nil, fmt.Errorf("refusing resync: own height not readable: %w", err)
 	}
 	// Waits out the peer's 30s public-tier throttle instead of failing on it.
 	// A recovering node polls that same peer for blocks continuously, so a 429
@@ -1079,6 +1117,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		// Eine Panik startet neu: der Speicher kann halb ersetzt sein.
 		cs.zustandAendern("Resync ohne Datenbank", func() {
 			cs.replaceInMemoryFromSnapshotLocked(&snap)
+			_ = cs.unternehmenAusSnapshot(context.Background(), snap.Unternehmen, true) // ohne Datenbank kein Fehler
 		})
 		// Der Resync ist der Vorgang, der die Divergenz behebt, die der
 		// Uebersprungen-Zaehler meldet -- also ist er auch die einzige Stelle,
@@ -1120,26 +1159,19 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	sperre := &neustartSperre{cs: cs, wo: "Resync"}
 	cs.mu.Lock()
 	defer sperre.beiPanik()
-	backupAccounts := cs.accounts.Clone()
-	var backupPool *PoolState
-	if cs.pool != nil {
-		poolCopy := *cs.pool
-		backupPool = &poolCopy
-	}
-	backupNullifiers := make(map[string]string, len(cs.nullifiers))
-	for k, v := range cs.nullifiers {
-		backupNullifiers[k] = v
-	}
-	backupRegister := cs.registerSicherungLocked()
-	backupFinalitaet := cs.finalitaetSichern()
+	// Konten und Nullifier ersetzt replaceInMemoryFromSnapshotLocked als
+	// Ganzes: Die bisherigen bleiben unveraendert und werden nach einem Fehler
+	// wieder eingesetzt.
+	vorher := cs.snapshotSicherungLocked()
+	vorherKonten, vorherNullifier := cs.accounts, cs.nullifiers
+	vorherFinalitaet := cs.finalitaetSichern()
 	restoreInMemory := func() {
-		cs.accounts = backupAccounts
-		cs.pool = backupPool
+		cs.snapshotSicherungZurueckLocked(vorher)
+		cs.accounts = vorherKonten
 		cs.nullifiersMu.Lock() // nullifierBenutzt liest das Feld ohne cs.mu
-		cs.nullifiers = backupNullifiers
+		cs.nullifiers = vorherNullifier
 		cs.nullifiersMu.Unlock()
-		cs.registerSicherungZurueckLocked(backupRegister)
-		cs.finalitaetZuruecksetzenAuf(backupFinalitaet)
+		cs.finalitaetZuruecksetzenAuf(vorherFinalitaet)
 	}
 
 	cs.setActiveTx(tx)
@@ -1153,6 +1185,13 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		cs.setActiveTx(nil)
 		sperre.entsperren()
 		tx.Rollback()
+		// saveAccountToDBCtx hat den Konten des Snapshots schon Versionen und
+		// Blattwerte gegeben, die mit dem Rollback nicht gelten. Ohne die
+		// Versionen zurueckzusetzen scheiterte ein zweiter Versuch mit
+		// demselben Snapshot daran.
+		for _, acc := range snap.Accounts {
+			acc.Version, acc.leafHash = 0, [32]byte{}
+		}
 		return stepErr
 	}
 
@@ -1195,6 +1234,13 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	// every other query on this connection is untouched.
 	if _, err := tx.Exec(`SET LOCAL statement_timeout = 0`); err != nil {
 		return fail(fmt.Errorf("resync: could not lift the statement timeout: %w", err))
+	}
+	// Die Arbeit hat keine Frist, das Warten auf fremde Sperren schon: Eine
+	// laufende Sicherung (pg_dump) haelt jede Tabelle bis zu ihrem Ende, und
+	// hier ist cs.mu gesperrt. Laeuft die Frist ab, bleibt alles, wie es war,
+	// und ResyncFromSnapshotURL versucht es bei offenem Tor spaeter wieder.
+	if _, err := tx.Exec(fmt.Sprintf(`SET LOCAL lock_timeout = %d`, resyncSperrFrist.Milliseconds())); err != nil {
+		return fail(fmt.Errorf("resync: could not set the lock timeout: %w", err))
 	}
 	if _, err := tx.Exec(`TRUNCATE chain_accounts, nullifiers, bio_registrations`); err != nil {
 		return fail(fmt.Errorf("resync: could not clear chain_accounts/nullifiers/bio_registrations: %w", err))
@@ -1287,6 +1333,9 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	})
 	if saveErr != nil {
 		return fail(saveErr)
+	}
+	if err := cs.unternehmenAusSnapshot(ctx, snap.Unternehmen, true); err != nil {
+		return fail(fmt.Errorf("resync: %w", err))
 	}
 	if snap.Pool != nil {
 		if err := cs.savePoolToDBCtx(ctx); err != nil {
@@ -1833,7 +1882,6 @@ func (cs *ChainState) replaceInMemoryFromSnapshotLocked(snap *StateSnapshot) {
 	}
 	cs.accounts = fresh
 	cs.kontenErsetzt.Add(1)
-	cs.unternehmenAusSnapshot(snap.Unternehmen)
 	// Ein anderer Stand: wo die laufende Umlaufrunde steht, ist unbekannt
 	// (nachrechnen_umlauf.go) -- bis zur naechsten Rundenmarke nichts melden.
 	cs.umlaufRunde = umlaufRundePruefung{unsicher: true}
