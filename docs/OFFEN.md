@@ -148,27 +148,21 @@ Was daraus folgt:
   sind gesperrt (Stand 23.12.); pytest des Vergleichsdienstes läuft lokal mit einem Platzhalter für `torch`,
   echt nur in der CI. Laufen zwei Gruppen der Vier-Knoten-Tests zugleich gegen dasselbe Postgres,
   braucht jede ihr eigenes `AEQUITAS_VIER_DB_PRAEFIX`, sonst löschen sie einander die Datenbanken.
-- **Zuletzt gemergt:** am 24.12. biometric #187 (`12132fda`) und proof-server #41 (`a24295fb`), beide `test_zweige_aufraeumen.sh`, Kern #850 (`d0cdfcab`, Ziel-PR von E7), #847, #848 und #849 (`c1c08a2c`, Umzug E7); am 23.12. Kern #845 (`0013cb30`, Nr. 145), App #238 (`49b79706`, Nr. 168), Kern #844 (`34ceda18`, Nr. 172), Kern #843 (`d8061d8c`, Nr. 167), App #237 (`50dbef32`, QA1d
+- **Zuletzt gemergt:** am 24.12. #851 (`abf83155`, Hinweise zu E7, Wächter), biometric #187 (`12132fda`) und proof-server #41 (`a24295fb`), beide `test_zweige_aufraeumen.sh`, Kern #850 (`d0cdfcab`, Ziel-PR von E7), #847, #848 und #849 (`c1c08a2c`, Umzug E7); am 23.12. Kern #845 (`0013cb30`, Nr. 145), App #238 (`49b79706`, Nr. 168), Kern #844 (`34ceda18`, Nr. 172), Kern #843 (`d8061d8c`, Nr. 167), App #237 (`50dbef32`, QA1d
   Teil 3; damit ist QA1 fertig), App #236 (`46ac3bcb`, QA1d Teil 2b, Schritt 3), Kern #842
   (`5a5d4fc4`, Nr. 105 Teil 3c), Kern #841 (`d8c01dd3`, Nr. 161), App #235 (`babe05e6`, QA1d
   Teil 2b, Schritt 2), Kern #840 (`b5b605dc`, Nr. 166); frühere in den Zeilen.
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
-  - **Folge-PR von E7, #851** (dieser): die Hinweise H1 bis H4, H6 und H8 der Prüfung 6490210480 von
-    #850, die sieben Hinweise der Prüfung 6490396492 und die zwei der Nachprüfung 6490446691 (beide
-    Mergen: ja). Es fehlen die kurze Nachprüfung des letzten Commits, CI, Merge.
-    H5 (Datenschutzerklärung) wartet auf den Standort, siehe unten.
-  - **App #239, Nr. 169:** Phrase ohne Bildschirmfotos und Vorschau. Es fehlen Prüfung, CI, die
-    Probebauten (Android 51496794926, iOS 51496805984), Merge.
-  - **Kern #846, Nr. 171 und 173: ruht wegen des Umzugs**, geschlossen, Stand `61340adc` (in der
-    Geschichte des Zweigs). Geprüft (6487918733, Mergen: nein), alles behoben. Lokal auch, dass der
-    Start an der Liste der unfertigen Blöcke scheitern konnte: Die aus dem Ladefenster kommen aus dem
-    Laden selbst, ältere liest die Reparatur im Hintergrund, mit Teilindex. Kommt als neuer PR nach
-    dem Folge-PR von E7.
-- **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR. App: Nr. 176. Kern nach
-  #846: Nr. 178, danach
-  QK1 in Schritten (QK1a, Wurzel je Eintrag, ist als Entwurf da und schläft).
+  - **App #239, Nr. 169:** Phrase ohne Bildschirmfotos und Vorschau, Kopf `13a07258`. Geprüft
+    (6490485823, Nachprüfung 6490668121: Mergen: ja). Es fehlen nur die Probebauten (Android 51503875426,
+    iOS 51503875407), Merge. Die vier Hinweise der Nachprüfung kommen mit Nr. 176.
+  - **Kern #852, Nr. 171 und 173** (dieser): ersetzt #846, dessen Prüfung (6487918733) ist
+    eingearbeitet. Es fehlen eine neue Prüfung, CI, Merge.
+- **Gebaut ohne PR,** nur im Container dieser Sitzung; kommt einzeln als PR. App: Nr. 176. Kein Kern:
+  Nr. 170 mit 177 und dem Hinweis H1 aus 6490584421 (`lint_keyscan.py`). Kern: Nr. 178, dann Nr. 175,
+  danach QK1 in Schritten (QK1a, Wurzel je Eintrag, ist als Entwurf da und schläft).
 - **Fällig, vor allem anderen: der Rest von E7** (`docs/UMZUG_C1_2026-12-23.md`, Schritte 2a bis 6).
   > Betreiber, 23.12.2026, 23:00 UTC: „Den jetzigen c1 wird es morgen nicht mehr geben weil das Abo
   > abläuft !“, „84.247.160.213 ist der neue c1. Die jetzige ip komplett abschalten“, „Mach den
@@ -187,7 +181,7 @@ Was daraus folgt:
   Tagesrunde: 24.12., 19:00 UTC. Vor dem nächsten Deploy des Vergleichsdienstes:
   `/root/.aequitas-matching.env` ohne `REQUIRE_ACOUSTIC_LIVENESS` (Nr. 152).
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): in der App Nr. 169 (#239), dann 176; im Kern
-  Nr. 171 mit Nr. 173 (neuer PR statt #846), Nr. 178, danach QK1, daneben Nr. 170 (kein Kern) und Nr. 175. Nr. 155 Teil 3 (`torch`) wartet auf
+  Nr. 171 mit Nr. 173 (#852), Nr. 178, Nr. 175, danach QK1; dazwischen Nr. 170 mit 177 (kein Kern). Nr. 155 Teil 3 (`torch`) wartet auf
   die Hosts von PyTorch.
 - **Wartet:** QK4 auf die Messung Nr. 112. Abschnitt 8 der Datenschutzerklärung (Anbieter und Ort des
   Servers, auch in biometric) auf den Standort des Rechenzentrums; den nennt der Betreiber (Nr. 180).
