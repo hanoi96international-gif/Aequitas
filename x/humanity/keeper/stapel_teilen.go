@@ -1,12 +1,10 @@
 package keeper
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"runtime/debug"
 	"slices"
-	"strings"
 )
 
 // stapel_teilen.go: Eine Ueberweisung, die sich nicht buchen laesst, darf die
@@ -24,35 +22,62 @@ const stapelNachFehler = 50
 // Der Text der Panik steht nur im Log.
 var errStapelPanik = errors.New("transfer batch aborted by an internal error, outcome unknown")
 
+// errNichtVersucht: Der Stapel brach ab, bevor diese Ueberweisung an der Reihe
+// war. Gebucht ist sie sicher nicht.
+var errNichtVersucht = errors.New("transfer batch stopped by an internal error before this transfer was tried")
+
+// nichtsGeaendert: Die Ueberweisung scheiterte an einer Pruefung, bevor
+// transferMutateLocked etwas geaendert hatte. Der Stapel geht dann ohne sie
+// weiter, in derselben Transaktion: Sonst kostete jede ungedeckte
+// Ueberweisung, und die kann jeder einreichen, ein Zurueckrollen.
+type nichtsGeaendert struct{ error }
+
+func (e nichtsGeaendert) Unwrap() error { return e.error }
+
 // processTransferBatch bucht jede Ueberweisung des Stapels, die sich buchen
-// laesst, und beantwortet jede. Scheitert eine mitten in der Transaktion
+// laesst, und beantwortet jede. Scheitert eine erst mitten im Buchen
 // (stapelVersuchen), ist alles zurueckgerollt: Sie bekommt ihren Fehler, und
 // die uebrigen werden in ihrer Reihenfolge ohne sie gebucht, in Stuecken von
 // hoechstens stapelNachFehler. Jede Runde beantwortet mindestens eine
 // Ueberweisung oder ein ganzes Stueck; mehr Transaktionen als Ueberweisungen
-// plus Stuecke gibt es also nie.
+// plus Stuecke gibt es also nie. Nach einem Fehler der Datenbank oder einer
+// Panik folgt kein weiteres Stueck: Es wartete nur auf dieselbe Frist.
 func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
+	stueck, offen := batch, [][]*transferBatchRequest{}
 	defer func() {
 		if r := recover(); r != nil {
 			fmt.Printf("[PANIC RECOVERED] processTransferBatch: %v\n%s\n", r, debug.Stack())
-			for _, req := range batch {
-				select {
-				case req.result <- transferBatchResult{err: errStapelPanik}:
-				default: // hat schon eine Antwort
-				}
-			}
+			beantworten(errStapelPanik, stueck)
+			beantworten(errNichtVersucht, offen...)
 		}
 	}()
-	offen := [][]*transferBatchRequest{batch}
-	for len(offen) > 0 {
-		stueck := offen[0]
-		offen = offen[1:]
+	for {
 		i, err := cs.stapelVersuchen(stueck)
-		if err == nil {
-			continue
+		switch {
+		case err != nil && i < 0:
+			if outcomeUnknown(err.Error()) {
+				err = errNichtVersucht // offen ist nur der Ausgang dieses Stuecks
+			}
+			beantworten(err, offen...)
+			return
+		case err != nil:
+			stueck[i].result <- transferBatchResult{err: err}
+			offen = append(ohneMitglied(stueck, i), offen...)
 		}
-		stueck[i].result <- transferBatchResult{err: err}
-		offen = append(ohneMitglied(stueck, i), offen...)
+		if len(offen) == 0 {
+			return
+		}
+		stueck, offen = offen[0], offen[1:]
+	}
+}
+
+// beantworten gibt jedem Mitglied err, das noch keine Antwort hat.
+func beantworten(err error, stuecke ...[]*transferBatchRequest) {
+	for _, req := range slices.Concat(stuecke...) {
+		select {
+		case req.result <- transferBatchResult{err: err}:
+		default: // die Antwort liegt schon im Kanal
+		}
 	}
 }
 
@@ -60,24 +85,4 @@ func (cs *ChainState) processTransferBatch(batch []*transferBatchRequest) {
 // stapelNachFehler, in derselben Reihenfolge.
 func ohneMitglied(stapel []*transferBatchRequest, i int) [][]*transferBatchRequest {
 	return slices.AppendSeq(slices.Collect(slices.Chunk(stapel[:i], stapelNachFehler)), slices.Chunk(stapel[i+1:], stapelNachFehler))
-}
-
-// sicherNichtBuchbarLocked sagt, was an einer Ueberweisung schon feststeht,
-// ohne dass ein Konto geaendert ist: Der Betrag ist ungueltig, sie geht an den
-// Absender selbst, oder sein Guthaben reicht auch ohne Verfall und Gebuehr
-// nicht. nil heisst nicht, dass sie gelingt (transferMutateLocked entscheidet).
-// Caller haelt cs.mu.
-func (cs *ChainState) sicherNichtBuchbarLocked(ctx context.Context, req *transferBatchRequest) error {
-	if err := pruefeUeberweisungsBetrag(req.amount); err != nil {
-		return err
-	}
-	from := strings.ToLower(req.from)
-	if from == strings.ToLower(req.to) {
-		return errors.New("self-transfer not allowed")
-	}
-	cs.ensureAccountLoadedCtx(ctx, from)
-	if acc, ok := cs.accounts.Get(from); !ok || acc.Balance.Float() < req.amount {
-		return errors.New("insufficient balance")
-	}
-	return nil
 }
