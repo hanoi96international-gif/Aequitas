@@ -149,7 +149,8 @@ func TestStapelTeilen_SicherGescheiterteOhneNeuenVersuch_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	jetzt := time.Now().Unix()
 	a, arm, leer, ziel := distTestAddr(0x7021), distTestAddr(0x7022), distTestAddr(0x7023), distTestAddr(0x7024)
-	voll := distTestAddr(0x7025)
+	voll, reich := distTestAddr(0x7025), distTestAddr(0x7027)
+	seedConcurrentTestAccount(t, cs, reich, wealthCapMultiplier*registrationGrant, jetzt)
 	seedConcurrentTestAccount(t, cs, a, 500, jetzt)
 	seedConcurrentTestAccount(t, cs, arm, 3, jetzt)
 	seedNichtMensch(t, cs, voll, freiGrenze)
@@ -167,10 +168,16 @@ func TestStapelTeilen_SicherGescheiterteOhneNeuenVersuch_RealDB(t *testing.T) {
 		{"an sich selbst", a, strings.ToUpper(a), 1, "self-transfer not allowed"},
 		{"keine Zahl", a, ziel, math.NaN(), "invalid transfer amount"},
 		{"Empfaenger voll", a, voll, 1, "free address"},
+		{"Empfaenger an der Vermoegensgrenze", a, reich, 1, "wealth cap"},
 	} {
 		t.Run(f.name, func(t *testing.T) {
 			if f.to == voll {
 				wirtschaftAn(t)
+			}
+			if f.to == reich {
+				cs.humanCountMu.Lock()
+				cs.humanCount = 5 // ohne Menschen gibt es keine Grenze
+				cs.humanCountMu.Unlock()
 			}
 			batch := []*transferBatchRequest{newBatchRequest(a, ziel, 1, "0xv"+f.name+"1")}
 			for i := 0; i < 60; i++ {
