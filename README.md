@@ -35,7 +35,7 @@ Aequitas's Gini coefficient is measured live (explorer → Equality) — for com
 
 ## Live / Website
 
-> Alle Dienste laufen auf C1 (netcup); Railway und die früheren Contabo-Server gibt es nicht mehr
+> Alle Dienste laufen auf C1; Railway und die früheren Contabo-Server gibt es nicht mehr
 > (Geschichte: [`docs/MIGRATION_RAILWAY_TO_CONTABO.md`](docs/MIGRATION_RAILWAY_TO_CONTABO.md)).
 > Einen eigenen Validator betreiben: [`docs/VALIDATOR_EINRICHTEN.md`](docs/VALIDATOR_EINRICHTEN.md),
 > als PDF in 12 Sprachen unter `downloads/`.
@@ -45,7 +45,7 @@ Aequitas's Gini coefficient is measured live (explorer → Equality) — for com
 | 🌐 Website & Explorer | https://aequitas.digital |
 | ⛓ RPC Endpoint | https://aequitas.digital/rpc |
 | 🔒 Proof Server | Pro Validator eine eigene Instanz, konfiguriert über `PROOF_SERVER_URLS` — es gibt bewusst **keinen** eingebauten Default mehr (ein Node soll bei Fehlkonfiguration laut scheitern, statt still die Infrastruktur eines Dritten zu benutzen) |
-| 📡 Bootstrap Node (C1, netcup — Primary seit 26.09.2026) | `/ip4/188.172.229.121/tcp/4001/p2p/12D3KooWFQyUpthkkVAii4ayMX4wpFGjDaGJxkNQXRBrmC2kx1gc` |
+| 📡 Bootstrap Node (C1, Primary) | `/ip4/84.247.160.213/tcp/4001/p2p/12D3KooWFQyUpthkkVAii4ayMX4wpFGjDaGJxkNQXRBrmC2kx1gc` |
 
 ---
 

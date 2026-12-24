@@ -36,7 +36,7 @@ if [ -e "$V/.env.umgezogen" ] && [ ! -e "$V/.env" ]; then mv "$V/.env.umgezogen"
 if [ "$BEENDET" = 1 ]; then
   # Der Docker-Dienst fuehrt einen begonnenen Auftrag zum Anhalten zu Ende,
   # sonst fiele ein eben gestarteter Container wieder aus.
-  for c in $(cut -d' ' -f1 <<<"$sortiert"); do docker stop -t 60 "$c" >/dev/null; done
+  for c in $(cut -d' ' -f1 <<<"$sortiert"); do docker stop -t 60 "$c" >/dev/null || true; done
 fi
 printf '%s\n' "$sortiert" | while read -r c regel; do
   case "$regel" in no|always|unless-stopped|on-failure) ;; *) regel=unless-stopped ;; esac

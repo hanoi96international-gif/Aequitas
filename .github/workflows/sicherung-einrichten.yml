@@ -36,7 +36,7 @@ jobs:
     environment: produktion
     timeout-minutes: 10
     env:
-      C1: 188.172.229.121
+      C1: 84.247.160.213
     steps:
       - name: Eingabe pruefen
         env:
@@ -69,7 +69,7 @@ jobs:
       - name: Schluessel und Host-Pruefung
         env:
           KEY: ${{ secrets.CONTABO_SSH_KEY }}
-          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+          FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: |
           set -eu
           mkdir -p ~/.ssh && chmod 700 ~/.ssh

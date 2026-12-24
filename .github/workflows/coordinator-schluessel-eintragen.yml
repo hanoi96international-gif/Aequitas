@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           alle=""
-          for b in "C1 188.172.229.121 SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA K1"; do
+          for b in "C1 84.247.160.213 SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw K1"; do
             set -- $b
             KEY="${!4}" HOST="$2" FP="$3" bash .github/neustart/ssh-einrichten.sh
             k="$(ssh -i ~/.ssh/k -o BatchMode=yes "root@$2" 'bash -s' <<'SKRIPT'
@@ -60,7 +60,7 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - {box: C1, host: 188.172.229.121, fp: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA", key: CONTABO_SSH_KEY}
+          - {box: C1, host: 84.247.160.213, fp: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw", key: CONTABO_SSH_KEY}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Schluessel und Host-Pruefung

@@ -57,7 +57,7 @@ jobs:
     environment: produktion
     timeout-minutes: 15
     env:
-      HOST: 188.172.229.121
+      HOST: 84.247.160.213
       MODUS: ${{ github.event.inputs.modus || 'pruefen' }}
     steps:
       - name: Modus pruefen
@@ -76,7 +76,7 @@ jobs:
       - name: Schluessel und Host-Pruefung
         env:
           KEY: ${{ secrets.CONTABO_SSH_KEY }}
-          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+          FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: |
           set -eu
           mkdir -p ~/.ssh && chmod 700 ~/.ssh

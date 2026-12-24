@@ -35,8 +35,8 @@ concurrency:
   group: c1-knoten
   cancel-in-progress: false
 env:
-  C1: 188.172.229.121
-  C1_HOSTKEY: SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA
+  C1: 84.247.160.213
+  C1_HOSTKEY: SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw
 jobs:
   aufbau:
     runs-on: ubuntu-latest

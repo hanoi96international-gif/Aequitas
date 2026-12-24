@@ -22,7 +22,7 @@ bringt, wird abgelehnt.**
 
 | | Mindestens | Zum Vergleich: C1 |
 |---|---|---|
-| Server | ein gemieteter Server (VPS oder Root-Server) mit Ubuntu 22.04 oder 24.04 und einer öffentlichen IPv4-Adresse | netcup |
+| Server | ein gemieteter Server (VPS oder Root-Server) mit Ubuntu 22.04 oder 24.04 und einer öffentlichen IPv4-Adresse | Contabo, netcup |
 | Prozessor | **4 dedizierte Kerne** einer aktuellen Generation (z. B. AMD EPYC, Ryzen 7000/9000, Intel Xeon 4. Gen.); geteilte Kerne mit über 5 % „Steal“ werden abgelehnt | 8 Kerne AMD EPYC 9645 |
 | Arbeitsspeicher | **8 GB** | 16 GB |
 | Festplatte | **40 GB NVMe-SSD** frei | 250 GB |

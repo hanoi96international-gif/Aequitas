@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Leistungsschalter auf C1 (netcup, Primary) wie auf C2 setzen.
+# Leistungsschalter auf C1 (Primary) wie auf C2 setzen.
 #
 # Gelesen am 26.09.2026 mit deploy/leistung-lesen.sh: C1 hat WAL, aber
 # keinen der Schalter, die C2 seit August traegt (Multi-Block-Tick, 7000 Tx

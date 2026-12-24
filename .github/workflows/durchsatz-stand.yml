@@ -27,9 +27,9 @@ jobs:
       - name: Beide Knoten
         run: |
           set -u
-          # Alter C1 seit 24.09.2026 aus, C2 seit 03.10.2026; es laeuft nur der
-          # neue C1 (netcup, Primary). Ein zweiter Knoten kommt hier dazu.
-          for K in "C1 188.172.229.121"; do
+          # Alter C1 seit 24.09.2026 aus, C2 seit 03.10.2026; es laeuft nur C1
+          # (Primary). Ein zweiter Knoten kommt hier dazu.
+          for K in "C1 84.247.160.213"; do
             set -- $K
             echo "================ $1 ($2) ================"
             curl -s --max-time 20 "http://$2:8080/api/health/combined" > h.json || { echo "keine Antwort"; continue; }
@@ -60,7 +60,7 @@ jobs:
       # Bloecke, Transaktionen, geltender Deckel, Dauer und die Anteile.
       - name: C1 -- Blockbau je Minute (Zeitreihe; Primary seit 26.09.2026)
         run: |
-          curl -s --max-time 30 "http://188.172.229.121:8080/api/produktion?n=1800" > p.json
+          curl -s --max-time 30 "http://84.247.160.213:8080/api/produktion?n=1800" > p.json
           python3 - <<'PY'
           import json, collections, datetime
           d = json.load(open("p.json"))

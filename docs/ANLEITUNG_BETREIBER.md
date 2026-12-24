@@ -145,7 +145,7 @@ denn von dort kommen zwei Teile des Umschlags.
 3. In einen verschlossenen Umschlag kommen:
    - die Wiederherstellungscodes von GitHub (**Settings → Password and authentication → Recovery
      codes**),
-   - Anmeldung bei netcup und beim Anbieter der Domain,
+   - Anmeldung beim Anbieter des Servers (Contabo) und beim Anbieter der Domain,
    - Zugang zum E-Mail-Konto, an das die Warnungen gehen,
    - ein USB-Stick mit drei Dateien: dem neuen privaten Schlüssel der Biometrie-Sicherung (A15,
      Schritt 2), dem Archiv mit den Schlüsseln der Dienste (A15, Schritt 6; darin ist auch der

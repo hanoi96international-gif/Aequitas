@@ -25,8 +25,8 @@ jobs:
     steps:
       - name: Strenge Host-Pruefung wie in den Server-Workflows
         env:
-          HOST: 188.172.229.121
-          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+          HOST: 84.247.160.213
+          FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: |
           set -eu
           ssh -V 2>&1
@@ -38,6 +38,6 @@ jobs:
       - name: Gegenprobe -- ein zweiter Schluessel wird weiter abgewiesen
         run: |
           set -u
-          { ssh-keyscan -t ed25519 188.172.229.121 2>/dev/null; echo "188.172.229.121 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGVyZmlubmVybmVyZmlubmVybmVyZmlubmVybmVyZmlu"; } | { grep -v '^#' || true; } > /tmp/kh
+          { ssh-keyscan -t ed25519 84.247.160.213 2>/dev/null; echo "84.247.160.213 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGVyZmlubmVybmVyZmlubmVybmVyZmlubmVybmVyZmlu"; } | { grep -v '^#' || true; } > /tmp/kh
           if [ "$(grep -c . /tmp/kh)" = 1 ]; then echo "::error::zweiter Schluessel nicht erkannt"; exit 1; fi
           echo "Gegenprobe: $(grep -c . /tmp/kh) Schluesselzeilen -> abgewiesen, wie es sein soll"

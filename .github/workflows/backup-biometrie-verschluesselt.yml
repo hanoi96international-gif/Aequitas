@@ -60,8 +60,8 @@ jobs:
       - name: Schluessel und Host-Pruefung
         env:
           KEY: ${{ secrets.SICHERUNG_SSH_KEY }}
-          HOST: 188.172.229.121
-          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+          HOST: 84.247.160.213
+          FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: |
           set -eu
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
@@ -81,7 +81,7 @@ jobs:
         # eine Warnung (sicherung-einrichten.yml bringt sie auf Stand).
         run: |
           set -euo pipefail
-          STAND=$(ssh -o BatchMode=yes -o IdentitiesOnly=yes root@188.172.229.121 pruefsummen)
+          STAND=$(ssh -o BatchMode=yes -o IdentitiesOnly=yes root@84.247.160.213 pruefsummen)
           if ! printf '%s\n' "$STAND" | grep -qx 'bio_empfaenger=gesetzt'; then
             echo "::error title=age-Empfaenger fehlt auf C1::Betreiber-Schritt: offline 'age-keygen -o bio-backup.key' ausfuehren, den privaten Schluessel offline verwahren und sicherung-einrichten.yml mit bio_empfaenger=age1... starten (docs/BIOMETRIE_SICHERUNG.md). Bis dahin wird nichts gesichert."
             exit 1
@@ -96,16 +96,16 @@ jobs:
 
       - name: Sichern, pruefen und verschluesseln auf C1
         timeout-minutes: 22
-        run: ssh -o BatchMode=yes -o IdentitiesOnly=yes root@188.172.229.121 bio
+        run: ssh -o BatchMode=yes -o IdentitiesOnly=yes root@84.247.160.213 bio
 
       - name: Verschluesselte Datei abholen und pruefen
         timeout-minutes: 5
         run: |
           set -euo pipefail
           trap 'rm -f bio-c1.tar.age.tmp' EXIT
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes root@188.172.229.121 bio-datei > bio-c1.tar.age.tmp
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes root@84.247.160.213 bio-datei > bio-c1.tar.age.tmp
           mv bio-c1.tar.age.tmp bio-c1.tar.age
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes root@188.172.229.121 bio-zusammenfassung > bio-c1.summary
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes root@84.247.160.213 bio-zusammenfassung > bio-c1.summary
           # Nie etwas anderes als age-Chiffrat hochladen.
           [ "$(head -c 21 bio-c1.tar.age)" = "age-encryption.org/v1" ] || { echo "::error::Abgeholte Datei ist keine age-Datei -- nichts hochgeladen."; rm -f bio-c1.tar.age; exit 1; }
           GROESSE=$(stat -c %s bio-c1.tar.age)

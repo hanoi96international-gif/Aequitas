@@ -94,8 +94,8 @@ env:
   # Signier- und Validatoradresse von C1: der Schluessel, auf den die Messung
   # versiegelt wird, muss zu ihr gehoeren.
   C1_VALIDATOR: "0x3066639af1653325100c1074a9696612dbdc42dc"
-  C1: 188.172.229.121
-  C1_HOSTKEY: SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA
+  C1: 84.247.160.213
+  C1_HOSTKEY: SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw
   NETZ: https://aequitas.digital
 
 jobs:

@@ -69,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {box: C1, host: 188.172.229.121, fp: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA", key: CONTABO_SSH_KEY}
+          - {box: C1, host: 84.247.160.213, fp: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw", key: CONTABO_SSH_KEY}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Schluessel und Host-Pruefung
@@ -122,7 +122,7 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - {box: C1, host: 188.172.229.121, fp: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA", key: CONTABO_SSH_KEY}
+          - {box: C1, host: 84.247.160.213, fp: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw", key: CONTABO_SSH_KEY}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Schluessel und Host-Pruefung
@@ -146,7 +146,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {box: C1, host: 188.172.229.121, fp: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA", key: CONTABO_SSH_KEY}
+          - {box: C1, host: 84.247.160.213, fp: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw", key: CONTABO_SSH_KEY}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Schluessel und Host-Pruefung
@@ -171,11 +171,11 @@ jobs:
       - name: Schluessel und Host-Pruefung
         env:
           KEY: ${{ secrets.CONTABO_SSH_KEY }}
-          HOST: 188.172.229.121
-          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+          HOST: 84.247.160.213
+          FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: bash .github/neustart/ssh-einrichten.sh
       - name: C1 einziger Produzent (AUTHORIZED_VALIDATORS = eigene Signieradresse)
-        run: bash .github/neustart/fern.sh 188.172.229.121 "BOX=C1 BESTAETIGT='ALLE GUTHABEN WEG'" .github/neustart/gemeinsam.sh .github/neustart/produzenten-c1.sh
+        run: bash .github/neustart/fern.sh 84.247.160.213 "BOX=C1 BESTAETIGT='ALLE GUTHABEN WEG'" .github/neustart/gemeinsam.sh .github/neustart/produzenten-c1.sh
 
   starten-c1:
     needs: produzenten-c1
@@ -187,17 +187,17 @@ jobs:
       - name: Schluessel und Host-Pruefung
         env:
           KEY: ${{ secrets.CONTABO_SSH_KEY }}
-          HOST: 188.172.229.121
-          FP: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+          HOST: 84.247.160.213
+          FP: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
         run: bash .github/neustart/ssh-einrichten.sh
       # deploy-c1.sh baut genau den Commit dieses Laufs (SOLL) und nur, wenn
       # er auf main liegt und der Stand auf C1 nicht neuer ist.
       - name: C1 mit dem Commit dieses Laufs bauen und starten (deploy-c1.sh)
-        run: bash .github/neustart/fern.sh 188.172.229.121 "SOLL=$GITHUB_SHA" deploy/deploy-c1.sh
+        run: bash .github/neustart/fern.sh 84.247.160.213 "SOLL=$GITHUB_SHA" deploy/deploy-c1.sh
       - name: C1 ist das neue Netz (v8, null Menschen, nimmt an)
-        run: bash .github/neustart/fern.sh 188.172.229.121 "BOX=C1" .github/neustart/gemeinsam.sh .github/neustart/starten.sh
+        run: bash .github/neustart/fern.sh 84.247.160.213 "BOX=C1" .github/neustart/gemeinsam.sh .github/neustart/starten.sh
       # Ohne Ruecknahme (das alte Netz ist geleert): rot heisst anhalten und
       # nachsehen.
       - name: C1 lebt, die Hoehe steigt, der Stand ist der dieses Laufs
-        run: bash deploy/pruefe-knoten.sh http://188.172.229.121:8080 "$GITHUB_SHA"
+        run: bash deploy/pruefe-knoten.sh http://84.247.160.213:8080 "$GITHUB_SHA"
 

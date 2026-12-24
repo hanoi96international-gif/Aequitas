@@ -68,10 +68,10 @@ jobs:
           # Server kommt HIER dazu (und in pruefstand-live.yml); bis dahin
           # meldete die Wache alle 6 h ROT fuer eine Box, die es nicht mehr gibt,
           # und uebertoente damit alles, was auf C2 wirklich schiefgeht.
-          # Seit 26.09.2026 ist der neue C1 (netcup) Primary und proof1.
+          # C1 ist Primary und proof1, seit 24.12.2026 auf diesem Server.
           # Seit 03.10.2026 ist C2 (proof2) abgeschaltet -- Box und Dienste.
           # Ein neuer zweiter Server kommt HIER wieder dazu.
-          KNOTEN="188.172.229.121=proof1"
+          KNOTEN="84.247.160.213=proof1"
           declare -A H1 H2 PHOST
           for K in $KNOTEN; do PHOST[${K%%=*}]=${K#*=}; done
           for B in "${!PHOST[@]}"; do H1[$B]=$(st $B); done

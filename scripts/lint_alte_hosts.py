@@ -28,6 +28,7 @@ import glob
 import sys
 
 ABGESCHALTET = {
+    "188.172.229.121": "C1 (netcup) bis zum Umzug am 24.12.2026, danach abgeschaltet (neuer C1: 84.247.160.213)",
     "173.249.37.118": "alter Contabo1, abgeschaltet seit 24.09.2026 (neuer C1: 188.172.229.121)",
     "194.163.188.71": "Contabo2, abgeschaltet seit 03.10.2026, IP neu vergeben (fremder Host-Schluessel)",
     ".up.railway.app": "Railway, seit 14.09.2026 weg -- der Name kann neu vergeben sein",

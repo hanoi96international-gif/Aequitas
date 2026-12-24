@@ -59,15 +59,15 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          # Neuer C1 (netcup, Primary seit 26.09.2026); die alte Contabo1
+          # C1 (Primary, seit 24.12.2026 auf diesem Server); die alte Contabo1
           # (173.249.37.118) ist abgeschaltet.
           - name: c1
-            host: 188.172.229.121
+            host: 84.247.160.213
             # Kein Partner, solange C1 der einzige Knoten ist (C2 seit
             # 03.10.2026 abgeschaltet, IP neu vergeben).
             partner: ""
             secret: C1
-            fingerprint: "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+            fingerprint: "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

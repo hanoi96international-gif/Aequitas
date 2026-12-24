@@ -89,7 +89,7 @@ nicht dazu.
   beantwortet.
 
 Nicht zum Umfang gehören Lasttests, Social Engineering und Angriffe auf die
-Infrastruktur des Hosters (netcup).
+Infrastruktur des Hosters (Contabo).
 
 ## Was wir erwarten
 

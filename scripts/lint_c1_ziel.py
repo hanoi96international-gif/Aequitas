@@ -2,7 +2,7 @@
 """Alle Stellen meinen denselben C1: eine IP, ein gepinnter Host-Schluessel.
 
 Massgeblich ist die Bootstrap-Adresse im Knoten (x/humanity/keeper/p2p.go,
-defaultBootstrapNetcupC1). Geprueft wird:
+defaultBootstrapC1). Geprueft wird:
 
 1. Jede oeffentliche IPv4-Adresse in ausfuehrbaren Zeilen der Workflows und
    der Skripte, die sie auf Server schicken, ist diese IP -- ausser einer
@@ -34,7 +34,7 @@ FREMD_ERLAUBT = {
 }
 IP_MUSTER = re.compile(r"(?<![0-9.])((?:[0-9]{1,3}\.){3}[0-9]{1,3})(?![0-9])")
 FP_MUSTER = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")
-BOOT_MUSTER = re.compile(r'defaultBootstrapNetcupC1\s*=\s*"/ip4/([0-9.]+)/tcp/')
+BOOT_MUSTER = re.compile(r'defaultBootstrapC1\s*=\s*"/ip4/([0-9.]+)/tcp/')
 
 
 def abgeschaltet(wurzel):
@@ -54,7 +54,7 @@ def pruefen(wurzel):
     except OSError:
         m = None
     if not m:
-        return ["p2p.go: defaultBootstrapNetcupC1 nicht gefunden"]
+        return ["p2p.go: defaultBootstrapC1 nicht gefunden"]
     c1 = m.group(1)
     alt = abgeschaltet(wurzel)
     if c1 in alt:
@@ -102,7 +102,7 @@ def selbsttest():
         os.makedirs(os.path.join(d, ".github/workflows"))
         os.makedirs(os.path.join(d, "deploy/validator"))
         os.makedirs(os.path.join(d, "scripts"))
-        open(os.path.join(d, "x/humanity/keeper/p2p.go"), "w").write(f'defaultBootstrapNetcupC1 = "/ip4/{ip}/tcp/4001/p2p/x"\n')
+        open(os.path.join(d, "x/humanity/keeper/p2p.go"), "w").write(f'defaultBootstrapC1 = "/ip4/{ip}/tcp/4001/p2p/x"\n')
         open(os.path.join(d, "x/humanity/keeper/sync_blocks.go"), "w").write(f'"http://{ip}:8080",\n')
         open(os.path.join(d, "deploy/validator/.env.example"), "w").write(f"PRIMARY_NODE_URLS=http://{ip}:8080\n")
         open(os.path.join(d, "scripts/lint_alte_hosts.py"), "w").write('ABGESCHALTET = {\n    "173.249.37.118": "alt",\n}\n')

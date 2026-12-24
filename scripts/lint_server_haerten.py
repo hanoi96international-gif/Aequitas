@@ -65,7 +65,7 @@ if "WURZEL" in wf_text:
     f("Workflow darf WURZEL nie setzen (nur fuer diese Pruefung)")
 if "ssh-keyscan -t ed25519" not in wf_text or 'grep -c . ~/.ssh/kh_all)" = 1' not in wf_text:
     f("Host-Schluessel: nur ed25519 und genau eine Zeile, sonst reicht ein fremder ecdsa/rsa-Schluessel")
-if "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA" not in wf_text:
+if "SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw" not in wf_text:
     f("Fingerabdruck von C1 fehlt")
 
 for job_name, job in wf["jobs"].items():

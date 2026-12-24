@@ -14,9 +14,12 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from c1_ziel_wechseln import ziel_jetzt  # noqa: E402
+
 WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ALT_IP = "188.172.229.121"
-ALT_FP = "SHA256:MAkOsPuhsFZUZViP8NPq+WxW1k6ykAF4mOy81wYNURA"
+ALT_IP, ALT_FP = ziel_jetzt(WURZEL)
+ALT_STRICH = "x-ip4-" + ALT_IP.replace(".", "-")
 NEU_IP = "45.33.32.156"
 NEU_FP = "SHA256:" + "Q" * 42 + "w"
 
@@ -62,7 +65,7 @@ def main():
             fehler.append("alter Fingerabdruck steht noch in:\n" + rest_fp)
         with open(os.path.join(d, "x/humanity/keeper/assets/explorer.js"), encoding="utf-8") as f:
             ex = f.read()
-        if "x-ip4-45-33-32-156" not in ex or "x-ip4-188-172-229-121" in ex:
+        if "x-ip4-45-33-32-156" not in ex or ALT_STRICH in ex:
             fehler.append("Explorer-Schluessel nicht mitgezogen")
         with open(os.path.join(d, "x/humanity/keeper/p2p.go"), encoding="utf-8") as f:
             if f"/ip4/{NEU_IP}/tcp/4001" not in f.read():
@@ -70,10 +73,14 @@ def main():
         docs_nachher = subprocess.run(["git", "grep", "-c", ALT_IP, "--", "docs/"], cwd=d, capture_output=True, text=True).stdout
         if docs_vorher != docs_nachher:
             fehler.append("docs/ wurde veraendert")
-        # Zweiter Lauf: alte IP ist schon weg, nichts mehr zu tun, Waechter gruen.
-        r = lauf(d, "--neu-ip", "45.33.32.157", "--neu-fp", "SHA256:" + "R" * 43)
-        if "0 Stellen" not in r.stdout:
-            fehler.append("zweiter Lauf fand noch alte Stellen:\n" + r.stdout)
+        # Zweiter Lauf mit demselben Ziel: abgewiesen, nichts mehr zu tun.
+        r = lauf(d, "--neu-ip", NEU_IP, "--neu-fp", NEU_FP)
+        if r.returncode == 0:
+            fehler.append("zweiter Lauf mit demselben Ziel angenommen:\n" + r.stdout)
+        # Und zurueck auf die gesperrte Adresse: Der Waechter haelt an.
+        r = lauf(d, "--neu-ip", ALT_IP, "--neu-fp", ALT_FP, "--schreiben")
+        if r.returncode == 0 or "als abgeschaltet" not in r.stdout:
+            fehler.append("Tausch zurueck auf die abgeschaltete Adresse nicht bemerkt:\n" + r.stdout[-300:])
 
     if fehler:
         print("FEHLER:\n" + "\n".join(fehler))

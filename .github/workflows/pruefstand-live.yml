@@ -60,13 +60,13 @@ jobs:
 
           # DIE AKTIVEN KNOTEN: NAME=IP=PROOFHOST=NIMMT_AN. Genau einer nimmt
           # Ueberweisungen an (annahme_tor.go). Seit dem 03.10.2026 laeuft nur
-          # C1 (netcup); der alte Contabo1 und C2 sind abgeschaltet, ihre IPs
+          # C1; der alte Contabo1 und C2 sind abgeschaltet, ihre IPs
           # neu vergeben (lint_alte_hosts.py). Ein zweiter Server kommt hier mit
           # einer Zeile dazu (und in wache.yml).
           # Fuenftes Feld: die Betreiber-Wallet (NODE_OPERATOR_WALLET), nicht
           # geheim -- steht in jeder Bindung. Der Knoten bestaetigt sie selbst
           # (/api/validator-selfproof antwortet nur fuer sie mit 200).
-          KNOTEN="C1=188.172.229.121=proof1=true=0x0be8b961cbf6564bd1931b0803d35c0659e0d016"
+          KNOTEN="C1=84.247.160.213=proof1=true=0x0be8b961cbf6564bd1931b0803d35c0659e0d016"
           declare -A API RPC IP PH SOLLAN HOEHE COMMIT EVMID WAB BW
           NAMEN=""
           for E in $KNOTEN; do
