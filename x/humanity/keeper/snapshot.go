@@ -166,13 +166,13 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 	// Validator-Register. Ohne Datenbank ist die Map cs.nullifiers die
 	// Quelle; unter der Schreibsperre schreibt sie niemand.
 	var (
-		quantenNoten    []quantenNoteEintrag
-		quantenWKodiert string
-		accounts        []*AccountState
-		pool            PoolState
-		nullifiers      map[string]string
-		stand           *nullifierStand
-		standFehler     error
+		quantenNoten  []quantenNoteEintrag
+		quantenWJetzt *quantenWStand
+		accounts      []*AccountState
+		pool          PoolState
+		nullifiers    map[string]string
+		stand         *nullifierStand
+		standFehler   error
 	)
 	if cs.db != nil {
 		s, err := cs.nullifierStandOeffnen()
@@ -192,7 +192,7 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 		quantenNoten = append([]quantenNoteEintrag(nil), cs.quantenGeldJetzt().Noten...)
 		// Ebenso das Register der Variante W (quanten_w_tabelle.go): steht in
 		// der Tabelle, reist im Snapshot als ein Wert wie bisher.
-		quantenWKodiert = cs.quantenWStandJetzt().kodiert
+		quantenWJetzt = cs.quantenWStandJetzt()
 		accounts = make([]*AccountState, 0, cs.accounts.Len())
 		cs.accounts.Range(func(_ string, acc *AccountState) bool {
 			cp := *acc
@@ -287,8 +287,8 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 			snap.ChainConfig[key] = val
 		}
 	}
-	if quantenWKodiert != "" {
-		snap.ChainConfig[quantenWKonfigSchluessel] = quantenWKodiert
+	if wert := quantenWJetzt.alsWert(); wert != "" {
+		snap.ChainConfig[quantenWKonfigSchluessel] = wert
 	}
 
 	// Koepfe fuer die Vorfahren-Suche (snapshot_koepfe.go), nur ab dem

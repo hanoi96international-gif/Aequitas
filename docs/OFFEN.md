@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 24.12.2026, 22:05 UTC.
+**Zuerst lesen.** Stand: 24.12.2026, 22:22 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 206.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 207.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -148,16 +148,16 @@ Was daraus folgt:
   sind gesperrt (Stand 23.12.); pytest des Vergleichsdienstes läuft lokal mit einem Platzhalter für `torch`,
   echt nur in der CI. Laufen zwei Gruppen der Vier-Knoten-Tests zugleich gegen dasselbe Postgres,
   braucht jede ihr eigenes `AEQUITAS_VIER_DB_PRAEFIX`, sonst löschen sie einander die Datenbanken.
-- **Zuletzt gemergt** (24.12.; frühere in den Zeilen): #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202), Kern #862 (`b55f86f1`, Nr. 188), #861 (`2d5fa69c`, Nr. 199), Kern #860 (`79105b3e`, Nr. 195), #859 (`da446c02`, Nr. 196 und 197), #858 (`e1e812b4`, Nr. 193), Kern #857 (`c2ef9064`, Nr. 189), App #242
+- **Zuletzt gemergt** (24.12.; frühere in den Zeilen): #865 (`ed72be4e`, Nr. 205), #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202), Kern #862 (`b55f86f1`, Nr. 188), #861 (`2d5fa69c`, Nr. 199), Kern #860 (`79105b3e`, Nr. 195), #859 (`da446c02`, Nr. 196 und 197), #858 (`e1e812b4`, Nr. 193), Kern #857 (`c2ef9064`, Nr. 189), App #242
   (`b0127ae9`) und biometric #188 (`dfd873e1`, beide Nr. 192), #856 (Nr. 190), #855 (Nr. 170 und 177), App #241, Kern #854 (Nr. 186 und 187),
   Kern #853 (Nr. 178), App #240 (Nr. 176), Kern #852 (Nr. 171 und 173), App #239 (Nr. 169).
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
-  - **Nr. 205** (dieser, kein Kern: Reste aus der Prüfung von #864). Es fehlen Prüfung, CI, Merge.
+  - **QK1a** (dieser, Kern, Umbau; mit Nr. 121). Es fehlen Prüfung, CI, Merge.
 - **Gebaut ohne PR,** kommt einzeln als PR, in dieser Folge. Gesichert am 24.12., 22:00 UTC, im privaten Repo
   `aequitas-proof-server`, Zweig der Sitzung, Ordner `sicherung/kern-2026-12-24` (README dort; nicht nach
-  `main`, vor dem nächsten PR jenes Repos entfernen): QK1a, Nr. 59 mit 60, Nr. 181, Nr. 182 mit 183,
+  `main`, vor dem nächsten PR jenes Repos entfernen): Nr. 59 mit 60, Nr. 181, Nr. 182 mit 183,
   Nr. 49 mit 54, Nr. 46, Nr. 47, Nr. 200, Nr. 48 mit 198, Nr. 185 in fünf Teilen, Nr. 191, Nr. 66,
   Nr. 40 mit 41, Nr. 35, Nr. 115, Nr. 109, QK1b Teil 1, 2, 3a bis 3d und 4. Der Umbau (QK1) kommt im Wechsel mit den
   Fehlern. Jede der Stufen bis QK1b Teil 1 baut für sich, `go vet` und die Wächter-Tests sind grün. Der volle Lauf über den
@@ -180,7 +180,7 @@ Was daraus folgt:
   dann lässt der Betreiber den alten Server neu installieren. Die erste Tagesrunde auf dem neuen Server
   (24.12., 19:00 UTC) lief und zahlte aus.
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): Nr. 192 zu Ende bringen (E31, E32, dann nachmessen;
-  der Betreiber wartet darauf), im Kern QK1a, dann die Folge oben. Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
+  der Betreiber wartet darauf), im Kern die Folge oben. Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
 - **Wartet:** QK4 auf die Messung Nr. 112. Abschnitt 8 der Datenschutzerklärung (Anbieter und Ort des
   Servers, auch in biometric) auf den Standort des Rechenzentrums; den nennt der Betreiber (Nr. 180).
 
@@ -312,7 +312,7 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
    (biometric: Grenzen beim Lesen hochgeladener Bilder; **erledigt** 22.12. mit biometric #184), **157** (biometric: neun neue Dependabot-PRs),
    **158** (App: Meldungen gefangener Fehler), **62** (Ports der Testskripte; **erledigt** mit #768), **113** (App:
    Anrede und Begriffe je Sprache), **176** (App: Liste der erlaubten Rechte im Android-Bau; **erledigt** 24.12. mit App #240), **196** mit **197**
-   (CI schneller, Reste aus der Prüfung von #858; **erledigt** 24.12. mit #859), **199** und **201** (Reste aus den Prüfungen von #859 und #861; **erledigt** 24.12. mit #861 und #864), **205** (Reste aus der Prüfung von #864), **192** (schnellere Antwort bei der
+   (CI schneller, Reste aus der Prüfung von #858; **erledigt** 24.12. mit #859), **199** und **201** (Reste aus den Prüfungen von #859 und #861; **erledigt** 24.12. mit #861 und #864), **205** (Reste aus der Prüfung von #864; **erledigt** 24.12. mit #865), **206** (Reste aus der Prüfung von #865), **192** (schnellere Antwort bei der
    Registrierung; wartet auf E31 und E32), **180** (Datenschutzerklärung; wartet auf den Betreiber), **151** und **179**, **67** (Expo SDK heben, vor dem 01.03.2027, dann laufen die
    Ausnahmen in `audit-ausnahmen.json` ab).
 6. **Vor einem zweiten Erzeuger (E1)** (Gruppe M; wirkt erst mit mehreren Validatoren oder
@@ -560,7 +560,7 @@ Lücken“.
 | 118 | **Das eine Dokument, Schritt 2:** die offenen Punkte der übrigen Listen hierher holen, jede Quelle bekommt einen Verweis. **Erledigt 12.12.2026** mit dem Doku-PR #807 (übernimmt #806): Abschnitte 4 bis 8 und 10. | – | Aufträge 12.12. | |
 | 119 | **AGENTS.md in App, biometric und proof-server:** Verweis auf diese Datei statt auf Übergabe und Betreiberliste, dazu der Auftrag, sie in jeder Sitzung zu aktualisieren: App #193, biometric #144, proof-server #40. Sie übernehmen #192, #143 und #39 (von `session_01LRJ6s6DHY3xpheQtsmKL3Y`) unverändert und ergänzen den Auftrag. Nach dem Doku-PR prüfen lassen und mergen; die alten mit Verweis schließen. **Erledigt 12.12.2026:** nach #807 gemergt (App `91c04824`, biometric `8a91b091`, proof-server `eeffb906`); #192, #143 und #39 mit Verweis geschlossen. | – | Aufträge 12.12. | |
 | 120 | **Quantengeld W, Zurückhalten:** v − t + 1 Validatoren können die Anteile einer Prüfung zurückhalten. Bei S verzögert das nur, der Token bleibt. Bei W kann es die **letzte** Einlösung einer Note zunichtemachen: Die Stellen sind gemessen, die Note ist danach erschöpft, ihr Wert geht an das Grundeinkommen. Falsche Anteile unterbringen kann kein Validator. Ein Ausweg ohne Fälschungsweg ist offen, etwa ein Pfand der Validatoren. **M**: heute prüft nur C1. | Quantengeld (M) | `forschung/quantengeld/OFFEN.md` D4 (Prüfauftrag W8) | |
-| 121 | **Quantengeld, Register je Zeile:** Eine Zeile in der Tabelle des Registers ohne Gegenstück im Speicher fiele erst nach einem Neustart als Abweichung der StateRoot auf (Prüfauftrag W7). Kommt mit QK1 (Wurzel je Eintrag), dort mit Test. | Quantengeld | `forschung/quantengeld/OFFEN.md` D4 | |
+| 121 | **Quantengeld, Register je Zeile:** Eine Zeile in der Tabelle des Registers ohne Gegenstück im Speicher fiele erst nach einem Neustart als Abweichung der StateRoot auf (Prüfauftrag W7). **Gebaut 24.12.2026** mit QK1a (dieser PR), wirkt ab dem Stichtag von QK1: Jede Änderung trifft genau eine Zeile mit den Daten, die der Speicher kennt, und beim Start muss die Tabelle zu ihrer Wurzel passen. | Quantengeld | `forschung/quantengeld/OFFEN.md` D4 | |
 | 122 | **Blockzeit zurückführen?** `zeitstempelRueckdatiert` vergleicht nur mit dem jüngsten Elternblock. Ob ein Erzeuger mit einer Kette eigener Blöcke die Blockzeit Schritt für Schritt zurückführen kann, ist ungeprüft. Wenn ja, hilft kein Buchspiel (E10), und jede Zeitregel der Kette wäre betroffen. Vor E1 mit einem Test klären; mögliche Abhilfe: die Blockzeit eines Erzeugers liegt nie vor seinem vorigen Block. | trägt (M) | `forschung/quantengeld/OFFEN.md` F | |
 | 123 | **Liveness der Aufträge mit 120 s Buchspiel** (Bestellung, S3, Nachweis; mit E10 auch alle Fristen von W und S): Ein Auftrag muss binnen 120 s in einen Block. Nach einem Absturz wählt der Erzeuger eine frühere Blockzeit (`block_tauglich.go`); mit einem zweiten Erzeuger passt ein Auftrag, der länger liegen bleibt, in keinen Block mehr. Vor E1 klären. | Quantengeld (M) | `forschung/quantengeld/OFFEN.md` F | |
 | 124 | **Pilot Weg B, ehrlich offen:** nur ein Knoten (alle vertrauen C1), noch nie auf echten Geräten gelaufen (Dateiablage, SecureStore, IBM-Warteschlange, Dauer einer Runde), keine Benachrichtigung und nichts im Hintergrund (die Automatik läuft nur bei offener Seite). Der erste Durchlauf ist auch eine Messung. Braucht Präparatorinnen (F2). | Quantengeld | `docs/PILOT_WEG_B.md`, „Ehrlich offen“ | |
@@ -644,7 +644,8 @@ Lücken“.
 | 202 | **Neu 24.12. (Kern, N1, N2, H1 und H2 der Prüfung 6500200342 von #862):** (a) Die wiederholten Versuche der Reparatur zählen in die Replay-Mauer; das stand nirgends. Es ist gewollt: Derselbe Block scheitert dreimal, das Netz führt ihn, also heilt sich der Knoten. (b) Vier Kommentare beschrieben noch das Verhalten vor Nr. 188 oder nannten eine Frist, die nur gilt, solange die Datenbank antwortet. (c) Kein Test merkte, wenn ein Lesefehler beim Elternblock als „nachgespielt“ galt oder wenn eine Panik die Wiederholung ganz beendete. Schwere **N**, am Verhalten ändert sich nichts. **Erledigt 24.12.2026** (Kern #863, `5e718dd4`): Kommentare und drei Tests. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 203 | **Neu 24.12. (Kern, Rest aus N1 der Nachprüfung von #863, schon vorher da):** Startet ein Knoten mit dem Vermerk für einen Resync (Selbstheilung oder überholter Leiter) und scheitert der Abruf des Snapshots, läuft er als „degraded“ mit dem alten, falschen Zustand weiter, und das Tor für Blöcke geht auf. Der Vermerk bleibt, der nächste Start versucht es wieder. Schwere **N** (die anderen Knoten rechnen jeden Block nach und weisen falsche ab; C1 läuft heute allein). Fix-Richtung: Mit Vermerk bleibt das Tor zu, und der laufende Knoten holt den Snapshot weiter, wie der überholte Leiter. Vorher klären, was ein Knoten tut, dessen Quelle dauerhaft fehlt. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 204 | **Neu 24.12. (H1 bis H3 der Prüfung 6501226975 von #863, dazu ein Test):** (a) Der Kommentar über `TestPerformResync_ClearsInProgressFlagOnFailure` nennt noch `dag.state` nil. (b) Die Pause des überholten Leiters (30 s) ist genau so lang wie die Drosselung beim Peer; scheitert sein Resync nach dem Abruf, nimmt er anderen Knoten hinter derselben Adresse den Platz weg. Fix: länger oder wachsend. (c) Kein Test merkt, wenn die Rückschritt-Schranke gleich nach dem Abruf fehlt (die zweite vor dem Austausch ist getestet). (d) `TestKonsensEVM_GoldenWerte_RealDB` ist rot, wenn andere Tests Zeilen im EVM-Speicher derselben Testdatenbank hinterließen; er muss selbst leeren. Schwere **N**. Kommt mit dem nächsten passenden Kern-PR. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
-| 205 | **Neu 24.12. (N1 bis N3 und H1 bis H5 der Prüfung 6501369893 von #864):** (a) `lint_keyscan.py`: Die Ausnahme für `c1-umzug.yml` galt auch für Schlüssel am Schritt und am Job, ein per YAML-Anker wiederholter Schritt wurde nur einmal geprüft, dazu weitere Schreibweisen (Variablen, die eine Shell beim Start auswertet; ein Befehl in der Fehlermeldung; ein späterer Schritt, der auch nach einem roten Vergleich läuft). (b) `gleichzeitig.sh`: HUP beim Starten ließ Befehle zurück, und ein INT ganz am Anfang ging verloren. (c) `test_db_tests_teile.py`: Ein zweiter Job `db-tests` ließ sich über einen Ausdruck im Namen verstecken; `runs-on`, Datenbank-Image und die Fassung der Actions waren nicht verglichen. (d) Ein veralteter Kommentar in `coordinator-schluessel-eintragen.yml`. Schwere **N**, kein Kern. **Gebaut 24.12.2026** (dieser PR), jede Korrektur mit Gegenprobe. Dazu löscht `gleichzeitig.sh` am Ende nur noch die eigenen Dateien, nie mehr einen ganzen Ordner. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 205 | **Neu 24.12. (N1 bis N3, H1 und H3 bis H5 der Prüfung 6501369893 von #864):** (a) `lint_keyscan.py`: Die Ausnahme für `c1-umzug.yml` galt auch für Schlüssel am Schritt und am Job, ein per YAML-Anker wiederholter Schritt wurde nur einmal geprüft, dazu weitere Schreibweisen (Variablen, die eine Shell beim Start auswertet; ein Befehl in der Fehlermeldung; ein späterer Schritt, der auch nach einem roten Vergleich läuft). (b) `gleichzeitig.sh`: HUP beim Starten ließ Befehle zurück, und ein INT ganz am Anfang ging verloren. (c) `test_db_tests_teile.py`: Ein zweiter Job `db-tests` ließ sich über einen Ausdruck im Namen verstecken; `runs-on`, Datenbank-Image und die Fassung der Actions waren nicht verglichen. (d) Ein veralteter Kommentar in `coordinator-schluessel-eintragen.yml`. Schwere **N**, kein Kern. **Erledigt 24.12.2026** (#865, `ed72be4e`, Prüfung 6501607187), jede Korrektur mit Gegenprobe. Dazu löscht `gleichzeitig.sh` am Ende nur noch die eigenen Dateien, nie mehr einen ganzen Ordner. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 206 | **Neu 24.12. (N1, N2 und H1 bis H5 der Prüfung 6501607187 von #865):** (a) `lint_keyscan.py`: Ein Rückstrich in der Fehlermeldung, spätere Schritte mit `success() ||` oder groß geschriebenen Funktionen und solche nach einem Scan in einem Skript fallen nicht auf; dazu `BASH_ENV` über `container` und `$GITHUB_ENV`. Keine dieser Formen steht im Repo. (b) `gleichzeitig.sh`: das Muster beim Löschen genauer fassen und nach `mktemp` prüfen, dass der Ordner da und leer ist; ein Signal beim Lesen der Zeile endet mit 2 statt 143 (auch rot). (c) `test_db_tests_teile.py`: Ein Job mit nur `uses:` gibt eine unklare Meldung. Schwere **N**, kein Kern. Kommt mit dem nächsten PR neben dem Kern. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
