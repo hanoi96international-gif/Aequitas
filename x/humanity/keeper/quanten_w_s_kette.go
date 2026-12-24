@@ -419,7 +419,7 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 	if tx.Type == quantenWSAusgebenTxArt {
 		return cs.quantenWSAusgebenBescheidLocked(ctx, tx, wallet, reg, blockZeit)
 	}
-	alt := reg.Token[q.K]
+	alt := reg.Token.hole(q.K)
 	if alt == nil {
 		return quantenWBefund("quanten_w_unbekannt", "Token %s ist nicht (mehr) da", q.K[:12]), nil
 	}
@@ -530,7 +530,7 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 		}
 		u.wege = append(u.wege, quantenWWeg{quantenWTopfAddr, an, wert})
 		u.felder.Wert = wert
-		delete(u.reg.Token, q.K)
+		u.reg.Token.loesche(q.K)
 		urteil := quantenWUrteilTot
 		if e.Eingeloest {
 			urteil = quantenWUrteilEingeloest
@@ -550,7 +550,7 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 			u.reg.Lose.loesche(q.K)
 		}
 	} else {
-		u.reg.Token[q.K] = neu
+		u.reg.Token.setze(q.K, neu)
 	}
 	// P3 (quanten_s_inhaberin_pfand.go): ab dem Stichtag der Pfaender nimmt die
 	// Bindung das Pfand der Inhaberin (Deckung plus 10 %).
@@ -573,7 +573,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if !kanonischeAdresse(wallet) || istSystemAdresse(wallet) {
 		return quantenWBefund("quanten_w_form", "Ausgeber nicht kanonisch"), nil
 	}
-	if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
+	if reg.Noten.hole(q.K) != nil || reg.Token.hole(q.K) != nil {
 		return quantenWBefund("quanten_w_doppelt", "%s gibt es schon", q.K[:12]), nil
 	}
 	if _, tot := reg.Tote.lies(q.K); tot {
@@ -585,8 +585,8 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if _, da := reg.IPfand[q.K]; da {
 		return quantenWBefund("quanten_w_doppelt", "zu %s liegt noch das Pfand einer Inhaberin", q.K[:12]), nil
 	}
-	if len(reg.Token) >= quantenWTokenHoechstens {
-		return quantenWBefund("quanten_w_voll", "Register voll (%d Token)", len(reg.Token)), nil
+	if reg.Token.zahl() >= quantenWTokenHoechstens {
+		return quantenWBefund("quanten_w_voll", "Register voll (%d Token)", reg.Token.zahl()), nil
 	}
 	wurzel, ok := quantenWHex32(q.Wurzel)
 	if !ok || len(q.Proben) != 2 || len(q.Annahme) != 2 || len(q.Bestaetigungen) != len(q.Validatoren) ||
@@ -664,7 +664,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if !quantenWToteAufraeumen(neu, blockZeit) {
 		return quantenWBefund("quanten_w_voll", "zu viele tote Noten und Token im Ausgabefenster"), nil
 	}
-	neu.Token[q.K] = &quantenWSEintrag{token: tok, Anteile: anteile, Zeit: zeit, Stellen: stellen, Mensch: mensch}
+	neu.Token.setze(q.K, &quantenWSEintrag{token: tok, Anteile: anteile, Zeit: zeit, Stellen: stellen, Mensch: mensch})
 	u = quantenWBescheid{reg: neu, wege: []quantenWWeg{{wallet, quantenWTopfAddr, q.Deckung}}, felder: QuantenWAngaben{Anteile: anteile}}
 	// Weg C: die Deckung aus dem Pfandtopf genau einmal in den W-Topf, das
 	// Pfand zurueck an den Ausgeber; die Vormerkung ist verbraucht.
@@ -691,7 +691,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 // Stand des Topfs in Mikro-AEQ (quantenWNoteAnsicht liest ihn). Es liest nur
 // reg und topf; quantenWNoteAnsicht ruft es unter cs.mu.RLock.
 func (cs *ChainState) quantenWSTokenAnsichtLocked(reg *quantenWRegister, k string, topf int64) map[string]interface{} {
-	e := reg.Token[k]
+	e := reg.Token.hole(k)
 	if e == nil {
 		return nil
 	}

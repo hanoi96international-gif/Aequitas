@@ -97,7 +97,7 @@ func TestQuantenSNachweis_ErstNachFinalitaet(t *testing.T) {
 	if erg, err := quantenSAnnahmeLauf(context.Background(), w.stelle(1), vl, w.q.w.val, w.netz, &w.log); err != nil || erg.Urteil != "eingeloest" {
 		t.Fatalf("Annahme: %+v %v\n%s", erg, err, w.log.String())
 	}
-	if w.q.w.cs.quantenWJetzt().Token[p.K] != nil {
+	if w.q.w.cs.quantenWJetzt().Token.hole(p.K) != nil {
 		t.Fatal("Token lebt noch")
 	}
 	for x, d := range w.q.d {

@@ -371,7 +371,7 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		return 0, 0, "", quantenWFehler("K")
 	}
 	reg := d.cs.quantenWJetzt()
-	if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
+	if reg.Noten.hole(q.K) != nil || reg.Token.hole(q.K) != nil {
 		return 0, 0, "", quantenWFehler("schon ausgegeben")
 	}
 	if _, tot := reg.Tote.lies(q.K); tot {
@@ -778,7 +778,7 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 		if len(st.Salze) != 2 {
 			return "", errors.New("Tresor: Salze der Stichprobe v2")
 		}
-		tok := d.cs.quantenWJetzt().Token[K]
+		tok := d.cs.quantenWJetzt().Token.hole(K)
 		if tok == nil || tok.token == nil || tok.token.D == "" || tok.token.C == -1 {
 			return "", quantenWFehler("Oeffnung erst nach Bindung und Wahl auf der Kette (Stichprobe v2)")
 		}
@@ -833,7 +833,7 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 func (d *quantenWDienst) abschnittFuerInhaberin(K string) (QuantenSPaketAbschnitt, error) {
 	// Zuerst die Kette: vor der Ausgabe dieselbe Antwort, ob ein Abschnitt im
 	// Tresor liegt oder nicht -- der Endpunkt verraet nicht, was vorbereitet ist.
-	if tok := d.cs.quantenWJetzt().Token[K]; tok == nil || tok.token == nil {
+	if tok := d.cs.quantenWJetzt().Token.hole(K); tok == nil || tok.token == nil {
 		return QuantenSPaketAbschnitt{}, quantenWFehler("erst, wenn der Token auf der Kette steht")
 	}
 	e, da := d.eintragVon(K)

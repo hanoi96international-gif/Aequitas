@@ -129,10 +129,10 @@ func TestQuantenSBestellung_Gutfall(t *testing.T) {
 		t.Fatalf("Los: %v, erwartet %v", b.Los, soll)
 	}
 	w.annehmen(w.ausgabeMit(b.Los, w.z+900), w.z+900)
-	if w.best(w.cs) != nil || w.cs.quantenWJetzt().Token[w.p.K] == nil {
+	if w.best(w.cs) != nil || w.cs.quantenWJetzt().Token.hole(w.p.K) == nil {
 		t.Fatal("nach der Ausgabe: Bestellung nicht verbraucht oder kein Token")
 	}
-	if tok := w.cs.quantenWJetzt().Token[w.p.K].token; tok.NVal != 5 || tok.T != w.p.t {
+	if tok := w.cs.quantenWJetzt().Token.hole(w.p.K).token; tok.NVal != 5 || tok.T != w.p.t {
 		t.Fatalf("Token: v %d, t %d", tok.NVal, tok.T)
 	}
 }

@@ -263,7 +263,7 @@ func (d *quantenWDienst) anteilOeffnungFuerStelle(K string, x, b int) (string, i
 	}
 	// Zuerst die Kette: vor der Bindung dieselbe Antwort, ob ein Paket im
 	// Tresor liegt oder nicht.
-	tok := d.cs.quantenWJetzt().Token[K]
+	tok := d.cs.quantenWJetzt().Token.hole(K)
 	if tok == nil || tok.token == nil || tok.token.D == "" || tok.token.C == -1 {
 		return "", 0, quantenWFehler("Paket erst nach Bindung und Wahl auf der Kette (Stichprobe v2)")
 	}
@@ -364,7 +364,7 @@ func quantenSAusAnteilenLaden(ctx context.Context, netz quantenSAbschnittNetz, K
 // gegen die Wurzel pruefte -- Bindungen ohne Geheimnis. Erst, wenn der Token
 // auf der Kette steht (vorher verraet der Endpunkt nicht, was vorbereitet ist).
 func (d *quantenWDienst) alleBlaetter(K string) ([]string, error) {
-	if tok := d.cs.quantenWJetzt().Token[K]; tok == nil || tok.token == nil {
+	if tok := d.cs.quantenWJetzt().Token.hole(K); tok == nil || tok.token == nil {
 		return nil, quantenWFehler("erst, wenn der Token auf der Kette steht")
 	}
 	e, da := d.eintragVon(K)

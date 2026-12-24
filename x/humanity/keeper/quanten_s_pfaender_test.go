@@ -263,7 +263,7 @@ func TestQuantenSPfand_Gebunden(t *testing.T) {
 	}
 	r2 := neuesQuantenWRegister()
 	r2.Lose.setze(K, los)
-	r2.Token[K] = &quantenWSEintrag{}
+	r2.Token.setze(K, &quantenWSEintrag{})
 	if !quantenSPraepGebunden(r2, anna, math.MaxInt64-1) {
 		t.Error("laufender Token frei")
 	}
@@ -457,7 +457,7 @@ func TestQuantenSPfand_GebundenLaufend(t *testing.T) {
 	K := strings.Repeat("c", 64)
 	r := neuesQuantenWRegister()
 	r.Lose.setze(K, []string{anna})
-	r.Token[K] = &quantenWSEintrag{}
+	r.Token.setze(K, &quantenWSEintrag{})
 	r.Enden.setze(K, quantenWEnde{Ende: 1, Urteil: quantenWUrteilEingeloest}) // kann so nie entstehen
 	if !quantenSPraepGebunden(r, anna, 1_000_000_000) {
 		t.Error("laufender Token bindet nicht")

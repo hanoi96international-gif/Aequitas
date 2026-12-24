@@ -446,7 +446,7 @@ func TestQuantenSAbschnittDienst_GrenzeJeAusgeberZaehltLebende(t *testing.T) {
 	w, d := a.w, a.d[0]
 	a.ausgebenAbschnitte(t)
 	lebend := a.K
-	if w.cs.quantenWJetzt().Token[lebend] == nil {
+	if w.cs.quantenWJetzt().Token.hole(lebend) == nil {
 		t.Fatal("Token nicht ausgegeben")
 	}
 	for j := 1; j < quantenWJePraegerHoechstens; j++ {
@@ -489,7 +489,7 @@ func TestQuantenSAbschnittDienst_Gesamtgrenze(t *testing.T) {
 	a := neueQsaWelt(t, 140)
 	d := a.d[0]
 	a.ausgebenAbschnitte(t) // lebt, zaehlt nicht zur Gesamtgrenze
-	if a.w.cs.quantenWJetzt().Token[a.K] == nil {
+	if a.w.cs.quantenWJetzt().Token.hole(a.K) == nil {
 		t.Fatal("Token nicht ausgegeben")
 	}
 	d.mu.Lock()

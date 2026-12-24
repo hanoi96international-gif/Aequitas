@@ -225,7 +225,7 @@ func quantenS3VormerkungenLesen(fs []quantenS3VormerkungForm, r *quantenWRegiste
 			f.Pfand != quantenS3PfandFuer(f.Deckung) || f.Zeit <= 0 {
 			return nil, falsch
 		}
-		if r.Noten[f.K] != nil || r.Token[f.K] != nil || r.Best[f.K] != nil {
+		if r.Noten.hole(f.K) != nil || r.Token.hole(f.K) != nil || r.Best[f.K] != nil {
 			return nil, fmt.Errorf("quanten_w: Vormerkung %s ist schon ausgegeben oder bestellt", f.K[:12])
 		}
 		if _, tot := r.Tote.lies(f.K); tot {
@@ -334,7 +334,7 @@ func quantenS3NurEigeneFelder(tx *Transaction, q QuantenWAngaben) bool {
 
 // quantenS3KFrei: K ist in keinem Teil des Registers vergeben.
 func quantenS3KFrei(reg *quantenWRegister, K string) bool {
-	if reg.Noten[K] != nil || reg.Token[K] != nil || reg.Best[K] != nil || reg.S3[K] != nil {
+	if reg.Noten.hole(K) != nil || reg.Token.hole(K) != nil || reg.Best[K] != nil || reg.S3[K] != nil {
 		return false
 	}
 	if _, tot := reg.Tote.lies(K); tot {

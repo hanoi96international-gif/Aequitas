@@ -58,7 +58,7 @@ func TestQuantenSAusgabe_EhrlichNichtBestanden(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "ehrliche Vorlage bestuende") {
 			t.Fatalf("Toleranz %d: ausgegeben trotz Messfehler: %v\n%s", tol, err, log.String())
 		}
-		if len(w.cs.quantenWJetzt().Token) != 0 || w.stand(w.cs, w.val[0]) != vorher {
+		if w.cs.quantenWJetzt().Token.zahl() != 0 || w.stand(w.cs, w.val[0]) != vorher {
 			t.Fatalf("Toleranz %d: trotz Abbruch etwas auf der Kette", tol)
 		}
 		for _, d := range q.d {
@@ -82,7 +82,7 @@ func TestQuantenSAusgabeAbschnitte_EhrlichNichtBestanden(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "ehrliche Vorlage bestuende") {
 			t.Fatalf("Toleranz %d: ausgegeben trotz Messfehler: %v", tol, err)
 		}
-		if len(q.w.cs.quantenWJetzt().Token) != 0 {
+		if q.w.cs.quantenWJetzt().Token.zahl() != 0 {
 			t.Fatalf("Toleranz %d: trotz Abbruch ausgegeben", tol)
 		}
 	}

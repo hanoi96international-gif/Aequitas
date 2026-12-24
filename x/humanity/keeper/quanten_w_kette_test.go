@@ -206,7 +206,7 @@ func (w *qwWelt) nachspielen(tx Transaction, zeit int64) error {
 }
 
 func (w *qwWelt) anfrage(cs *ChainState) *quantenWAnfrage {
-	return cs.quantenWJetzt().Noten[w.p.K].note.Anfrage
+	return cs.quantenWJetzt().Noten.hole(w.p.K).note.Anfrage
 }
 
 // Gutfall: praegen, pruefen, einloesen -- Buchungen, Erhaltung, beide
@@ -252,7 +252,7 @@ func TestQuantenWKette_Gutfall(t *testing.T) {
 		t.Fatalf("Einloesen: %+v", g)
 	}
 	reg := w.cs.quantenWJetzt()
-	if len(reg.Noten) != 0 || reg.Tote.hole(w.p.K) != z {
+	if reg.Noten.zahl() != 0 || reg.Tote.hole(w.p.K) != z {
 		t.Fatal("tote Note nicht gemerkt")
 	}
 	if w.summe(w.cs) != summe0 || w.summe(w.nach) != summe0 {
@@ -349,8 +349,8 @@ func TestQuantenWKette_PraegenMissbrauch(t *testing.T) {
 		t.Fatalf("doppelt: %+v", u)
 	}
 	voll := w.cs.quantenWJetzt().kopie()
-	for i := 0; len(voll.Noten) < quantenWNotenHoechstens; i++ {
-		voll.Noten[strings.Repeat("0", 60)+hex.EncodeToString([]byte{byte(i >> 8), byte(i)})] = voll.Noten[w.p.K]
+	for i := 0; voll.Noten.zahl() < quantenWNotenHoechstens; i++ {
+		voll.Noten.setze(strings.Repeat("0", 60)+hex.EncodeToString([]byte{byte(i >> 8), byte(i)}), voll.Noten.hole(w.p.K))
 	}
 	w.cs.quantenWReg.Store(neuerQuantenWStand(voll, ""))
 	w.p = qwPraegen(200, 3, 5, 99)
@@ -696,7 +696,7 @@ func TestQuantenWKette_Annahme(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Praegen: %v", err)
 	}
-	if fertig.BuchAt < jetzt || fertig.TxHash == "" || fertig.QuantenW.Anteile != 10_000_000 || w.cs.quantenWJetzt().Noten[w.p.K].Anteile != 10_000_000 {
+	if fertig.BuchAt < jetzt || fertig.TxHash == "" || fertig.QuantenW.Anteile != 10_000_000 || w.cs.quantenWJetzt().Noten.hole(w.p.K).Anteile != 10_000_000 {
 		t.Fatalf("Annahme: BuchAt %d, Anteile %d", fertig.BuchAt, fertig.QuantenW.Anteile)
 	}
 	if err := w.nachspielen(fertig, fertig.BuchAt+5); err != nil {
@@ -743,7 +743,7 @@ func TestQuantenWKette_ToteGegenZurueckdatieren(t *testing.T) {
 	if tx := w.annehmen(w.offenTx(1, a.Stellen), z+24); tx.QuantenW.Urteil == "echt" {
 		t.Fatal("Nullantwort bestand -- Saat des Tests aendern (deterministisch)")
 	}
-	if len(w.cs.quantenWJetzt().Noten) != 0 {
+	if w.cs.quantenWJetzt().Noten.zahl() != 0 {
 		t.Fatal("Note nicht erschoepft")
 	}
 	// Spaeterer Block praegt eine andere Note -- und raeumt die Toten auf, die

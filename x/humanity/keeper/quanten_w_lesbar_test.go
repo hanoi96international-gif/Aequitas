@@ -117,7 +117,7 @@ func TestQuantenWLesbar_ZeitenUngueltig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		aendern(g.Noten[w.p.K].note.Anfrage)
+		aendern(g.Noten.hole(w.p.K).note.Anfrage)
 		return g.kodiert()
 	}
 	if mit(func(*quantenWAnfrage) {}) != r.kodiert() {
@@ -193,7 +193,7 @@ func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
 	k := func() string { nr++; return fmt.Sprintf("%064x", nr) }
 	for i := 0; i < quantenWTokenHoechstens; i++ {
 		x := k()
-		reg.Token[x] = leb
+		reg.Token.setze(x, leb)
 		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
 	}
 	for i := 0; i < quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens; i++ {

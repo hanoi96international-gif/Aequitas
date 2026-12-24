@@ -433,9 +433,10 @@ type quantenWEintrag struct {
 }
 
 type quantenWRegister struct {
-	Noten map[string]*quantenWEintrag
-	Token map[string]*quantenWSEintrag // Variante S (quanten_w_s_kette.go)
-	Tote  quantenWKarte[int64]         // K -> Praege- bzw. Ausgabezeit
+	// Noten und Token: Eintraege werden nie geaendert, nur ersetzt.
+	Noten quantenWKarte[*quantenWEintrag]
+	Token quantenWKarte[*quantenWSEintrag] // Variante S (quanten_w_s_kette.go)
+	Tote  quantenWKarte[int64]             // K -> Praege- bzw. Ausgabezeit
 	// Enden: ab dem Stichtag des eindeutigen Urteils (quanten_w_urteil.go)
 	// je K in Tote Urteil und Zeit des Endes; Schluessel immer auch in Tote.
 	Enden quantenWKarte[quantenWEnde]
@@ -466,27 +467,22 @@ type quantenWRegister struct {
 
 // leer: kein Eintrag im Register (kodiert als "", StateRoot ohne W-Teil).
 func (r *quantenWRegister) leer() bool {
-	return len(r.Noten) == 0 && len(r.Token) == 0 && r.Tote.zahl() == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && r.Lose.zahl() == 0 && len(r.IPfand) == 0 && len(r.Nachweis) == 0 && len(r.S3) == 0
+	return r.Noten.zahl() == 0 && r.Token.zahl() == 0 && r.Tote.zahl() == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && r.Lose.zahl() == 0 && len(r.IPfand) == 0 && len(r.Nachweis) == 0 && len(r.S3) == 0
 }
 
 func neuesQuantenWRegister() *quantenWRegister {
-	return &quantenWRegister{Noten: map[string]*quantenWEintrag{}, Token: map[string]*quantenWSEintrag{}, Praep: map[string]quantenSPraep{},
+	return &quantenWRegister{Praep: map[string]quantenSPraep{},
 		Best: map[string]*quantenSBestellung{}, IPfand: map[string]quantenSIPfand{},
 		Nachweis: map[string]*quantenSNachweis{}, S3: map[string]*quantenS3Vormerkung{}}
 }
 
 func (r *quantenWRegister) kopie() *quantenWRegister {
-	n := &quantenWRegister{Noten: make(map[string]*quantenWEintrag, len(r.Noten)), Token: make(map[string]*quantenWSEintrag, len(r.Token)),
-		Praep:  make(map[string]quantenSPraep, len(r.Praep)),
+	n := &quantenWRegister{Praep: make(map[string]quantenSPraep, len(r.Praep)),
 		Best:   make(map[string]*quantenSBestellung, len(r.Best)),
 		IPfand: make(map[string]quantenSIPfand, len(r.IPfand)), Nachweis: make(map[string]*quantenSNachweis, len(r.Nachweis)),
 		S3: make(map[string]*quantenS3Vormerkung, len(r.S3)), JeEintrag: r.JeEintrag}
-	for k, e := range r.Noten {
-		n.Noten[k] = e
-	}
-	for k, e := range r.Token {
-		n.Token[k] = e
-	}
+	r.Noten.kopieIn(&n.Noten)
+	r.Token.kopieIn(&n.Token)
 	r.Tote.kopieIn(&n.Tote)
 	r.Enden.kopieIn(&n.Enden)
 	r.Lose.kopieIn(&n.Lose) // Eintraege unveraenderlich
@@ -510,10 +506,10 @@ func (r *quantenWRegister) kopie() *quantenWRegister {
 
 func (r *quantenWRegister) summeAnteile() int64 {
 	var s int64
-	for _, e := range r.Noten {
+	for _, e := range r.Noten.alle() {
 		s = plusGesaettigt(s, e.Anteile)
 	}
-	for _, e := range r.Token {
+	for _, e := range r.Token.alle() {
 		s = plusGesaettigt(s, e.Anteile)
 	}
 	return s
@@ -606,7 +602,7 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 	if r.JeEintrag {
 		f.Format = quantenWFormatEintrag
 	}
-	for k, e := range r.Noten {
+	for k, e := range r.Noten.alle() {
 		nf := quantenWNoteForm{K: k, Mensch: e.Mensch, N: e.note.N, T: e.note.T, Wurzel: hex.EncodeToString(e.note.Wurzel[:]),
 			Validatoren: e.note.Validatoren, Tol: e.note.Tol, KNote: e.note.KNote, ZIndex: e.note.ZIndex, Anteile: e.Anteile, Zeit: e.Zeit,
 			Benutzt: quantenWBitfeld(e.note.Benutzt, e.note.N), Fehl: e.note.Fehl, Gesperrt: e.note.Gesperrt, Zaehl: e.note.Zaehl, Anfrage: e.note.Anfrage}
@@ -615,7 +611,7 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 		}
 		f.Noten = append(f.Noten, nf)
 	}
-	for k, e := range r.Token {
+	for k, e := range r.Token.alle() {
 		f.Token = append(f.Token, e.form(k))
 	}
 	for k, z := range r.Tote.alle() {
@@ -778,10 +774,10 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		for x := range e.Z {
 			e.Z[x], _ = quantenWHex32(nf.Z[x])
 		}
-		r.Noten[nf.K] = &quantenWEintrag{note: e, Anteile: nf.Anteile, Zeit: nf.Zeit, Mensch: nf.Mensch}
+		r.Noten.setze(nf.K, &quantenWEintrag{note: e, Anteile: nf.Anteile, Zeit: nf.Zeit, Mensch: nf.Mensch})
 	}
 	for i, tf := range f.Token {
-		if !istHash64(tf.K) || (i > 0 && tf.K <= f.Token[i-1].K) || r.Noten[tf.K] != nil {
+		if !istHash64(tf.K) || (i > 0 && tf.K <= f.Token[i-1].K) || r.Noten.hole(tf.K) != nil {
 			return nil, fmt.Errorf("quanten_w: Token %d: K oder Ordnung", i)
 		}
 		e, err := quantenWSTokenLesen(tf)
@@ -792,13 +788,13 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 			return nil, fmt.Errorf("quanten_w: Token %s: Anteile", tf.K[:12])
 		}
 		summe += e.Anteile
-		r.Token[tf.K] = e
+		r.Token.setze(tf.K, e)
 	}
 	if err := r.menschenGueltig(); err != nil {
 		return nil, err
 	}
 	for i, t := range f.Tote {
-		if !istHash64(t.K) || (i > 0 && t.K <= f.Tote[i-1].K) || r.Noten[t.K] != nil || r.Token[t.K] != nil || t.Zeit <= 0 ||
+		if !istHash64(t.K) || (i > 0 && t.K <= f.Tote[i-1].K) || r.Noten.hole(t.K) != nil || r.Token.hole(t.K) != nil || t.Zeit <= 0 ||
 			!quantenWUrteilGueltig(t.Ende, t.Urteil) {
 			return nil, fmt.Errorf("quanten_w: tote Note %d", i)
 		}
@@ -817,7 +813,7 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		return nil, err
 	}
 	for k := range best {
-		if r.Noten[k] != nil || r.Token[k] != nil {
+		if r.Noten.hole(k) != nil || r.Token.hole(k) != nil {
 			return nil, fmt.Errorf("quanten_w: Bestellung %s ist schon ausgegeben", k[:12])
 		}
 		if _, tot := r.Tote.lies(k); tot {
@@ -1155,7 +1151,7 @@ func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *T
 	if istQuantenS3TxArt(tx.Type) {
 		return cs.quantenS3BescheidLocked(ctx, tx, wallet, reg, blockZeit)
 	}
-	alt := reg.Noten[q.K]
+	alt := reg.Noten.hole(q.K)
 	if alt == nil {
 		return quantenWBefund("quanten_w_unbekannt", "Note %s ist nicht (mehr) da", q.K[:12]), nil
 	}
@@ -1277,14 +1273,14 @@ func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *T
 		}
 		u.wege = append(u.wege, quantenWWeg{quantenWTopfAddr, an, wert})
 		u.felder.Wert = wert
-		delete(u.reg.Noten, q.K)
+		u.reg.Noten.loesche(q.K)
 		urteil := quantenWUrteilTot // gesperrt: der Wert geht ans Grundeinkommen
 		if buchung.WertAn != "" {
 			urteil = quantenWUrteilEingeloest
 		}
 		u.reg.toteMerken(q.K, alt.Zeit, blockZeit, urteil)
 	} else {
-		u.reg.Noten[q.K] = neu
+		u.reg.Noten.setze(q.K, neu)
 	}
 	return u, nil
 }
@@ -1297,7 +1293,7 @@ func (cs *ChainState) quantenWPraegenBescheidLocked(ctx context.Context, tx *Tra
 	if !kanonischeAdresse(wallet) || istSystemAdresse(wallet) {
 		return quantenWBefund("quanten_w_form", "Praeger nicht kanonisch"), nil
 	}
-	if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
+	if reg.Noten.hole(q.K) != nil || reg.Token.hole(q.K) != nil {
 		return quantenWBefund("quanten_w_doppelt", "Note %s gibt es schon", q.K[:12]), nil
 	}
 	// Weg B: ein bestelltes K gehoert der Bestellung (quanten_s_bestellung.go);
@@ -1312,8 +1308,8 @@ func (cs *ChainState) quantenWPraegenBescheidLocked(ctx context.Context, tx *Tra
 	if _, tot := reg.Tote.lies(q.K); tot {
 		return quantenWBefund("quanten_w_doppelt", "Note %s war schon gepraegt (tot)", q.K[:12]), nil
 	}
-	if len(reg.Noten) >= quantenWNotenHoechstens {
-		return quantenWBefund("quanten_w_voll", "Register voll (%d Noten)", len(reg.Noten)), nil
+	if reg.Noten.zahl() >= quantenWNotenHoechstens {
+		return quantenWBefund("quanten_w_voll", "Register voll (%d Noten)", reg.Noten.zahl()), nil
 	}
 	wurzel, ok := quantenWHex32(q.Wurzel)
 	if !ok || len(q.Anker) != len(q.Validatoren) || len(q.Bestaetigungen) != len(q.Validatoren) || len(q.Validatoren) > quantenWVMax {
@@ -1359,7 +1355,7 @@ func (cs *ChainState) quantenWPraegenBescheidLocked(ctx context.Context, tx *Tra
 	if !quantenWToteAufraeumen(neu, blockZeit) {
 		return quantenWBefund("quanten_w_voll", "zu viele tote Noten im Praegefenster"), nil
 	}
-	neu.Noten[q.K] = &quantenWEintrag{note: neueQuantenWNote(q.N, q.T, wurzel, q.Validatoren, anker, q.Tol, kn), Anteile: anteile, Zeit: zeit, Mensch: mensch}
+	neu.Noten.setze(q.K, &quantenWEintrag{note: neueQuantenWNote(q.N, q.T, wurzel, q.Validatoren, anker, q.Tol, kn), Anteile: anteile, Zeit: zeit, Mensch: mensch})
 	return quantenWBescheid{reg: neu, wege: []quantenWWeg{{wallet, quantenWTopfAddr, q.Deckung}}, felder: QuantenWAngaben{Anteile: anteile}}, nil
 }
 
@@ -1557,10 +1553,10 @@ func (cs *ChainState) quantenWVorabKonten(tx *Transaction) []string {
 	q := tx.QuantenW
 	konten := quantenWKonten(tx)
 	// Variante S: die angemeldete Stelle bekommt beim Offenlegen den Wert.
-	if e := cs.quantenWJetzt().Token[q.K]; e != nil && e.token.Anmeldung != nil {
+	if e := cs.quantenWJetzt().Token.hole(q.K); e != nil && e.token.Anmeldung != nil {
 		konten = append(konten, e.token.Anmeldung.Stelle)
 	}
-	if e := cs.quantenWJetzt().Noten[q.K]; e != nil {
+	if e := cs.quantenWJetzt().Noten.hole(q.K); e != nil {
 		if a := e.note.Anfrage; a != nil {
 			konten = append(konten, a.Von)
 			if a.EinloesenAn != "" {
@@ -1745,7 +1741,7 @@ func (a *APIServer) handleQuantenWNote(w http.ResponseWriter, r *http.Request) {
 // keine Ansicht statt eines falschen Werts.
 func (cs *ChainState) quantenWNoteAnsicht(ctx context.Context, k string) (map[string]interface{}, error) {
 	var topfVorab kontostandVorab
-	if reg := cs.quantenWJetzt(); reg.Noten[k] != nil || reg.Token[k] != nil {
+	if reg := cs.quantenWJetzt(); reg.Noten.hole(k) != nil || reg.Token.hole(k) != nil {
 		var err error
 		if topfVorab, err = cs.kontostandVorLesen(ctx, quantenWTopfAddr); err != nil {
 			return nil, err
@@ -1763,7 +1759,7 @@ func (cs *ChainState) quantenWNoteAnsicht(ctx context.Context, k string) (map[st
 // S3, beendete und unbekannte k brauchen den Topf nicht.
 func (cs *ChainState) quantenWNoteAnsichtLocked(k string, topfVorab kontostandVorab) (map[string]interface{}, error) {
 	reg := cs.quantenWJetzt()
-	if e := reg.Noten[k]; e != nil {
+	if e := reg.Noten.hole(k); e != nil {
 		topf, err := cs.quantenWMikroAnsichtLocked(quantenWTopfAddr, topfVorab)
 		if err != nil {
 			return nil, err
@@ -1774,7 +1770,7 @@ func (cs *ChainState) quantenWNoteAnsichtLocked(k string, topfVorab kontostandVo
 			"wert_mikro": quantenWert(e.Anteile, topf, reg.summeAnteile()),
 			"anfrage":    e.note.Anfrage}, nil
 	}
-	if reg.Token[k] != nil {
+	if reg.Token.hole(k) != nil {
 		topf, err := cs.quantenWMikroAnsichtLocked(quantenWTopfAddr, topfVorab)
 		if err != nil {
 			return nil, err

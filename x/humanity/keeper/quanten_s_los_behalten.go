@@ -129,7 +129,7 @@ func quantenSLoseLesen(fs []quantenSLosForm, r *quantenWRegister) error {
 		if !quantenSLosGueltig(f.Los) {
 			return fmt.Errorf("quanten_w: Los %s: Form", f.K[:12])
 		}
-		if e := r.Token[f.K]; e != nil {
+		if e := r.Token.hole(f.K); e != nil {
 			if e.token.NVal != len(f.Los) {
 				return fmt.Errorf("quanten_w: Los %s: v passt nicht zum Token", f.K[:12])
 			}

@@ -63,8 +63,8 @@ func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostand
 	}
 	a := &quantenWStandAntwort{
 		Aktiv:     quantenWAktiv(jetzt.Unix()),
-		NotenW:    len(reg.Noten),
-		TokenS:    len(reg.Token),
+		NotenW:    reg.Noten.zahl(),
+		TokenS:    reg.Token.zahl(),
 		Beendet:   reg.Tote.zahl(),
 		TopfMikro: topf,
 		Zuletzt:   []quantenWStandEnde{},

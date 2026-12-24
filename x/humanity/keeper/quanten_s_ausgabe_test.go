@@ -192,7 +192,7 @@ func TestQuantenSAusgabe_FremdeBestaetigung(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "nicht von ihm") || n.angemeldet {
 		t.Fatalf("fremde Bestaetigung angenommen: %v", err)
 	}
-	if len(q.w.cs.quantenWJetzt().Token) != 0 {
+	if q.w.cs.quantenWJetzt().Token.zahl() != 0 {
 		t.Fatal("Token trotz fremder Bestaetigung ausgegeben")
 	}
 }

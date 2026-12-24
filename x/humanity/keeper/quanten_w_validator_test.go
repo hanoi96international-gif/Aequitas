@@ -174,7 +174,7 @@ func TestQuantenWDienst_Gutfall(t *testing.T) {
 	w.annehmen(w.antwortTx(w.bert, 1, w.p.ehrlich(a.Stellen, a.Basen)), q.zeit+1)
 	q.zeit += 2
 	q.takt()
-	if _, lebt := w.cs.quantenWJetzt().Noten[w.p.K]; lebt || w.stand(w.cs, w.bert) != 110_000_000 {
+	if _, lebt := w.cs.quantenWJetzt().Noten.lies(w.p.K); lebt || w.stand(w.cs, w.bert) != 110_000_000 {
 		t.Fatalf("Einloesen nicht durch: bert %d", w.stand(w.cs, w.bert))
 	}
 	// Die tote Note verschwindet aus dem Tresor.
@@ -325,11 +325,11 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 func qwStirbt(t *testing.T, cs *ChainState, K string, zeit int64) {
 	t.Helper()
 	reg := cs.quantenWJetzt().kopie()
-	if reg.Noten[K] == nil && reg.Token[K] == nil {
+	if reg.Noten.hole(K) == nil && reg.Token.hole(K) == nil {
 		t.Fatalf("%s lebt nicht", K[:12])
 	}
-	delete(reg.Noten, K)
-	delete(reg.Token, K)
+	reg.Noten.loesche(K)
+	reg.Token.loesche(K)
 	reg.Tote.setze(K, zeit)
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -345,7 +345,7 @@ func TestQuantenWDienst_GrenzeJePraegerZaehltLebende(t *testing.T) {
 	q := neueQwDienste(t, 200)
 	w, d := q.w, q.d[0]
 	q.praegen(t)
-	if w.cs.quantenWJetzt().Noten[w.p.K] == nil {
+	if w.cs.quantenWJetzt().Noten.hole(w.p.K) == nil {
 		t.Fatal("Note nicht gepraegt")
 	}
 	for i := 1; i < quantenWJePraegerHoechstens; i++ {
@@ -529,7 +529,7 @@ func TestQuantenWDienst_FristUndSchlaf(t *testing.T) {
 	q.takt()
 	q.zeit += quantenWFristAntwort + 1 // anna antwortet nicht
 	q.d[3].takt(context.Background())
-	if w.anfrage(w.cs) != nil || w.cs.quantenWJetzt().Noten[w.p.K].note.Fehl != 1 {
+	if w.anfrage(w.cs) != nil || w.cs.quantenWJetzt().Noten.hole(w.p.K).note.Fehl != 1 {
 		t.Fatal("Frist nicht eingereicht")
 	}
 	// Schlafend: keine Einreichung.
@@ -592,7 +592,7 @@ func TestQuantenWDienst_NichtsVorDerFinalitaet(t *testing.T) {
 	q.hoehe.Store(120)
 	q.final.Store(99)
 	q.takt()
-	note := w.cs.quantenWJetzt().Noten[w.p.K].note
+	note := w.cs.quantenWJetzt().Noten.hole(w.p.K).note
 	for x, zi := range note.ZIndex {
 		if zi >= 0 {
 			t.Fatalf("Validator %d hat seinen Zufall vor der Finalitaet der Anfrage offengelegt", x+1)

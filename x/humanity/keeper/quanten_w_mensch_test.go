@@ -83,14 +83,14 @@ func TestQuantenWMensch_GrenzeUeberAlleAdressen(t *testing.T) {
 	umgezogen := w.praeger
 	anderer := w.alsPraeger(true)
 	w.annehmen(w.menschNote(4), z+3)
-	if m := w.cs.quantenWJetzt().Noten[w.p.K].Mensch; m != anderer {
+	if m := w.cs.quantenWJetzt().Noten.hole(w.p.K).Mensch; m != anderer {
 		t.Errorf("Mensch %q, erwartet das Konto", m)
 	}
 
 	// Endet eine Note, ist wieder ein Platz frei.
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt().kopie()
-		delete(reg.Noten, letzte)
+		reg.Noten.loesche(letzte)
 		cs.mu.Lock()
 		err := cs.quantenWSetzenLocked(context.Background(), reg)
 		cs.mu.Unlock()
@@ -100,7 +100,7 @@ func TestQuantenWMensch_GrenzeUeberAlleAdressen(t *testing.T) {
 	}
 	w.praeger = umgezogen
 	w.annehmen(w.menschToken(5), z+4)
-	if m := w.cs.quantenWJetzt().Token[w.p.K].Mensch; m != pfNAnna {
+	if m := w.cs.quantenWJetzt().Token.hole(w.p.K).Mensch; m != pfNAnna {
 		t.Errorf("Mensch %q, erwartet der Nullifier", m)
 	}
 	voll("nach dem Nachruecken")
@@ -322,10 +322,10 @@ func TestQuantenWMensch_KopieVollstaendig(t *testing.T) {
 	w := neueQsWelt(t, 64, 24)
 	w.nullifier(pfNAnna, w.praeger)
 	w.annehmen(w.menschNote(1), qwT0+1)
-	note := w.cs.quantenWJetzt().Noten[w.p.K].tiefeKopie()
+	note := w.cs.quantenWJetzt().Noten.hole(w.p.K).tiefeKopie()
 	note.note.Benutzt[1] = true // die Kopie macht aus "keine Karte" eine leere
 	w.annehmen(w.menschToken(1), qwT0+1)
-	token := w.cs.quantenWJetzt().Token[w.p.K]
+	token := w.cs.quantenWJetzt().Token.hole(w.p.K)
 	for _, f := range []struct{ alt, neu any }{{note, note.tiefeKopie()}, {token, token.tiefeKopie()}} {
 		v := reflect.ValueOf(f.alt).Elem()
 		for i := range v.NumField() {

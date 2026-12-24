@@ -17,7 +17,7 @@ import (
 // qsv2Netz schreibt mit, ob ein Paket vor Bindung und Wahl herausging.
 func (n *qsv2Netz) anteilOeffnung(ctx context.Context, j, x int, K string, b int) (string, error) {
 	c, err := n.qsaNetz.anteilOeffnung(ctx, j, x, K, b)
-	if tok := n.q.w.cs.quantenWJetzt().Token[K]; err == nil && (tok == nil || tok.token.D == "" || tok.token.C == -1) {
+	if tok := n.q.w.cs.quantenWJetzt().Token.hole(K); err == nil && (tok == nil || tok.token.D == "" || tok.token.C == -1) {
 		n.vorBindung++
 	}
 	return c, err
@@ -253,7 +253,7 @@ func (n *qaoProbeNetz) einreichen(ctx context.Context, art, wallet string, zeit 
 }
 
 func (n *qaoProbeNetz) proben(K string) {
-	tok := n.q.w.cs.quantenWJetzt().Token[K]
+	tok := n.q.w.cs.quantenWJetzt().Token.hole(K)
 	for _, d := range n.q.d {
 		if _, err := d.alleBlaetter(K); err == nil && (tok == nil || tok.token == nil) {
 			n.blaetterZuFrueh++

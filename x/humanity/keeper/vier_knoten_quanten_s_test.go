@@ -183,7 +183,7 @@ func qsKetteBeobachten(t *testing.T, netz *vierKnotenNetz) (halt func() map[stri
 func qsRegisterLesen(cs *ChainState, gesehen map[string]*qsKettenSicht) {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
-	for K, e := range cs.quantenWJetzt().Token {
+	for K, e := range cs.quantenWJetzt().Token.alle() {
 		if e == nil || e.token == nil {
 			continue
 		}
@@ -561,7 +561,7 @@ func qsVierKnotenModusPfand(t *testing.T, ausfall, abschnitte, rollen, pfand boo
 			cs.mu.RLock()
 			reg := cs.quantenWJetzt()
 			_, tot := reg.Tote.lies(erg.K)
-			lebt := reg.Token[erg.K] != nil
+			lebt := reg.Token.hole(erg.K) != nil
 			cs.mu.RUnlock()
 			topf := int64(0)
 			if a, ok := vierKonto(cs, quantenWTopfAddr); ok {

@@ -164,7 +164,7 @@ func (w *qsWelt) bereit(z int64) {
 }
 
 func (w *qsWelt) token(cs *ChainState) *quantenSToken {
-	if e := cs.quantenWJetzt().Token[w.p.K]; e != nil {
+	if e := cs.quantenWJetzt().Token.hole(w.p.K); e != nil {
 		return e.token
 	}
 	return nil
@@ -188,7 +188,7 @@ func TestQuantenWSKette_Gutfall(t *testing.T) {
 		t.Fatalf("Einloesen: %+v", g)
 	}
 	reg := w.cs.quantenWJetzt()
-	if len(reg.Token) != 0 || reg.Tote.hole(w.p.K) != z {
+	if reg.Token.zahl() != 0 || reg.Tote.hole(w.p.K) != z {
 		t.Fatal("eingeloester Token nicht weg oder nicht gemerkt")
 	}
 	if w.summe(w.cs)+w.stand(w.cs, w.stelle[0]) != summe0 {
@@ -489,7 +489,7 @@ func TestQuantenWSKette_RegisterLesen(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
 		t.Fatal(err)
 	}
-	tk := w.cs.quantenWJetzt().Token[w.p.K].token
+	tk := w.cs.quantenWJetzt().Token.hole(w.p.K).token
 	if ans.V != tk.NVal || ans.T != tk.T || ans.V < ans.T || ans.V < 1 {
 		t.Fatalf("Ansicht t=%d v=%d, Register t=%d v=%d", ans.T, ans.V, tk.T, tk.NVal)
 	}

@@ -297,8 +297,8 @@ func quantenWNurAndersKarte[V any](alt, neu, altAus, neuAus *quantenWKarte[V], g
 // geaenderten werden kodiert.
 func quantenWUnterschied(alt, neu *quantenWRegister) []quantenWAenderung {
 	a, n := neuesQuantenWRegister(), neuesQuantenWRegister()
-	quantenWNurAnders(alt.Noten, neu.Noten, a.Noten, n.Noten, func(x, y *quantenWEintrag) bool { return x == y })
-	quantenWNurAnders(alt.Token, neu.Token, a.Token, n.Token, func(x, y *quantenWSEintrag) bool { return x == y })
+	quantenWNurAndersKarte(&alt.Noten, &neu.Noten, &a.Noten, &n.Noten, func(x, y *quantenWEintrag) bool { return x == y })
+	quantenWNurAndersKarte(&alt.Token, &neu.Token, &a.Token, &n.Token, func(x, y *quantenWSEintrag) bool { return x == y })
 	quantenWNurAndersKarte(&alt.Tote, &neu.Tote, &a.Tote, &n.Tote, func(x, y int64) bool { return x == y })
 	for k := range alt.Enden.anders(&neu.Enden) { // steht in derselben Zeile
 		if alt.Enden.hole(k) == neu.Enden.hole(k) {
