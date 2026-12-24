@@ -7,28 +7,33 @@
 # der Aufruf, sobald ein Befehl rot ist oder haengt.
 # Nach der Frist beendet timeout den Befehl, 10 s spaeter mit Gewalt. Was ein
 # Befehl im Hintergrund seiner Prozessgruppe zuruecklaesst, endet mit ihm. Endet
-# das Skript, auch durch TERM oder INT, enden alle; nach kill -9 nicht.
+# das Skript, auch durch TERM, INT oder HUP, enden alle; nach kill -9 nicht.
 # Nur fuer Befehle, die nichts gemeinsam haben (Dateien, Ports, Container).
 set -euo pipefail
 [ $# -ge 1 ] || { echo "Aufruf: $0 BEFEHL..." >&2; exit 2; }
 frist=${GLEICHZEITIG_FRIST:-600}
 # Bei timeout heisst 0: ohne Frist.
 [[ "$frist" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "GLEICHZEITIG_FRIST: 1 bis 9999 Sekunden, nicht $frist" >&2; exit 2; }
-w=$(mktemp -d)
+# Bis alle Befehle in nummer stehen, wird ein Signal nur gemerkt: Sonst bliebe
+# einer uebrig, der schon laeuft.
+signal=0
+trap 'signal=143' TERM
+trap 'signal=130' INT
+trap 'signal=129' HUP
+# Nicht w=$(mktemp -d): Solange bash auf einen Befehl wartet, verwirft es INT,
+# wenn der Befehl selbst normal endet. read nimmt das Signal an.
+read -r w < <(mktemp -d) || exit "$((signal ? signal : 1))"
 declare -A nummer=()
 # timeout fuehrt jeden Befehl in einer eigenen Prozessgruppe mit seiner Nummer.
 beenden() { kill -KILL -- "-$1" 2>/dev/null || true; }
 ende() {
   # Erst der Prozess selbst: Gleich nach dem Start hat er noch keine Gruppe.
   for p in "${!nummer[@]}"; do kill -KILL "$p" 2>/dev/null || true; beenden "$p"; done
-  rm -rf "$w"
+  # Nur die eigenen Dateien: Was auch immer in w steht, sonst wird nichts geloescht.
+  rm -f "${w:?}"/[0-9]*.aus
+  rmdir "$w"
 }
 trap ende EXIT
-# Ein Signal beim Starten wird nur gemerkt: Sonst bliebe ein Befehl uebrig, der
-# schon laeuft und noch nicht in nummer steht.
-signal=0
-trap 'signal=143' TERM
-trap 'signal=130' INT
 start=$SECONDS
 i=0
 for befehl in "$@"; do
@@ -38,6 +43,7 @@ for befehl in "$@"; do
 done
 trap 'exit 143' TERM
 trap 'exit 130' INT
+trap 'exit 129' HUP
 [ "$signal" = 0 ] || exit "$signal"
 ausgang=()
 dauer=()
