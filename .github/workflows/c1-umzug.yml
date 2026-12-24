@@ -14,7 +14,7 @@ name: C1-Umzug (Inventar, Bereitstellen, Umziehen, Starten, Zurueck)
 #   probe      Transport-Probe, C1 laeuft weiter: der neue Server erzeugt
 #              einen age-Schluessel, C1 packt alles verschluesselt an ihn,
 #              er entpackt, zaehlt und LOESCHT wieder. Beliebig oft.
-#   umziehen   ERNST: C1 haelt ALLE Container an (Neustart aus), packt,
+#   umziehen   zuerst die probe, dann ERNST: C1 haelt ALLE Container an (Neustart aus), packt,
 #              der neue Server packt an Ort und Stelle aus und startet
 #              alles (deploy/umzug-starten.sh). Vor dem Anhalten prueft er,
 #              dass dort alles bereitliegt. Bestaetigung "C1 UMZIEHEN".
@@ -176,6 +176,7 @@ jobs:
           $S root@$NEU 'cat > /root/.umzug/auspacken.sh && rm -f /root/.umzug/abbilder' < deploy/umzug-auspacken.sh
           LISTE="$($S root@$C1 "MODUS=liste bash -s" < deploy/umzug-abbilder.sh)"
           $S root@$C1 "MODUS=packen EMPF=$EMPF bash -s" < deploy/umzug-abbilder.sh \
+            | dd bs=1M iflag=fullblock \
             | $S root@$NEU "MODUS=abbilder bash /root/.umzug/auspacken.sh"
           # Erst nach dem vollstaendigen Laden: umziehen vergleicht damit.
           printf '%s\n' "$LISTE" | $S root@$NEU 'cat > /root/.umzug/abbilder'
@@ -184,7 +185,7 @@ jobs:
             | $S root@$NEU "MODUS=nachbaubar bash /root/.umzug/auspacken.sh"
           printf '%s\n' "$LISTE"
       - name: Transport-Probe (C1 laeuft weiter)
-        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'komplett'
+        if: env.PHASE == 'probe' || env.PHASE == 'bereitstellen' || env.PHASE == 'umziehen' || env.PHASE == 'komplett'
         run: MODUS=probe bash deploy/umzug-transport.sh
       - name: Ruhige Zeit, kein anderer Lauf an den Servern
         if: env.PHASE == 'umziehen' || env.PHASE == 'komplett'

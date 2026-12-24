@@ -220,7 +220,7 @@ pruefe("zurueck: gut", r[0] == 0 and r[1].index("MODUS=anhalten") < r[1].index(f
 LEER, VOR, BILD = ["Neuer Server -- Anmeldung geht, dort laeuft noch nichts"], ["Neuen Server vorbereiten (startet nichts)"], ["Images der laufenden Container uebertragen"]
 WACHE = ["Ruhige Zeit, kein anderer Lauf an den Servern", "Vor dem Anhalten -- liegt auf dem neuen Server alles bereit?"]
 ENDE = [ERNST, "Alter Knoten schweigt (vor dem Starten)", "Auf dem neuen Server starten"]
-soll = {"inventar": ["Inventar (nur lesend)"], "bereitstellen": LEER + VOR + BILD + [PROBE], "vorbereiten": LEER + VOR, "abbilder": LEER + BILD, "probe": [PROBE], "umziehen": WACHE + ENDE,
+soll = {"inventar": ["Inventar (nur lesend)"], "bereitstellen": LEER + VOR + BILD + [PROBE], "vorbereiten": LEER + VOR, "abbilder": LEER + BILD, "probe": [PROBE], "umziehen": [PROBE] + WACHE + ENDE,
         "komplett": LEER + VOR + BILD + [PROBE] + WACHE + ENDE, "starten": ENDE[1:], "alt-aus": ["Alten Server herunterfahren"], "zurueck": ["Zurueck (neu anhalten, alt starten)"],
         "aufraeumen": ["Aufraeumen (neuer Server)"]}
 pruefe(f"Phasen im Workflow: {alle}", sorted(alle) == sorted(soll))

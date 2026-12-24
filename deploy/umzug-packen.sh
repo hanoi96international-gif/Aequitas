@@ -9,7 +9,9 @@
 # Server eben selbst erzeugt hat (umzug-auspacken.sh, Phase "schluessel");
 # der private verlaesst ihn nie. Der Runner sieht nur Chiffrat, das Log nur
 # Namen, Anzahlen und Groessen. age authentisiert: ein veraenderter oder
-# abgeschnittener Strom wird beim Entpacken abgewiesen.
+# abgeschnittener Strom wird beim Entpacken abgewiesen. Vor dem Verschluesseln
+# packt gzip den Strom: Die Datenbank ist zum groessten Teil leer, und solange
+# er laeuft, steht die Kette.
 #
 # WAS MIT GEHT: alle Volumes und gebundenen Pfade aller Container, die
 # Konfiguration (deploy/validator/.env, /root/.*.env, /etc/aequitas-
@@ -131,4 +133,4 @@ echo "$DATEIEN $GROESSE" > "$ARBEIT/umzug-meta/zaehlung"
   rc=0; tar -C / --numeric-owner -cf - -T "$ARBEIT/pfade.u" || rc=$?
   [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ "$MODUS" = probe ]; } || { echo "tar meldet $rc -- Strom ohne Endmarke" >&2; exit "$rc"; }
   tar -C "$ARBEIT" -cf - umzug-ende
-} | "$AGE" -r "$EMPF"
+} | gzip -1 | "$AGE" -r "$EMPF"
