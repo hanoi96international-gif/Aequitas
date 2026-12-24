@@ -578,6 +578,7 @@ func TestUnfertig_NurUnterDemFenster_RealDB(t *testing.T) {
 // langeAbfrage darf laenger dauern als statement_timeout, aber nicht laenger als
 // ihre Frist, und laesst die Verbindung mit der alten Grenze zurueck.
 func TestLangeAbfrage_RealDB(t *testing.T) {
+	truncateDistTestTables(t) // auch das Opt-in-Tor
 	adresse, err := url.Parse(os.Getenv("DATABASE_URL"))
 	if err != nil || adresse.Host == "" {
 		t.Fatalf("DATABASE_URL ist keine Adresse: %v", err)
