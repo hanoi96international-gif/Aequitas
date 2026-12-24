@@ -128,7 +128,7 @@ func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) (map[stri
 		e := r.Token[f.K]
 		if f.Ende == 0 {
 			// Konto: oben nur auf die Form geprueft (kanonisch, keine Systemadresse).
-			if e == nil || e.token.D == nil || quantenSIPfandFuer(e.token.Deckung) != f.Betrag {
+			if e == nil || e.token.D == "" || quantenSIPfandFuer(e.token.Deckung) != f.Betrag {
 				return nil, fmt.Errorf("quanten_w: Pfand der Inhaberin %s: kein gebundener Token dazu", f.K[:12])
 			}
 		} else if e != nil {

@@ -101,7 +101,7 @@ type quantenSEnde struct {
 // Abschnitt, nur wenn Bindung und Wahl stehen.
 func (d *quantenWDienst) endeMerken(K string, e *quantenWTresorEintrag, t *quantenSToken) {
 	st := e.Abschnitt
-	if st == nil || t == nil || t.D == nil || t.C == -1 || st.Von < 0 || st.Bis > len(t.D) || st.Von >= st.Bis {
+	if st == nil || t == nil || t.D == "" || t.C == -1 || st.Von < 0 || st.Bis > t.N || st.Von >= st.Bis {
 		return
 	}
 	d.mu.Lock()
@@ -113,7 +113,7 @@ func (d *quantenWDienst) endeMerken(K string, e *quantenWTresorEintrag, t *quant
 	if !bekannt && len(d.ende) >= quantenWSichtHoechstens {
 		return
 	}
-	neu := quantenSEnde{d: qsBitsText(t.D[st.Von:st.Bis]), c: t.C, stelle: -1}
+	neu := quantenSEnde{d: t.D.text(st.Von, st.Bis), c: t.C, stelle: -1}
 	if bekannt && alt.d == neu.d && alt.c == neu.c {
 		neu.stelle = alt.stelle
 	}

@@ -69,8 +69,8 @@ type quantenSToken struct {
 	Proben     [2][32]byte
 	T, NVal    int
 	Tol        int
-	D          []int // nil bis zur Bindung
-	C          int   // -1 bis zur Wahl
+	D          quantenWBits // "" bis zur Bindung
+	C          int          // -1 bis zur Wahl
 	Eingeloest bool
 	// S2b: Einloesen in Teilen (anmelden, offenlegenTeil, frist).
 	Tot       bool
@@ -79,21 +79,29 @@ type quantenSToken struct {
 	// Stichprobe v2 (quanten_s_probe_v2.go): 2 = Proben sind Bindungen aus
 	// Teil-Hashes; 0 = wie bisher (Hash der ganzen Stichprobe).
 	ProbeArt int
-	// Weg C, Token ueber eine Leitung (quanten_s3_ausgabe.go; nil/0 = nicht):
-	// Stelle i ist Puls Pulse[i] der Vormerkung, die Wurzel die ueber alle
-	// NPuls Pulse. KMin: Pruefgroesse der Leitung (quantenSKLeitung mit den
+	// Weg C, Token ueber eine Leitung (quanten_s3_ausgabe.go; leer = nicht):
+	// Stelle i ist Puls i dieser Liste (quantenS3Kodieren) der Vormerkung, die
+	// Wurzel die ueber alle NPuls Pulse. KMin: Pruefgroesse der Leitung (quantenSKLeitung mit den
 	// festgehaltenen theta, frei) -- jede Stichprobe mindestens so gross.
-	Pulse []int
+	Pulse string
 	NPuls int
 	KMin  int
 }
 
 // baum: Blaetter der Wurzel (N, ueber eine Leitung NPuls).
 func (e *quantenSToken) baum() int {
-	if e.Pulse != nil {
+	if e.Pulse != "" {
 		return e.NPuls
 	}
 	return e.N
+}
+
+// pulse: die Pulse hinter den Stellen, nil ohne Leitung.
+func (e *quantenSToken) pulse() ([]int, error) {
+	if e.Pulse == "" {
+		return nil, nil
+	}
+	return quantenS3Dekodieren(e.Pulse)
 }
 
 // pfadMax: laengster zulaessiger Pfad beim Offenlegen. Bisherige Token wie
@@ -110,7 +118,7 @@ func (e *quantenSToken) probeGross(n int) bool { return n >= e.KMin }
 type quantenSAnmeldung struct {
 	B       int
 	Stelle  string
-	X       []int
+	X       quantenWBits
 	Probe   []int // sortiert
 	Offen   int
 	Treffer int
@@ -131,19 +139,19 @@ func neuerQuantenSToken(n int, inhaber string, wurzel [32]byte, deckung int64, p
 
 // binden: nur die Inhaberin, einmal, n Bits.
 func (e *quantenSToken) binden(von string, d []int) error {
-	if von != e.Inhaber || e.D != nil {
+	if von != e.Inhaber || e.D != "" {
 		return quantenWFehler("S-Bindung: fremd oder schon gebunden")
 	}
 	if len(d) != e.N || !quantenWBitsGueltig(d) {
 		return quantenWFehler("S-Bindung: Form")
 	}
-	e.D = append([]int(nil), d...)
+	e.D = quantenWBitsPacken(d)
 	return nil
 }
 
 // waehlen: nur die Inhaberin, nach der Bindung, einmal.
 func (e *quantenSToken) waehlen(von string, c int) error {
-	if von != e.Inhaber || e.D == nil || e.C != -1 {
+	if von != e.Inhaber || e.D == "" || e.C != -1 {
 		return quantenWFehler("S-Wahl: fremd, ungebunden oder schon gewaehlt")
 	}
 	if c != 0 && c != 1 {
@@ -151,53 +159,6 @@ func (e *quantenSToken) waehlen(von string, c int) error {
 	}
 	e.C = c
 	return nil
-}
-
-// einloesen: die Annahmestelle b mit der Vorlage x (Unterschrift der
-// Inhaberin prueft der Aufrufer VORHER ueber quantenSVorlageText), ihrer
-// Stichprobe und den offengelegten Anteilen (je Stelle der Probe, sortiert).
-// Bestanden: der Token ist verbraucht, die Deckung geht an die Stelle.
-func (e *quantenSToken) einloesen(K string, b int, x, probe []int, offen []quantenWOffenStelle) (treffer, fehler int, err error) {
-	if e.Eingeloest {
-		return 0, 0, quantenWFehler("S-Einloesen: schon eingeloest")
-	}
-	if e.D == nil || e.C == -1 || (b != 0 && b != 1) {
-		return 0, 0, quantenWFehler("S-Einloesen: Bindung, Wahl oder Stelle")
-	}
-	if len(x) != e.N || !quantenWBitsGueltig(x) {
-		return 0, 0, quantenWFehler("S-Einloesen: Form von x")
-	}
-	sortiert := append([]int(nil), probe...)
-	sort.Ints(sortiert)
-	for i := range sortiert {
-		if sortiert[i] < 0 || sortiert[i] >= e.N || (i > 0 && sortiert[i] == sortiert[i-1]) {
-			return 0, 0, quantenWFehler("S-Einloesen: Stichprobe")
-		}
-	}
-	if quantenSProbeHash(K, b, sortiert) != e.Proben[b] || len(offen) != len(sortiert) {
-		return 0, 0, quantenWFehler("S-Einloesen: Stichprobe passt nicht zur Ausgabe")
-	}
-	if !e.probeGross(len(sortiert)) {
-		return 0, 0, quantenWFehler("S-Einloesen: Stichprobe %d Stellen, die Leitung verlangt %d", len(sortiert), e.KMin)
-	}
-	// Basis, die an Stelle b geprueft wird: d XOR b XOR c (fuer die ehrliche
-	// Inhaberin genau ihre Messbasen); quantenWAuswerten zaehlt Treffer
-	// (Basis passt) und Fehler (Wert falsch) und prueft Anteile, Pruefsumme, Pfad.
-	basen := make([]int, len(sortiert))
-	antwort := make([]int, len(sortiert))
-	for j, i := range sortiert {
-		basen[j] = e.D[i] ^ b ^ e.C
-		antwort[j] = x[i]
-	}
-	treffer, fehler, err = quantenWAuswertenBlaetter(K, e.baum(), e.Pulse, e.T, e.NVal, e.Wurzel, sortiert, basen, antwort, offen)
-	if err != nil {
-		return 0, 0, err
-	}
-	if quantenWUrteil(treffer, fehler, e.Tol) != quantenWEcht {
-		return treffer, fehler, quantenWFehler("S-Einloesen: Pruefung nicht bestanden (%d Fehler bei %d Treffern)", fehler, treffer)
-	}
-	e.Eingeloest = true
-	return treffer, fehler, nil
 }
 
 // ------------------------------------------------------------ S2b: in Teilen
@@ -218,7 +179,7 @@ func (e *quantenSToken) anmelden(K string, b int, stelle string, x, probe []int,
 	if e.Anmeldung != nil {
 		return quantenWFehler("S-Anmelden: schon eine offene Anmeldung")
 	}
-	if e.D == nil || e.C == -1 || (b != 0 && b != 1) || !kanonischeAdresse(stelle) {
+	if e.D == "" || e.C == -1 || (b != 0 && b != 1) || !kanonischeAdresse(stelle) {
 		return quantenWFehler("S-Anmelden: Bindung, Wahl oder Stelle")
 	}
 	if len(x) != e.N || !quantenWBitsGueltig(x) {
@@ -237,7 +198,7 @@ func (e *quantenSToken) anmelden(K string, b int, stelle string, x, probe []int,
 	if !e.probeGross(len(sortiert)) {
 		return quantenWFehler("S-Anmelden: Stichprobe %d Stellen, die Leitung verlangt %d", len(sortiert), e.KMin)
 	}
-	e.Anmeldung = &quantenSAnmeldung{B: b, Stelle: stelle, X: append([]int(nil), x...), Probe: sortiert, Zeit: zeit,
+	e.Anmeldung = &quantenSAnmeldung{B: b, Stelle: stelle, X: quantenWBitsPacken(x), Probe: sortiert, Zeit: zeit,
 		Salze: append([][32]byte(nil), salze...)}
 	return nil
 }
@@ -270,10 +231,14 @@ func (e *quantenSToken) offenlegenTeil(K string, ab int, offen []quantenWOffenSt
 	basen := make([]int, len(stellen))
 	antwort := make([]int, len(stellen))
 	for j, i := range stellen {
-		basen[j] = e.D[i] ^ a.B ^ e.C
-		antwort[j] = a.X[i]
+		basen[j] = e.D.an(i) ^ a.B ^ e.C
+		antwort[j] = a.X.an(i)
 	}
-	tr, fe, err := quantenWAuswertenBlaetter(K, e.baum(), e.Pulse, e.T, e.NVal, e.Wurzel, stellen, basen, antwort, offen)
+	pulse, err := e.pulse()
+	if err != nil {
+		return false, false, err
+	}
+	tr, fe, err := quantenWAuswertenBlaetter(K, e.baum(), pulse, e.T, e.NVal, e.Wurzel, stellen, basen, antwort, offen)
 	if err != nil {
 		return false, false, err
 	}

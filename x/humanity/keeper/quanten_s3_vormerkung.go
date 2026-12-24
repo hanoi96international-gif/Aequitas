@@ -142,7 +142,8 @@ type quantenS3Vormerkung struct {
 	MeldungZeit           int64
 	Runde                 uint64
 	Zufall                [32]byte
-	Teil                  []int // aufsteigend; nie geaendert, nur ersetzt
+	Teil                  string // die gezogenen Pulse (quantenS3Kodieren), TeilN ihre Zahl
+	TeilN                 int
 }
 
 type quantenS3VormerkungForm struct {
@@ -175,8 +176,7 @@ func (v *quantenS3Vormerkung) form(K string) quantenS3VormerkungForm {
 		f.Meldung, f.Gemeldet, f.MeldungZeit = hex.EncodeToString(v.Meldung[:]), v.Gemeldet, v.MeldungZeit
 	}
 	if v.Runde != 0 {
-		f.Runde, f.Zufall = v.Runde, hex.EncodeToString(v.Zufall[:])
-		f.Teil, _ = quantenS3Kodieren(v.Teil) // gelesen oder gezogen: kodierbar
+		f.Runde, f.Zufall, f.Teil = v.Runde, hex.EncodeToString(v.Zufall[:]), v.Teil
 	}
 	return f
 }
@@ -266,7 +266,7 @@ func quantenS3VormerkungenLesen(fs []quantenS3VormerkungForm, r *quantenWRegiste
 		if err != nil || !quantenS3TeilFormGueltig(teil, f.Gemeldet, f.NPuls, f.Sender) {
 			return nil, falsch
 		}
-		v.Runde, v.Zufall, v.Teil = f.Runde, z, teil
+		v.Runde, v.Zufall, v.Teil, v.TeilN = f.Runde, z, f.Teil, len(teil)
 		out[f.K] = v
 	}
 	return out, nil
@@ -448,7 +448,11 @@ func (cs *ChainState) quantenS3BescheidLocked(ctx context.Context, tx *Transacti
 			return quantenWBefund("quanten_s3_meldung", "%v", err), nil
 		}
 		nv := *v
-		nv.Runde, nv.Zufall, nv.Teil = q.Runde, zufall, teil
+		text, err := quantenS3Kodieren(teil)
+		if err != nil {
+			return quantenWBefund("quanten_s3_meldung", "%v", err), nil
+		}
+		nv.Runde, nv.Zufall, nv.Teil, nv.TeilN = q.Runde, zufall, text, len(teil)
 		neu.S3[q.K] = &nv
 	}
 	return quantenWBescheid{reg: neu}, nil
@@ -517,7 +521,7 @@ func quantenS3Ansicht(K string, v *quantenS3Vormerkung) map[string]interface{} {
 		m["meldung"], m["meldung_zeit"], m["runde"] = hex.EncodeToString(v.Meldung[:]), v.MeldungZeit, r
 	}
 	if v.Runde != 0 {
-		m["gezogen"] = len(v.Teil)
+		m["gezogen"] = v.TeilN
 	}
 	return m
 }

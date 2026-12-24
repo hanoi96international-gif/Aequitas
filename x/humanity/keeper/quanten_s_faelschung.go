@@ -168,7 +168,7 @@ func quantenSNachweiseLesen(fs []quantenSNachweisForm, r *quantenWRegister) (map
 			return nil, fmt.Errorf("quanten_w: Nachweis %s: %w", f.K[:12], err)
 		}
 		t := e.token
-		if t.D == nil || t.C == -1 || t.Fehl >= quantenWFehlMax {
+		if t.D == "" || t.C == -1 || t.Fehl >= quantenWFehlMax {
 			return nil, fmt.Errorf("quanten_w: Nachweis %s: Token", f.K[:12])
 		}
 		if a := t.Anmeldung; a != nil && (a.B != 1-f.An || a.Stelle != e.Stellen[1-f.An]) {
@@ -359,10 +359,14 @@ func (e *quantenSToken) nachweisOffenlegenTeil(K string, ab int, werte []quanten
 	basen := make([]int, len(stellen))
 	antwort := make([]int, len(stellen))
 	for j, i := range stellen {
-		basen[j] = e.D[i] ^ a.B ^ e.C
-		antwort[j] = a.X[i]
+		basen[j] = e.D.an(i) ^ a.B ^ e.C
+		antwort[j] = a.X.an(i)
 	}
-	tr, fe, err := quantenSWerteAuswertenBlaetter(K, e.baum(), e.Pulse, e.Wurzel, stellen, basen, antwort, werte)
+	pulse, err := e.pulse()
+	if err != nil {
+		return false, false, err
+	}
+	tr, fe, err := quantenSWerteAuswertenBlaetter(K, e.baum(), pulse, e.Wurzel, stellen, basen, antwort, werte)
 	if err != nil {
 		return false, false, err
 	}

@@ -24,7 +24,7 @@ func TestQuantenSFaelschung_EigeneStelleB(t *testing.T) {
 	x := append([]int(nil), w.x...)
 	geaendert := 0
 	for _, i := range w.probe[1] {
-		if tok.token.D[i]^1^tok.token.C == w.p.basen[i] && x[i] != w.p.bits[i] {
+		if tok.token.D.an(i)^1^tok.token.C == w.p.basen[i] && x[i] != w.p.bits[i] {
 			x[i] = w.p.bits[i]
 			geaendert++
 		}

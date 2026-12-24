@@ -80,8 +80,8 @@ func TestQuantenS3InhaberinVektor(t *testing.T) {
 	}
 	w.annehmen(ziehen, v.Meldezeit+quantenS3ZiehAbstand+5)
 	vm = w.vs(w.cs, v.K)
-	if !reflect.DeepEqual(vm.Teil, v.Teil) {
-		t.Fatalf("Teilmenge: Knoten %d Pulse, App %d", len(vm.Teil), len(v.Teil))
+	if teil := teilLesen(t, vm); !reflect.DeepEqual(teil, v.Teil) {
+		t.Fatalf("Teilmenge: Knoten %d Pulse, App %d", len(teil), len(v.Teil))
 	}
 	if w.cs.quantenWJetzt().kodiert() != w.nach.quantenWJetzt().kodiert() {
 		t.Fatal("Knoten weichen ab")

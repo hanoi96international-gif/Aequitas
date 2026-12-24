@@ -3,7 +3,6 @@ package keeper
 import (
 	"encoding/hex"
 	"math/rand"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -37,7 +36,7 @@ func neueS3AWelt(t *testing.T) *s3AWelt {
 	quantenSKLeitungOverride.Store(s3AK)
 	t.Cleanup(func() { quantenSKLeitungOverride.Store(0) })
 	w.bisGezogenN(s3LambdaJe(11, s3AN, s3ASend, s3AMeld/s3ASend))
-	w.teil = slices.Clone(w.vs(w.cs, w.p.K).Teil)
+	w.teil = teilLesen(w.t, w.vs(w.cs, w.p.K))
 	if len(w.teil) != s3AMeld {
 		t.Fatalf("Teilmenge %d", len(w.teil))
 	}
@@ -155,7 +154,8 @@ func TestQuantenS3Ausgabe_Gutfall(t *testing.T) {
 
 	tx := w.annehmen(w.ausgebenS3Tx(z, w.praeger, nil), z)
 	tok := w.token(w.cs)
-	if tok == nil || !slices.Equal(tok.Pulse, w.teil) || tok.NPuls != s3AN || tok.KMin != s3AK || tok.N != s3AMeld || w.vs(w.cs, K) != nil {
+	teil, _ := quantenS3Kodieren(w.teil)
+	if tok == nil || teil == "" || tok.Pulse != teil || tok.NPuls != s3AN || tok.KMin != s3AK || tok.N != s3AMeld || w.vs(w.cs, K) != nil {
 		t.Fatalf("Token: %+v", tok)
 	}
 	if tx.QuantenW.Pfand != s3Pfand || tx.QuantenW.PfandAn != w.praeger || tx.QuantenW.Anteile <= 0 {
@@ -172,7 +172,7 @@ func TestQuantenS3Ausgabe_Gutfall(t *testing.T) {
 		t.Fatalf("Pfadgrenze %d", tok.pfadMax())
 	}
 	a := w.cs.quantenWSTokenAnsichtLocked(w.cs.quantenWJetzt(), K, 0)
-	if a["n_puls"] != s3AN || a["k_min"] != s3AK || a["pulse"] == nil {
+	if a["n_puls"] != s3AN || a["k_min"] != s3AK || a["pulse"] != teil {
 		t.Fatalf("Ansicht: %v", a)
 	}
 
@@ -309,8 +309,14 @@ func TestQuantenS3Ausgabe_RegisterStreng(t *testing.T) {
 	if len(gut.Token) != 1 || gut.Token[0].Pulse == "" {
 		t.Fatal("Token ohne Pulse in der Form")
 	}
-	if _, err := quantenWRegisterLesen(gut.kodiert()); err != nil {
+	gelesen, err := quantenWRegisterLesen(gut.kodiert())
+	if err != nil {
 		t.Fatalf("gute Form: %v", err)
+	}
+	// Ein Knoten nach dem Neustart rechnet mit dem, was er liest: Es muss
+	// alles wieder da sein, auch die Pulse, sonst weicht seine Wurzel ab.
+	if gelesen.form().kodiert() != gut.kodiert() {
+		t.Fatal("gelesen und wieder geschrieben: andere Form")
 	}
 	pruefen := func(name string, f func(tf *quantenWSTokenForm)) {
 		t.Helper()

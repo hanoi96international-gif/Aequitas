@@ -35,6 +35,16 @@ type s3Welt struct {
 	sender int // Zahl der Sender der Vormerkung (C2b-2b-4)
 }
 
+// teilLesen: die gezogenen Pulse einer Vormerkung, mit ihrer Zahl.
+func teilLesen(t testing.TB, v *quantenS3Vormerkung) []int {
+	t.Helper()
+	teil, err := quantenS3Dekodieren(v.Teil)
+	if err != nil || len(teil) != v.TeilN {
+		t.Fatalf("gezogene Pulse: %d statt %d, %v", len(teil), v.TeilN, err)
+	}
+	return teil
+}
+
 func neueS3Welt(t *testing.T) *s3Welt {
 	t.Helper()
 	return neueS3WeltN(t, 64)
@@ -176,13 +186,13 @@ func TestQuantenS3_Gutfall(t *testing.T) {
 	v = w.vs(w.cs, K)
 	zufall, _ := drandQuicknet.pruefen(r, w.sig(r))
 	soll, _ := quantenS3Teilmenge(K, lam, zufall[:], w.z+10, zr, quantenWNMax)
-	if v.Runde != r || !reflect.DeepEqual(v.Teil, soll) || len(v.Teil) != quantenWNMax || v.Zufall != zufall {
-		t.Fatalf("Teilmenge: %d Pulse, Runde %d", len(v.Teil), v.Runde)
+	if v.Runde != r || !reflect.DeepEqual(teilLesen(t, v), soll) || v.TeilN != quantenWNMax || v.Zufall != zufall {
+		t.Fatalf("Teilmenge: %d Pulse, Runde %d", v.TeilN, v.Runde)
 	}
 	// Register streng lesbar, dieselben Bytes; die Teilmenge steht kodiert darin.
 	kod := w.cs.quantenWJetzt().kodiert()
 	gelesen, err := quantenWRegisterLesen(kod)
-	if err != nil || gelesen.kodiert() != kod || !reflect.DeepEqual(gelesen.S3[K].Teil, soll) {
+	if err != nil || gelesen.kodiert() != kod || !reflect.DeepEqual(gelesen.S3[K], v) {
 		t.Fatalf("Register nicht lesbar: %v", err)
 	}
 	if z := w.cs.quantenWJetzt().form().zeilen(); z[quantenWZeile{quantenWArtS3, K}] == "" {

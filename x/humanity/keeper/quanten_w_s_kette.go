@@ -210,33 +210,40 @@ func quantenWSBit(s string) (int, bool) {
 	return 0, false
 }
 
-// quantenWBitsHex / quantenWBitsAusHex: Bitfolge der Laenge n als Bitfeld
-// (Bit i%8 von Byte i/8), genau ceil(n/8) Bytes, kanonisch.
-func quantenWBitsHex(bits []int) string {
+// quantenWBits: Bits gepackt, acht je Byte, Bit i im Byte i/8 an der Stelle
+// i%8. Als Text unveraenderlich: Kopien teilen ihn. "" = keine.
+type quantenWBits string
+
+func quantenWBitsPacken(bits []int) quantenWBits {
 	b := make([]byte, (len(bits)+7)/8)
 	for i, v := range bits {
 		if v == 1 {
 			b[i/8] |= 1 << (i % 8)
 		}
 	}
-	return hex.EncodeToString(b)
+	return quantenWBits(b)
 }
 
-func quantenWBitsAusHex(s string, n int) ([]int, bool) {
+func (b quantenWBits) an(i int) int { return int(b[i/8]>>(i%8)) & 1 }
+
+func (b quantenWBits) hex() string { return hex.EncodeToString([]byte(b)) }
+
+// text: die Bits von bis bis-1 als "0101...".
+func (b quantenWBits) text(von, bis int) string {
+	t := make([]byte, 0, bis-von)
+	for i := von; i < bis; i++ {
+		t = append(t, byte('0'+b.an(i)))
+	}
+	return string(t)
+}
+
+// quantenWBitsAusHex: genau n Bits in der Form von hex, sonst abgewiesen.
+func quantenWBitsAusHex(s string, n int) (quantenWBits, bool) {
 	b, err := hex.DecodeString(s)
-	if err != nil || n < 1 || len(b) != (n+7)/8 || s != hex.EncodeToString(b) {
-		return nil, false
+	if err != nil || n < 1 || len(b) != (n+7)/8 || s != hex.EncodeToString(b) || (n%8 != 0 && b[len(b)-1]>>(n%8) != 0) {
+		return "", false
 	}
-	out := make([]int, n)
-	for i := 0; i < len(b)*8; i++ {
-		if b[i/8]&(1<<(i%8)) != 0 {
-			if i >= n {
-				return nil, false
-			}
-			out[i] = 1
-		}
-	}
-	return out, true
+	return quantenWBits(b), true
 }
 
 // ------------------------------------------------------------ Register
@@ -253,13 +260,9 @@ type quantenWSEintrag struct {
 
 func (e *quantenWSEintrag) tiefeKopie() *quantenWSEintrag {
 	t := *e.token
-	t.D = append([]int(nil), e.token.D...)
-	if e.token.D == nil {
-		t.D = nil
-	}
 	if a := e.token.Anmeldung; a != nil {
 		k := *a
-		k.X, k.Probe = append([]int(nil), a.X...), append([]int(nil), a.Probe...)
+		k.Probe = append([]int(nil), a.Probe...)
 		k.Salze = append([][32]byte(nil), a.Salze...)
 		if a.Salze == nil {
 			k.Salze = nil
@@ -315,15 +318,9 @@ func (e *quantenWSEintrag) form(K string) quantenWSTokenForm {
 	f := quantenWSTokenForm{K: K, N: t.N, Inhaber: t.Inhaber, Wurzel: hex.EncodeToString(t.Wurzel[:]), Deckung: t.Deckung,
 		Proben: [2]string{hex.EncodeToString(t.Proben[0][:]), hex.EncodeToString(t.Proben[1][:])},
 		T:      t.T, NVal: t.NVal, Tol: t.Tol, C: t.C, Fehl: t.Fehl, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen, ProbeArt: t.ProbeArt, Mensch: e.Mensch}
-	if t.Pulse != nil {
-		f.Pulse, _ = quantenS3Kodieren(t.Pulse) // gelesen oder gezogen: kodierbar
-		f.NPuls, f.KMin = t.NPuls, t.KMin
-	}
-	if t.D != nil {
-		f.D = quantenWBitsHex(t.D)
-	}
+	f.Pulse, f.NPuls, f.KMin, f.D = t.Pulse, t.NPuls, t.KMin, t.D.hex()
 	if a := t.Anmeldung; a != nil {
-		f.Anmeldung = &quantenWSAnmeldungForm{B: a.B, Stelle: a.Stelle, X: quantenWBitsHex(a.X), Probe: a.Probe,
+		f.Anmeldung = &quantenWSAnmeldungForm{B: a.B, Stelle: a.Stelle, X: a.X.hex(), Probe: a.Probe,
 			Offen: a.Offen, Treffer: a.Treffer, Fehler: a.Fehler, Zeit: a.Zeit}
 		for _, z := range a.Salze {
 			f.Anmeldung.Salze = append(f.Anmeldung.Salze, hex.EncodeToString(z[:]))
@@ -361,14 +358,14 @@ func quantenWSTokenLesen(f quantenWSTokenForm) (*quantenWSEintrag, error) {
 			f.KMin < 1 || 2*f.KMin > f.N {
 			return falsch("Leitung (Pulse, N oder Pruefgroesse)")
 		}
-		t.Pulse, t.NPuls, t.KMin = pulse, f.NPuls, f.KMin
+		t.Pulse, t.NPuls, t.KMin = f.Pulse, f.NPuls, f.KMin
 	}
 	if f.D != "" {
 		if t.D, ok1 = quantenWBitsAusHex(f.D, f.N); !ok1 {
 			return falsch("Bindung")
 		}
 	}
-	if f.C < -1 || f.C > 1 || (f.C != -1 && t.D == nil) || f.Fehl < 0 || f.Fehl >= quantenWFehlMax {
+	if f.C < -1 || f.C > 1 || (f.C != -1 && t.D == "") || f.Fehl < 0 || f.Fehl >= quantenWFehlMax {
 		return falsch("Wahl oder Fehlversuche")
 	}
 	t.C, t.Fehl = f.C, f.Fehl
@@ -630,7 +627,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 		if k == 0 {
 			return u, nil
 		}
-		tok.Pulse, tok.NPuls, tok.KMin = slices.Clone(s3.Teil), s3.NPuls, k
+		tok.Pulse, tok.NPuls, tok.KMin = s3.Teil, s3.NPuls, k
 	}
 	if err := quantenWUnterschrift(q, quantenWSAusgabeNachrichtArt(wallet, q.K, q.N, q.T, q.Wurzel, q.Validatoren, q.Proben, q.Annahme, inhaber, q.Deckung, zeit, q.Tol, q.ProbeArt), wallet, blockZeit); err != nil {
 		return quantenWBefund("quanten_w_unterschrift", "Ausgeber %s: %v", kurzAdresse(wallet), err), nil
@@ -703,7 +700,7 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(reg *quantenWRegister, k strin
 	// Nur Ansicht -- damit sieht jeder, wem er vertraut; bei v = 1 kennt ein
 	// einziger Validator das ganze Geheimnis (Pruefauftrag W2, S8).
 	ansicht := map[string]interface{}{"k": k, "art": "s", "n": t.N, "t": t.T, "v": t.NVal, "tol": t.Tol, "inhaber": t.Inhaber,
-		"stellen": e.Stellen, "gebunden": t.D != nil, "gewaehlt": t.C != -1, "fehl": t.Fehl,
+		"stellen": e.Stellen, "gebunden": t.D != "", "gewaehlt": t.C != -1, "fehl": t.Fehl,
 		// Die Deckung (oeffentlich, steht in der Ausgabe), als Angabe fuer
 		// die App.
 		"deckung": t.Deckung,
@@ -721,8 +718,8 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(reg *quantenWRegister, k strin
 	}
 	// Weg C: ueber eine Leitung ausgegeben. Wer offenlegt, braucht die Pulse
 	// (Blatt teil[i] im Baum ueber n_puls); jede Stichprobe mindestens k_min.
-	if t.Pulse != nil {
-		ansicht["pulse"], _ = quantenS3Kodieren(t.Pulse)
+	if t.Pulse != "" {
+		ansicht["pulse"] = t.Pulse
 		ansicht["n_puls"], ansicht["k_min"] = t.NPuls, t.KMin
 		// Sender = Validatoren (je ein Abschnitt); 1 = ein einzelner, vertrauter Sender.
 		ansicht["sender"] = t.NVal
@@ -739,8 +736,8 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(reg *quantenWRegister, k strin
 	// Kette, statt einem Paket des Ausgebers oder einer Vorlage zu glauben.
 	ansicht["wurzel"] = hex.EncodeToString(t.Wurzel[:])
 	ansicht["proben"] = []string{hex.EncodeToString(t.Proben[0][:]), hex.EncodeToString(t.Proben[1][:])}
-	if t.D != nil {
-		ansicht["d"] = qsBitsText(t.D)
+	if t.D != "" {
+		ansicht["d"] = t.D.text(0, t.N)
 	}
 	if t.C != -1 {
 		ansicht["c"] = t.C
