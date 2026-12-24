@@ -514,9 +514,10 @@ func TestUnfertig_AbbruchBeimLesenIstFehler_RealDB(t *testing.T) {
 func TestUnfertig_UnterDemFenster_RealDB(t *testing.T) {
 	u := unfertigAufbau(t, 741)
 	alt := u.block("alt", "basis", 11, 90, true)
+	null := u.block("null", "davor", 0, 1, true) // auch die unterste Hoehe
 	kind := u.block("kind", "alt", 12, 5, true)
 	u.dag.blocks, u.dag.tips = map[string]*Block{kind.Hash: kind}, map[string]bool{}
-	u.dag.unreplayedAtBoot = slices.DeleteFunc(u.dag.unreplayedAtBoot, func(b *Block) bool { return b.Hash == alt.Hash })
+	u.dag.unreplayedAtBoot = slices.DeleteFunc(u.dag.unreplayedAtBoot, func(b *Block) bool { return b.Hash != kind.Hash })
 	u.dag.unfertigeUnter = 12
 	pause := unfertigePause
 	unfertigePause = 20 * time.Millisecond
@@ -542,9 +543,10 @@ func TestUnfertig_UnterDemFenster_RealDB(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("die Reparatur endet nicht")
 	}
-	u.zeile(alt, true)
-	u.zeile(kind, true)
-	u.pruefen("danach", 95, 12, "kind")
+	for _, b := range []*Block{null, alt, kind} {
+		u.zeile(b, true)
+	}
+	u.pruefen("danach", 96, 12, "kind")
 }
 
 // beiPanik ruft bei jeder Meldung einer abgefangenen Panik auf, in derselben
@@ -759,11 +761,14 @@ func TestUnfertig_NurDieZeileNichtLesbar_RealDB(t *testing.T) {
 	if _, err := sperre.Exec(`LOCK TABLE chain_blocks IN ACCESS EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
-	wartet := func() (n int) {
-		if err := u.cs.db.QueryRow(`SELECT count(*) FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&n); err != nil {
+	// Nur dieses Lesen zaehlt: Danach wartet sofort die naechste Abfrage der
+	// Tabelle, und auch die darf nicht der Grund der Abweisung sein.
+	wartet := func() (ja bool) {
+		if err := u.cs.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND query LIKE 'SELECT replayed FROM chain_blocks%')`).Scan(&ja); err != nil {
 			t.Error(err)
 		}
-		return n
+		return ja
 	}
 	bis := func(was string, ja func() bool) {
 		t.Helper()
@@ -775,8 +780,8 @@ func TestUnfertig_NurDieZeileNichtLesbar_RealDB(t *testing.T) {
 	}
 	ergebnis := make(chan bool, 1)
 	go func() { ergebnis <- u.dag.replayTransactions(b, false) }()
-	bis("das Lesen der Zeile wartet nicht auf die Sperre", func() bool { return wartet() > 0 })
-	bis("das Lesen der Zeile endet nicht", func() bool { return wartet() == 0 })
+	bis("das Lesen der Zeile wartet nicht auf die Sperre", wartet)
+	bis("das Lesen der Zeile endet nicht", func() bool { return !wartet() })
 	sperre.Rollback()
 	if <-ergebnis {
 		t.Error("angenommen, obwohl unbekannt war, ob er schon angewandt ist")
@@ -846,8 +851,14 @@ func TestUnfertig_KeinZweiterBlockNachResync_RealDB(t *testing.T) {
 	u.dag.blocks, u.dag.tips = map[string]*Block{basis.Hash: basis}, map[string]bool{basis.Hash: true}
 	u.dag.height, u.dag.bootHeight = 10, 10
 	zurueck := u.block("zurueck", "basis", 11, 10, true)
-	if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET proposer = $2, timestamp = $3 WHERE hash = $1`, zurueck.Hash, selbst, time.Now().Unix()); err != nil {
+	vorgaenger := u.block("vorgaenger", "davor", 9, 1, false)
+	if err := u.cs.SaveBlockToDB(vorgaenger, true); err != nil {
 		t.Fatal(err)
+	}
+	for b, zeit := range map[*Block]int64{zurueck: time.Now().Unix(), vorgaenger: u.dag.bootTime.Unix() - 60} {
+		if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET proposer = $2, timestamp = $3 WHERE hash = $1`, b.Hash, selbst, zeit); err != nil {
+			t.Fatal(err)
+		}
 	}
 	produktionLetzterGrnd.Store("")
 	if b := u.dag.ProduceBlock(); b != nil {
@@ -856,8 +867,8 @@ func TestUnfertig_KeinZweiterBlockNachResync_RealDB(t *testing.T) {
 	if grund, _ := produktionLetzterGrnd.Load().(string); grund != "zweite_instanz_gleiche_hoehe" {
 		t.Fatalf("Grund %q", grund)
 	}
-	if !u.dag.vorgaengerUebernommen.Load() {
-		t.Error("die Bloecke des Vorgaengers wurden nach dem Resync nicht neu uebernommen")
+	if !u.dag.ownsProducedHeight(9) {
+		t.Error("der nachgespielte Block des Vorgaengers gilt nach dem Resync als fremd")
 	}
 }
 
@@ -875,17 +886,21 @@ func TestUnfertig_Seitenweise_RealDB(t *testing.T) {
 	u.block("h6a", "h5", 6, 1, true)
 	u.block("h6b", "h5", 6, 1, true)
 	u.block("h6c", "h5", 6, 1, true)
-	sieben := u.block("h7", "h6a", 7, 1, true)
-	u.block("h8", "h6b", 8, 1, true)
-	neun := u.block("h9", "h8", 9, 1, true)
+	sieben := []*Block{u.block("h7a", "h6a", 7, 1, true), u.block("h7b", "h6a", 7, 1, true)}
+	u.block("h8a", "h6b", 8, 1, true)
+	wartet := u.block("h8b", "h7a", 8, 1, true)
+	neun := u.block("h9", "h8a", 9, 1, true)
 	u.dag.blocks, u.dag.unreplayedAtBoot = map[string]*Block{"basis" + u.marke: u.dag.blocks["basis"+u.marke]}, nil
 	u.dag.unfertigeUnter = 9 // h9 liegt im Fenster, oben ebenso
 	oben := u.block("oben", "h9", 9, 1, true)
 	delete(u.dag.blocks, oben.Hash)
 	u.dag.unreplayedAtBoot = nil
-	// Unlesbar: Die Seite geht weiter, der Block wartet.
-	if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET parent_hashes = 'kaputt' WHERE hash = $1`, sieben.Hash); err != nil {
-		t.Fatal(err)
+	// Eine Seite nur mit unlesbaren Bloecken: Danach geht es weiter, und wer auf
+	// einen davon baut, wartet.
+	for _, b := range sieben {
+		if _, err := u.cs.db.Exec(`UPDATE chain_blocks SET parent_hashes = 'kaputt' WHERE hash = $1`, b.Hash); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Solange ein Resync laeuft, gilt die Hoehe des Snapshots nicht: Keine Zeile
 	// wird berichtigt.
@@ -909,15 +924,18 @@ func TestUnfertig_Seitenweise_RealDB(t *testing.T) {
 		slices.Sort(namen)
 		seiten = append(seiten, strings.Join(namen, " "))
 	})
-	if ist := strings.Join(seiten, "|"); ist != "h5 h6a h6b h6c|h8" {
+	if ist := strings.Join(seiten, "|"); ist != "h5 h6a h6b h6c||h8a h8b" {
 		t.Errorf("Seiten %q", ist)
 	}
 	for _, b := range imSnapshot {
 		u.zeile(b, true)
 	}
-	u.dag.repairUnreplayedBlocks()
+	if log := logVon(t, u.dag.repairUnreplayedBlocks); !strings.Contains(log, "Done: 5 block(s) repaired, 1 failed") {
+		t.Errorf("gezaehlt ueber alle Seiten: %s", log)
+	}
 	u.zeile(fuenf, true)
-	u.zeile(sieben, false)
-	u.zeile(neun, false)
+	for _, b := range append(sieben, wartet, neun) {
+		u.zeile(b, false)
+	}
 	u.pruefen("nach der Reparatur", 5, 10, "basis")
 }
