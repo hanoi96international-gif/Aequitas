@@ -97,11 +97,9 @@ jobs:
       # Schwellenvorschlag ohne Trennung. Kopf von scripts/lebendigkeit_auswerten.py.
       - run: python3 scripts/lebendigkeit_auswerten.py --selbsttest
       # R7-Nachweise dauerhaft ablegen (quanten-s-archiv.yml, UEBERGANG.md 10, A3):
-      # Missbrauchstests des Skripts, dann beide Jobs aus der Workflow-Datei gegen
-      # eine nachgestellte API, ohne Netz (etwa 70 s).
+      # Missbrauchstests des Skripts; beide Jobs aus der Workflow-Datei gegen
+      # eine nachgestellte API stehen unten bei den langen Rechnungen.
       - run: python3 -I scripts/quanten_s_archiv.py --selbsttest
-      - run: python3 -I scripts/test_quanten_s_archiv.py
-        timeout-minutes: 10
       # TPS-Pruefstand von aussen (pruefstand-tps-extern.yml): der Schritt
       # "Tunnel und Last" mit Attrappen fuer ssh, timeout und den Generator,
       # ohne Netz.
@@ -113,14 +111,28 @@ jobs:
       - run: python3 -I forschung/quantengeld/wiesner.py --selbsttest
       - run: python3 -I forschung/quantengeld/wiesner_verteilt.py --selbsttest
       - run: python3 -I forschung/quantengeld/wiesner_hardware.py --selbsttest
-      - run: python3 -I forschung/quantengeld/wiesner_kette.py --selbsttest
+      # Die langen Rechnungen (je 20 bis 90 s) nebeneinander: Sie haben nichts
+      # gemeinsam und brauchten nacheinander gut 3 Minuten.
+      #   test_quanten_s_archiv: beide Jobs aus quanten-s-archiv.yml, ohne Netz.
+      #   wiesner_parameter: Klonangriff gegen die alte Toleranz und sichere Parameter, exakte Summen.
+      #   uebergang (UEBERGANG.md): Zertifikat, Cloud-Auftrag und Photonen gegen den
+      #     staerksten Angreifer, Gegenprobe nach der Born-Regel.
+      #   leitung_pruefen (Weg C, A5): Werte fuers Register aus den Rohdaten eines Labors.
+      - run: bash scripts/test_gleichzeitig.sh
+      - name: Lange Rechnungen nebeneinander
+        timeout-minutes: 12
+        run: |
+          bash scripts/gleichzeitig.sh \
+            'python3 -I scripts/test_quanten_s_archiv.py' \
+            'python3 -I forschung/quantengeld/wiesner_kette.py --selbsttest' \
+            'python3 -I forschung/quantengeld/wiesner_parameter.py --selbsttest' \
+            'python3 -I forschung/quantengeld/uebergang.py --selbsttest' \
+            'python3 -I forschung/quantengeld/leitung_pruefen.py --selbsttest'
       # Knoten und Spezifikation rechnen gleich: der Pruefvektor kommt aus der Spezifikation.
       - run: python3 -I forschung/quantengeld/wiesner_kette.py --vektor | cmp - x/humanity/keeper/testdata/quanten_w_vektor.json
       # Weg C (C1): Pruefgroesse ueber eine echte Leitung, gleich in Knoten und Spezifikation.
       - run: python3 -I forschung/quantengeld/wiesner_kette.py --vektor-leitung | cmp - x/humanity/keeper/testdata/quanten_s_leitung_vektor.json
       - run: python3 -I forschung/quantengeld/wiesner_praegen.py --selbsttest
-      # Klonangriff gegen die alte Toleranz und sichere Parameter (~2 min, exakte Summen).
-      - run: python3 -I forschung/quantengeld/wiesner_parameter.py --selbsttest
       - run: python3 -I forschung/quantengeld/wiesner_schutz.py --selbsttest
       - run: python3 -I forschung/quantengeld/wiesner_mehrstufig.py --selbsttest
       - run: python3 -I forschung/quantengeld/kohaerent.py --selbsttest
@@ -142,11 +154,6 @@ jobs:
       # Weg C (C2b-2b-3a): Abbruch nach der Meldung hilft einem Faelscher je Versuch hoechstens mit 2^-39.
       - run: python3 -I forschung/quantengeld/s3_versuch.py --schnell
       - run: python3 -I forschung/quantengeld/s3_geraet.py --selbsttest
-      # Uebergang bis zu mehr Hardware (UEBERGANG.md): Zertifikat, Cloud-Auftrag und
-      # Photonen gegen den staerksten Angreifer, Gegenprobe nach der Born-Regel.
-      - run: python3 -I forschung/quantengeld/uebergang.py --selbsttest
-      # Weg C (A5): Leitung pruefen -- Werte fuers Register aus den Rohdaten eines Labors.
-      - run: python3 -I forschung/quantengeld/leitung_pruefen.py --selbsttest
       # Weg C (A4): Kasse von Anfang bis Ende, Annahmestelle ueber einen Mehrfach-Beweis (Teil 2).
       - run: python3 -I forschung/quantengeld/kasse.py --selbsttest
       - run: python3 -I forschung/einmaligkeit/simulation.py --selbsttest
@@ -240,6 +247,7 @@ jobs:
       - run: bash scripts/test_quanten_leitung_nicht_verpasst.sh
       - run: bash scripts/test_genesis_passt.sh
       - run: bash scripts/test_db_tests_pruefen.sh
+      - run: python3 scripts/test_db_tests_teile.py
       - run: bash scripts/test_quantengeld_mindest_pruefer.sh
       - run: bash scripts/test_quantengeld_noten_tabelle.sh
       - run: bash scripts/test_quanten_s_ausgabe_skript.sh
@@ -316,10 +324,21 @@ jobs:
   # A Postgres service container costs seconds and makes those tests part of
   # every push. Scoped to the _RealDB set by name so the TPS/WAL benchmarks
   # that share the same opt-in flag stay out of the ordinary CI path.
-  db-tests:
+  # Die Tests mit Datenbank, auf drei Rechner verteilt (24.12.2026): Einer
+  # allein brauchte 22 Minuten, vor jedem Merge und vor jedem Deploy, und die
+  # Gruppe realdb stand mit 509 s kurz vor ihrer Grenze von 10 Minuten. Der
+  # Job db-tests darunter prueft, dass alle Teile gruen sind und zusammen
+  # jeden Test ausgefuehrt haben.
+  db-tests-teil:
     runs-on: ubuntu-latest
-    # Normal sind 20 bis 25 Minuten; am 24.12.2026 hing ein Lauf.
-    timeout-minutes: 45
+    # Normal sind 8 bis 10 Minuten; am 24.12.2026 hing ein Lauf.
+    timeout-minutes: 30
+    strategy:
+      # Ein roter Teil bricht die anderen nicht ab: Sonst fehlte dort das
+      # Ergebnis.
+      fail-fast: false
+      matrix:
+        teil: [realdb, quanten, rest]
     services:
       postgres:
         image: postgres:16-alpine
@@ -336,6 +355,7 @@ jobs:
     env:
       DATABASE_URL: "postgres://postgres:postgres@localhost:5432/aequitas_ci?sslmode=disable"
       AEQUITAS_TPS_BENCH: "1"
+      TEIL: ${{ matrix.teil }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -352,12 +372,14 @@ jobs:
           # defect (verified: green in isolation, on this commit and on main),
           # and giving each group a fresh database keeps this job honest until
           # the isolation itself is fixed.
-          # run_group NAME MUSTER [AUSSER]: AUSSER (go test -skip) nimmt Tests
+          # run_group TEIL NAME MUSTER [AUSSER]: Die Gruppe laeuft nur auf dem
+          # Rechner TEIL. Gelesen wird jede Zeile auf jedem Rechner, damit
+          # rest dieselben Tests herausnimmt wie ohne Aufteilung. AUSSER (go test -skip) nimmt Tests
           # heraus, die eine eigene Gruppe haben -- jede Gruppe hat ihre eigene
           # Datenbank und ihre eigene 10-Minuten-Grenze. Was AUSSER herausnimmt,
           # muss eine andere Gruppe mit ihrem MUSTER nehmen: rest nimmt alles
           # heraus, was in einem MUSTER steht, und rechnet AUSSER nicht mit. Ob
-          # jeder Test in einer Gruppe lief, prueft der Schritt am Ende. Er
+          # jeder Test in einer Gruppe lief, prueft der Job db-tests. Er
           # sieht nur Tests der obersten Ebene; deshalb weist run_group ein
           # MUSTER oder AUSSER mit "/" ab (bei go test die Grenze zu den
           # Teiltests; scripts/db_tests_pruefen.sh muster).
@@ -369,12 +391,13 @@ jobs:
           # am Ende jeden Test heraus, den eine Gruppe davor schon nimmt.
           genommen=""
           run_group() {
-            local name="$1"; shift
+            local teil="$1" name="$2"; shift 2
             bash scripts/db_tests_pruefen.sh muster "$name" "$1" "${2:-}"
             local db="aeq_ci_${name}"
             local args=(-run "$1")
             if [ -n "${2:-}" ]; then args+=(-skip "$2"); fi
             genommen="${genommen:+${genommen}|}$1"
+            [ "$teil" = "$TEIL" ] || return 0
             for d in "${db}" "${db}_b"; do
               psql "$ADMIN_URL" -c "DROP DATABASE IF EXISTS ${d};" >/dev/null
               psql "$ADMIN_URL" -c "CREATE DATABASE ${d};" >/dev/null
@@ -420,22 +443,20 @@ jobs:
             fi
           }
 
-          # Die Vier-Knoten-Laeufe von Quantengeld W und S (04.12.2026: 9 Tests, je
-          # bis ~1 min, einer davon in quantenr9) in einer eigenen Gruppe:
-          # zusammen mit den anderen RealDB-Tests stiess die Gruppe an die
-          # 10-Minuten-Grenze (20.11.2026, Push-Lauf 44737311991: Abbruch in
-          # TestVierKnoten_RealDB nach 600 s).
-          run_group realdb   '_RealDB$|RealDB$' '^TestVierKnotenQuanten.*_RealDB$'
-          # R9 (21.11.2026): der Ausfall VOR dem Laden dauert allein ~4 min (die
-          # Stelle fragt den toten Knoten je Aufruf bis zu 8-mal nach) -- mit
-          # den uebrigen sieben zusammen ueber 600 s. Eigene Gruppe statt
-          # laengerer Grenze.
-          run_group quanten  '^TestVierKnotenQuanten.*_RealDB$' '^TestVierKnotenQuantenSRollenAusfallVorDemLaden_RealDB$'
-          run_group quantenr9 '^TestVierKnotenQuantenSRollenAusfallVorDemLaden_RealDB$'
-          run_group transfer 'TestTransferConcurrent|TestTransferAtomic|TestProcessTransferBatchConcurrent'
-          run_group wal      'TestWAL|TestTransferWAL'
-          run_group plumbing 'TestPoolFlush|TestPendingTxs|TestEvmMirrorFlush|TestDBPoolStats'
-          run_group mpcstore 'TestSharesSurvive|TestCandidatesAreScoped|TestDeletionIsHonoured|TestRewritingAnEnrolment'
+          # Die Laeufe mit vier Knoten sind lang (bis zu 2 Minuten je Test) und
+          # stehen in eigenen Gruppen: zusammen mit den anderen RealDB-Tests
+          # stiess realdb an die 10-Minuten-Grenze (20.11.2026, Push-Lauf
+          # 44737311991: Abbruch in TestVierKnoten_RealDB nach 600 s). Der
+          # Ausfall VOR dem Laden (R9) fragt den toten Knoten je Aufruf bis zu
+          # 8-mal nach und dauert allein 2 bis 4 Minuten.
+          run_group realdb  realdb   '_RealDB$|RealDB$' '^TestVierKnoten.*_RealDB$'
+          run_group quanten quanten  '^TestVierKnotenQuanten.*_RealDB$' '^TestVierKnotenQuantenSRollenAusfallVorDemLaden_RealDB$'
+          run_group quanten transfer 'TestTransferConcurrent|TestTransferAtomic|TestProcessTransferBatchConcurrent'
+          run_group quanten wal      'TestWAL|TestTransferWAL'
+          run_group quanten plumbing 'TestPoolFlush|TestPendingTxs|TestEvmMirrorFlush|TestDBPoolStats'
+          run_group quanten mpcstore 'TestSharesSurvive|TestCandidatesAreScoped|TestDeletionIsHonoured|TestRewritingAnEnrolment'
+          run_group rest quantenr9   '^TestVierKnotenQuantenSRollenAusfallVorDemLaden_RealDB$'
+          run_group rest vierknoten  '^TestVierKnoten.*_RealDB$' '^TestVierKnotenQuanten.*_RealDB$'
           # rest (04.12.2026): jeder keeper-Test, den keine Gruppe oben nimmt,
           # mit Datenbank. Vorher lief so ein Test in der CI nie mit einer: Der
           # Job test hat keine, und hier nahm ihn keine Gruppe, zum Beispiel
@@ -443,21 +464,56 @@ jobs:
           # endet. Dazu gehoeren auch die Tests ohne Datenbank, die der Job test
           # schon ausfuehrt (04.12.2026: 2.573 Tests, lokal 140 bis 157 s). rest
           # bleibt die letzte Gruppe; eine neue Gruppe gehoert davor.
-          run_group rest '.' "$genommen"
+          run_group rest rest '.' "$genommen"
 
-          # Jeder Test, jedes Fuzz-Ziel und jedes Beispiel des Pakets lief in
-          # einer Gruppe: Er hat dort eine Zeile "=== RUN" auf oberster Ebene.
-          # Faellt hier einer auf, nimmt ihn keine Gruppe, etwa weil ein AUSSER
-          # mehr herausnimmt, als eine andere Gruppe nimmt. "=== RUN" steht
-          # auch bei einem Test, der sich mit t.Skip ueberspringt; deshalb darf
-          # sich nur ueberspringen, was in .github/db-tests-uebersprungen.txt
-          # steht, und jeder Eintrag dort muss sich ueberspringen (Pruefung von
-          # #714, niedrig 1). Die Regeln stehen in scripts/db_tests_pruefen.sh,
-          # ihre Tests in scripts/test_db_tests_pruefen.sh (Job workflows).
-          go test ./x/humanity/keeper/ -list '.' | grep -E '^(Test|Fuzz|Example)' | LC_ALL=C sort -u > alle_tests.txt
-          bash scripts/db_tests_pruefen.sh abschluss alle_tests.txt .github/db-tests-uebersprungen.txt out_*.txt
+          go test ./x/humanity/keeper/ -list '.' | grep -E '^(Test|Fuzz|Example)' | LC_ALL=C sort -u > "alle_${TEIL}.txt"
         env:
           ADMIN_URL: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: db-tests-${{ matrix.teil }}
+          path: |
+            alle_*.txt
+            out_*.txt
+          if-no-files-found: error
+          # Ein wiederholter Teil ersetzt sein Ergebnis.
+          overwrite: true
+          retention-days: 3
+
+  # Pflichtpruefung fuer main (docs/github/MAIN_SCHUTZ.md). always(): GitHub
+  # wertet eine UEBERSPRUNGENE Pflichtpruefung als bestanden; ohne always()
+  # liesse ein roter Teil diesen Job weg und den Merge zu.
+  db-tests:
+    needs: db-tests-teil
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Alle Teile sind gruen
+        env:
+          ERGEBNIS: ${{ needs.db-tests-teil.result }}
+        run: |
+          [ "$ERGEBNIS" = success ] || { echo "::error title=db-tests::Ein Teil ist nicht gruen: $ERGEBNIS"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: db-tests-*
+          path: teile
+          merge-multiple: true
+      # Jeder Test, jedes Fuzz-Ziel und jedes Beispiel des Pakets lief in
+      # einer Gruppe: Er hat dort eine Zeile "=== RUN" auf oberster Ebene.
+      # Faellt hier einer auf, nimmt ihn keine Gruppe, etwa weil ein AUSSER
+      # mehr herausnimmt, als eine andere Gruppe nimmt. "=== RUN" steht
+      # auch bei einem Test, der sich mit t.Skip ueberspringt; deshalb darf
+      # sich nur ueberspringen, was in .github/db-tests-uebersprungen.txt
+      # steht, und jeder Eintrag dort muss sich ueberspringen (Pruefung von
+      # #714, niedrig 1). Die Regeln stehen in scripts/db_tests_pruefen.sh,
+      # ihre Tests in scripts/test_db_tests_pruefen.sh (Job workflows).
+      - name: Jeder Test lief
+        run: |
+          set -euo pipefail
+          for teil in quanten rest; do cmp teile/alle_realdb.txt "teile/alle_${teil}.txt"; done
+          bash scripts/db_tests_pruefen.sh abschluss teile/alle_realdb.txt .github/db-tests-uebersprungen.txt teile/out_*.txt
 
   # Sicherheit beim Bauen (29.09.2026): bis hierhin pruefte kein Schritt,
   # ob eine Abhaengigkeit oder die Go-Standardbibliothek eine BEKANNTE

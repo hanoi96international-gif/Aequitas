@@ -148,18 +148,18 @@ Was daraus folgt:
   sind gesperrt (Stand 23.12.); pytest des Vergleichsdienstes läuft lokal mit einem Platzhalter für `torch`,
   echt nur in der CI. Laufen zwei Gruppen der Vier-Knoten-Tests zugleich gegen dasselbe Postgres,
   braucht jede ihr eigenes `AEQUITAS_VIER_DB_PRAEFIX`, sonst löschen sie einander die Datenbanken.
-- **Zuletzt gemergt** (24.12.; frühere in den Zeilen): Kern #857 (`c2ef9064`, Nr. 189), App #242
+- **Zuletzt gemergt** (24.12.; frühere in den Zeilen): #858 (`e1e812b4`, Nr. 193), Kern #857 (`c2ef9064`, Nr. 189), App #242
   (`b0127ae9`) und biometric #188 (`dfd873e1`, beide Nr. 192), #856 (Nr. 190), #855 (Nr. 170 und 177), App #241, Kern #854 (Nr. 186 und 187),
   Kern #853 (Nr. 178), App #240 (Nr. 176), Kern #852 (Nr. 171 und 173), App #239 (Nr. 169).
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
-  - **Nr. 193** (dieser, kein Kern). Es fehlen Prüfung, CI, Merge.
-- **Gebaut ohne PR,** kommt einzeln als PR. Gesichert am 24.12., 14:05 UTC, im privaten Repo
+  - **Nr. 196 und 197** (dieser, kein Kern). Es fehlen Prüfung, CI, Merge.
+- **Gebaut ohne PR,** kommt einzeln als PR. Gesichert am 24.12. (zuletzt nach 15 UTC), im privaten Repo
   `aequitas-proof-server`, Zweig der Sitzung, Ordner `sicherung/kern-2026-12-24` (README dort; nicht nach
-  `main`, vor dem nächsten PR jenes Repos entfernen). Kern: Nr. 188, Nr. 175,
+  `main`, vor dem nächsten PR jenes Repos entfernen). Kern: Nr. 195, Nr. 188, Nr. 175,
   Nr. 49 mit 54, danach QK1 in Schritten (QK1a, Wurzel je Eintrag, ist fertig und schläft), dann Nr. 59 mit 60,
-  Nr. 181, Nr. 182 mit 183, Nr. 46, Nr. 47, Nr. 185 in Teilen, Nr. 191.
+  Nr. 181, Nr. 182 mit 183, Nr. 46, Nr. 47, Nr. 185 in Teilen, Nr. 191, Nr. 66.
 - **Fällig, vor allem anderen: der Rest von E7** (`docs/UMZUG_C1_2026-12-23.md`, Schritte 2a bis 6).
   > Betreiber, 23.12.2026, 23:00 UTC: „Den jetzigen c1 wird es morgen nicht mehr geben weil das Abo
   > abläuft !“, „84.247.160.213 ist der neue c1. Die jetzige ip komplett abschalten“, „Mach den
@@ -289,7 +289,7 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
    - **K6: 59 und 60,** danach **61** (übrige Leser von `cs.accounts`; die Befunde der Durchsicht:
      **181**, **182** mit **183**, **184**).
    - **49** (vier Tests mit Lesern; im selben PR die Testkommentare, die `OFFEN.md` mit
-     Zeilennummer nennen, und `snapshotForRollback` in eine Testdatei, **54**), dann **46, 47, 48**
+     Zeilennummer nennen, und `snapshotForRollback` in eine Testdatei, **54**), dann **46, 47, 48** mit **198**
      (Summen, Grenze der Nullifier, Snapshot aus einem Stand), **185** (abgebrochene Listen), **34, 35** (Import und Resync, WAL),
      **40, 41** (Commit gescheitert gemeldet, aber geschehen), **115** (Test zur Lücke aus #747).
    - **109** (Konten-Shards), **27** mit **25** (die Wache prüft jede Sperre, auch in `mpc` und
@@ -306,7 +306,8 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
    Dependabot-PRs; Teil 1 und 2 **erledigt** 22.12. mit biometric #172 und #179), **156**
    (biometric: Grenzen beim Lesen hochgeladener Bilder; **erledigt** 22.12. mit biometric #184), **157** (biometric: neun neue Dependabot-PRs),
    **158** (App: Meldungen gefangener Fehler), **62** (Ports der Testskripte; **erledigt** mit #768), **113** (App:
-   Anrede und Begriffe je Sprache), **176** (App: Liste der erlaubten Rechte im Android-Bau; **erledigt** 24.12. mit App #240), **67** (Expo SDK heben, vor dem 01.03.2027, dann laufen die
+   Anrede und Begriffe je Sprache), **176** (App: Liste der erlaubten Rechte im Android-Bau; **erledigt** 24.12. mit App #240), **196** mit **197**
+   (CI schneller, Reste aus der Prüfung von #858), **67** (Expo SDK heben, vor dem 01.03.2027, dann laufen die
    Ausnahmen in `audit-ausnahmen.json` ab).
 6. **Vor einem zweiten Erzeuger (E1)** (Gruppe M; wirkt erst mit mehreren Validatoren oder
    Coordinatoren, gehört in den Prüfauftrag): **63, 64** (Buchzeit und Fristen von W und S,
@@ -317,7 +318,7 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
 7. **Nicht in einer Sitzung lösbar:** **110** (H3, externe Prüfung, D1), **112** (Messung der
    Sammelläufe, braucht ein IBM-Konto), **124** (Pilot auf echten Geräten), **125** (Gerät für
    S3), **127** (Server im echten Netz), **129** (biometric #73, Zwillingsweg; braucht echte
-   Aufnahmen, C3).
+   Aufnahmen, C3) mit **194** (Bitrate für Zwillinge).
 8. **Hingenommen (R):** **74, 75, 97 bis 100, 128.** Bleiben stehen, bis die externe Prüfung sie
    bestätigt oder ein Fix sie überflüssig macht. **Optional:** **126** (W2e).
 
@@ -411,7 +412,7 @@ gelten.
 | E30 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #854 (Nr. 186, 187) freigeben | 24.12.2026 | erledigt 24.12.2026: freigegeben, grün 14:06 UTC, seitdem läuft `bc16723b` auf C1 | Lauf [51560496006](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51560496006). |
 | E31 | Entscheiden: das neue Image des Vergleichsdienstes freigeben (Nr. 192, schnellere Antwort; bringt auch die Updates der Bibliotheken seit dem 21.11. mit, Nr. 146 bis 157) | 24.12.2026 | offen, wartet seit 24.12., 14:14 UTC auf die Freigabe | Lauf [51602327608](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51602327608), Image `dfd873e1`. Startet es nicht oder meldet es andere Daten, kommt das alte (`edc3d7a0`) von selbst zurück; so auch, wenn `REQUIRE_ACOUSTIC_LIVENESS` gesetzt ist (Nr. 152). |
 | E32 | Entscheiden: die App 1.35.9 (82) signieren (Nr. 192, schnelleres Hochladen bei der Registrierung). Veröffentlicht wird sie erst auf ein eigenes Wort | 24.12.2026 | offen, der Bau läuft seit 24.12., 14:40 UTC und wartet dann auf die Freigabe | Lauf [51606559153](https://github.com/hanoi96international-gif/Aequitas-App/actions/runs/51606559153). |
-| E33 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #857 (Nr. 189) freigeben | 24.12.2026 | offen, der Lauf testet seit 24.12., 14:56 UTC und wartet dann auf die Freigabe | Lauf [51609293525](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51609293525). |
+| E33 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #857 (Nr. 189) freigeben | 24.12.2026 | offen, wartet seit 24.12., 15:17 UTC auf die Freigabe; alle Tests grün | Lauf [51609293525](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51609293525). |
 
 ### F. Quantengeld und Geparktes
 
@@ -623,9 +624,12 @@ Lücken“.
 | 190 | **Neu 24.12. (N1 bis N5 und H1 bis H4 der Prüfung 6494835138 von #855):** (a) `perf-c1-setzen.sh` suchte die angehobene Ratengrenze im Log des Knotens; je nach Alter des Containers, Fassung von Docker oder voller Platte konnte die Meldung dort fehlen, und das galt als „Vorgabe“. (b) `aufraeumen-c1.sh` suchte mit `<<<`; das scheitert auf einer vollen Platte. (c) `server-haerten.sh` schrieb `daemon.json` auch, wenn die docker-Einheit nicht lesbar war. (d) Der Wächter `lint_keyscan.py` kannte mehrere Schreibweisen nicht. (e) Drei Testlücken, eine Stelle in `bio-vergleichsdienst-neuer-c1.yml`, zwei Sätze in der Doku. Schwere **N**, kein Kern. **Erledigt 24.12.2026** mit #856 (`30656535`). | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 191 | **Neu 24.12. (Kern, beim Durchgehen von Nr. 185 gefunden):** Toter Code: der alte Lohnweg und der Zähler der Blöcke je Validator (`blocks_produced`) werden nirgends mehr gebraucht. Fix: entfernen, mit Nachweis, dass sich nichts ändert. Schwere **N**. Lokal fertig, kommt nach Nr. 185. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 192 | **Neu 24.12. (biometric und App, vom Betreiber gemeldet: „Das darf nicht so lange dauern“):** Eine Registrierung wartete rund zwei Minuten auf die Antwort (hier ein erkanntes Duplikat). Rund 105 s lagen zwischen Aufnahme und Ankunft beim Coordinator, weil die App keine Bitrate nannte (rund 37 MB); 11 s dauerte das Zerlegen, 25 s der Vergleich, davon rund 20 s, weil fünf Prüfungen das Gesicht in denselben Bildern je neu suchten. Fix: 5 Mbit/s und ein Text, der sagt, was passiert (App #242, gemergt 24.12.2026 als `b0127ae9`); einmal suchen für alle Prüfungen und die Bremse nach Treffern zählt eine vergangene Pause an (biometric #188, gemergt 24.12.2026 als `dfd873e1`). Schwere **M**. Nach dem Ausrollen an einer echten Registrierung nachmessen, auch die Zeile `[LEBENDIGKEIT]`. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
-| 193 | **Neu 24.12. (N1, N2 und H1 bis H4 der Prüfung 6495767789 von #856):** (a) `lint_keyscan.py` lässt einen Scan durch, dessen Ausgabe in derselben Zeile gespeichert wird, dazu weitere Schreibweisen. (b) `test_pipe_fruehes_ende.sh` prüft benutzte Volumes und Images nur am Anfang der Liste. (c) Der Fall „Eintrag fehlt“ in `test_perf_c1_setzen.sh` scheitert schon an der Anzahl. (d) Der Job `db-tests` hat keine Zeitgrenze und hing am 24.12. einmal. (e) Die Umgebung einer Sitzung lief am 24.12. voll (98 %); der Betreiber dazu: „Für die Zukunft einen automatischen aufräum Modus einbauen“, gebaut als `scripts/arbeitsplatz_aufraeumen.sh` (`docs/GO_TESTS.md`). Schwere **N**, kein Kern. **Gebaut 24.12.2026** (dieser PR). | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 193 | **Neu 24.12. (N1, N2 und H1 bis H4 der Prüfung 6495767789 von #856):** (a) `lint_keyscan.py` lässt einen Scan durch, dessen Ausgabe in derselben Zeile gespeichert wird, dazu weitere Schreibweisen. (b) `test_pipe_fruehes_ende.sh` prüft benutzte Volumes und Images nur am Anfang der Liste. (c) Der Fall „Eintrag fehlt“ in `test_perf_c1_setzen.sh` scheitert schon an der Anzahl. (d) Der Job `db-tests` hat keine Zeitgrenze und hing am 24.12. einmal. (e) Die Umgebung einer Sitzung lief am 24.12. voll (98 %); der Betreiber dazu: „Für die Zukunft einen automatischen aufräum Modus einbauen“, gebaut als `scripts/arbeitsplatz_aufraeumen.sh` (`docs/GO_TESTS.md`). Schwere **N**, kein Kern. **Erledigt 24.12.2026** (#858, `e1e812b4`); die Befunde seiner Prüfung: Nr. 197. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 194 | **Neu 24.12. (App und biometric, M1 der Prüfung 6497220794 von App #242):** Die Registrierung von Zwillingen nimmt zwei Gesichter in einem Bild auf; dort sind Puls, Blinzeln und Standbild harte Prüfungen, und die Gesichter sind kleiner. Mit der Bitrate von 5 Mbit/s (Nr. 192) ist das nicht gemessen. Der Weg ist in der Vorgabe aus. Schwere **M**, erst fällig, wenn er eingeschaltet wird. Fix: vor dem Einschalten auf einem echten Gerät mit 5 Mbit/s messen, sonst für diesen Weg eine höhere Bitrate nehmen. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 195 | **Neu 24.12. (Kern, N1, N2, H1, H4 und H5 der Prüfung 6497778712 von #857):** (a) Fünf Stellen ohne Test: die Version beim Vergleich im Zurückrollen, ein beim Schnappschuss nicht lesbares Konto, die Vermögensgrenze als Ablehnung ohne Änderung, Fehler beim Verfall und beim Speichern der Buchführung. (b) Das Berechnen der Gebühr legt für den Absender einen leeren Eintrag in der Buchführung an oder stellt seinen Monatszähler um; nach einer Ablehnung bleibt das im Speicher stehen. Seit dem 07.11.2026 (Gleichgewicht) nicht mehr erreichbar. (c) Ob schon etwas geändert ist, erkennt `transferMutateLocked` nur am Konto des Absenders, nicht am gebuchten Verfall (Rundungsfall, heute nicht erreichbar). (d) Ein Kommentar sagt „jedes Speichern erhöht die Version“; zwei Wege tun es nicht. (e) Ein Ziel ohne Konto kostet je Überweisung eine einzelne Abfrage unter der Sperre (schon vorher so). Schwere **N**. Fix: Tests ergänzen, den Freibetrag nur lesen, den Verfall mitprüfen, Kommentar berichtigen, fehlende Konten gesammelt feststellen. | klassisch | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 196 | **Neu 24.12. (CI, aus der täglichen Arbeit):** Der Job `db-tests` brauchte 22 Minuten, der Job `workflows` 12, vor jedem Merge und noch einmal vor jedem Deploy; die Gruppe `realdb` lief 509 s und stand damit kurz vor ihrer Grenze von 10 Minuten. Fix: `db-tests` auf drei Rechner verteilt, danach prüft der Pflichtjob, dass alle Teile grün sind und zusammen jeden Test ausgeführt haben; fünf lange Rechnungen in `workflows` laufen nebeneinander. Kein Test fällt weg (`scripts/test_db_tests_teile.py`). Schwere **N**, kein Kern. **Gebaut 24.12.2026** (dieser PR). | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 197 | **Neu 24.12. (N1 bis N4 und H1 bis H5 der Prüfung 6498058186 von #858):** (a) `lint_keyscan.py` erkennt einige Schreibweisen nicht, bei denen der Abbruch keine Folge hätte; keine davon kommt im Repo vor. (b) 31 Vergleiche in den Workflows suchten den Fingerabdruck nur unter den Zeilen (`grep -qx`), statt die ganze Antwort zu vergleichen. (c) `arbeitsplatz_aufraeumen.sh`: ein Ordnername mit Zeilenumbruch am Ende, eine Ausgabe von `df` ohne Zahl, zwei Wachen zugleich, ein Cache hinter einem Verweis, jede Datei namens `*.test`. (d) Lücken im Selbsttest des Wächters und beim Test der Schalterzahl. (e) Antwortet der Server beim Lesen des Host-Schlüssels nicht, bricht der Lauf ohne Grund ab. Schwere **N**, kein Kern. **Gebaut 24.12.2026** (dieser PR, mit Nr. 196). | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 198 | **Neu 24.12. (Kern, bei der Arbeit an Nr. 48 gefunden und nachgestellt):** Der Snapshot eines annehmenden Knotens enthält auch Überweisungen, die schon gebucht, aber noch in keinem Block sind. Ein Knoten, der ihn übernimmt und danach den nächsten Block nachspielt, bucht sie ein zweites Mal; sein Stand weicht ab. Heute gibt es nur einen Knoten; fällig vor jedem zweiten Knoten, Beitritt oder Resync. Schwere **M**. Fix mit Nr. 48: den Snapshot nur aus einem Stand geben, der genau einem Block entspricht. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
