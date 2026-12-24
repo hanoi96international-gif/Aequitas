@@ -1,9 +1,9 @@
 name: Coordinator-Schluessel in die Vergleichsdienste eintragen
 # Nach dem Neustart bei null ist das Coordinator-Register der Kette leer; die
-# Vergleichsdienste lehnen die laufenden Coordinatoren mit 401 ab (Diagnose:
-# coordinator-auth-diagnose.yml). Dieser Workflow liest die OEFFENTLICHEN
-# Schluessel der Coordinatoren auf C1 und C2 und traegt sie in
-# COORDINATOR_PUBLIC_KEYS beider Vergleichsdienste ein
+# Vergleichsdienste lehnen den laufenden Coordinator mit 401 ab (Diagnose:
+# coordinator-auth-diagnose.yml). Dieser Workflow liest den OEFFENTLICHEN
+# Schluessel des Coordinators auf C1 und traegt ihn dort in
+# COORDINATOR_PUBLIC_KEYS der Vergleichsdienste ein
 # (.github/neustart/coordinator-schluessel.sh). Vorhandene Eintraege bleiben.
 # modus=erkunden (Vorgabe) aendert nichts.
 on:

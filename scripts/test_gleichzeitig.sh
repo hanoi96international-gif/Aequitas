@@ -49,25 +49,48 @@ e=0; GLEICHZEITIG_FRIST=1 timeout 20 bash "$D/kurz.sh" "trap '' TERM; while :; d
 weg "ein Befehl, der das Beenden nicht beachtet" "sleep ${K}.1"
 lauf 0 "ein Befehl mit Hintergrund" "da" "sleep ${K}.2 & echo da"
 weg "was er im Hintergrund laesst" "sleep ${K}.2"
-for signal in TERM INT; do
+for signal in TERM INT HUP; do
   # python3 stellt INT wieder her: Im Hintergrund eines Skripts ist es abgeschaltet.
   python3 -c 'import signal,os,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("bash", ["bash"] + sys.argv[1:])' \
     scripts/gleichzeitig.sh "sleep ${K}.3" "sleep ${K}.3" > "$D/aus" 2>&1 &
   p=$!
   until [ "$(pgrep -cf "^sleep ${K}.3")" = 2 ]; do sleep 0.05; done
   kill -"$signal" "$p"; e=0; wait "$p" || e=$?
-  [ "$e" -gt 128 ] || { echo "FEHLER: von aussen beendet ($signal): Ausgang $e"; fehler=1; }
+  [ "$e" = "$((128 + $(kill -l $signal)))" ] || { echo "FEHLER: von aussen beendet ($signal): Ausgang $e"; fehler=1; }
   weg "das Skript wird mit $signal beendet" "sleep ${K}.3"
 done
 # Das Signal kommt, waehrend das Skript noch startet: der erste Befehl laeuft
 # schon und steht noch nicht in der Liste.
 sed 's/^  nummer\[\$!\]=\$i$/  [ $i = 2 ] || { sleep 0.3; kill -"$SIGNAL" $$; }\n&/' scripts/gleichzeitig.sh > "$D/frueh.sh"
 [ "$(diff scripts/gleichzeitig.sh "$D/frueh.sh" | grep -c '^>')" = 1 ] || { echo "FEHLER: die Stelle fuer das fruehe Signal fehlt"; fehler=1; }
-for signal in TERM:143 INT:130; do
+for signal in TERM:143 INT:130 HUP:129; do
   e=0; SIGNAL=${signal%:*} timeout 20 bash "$D/frueh.sh" "sleep ${K}.4" "sleep ${K}.4" > "$D/aus" 2>&1 || e=$?
   [ "$e" = "${signal#*:}" ] || { echo "FEHLER: ${signal%:*} beim Starten: Ausgang $e"; cat "$D/aus"; fehler=1; }
   weg "das Skript wird beim Starten mit ${signal%:*} beendet" "sleep ${K}.4"
 done
+# Noch frueher: Das Signal kommt, waehrend das Skript auf mktemp wartet, vor
+# oder nach dessen Ausgabe.
+for wann in 'kill -"$SIGNAL" "$PPID"; PATH=/usr/bin:/bin mktemp "$@"' 'PATH=/usr/bin:/bin mktemp "$@"; exec >&-; sleep 0.2; kill -"$SIGNAL" "$PPID"'; do
+  printf '#!/bin/sh\n%s\nsleep 0.2\n' "$wann" > "$D/bin/mktemp"
+  chmod +x "$D/bin/mktemp"; rm -f "$D/bin/timeout"
+  for signal in TERM:143 INT:130 HUP:129; do
+    e=0; SIGNAL=${signal%:*} PATH="$D/bin:$PATH" timeout 20 bash scripts/gleichzeitig.sh "sleep ${K}.5" > "$D/aus" 2>&1 || e=$?
+    [ "$e" = "${signal#*:}" ] || { echo "FEHLER: ${signal%:*} waehrend mktemp: Ausgang $e"; cat "$D/aus"; fehler=1; }
+    weg "das Skript wird waehrend mktemp mit ${signal%:*} beendet" "sleep ${K}.5"
+  done
+done
+# Ohne Ordner fuer die Ausgaben laeuft nichts.
+printf '#!/bin/sh\nexit 1\n' > "$D/bin/mktemp"
+e=0; PATH="$D/bin:$PATH" bash scripts/gleichzeitig.sh "touch '$D/nie'" > "$D/aus" 2>&1 || e=$?
+[ "$e" = 1 ] && [ ! -e "$D/nie" ] || { echo "FEHLER: ohne mktemp: Ausgang $e"; fehler=1; }
+# Aufgeraeumt wird nur, was von hier ist: Der eigene Ordner ist weg, und in
+# einem fremden, der noch etwas enthaelt, bleibt alles stehen.
+mkdir "$D/tmp" "$D/fremd"; touch "$D/fremd/wichtig" "$D/fremd/brief.aus"; rm "$D/bin/mktemp"
+TMPDIR="$D/tmp" bash scripts/gleichzeitig.sh 'echo ja' > /dev/null
+[ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: der eigene Ordner bleibt liegen"; fehler=1; }
+printf '#!/bin/sh\necho "%s"\n' "$D/fremd" > "$D/bin/mktemp"; chmod +x "$D/bin/mktemp"
+PATH="$D/bin:$PATH" bash scripts/gleichzeitig.sh 'echo ja' > /dev/null 2>&1 || true
+[ -e "$D/fremd/wichtig" ] && [ -e "$D/fremd/brief.aus" ] && [ ! -e "$D/fremd/1.aus" ] || { echo "FEHLER: in einem fremden Ordner geloescht"; fehler=1; }
 # Die anderen laufen zu Ende, und die Ausgabe des roten steht im Log.
 lauf 1 "der Rest laeuft zu Ende" "der Grund" 'echo der Grund; exit 1' "sleep 1; touch '$D/fertig'"
 [ -f "$D/fertig" ] || { echo "FEHLER: ein Befehl wurde abgebrochen"; fehler=1; }

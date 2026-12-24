@@ -195,6 +195,10 @@ def main():
         # hier, was da sein darf, nicht, was fehlen muss.
         gleich("der Job db-tests-teil", set(teil_job), {"runs-on", "timeout-minutes", "strategy", "services", "env", "steps"})
         gleich("der Job db-tests", set(ende), {"needs", "if", "runs-on", "timeout-minutes", "steps"})
+        gleich("runs-on", (teil_job["runs-on"], ende["runs-on"]), ("ubuntu-latest", "ubuntu-latest"))
+        gleich("services", teil_job["services"], {"postgres": {
+            "image": "postgres:16-alpine", "env": {"POSTGRES_PASSWORD": "postgres", "POSTGRES_DB": "aequitas_ci"}, "ports": ["5432:5432"],
+            "options": '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'}})
         gleich("strategy", teil_job["strategy"], {"fail-fast": False, "matrix": {"teil": teile}})
         gleich("env am Job db-tests-teil", teil_job["env"], {
             "DATABASE_URL": "postgres://postgres:postgres@localhost:5432/aequitas_ci?sslmode=disable",
@@ -210,10 +214,17 @@ def main():
             ("Alle Teile sind gruen", {"ERGEBNIS": "${{ needs.db-tests-teil.result }}"}), ("actions/checkout", None),
             ("actions/download-artifact", {"pattern": "db-tests-*", "path": "teile", "merge-multiple": True}),
             ("Jeder Test lief", None)])
-        # MISSBRAUCH: ein zweiter Job mit dem Namen der Pflichtpruefung.
+        # Jede Action steht mit derselben Fassung da wie in den anderen Jobs.
+        fassungen = collections.defaultdict(set)
+        for s in (s for job in ci.values() for s in job["steps"] if "uses" in s):
+            fassungen[s["uses"].split("@")[0]].add(s["uses"])
+        gleich("Actions in mehreren Fassungen", {a: sorted(f) for a, f in fassungen.items() if len(f) > 1}, {})
+        # MISSBRAUCH: ein zweiter Job mit dem Namen der Pflichtpruefung. Einen
+        # Ausdruck rechnet GitHub erst beim Lauf aus: Er zaehlt als jeder Text.
         for datei in glob.glob(os.path.join(WURZEL, ".github/workflows/*.y*ml")):
             for kennung, job in yaml.safe_load(open(datei, encoding="utf-8"))["jobs"].items():
-                if "db-tests" in (kennung, job.get("name")) and job != ende:
+                name = "".join(".*" if t.startswith("${{") else re.escape(t) for t in re.split(r"(\$\{\{.*?\}\})", str(job.get("name", kennung)), flags=re.S))
+                if (kennung == "db-tests" or re.fullmatch(name, "db-tests")) and job != ende:
                     fehler(f"{os.path.basename(datei)}: noch ein Job heisst db-tests: {kennung}")
         for ergebnis, soll in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
             if laufen(erster["run"], ordner, ERGEBNIS=ergebnis).returncode != soll:

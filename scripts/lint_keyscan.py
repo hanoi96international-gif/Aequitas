@@ -43,12 +43,14 @@ Vergleich darf alles kommen. So steht der Vergleich nie in einer Klammer,
 Schleife, Funktion, Leitung oder zweiten Shell, in der `exit 1` nur diese
 beendet, und kein trap und kein set +e steht davor. Wer vorher mehr tun will
 (zweimal scannen, etwas pruefen), macht daraus einen eigenen Schritt.
-DATEI ist nie known_hosts selbst: Dorthin kommt der Schluessel nach dem
-Vergleich, sonst faende ihn dort ein spaeterer Schritt mit `if: always()`.
+DATEI hat einen festen Namen und ist nie known_hosts selbst: Dorthin kommt der
+Schluessel nach dem Vergleich, sonst faende ihn dort ein spaeterer Schritt mit
+`if: always()`. Ein solcher Schritt nennt auch DATEI nicht.
 
 In einem Workflow hat der Schritt nur name, id, if, env und run: Mit
 continue-on-error oder einer eigenen shell haette der Abbruch keine Folge.
-Dasselbe gilt fuer defaults und continue-on-error am Job und im Workflow. Ruft
+Dasselbe gilt fuer defaults und continue-on-error am Job und im Workflow und
+fuer Variablen, die eine Shell beim Start auswertet (BASH_ENV, PATH, ...). Ruft
 ein Schritt ein Skript mit einem Scan auf, ist das sein ganzer Befehl:
 `run: bash PFAD`.
 
@@ -62,8 +64,10 @@ Fuenfte Regel (24.12.2026): Ein Scan steht nur in einer dieser Formen da:
      `grep -c . /tmp/DATEI` vor
 Jede andere Form ist ein Verstoss, auch wenn sie in Ordnung waere: Dort saehe
 der Waechter nicht, wohin der Schluessel geht. Er liest Zeilen, keine Shell,
-und faengt Versehen ab, keine Absicht; einen neuen Workflow muss trotzdem
-jemand lesen.
+und faengt Versehen ab, keine Absicht. Er erkennt zum Beispiel nicht, wenn der
+Name ssh-keyscan oder der Pfad eines Skripts mit einem Scan erst beim Lauf
+entsteht (ssh-$x, bash .github/*/x.sh). Einen neuen Workflow muss darum
+trotzdem jemand lesen.
 
 Geprueft werden die Workflows und alles unter .github/, deploy/ und scripts/,
 was eine Shell ausfuehrt.
@@ -88,7 +92,8 @@ SCAN = re.compile(BEFEHL + SIEB + ZIEL + r"(?: 2>&1)?(?: \|\| true)?")
 GEGENPROBE = re.compile(r"\{ " + BEFEHL + r"; echo \"[^\"$`]*\"; \}" + SIEB + r" > (/tmp/[\w.-]+)")
 PFAD = r"[\"']?([^\s\"')|]+)[\"']?"
 WERT = r"[\"'](?:SHA256:[\w+/]+|\$(\w+)|\$\{(\w+)\})[\"']"
-ENDE = r" \|\| (?:exit 1|\{ echo (?:\"[^\"`]*\"|'[^']*')(?: >&2)?; exit 1; \})"
+TEXT = r"\"(?:[^\"`$]|\$(?!\())*\""  # eine Meldung; ein Befehl darin liefe bei Ungleichheit
+ENDE = r" \|\| (?:exit 1|\{ echo (?:" + TEXT + r"|'[^']*')(?: >&2)?; exit 1; \})"
 LISTE = r"ssh-keygen -lf " + PFAD + r"(?: \| awk '\{print \$2\}')?"
 ZAEHLUNG = re.compile(r"\[ \"\$\(grep -c \. " + PFAD + r"\)\" = 1 \]" + ENDE)
 GLEICH = re.compile(r"\[ \"\$\(" + LISTE + r"\)\" = " + WERT + r" \]" + ENDE)
@@ -98,7 +103,7 @@ VORSPANN = re.compile("|".join((
     r"mkdir -p ~/\.ssh && chmod 700 ~/\.ssh",
     r"ssh -V 2>&1",
     # Den eigenen Schluessel ablegen (lint_ssh_schluessel.py prueft wie) und lesen.
-    r"printf '%s' \"\$\w+\" \| perl -0777 -pe '[^']*' > ~/\.ssh/(\w+) && chmod 600 ~/\.ssh/\1",
+    r"printf '%s' \"\$\w+\" \| perl -0777 -pe '[^']*' > ~/\.ssh/(?!known_hosts|config\b|authorized_keys)(\w+) && chmod 600 ~/\.ssh/\1",
     r"ssh-keygen -y -f ~/\.ssh/(\w+) >/dev/null 2>&1 \|\| \{ echo \"[^\"$`]*\"; rm -f ~/\.ssh/\2; exit 1; \}",
     r"bash deploy/sicherung/schluessel-lesen\.sh ~/\.ssh/\w+ deploy/sicherung/\w+\.pub")))
 # Der Schritt in c1-umzug.yml scannt zwei Server, den alten bis zu dreimal, weil
@@ -120,19 +125,23 @@ def befunde(name, text, skripte=frozenset()):
         inhalt = yaml.safe_load(text)
     except yaml.YAMLError as e:
         return fehler + [f"{name}: kein YAML: {str(e)[:80]}"]
-    for wo, schritt, aussen in schritte(inhalt):
-        befehl = schritt.pop("run")
+    alle = list(schritte(inhalt))
+    for wo, schritt, aussen in alle:
+        befehl = schritt["run"]
         scannt = any(SCAN.fullmatch(z) for z in zeilen(befehl))
         ruft = aufrufe(befehl, skripte)
-        if scannt and (name, hashlib.sha256(befehl.encode()).hexdigest()) == UMZUG:
-            continue
-        fehler += scans(f"{name}: {wo}", befehl)
+        if not scannt or (name, hashlib.sha256(befehl.encode()).hexdigest()) != UMZUG:
+            fehler += scans(f"{name}: {wo}", befehl)
         if ruft and befehl.strip() != "bash " + ruft[0]:
             fehler.append(f"{name}: {wo}: {ruft[0]} enthaelt einen Scan und steht nicht allein in run: bash PFAD")
         if scannt or ruft:
             fehler += [f"{name}: {wo}: mit {k} haette ein Abbruch womoeglich keine Folge"
-                       for k in sorted(map(str, set(schritt) - {"name", "id", "if", "env"} | aussen))]
-    # Was nicht in run: steht, liest scans() nicht.
+                       for k in sorted(map(str, set(schritt) - {"name", "id", "if", "env", "run"} | aussen))]
+    fehler += [f"{name}: {wo}" for wo in trotzdem(inhalt)]
+    # Was nicht in run: steht, liest scans() nicht. Per Anker (*x) steht
+    # derselbe Schritt mehrmals in der Liste.
+    for _, schritt, _ in alle:
+        schritt.pop("run", None)
     for wert in texte(inhalt):
         if re.search(r"ssh-keyscan(?![\w.-])", wert):
             fehler.append(f"{name}: ssh-keyscan ausserhalb von run: {wert.strip()[:80]}")
@@ -143,15 +152,39 @@ def aufrufe(befehl, skripte):
     return sorted(p for p in skripte if any(os.path.basename(p) in z for z in zeilen(befehl)))
 
 
-def schritte(inhalt):
-    """(Name, Schritt, was am Job und im Workflow einen Abbruch aufheben kann) fuer jeden Schritt mit run."""
+def jobs(inhalt):
     if not isinstance(inhalt, dict):
-        return
-    jobs = dict(inhalt.get("jobs") or {}, **({"runs": inhalt["runs"]} if "runs" in inhalt else {}))
-    for job, j in jobs.items():
+        return {}
+    return dict(inhalt.get("jobs") or {}, **({"runs": inhalt["runs"]} if "runs" in inhalt else {}))
+
+
+def schritte(inhalt):
+    """(Name, Schritt, was am Schritt, am Job und im Workflow einen Abbruch aufheben kann) fuer jeden Schritt mit run."""
+    for job, j in jobs(inhalt).items():
         for nr, s in enumerate(j.get("steps") or [], 1):
             if "run" in s:
-                yield f"{job}, {s.get('name') or f'Schritt {nr}'}", s, {"defaults"} & set(inhalt) | {"defaults", "continue-on-error"} & set(j)
+                yield (f"{job}, {s.get('name') or f'Schritt {nr}'}", s, {"defaults"} & set(inhalt) | {"defaults", "continue-on-error"} & set(j)
+                       | umgebung(inhalt) | umgebung(j) | umgebung(s))
+
+
+def umgebung(wo):
+    """Namen in env, mit denen bash beim Start etwas ausfuehrt, umdefiniert oder woanders sucht."""
+    env = wo.get("env") or {}
+    if not isinstance(env, dict):
+        return {"env als Ausdruck"}  # die Namen stehen erst beim Lauf fest
+    return {f"env {k}" for k in env if re.match(r"BASH|SHELLOPTS|ENV$|PATH$|LD_", str(k))}
+
+
+def trotzdem(inhalt):
+    """Schritte, die auch nach einem roten Vergleich laufen und die gescannte Datei nennen."""
+    for job, j in jobs(inhalt).items():
+        namen = set()
+        for nr, s in enumerate(j.get("steps") or [], 1):
+            if re.search(r"always|failure|cancelled", str(s.get("if", ""))):
+                for n in sorted(namen):
+                    if re.search(r"(?<![\w.-])" + re.escape(n) + r"(?![\w-])", str(s)):
+                        yield f"{job}, {s.get('name') or f'Schritt {nr}'}: laeuft auch, wenn der Vergleich rot ist, und nennt {n}"
+            namen |= {os.path.basename(m.group(1)) for z in zeilen(s.get("run", "")) if (m := SCAN.fullmatch(z)) and m.group(1) != "/dev/null"}
 
 
 def texte(wert):
@@ -188,8 +221,10 @@ def scans(name, skript):
             datei = scan.group(1)
             ziele.add(datei)
             fremd = [v for v in alle[:i] if not VORSPANN.fullmatch(v)]
-            if os.path.basename(datei).startswith("known_hosts"):
+            if "known_hosts" in datei:
                 grund = "erst vergleichen, dann nach known_hosts"
+            elif not re.fullmatch(r"[\w.-]+", os.path.basename(datei)):
+                grund = "die Datei braucht einen festen Namen"
             elif fremd:
                 grund = f"davor steht: {fremd[0][:80]} -- in einen eigenen Schritt"
             elif "set -euo pipefail" in alle[:i] and not z.endswith("|| true"):
@@ -225,7 +260,7 @@ def bricht_ab(danach, name):
     """Die naechsten Zeilen vergleichen die Variable und brechen bei Ungleichheit ab."""
     var = r"\[ \"\$(?:" + name + r"|\{" + name + r"\})\" "
     m = danach and re.fullmatch(var + "= " + WERT + r" \]" + ENDE, danach[0])
-    if not m and len(danach) > 3 and re.fullmatch(r"echo \"[^\"`]*\"", danach[1]) and danach[2:4] == ["exit 1", "fi"]:
+    if not m and len(danach) > 3 and re.fullmatch("echo " + TEXT, danach[1]) and danach[2:4] == ["exit 1", "fi"]:
         m = re.fullmatch("if " + var + "!= " + WERT + r" \]; then", danach[0])
     return bool(m) and name not in m.groups()
 
@@ -393,6 +428,12 @@ def selbsttest():
         # Nie direkt nach known_hosts, auch wenn danach verglichen wird.
         (scan.replace("/kh", "/known_hosts") + gleich.replace("/kh", "/known_hosts") + " || exit 1\n", 1),
         (scan + f"{gleich} || exit 1\ncp ~/.ssh/kh ~/.ssh/known_hosts\n", 0),
+        *[(scan.replace("~/.ssh/kh", z) + gleich.replace("~/.ssh/kh", z) + " || exit 1\n", n) for z, n in (
+            ("/etc/ssh/ssh_known_hosts", 1), ("$ZIEL", 1), ("~/.ssh/$ZIEL", 1), ("~/.ssh/k*", 1), ("$RUNNER_TEMP/kh", 0))],
+        # Ein Befehl in der Meldung liefe gerade dann, wenn der Vergleich rot ist.
+        (scan + f"{gleich} || {{ echo \"$(cp ~/.ssh/kh ~/.ssh/known_hosts)\"; exit 1; }}\n", 1),
+        (scan + merk + 'if [ "$F" != "$FP" ]; then\n  echo "$(cp ~/.ssh/kh ~/.ssh/known_hosts)"\n  exit 1\nfi\n', 1),
+        (scan + f"{gleich} || {{ echo \"$F statt ${{FP}}\"; exit 1; }}\n", 0),
         # Die Meldung in einfachen Anfuehrungszeichen oder auf stderr.
         (scan + f"{gleich} || {{ echo 'passt nicht' >&2; exit 1; }}\n", 0),
         (scan + f"{gleich} || {{ echo \"passt nicht\" >&2; exit 1; }}\n", 0),
@@ -416,6 +457,7 @@ def selbsttest():
         "timeout 5m bash <<'X'", "bash -s -- h <<'X'", "cat <<'X' | bash", "cat <<'X' > ~/s.sh", "sudo bash -ec '", "sh -c '", "ssh root@$H 'bash -s' <<'X'",
         "trap 'exit 0' EXIT", "set +e", "set -u", "exit() { :; }", "alias exit=true", "exec > ~/.ssh/known_hosts", "eval \"",
         ablegen + "cp ~/.ssh/k ~/x", ablegen.replace("k && chmod", "k; chmod"), ablegen.replace("600 ~/.ssh/k", "600 ~/.ssh/k2"),
+        *[ablegen.replace("~/.ssh/k", "~/.ssh/" + z) for z in ("known_hosts", "known_hosts2", "config", "authorized_keys")],
         lesbar.replace("exit 1", "exit 0"), lesbar.replace("exit 1; }", "exit 1; } || true"), "bash deploy/anderes.sh ~/.ssh/k deploy/sicherung/sicherung_ed25519.pub", "false && \\")]
     faelle += [
         ("set -euo pipefail\n" + innen, 1),
@@ -450,7 +492,10 @@ def selbsttest():
                 ({"schritt": "        shell: bash {0}\n"}, 1), ({"schritt": "        working-directory: x\n"}, 1),
                 ({"job": "    continue-on-error: true\n"}, 1), ({"job": "    defaults: {run: {shell: sh}}\n"}, 1),
                 ({"job": "    timeout-minutes: 5\n    env: {A: b}\n"}, 0),
-                ({"oben": "defaults: {run: {shell: sh}}\n"}, 1), ({"oben": "env: {A: b}\n"}, 0)):
+                ({"oben": "defaults: {run: {shell: sh}}\n"}, 1), ({"oben": "env: {A: b}\n"}, 0),
+                ({"schritt": "        env: {BASH_ENV: x}\n"}, 1), ({"job": "    env: {BASH_FUNC_exit%%: \"() { :; }\"}\n"}, 1),
+                ({"oben": "env: {PATH: x}\n"}, 1), ({"schritt": "        env: {SHELLOPTS: noexec}\n"}, 1), ({"job": "    env: {LD_PRELOAD: x}\n"}, 1),
+                ({"schritt": "        env: ${{ fromJSON(inputs.x) }}\n"}, 1), ({"schritt": "        env: {FP_ENV: x, PATHS: y}\n"}, 0)):
             pruefen(".github/workflows/x.yml", ablauf(befehl, **zusatz), n, skripte={".github/x.sh"})
     harmlos = ablauf("echo a\n", schritt="        continue-on-error: true\n        shell: sh\n", oben="defaults: {run: {shell: sh}}\n")
     kurz = "on: x\njobs: {a: {steps: [{name: a, continue-on-error: true, run: \"%s\"}]}}\n"
@@ -468,6 +513,16 @@ def selbsttest():
             ("runs: {using: composite, steps: [{shell: bash, run: bash .github/x.sh}]}\n", 1),
             ("on: x\njobs: {a: {uses: b/c@d}}\n", 0), ("a: [\n", 1), ("", 0)):
         pruefen(".github/workflows/x.yml", text, n, skripte={".github/x.sh"})
+    # Derselbe Schritt per Anker in zwei Jobs: Beide werden geprueft.
+    anker = ablauf(innen).replace("- name: Host-Pruefung", "- &s\n        name: Host-Pruefung")
+    zweiter = "  b:\n    runs-on: ubuntu-latest\n%s    steps:\n      - *s\n"
+    pruefen(".github/workflows/x.yml", anker + zweiter % "", 0)
+    pruefen(".github/workflows/x.yml", anker + zweiter % "    continue-on-error: true\n", 1)
+    # Ein Schritt, der auch nach einem roten Vergleich laeuft.
+    for text, n in (("if: always()\n        run: cp ~/.ssh/kh ~/.ssh/known_hosts", 1), ("if: ${{ !cancelled() }}\n        run: cat ~/.ssh/kh >> x", 1),
+                    ("if: failure()\n        uses: b/c@d\n        with: {path: ~/.ssh/kh}", 1), ("if: always()\n        run: rm -f ~/.ssh/k ~/.ssh/kh2", 0),
+                    ("if: inputs.x\n        run: cp ~/.ssh/kh ~/.ssh/known_hosts", 0)):
+        pruefen(".github/workflows/x.yml", ablauf(innen) + f"      - name: danach\n        {text}\n", n)
     pruefen("deploy/y.sh", "bash .github/x.sh\n", 1, skripte={".github/x.sh"})
     pruefen(".github/x.sh", "echo \"Aufruf: x.sh\"\n" + innen, 1, skripte={".github/x.sh"})
     pruefen(".github/x.sh", innen + "echo \"Aufruf: x.sh\"\n", 0, skripte={".github/x.sh"})
@@ -478,6 +533,14 @@ def selbsttest():
         pruefen(UMZUG[0], umzug, 0)
         pruefen(".github/workflows/x-c1-umzug.yml", umzug, 1)
         pruefen(UMZUG[0], umzug.replace("for _ in 1 2 3; do", "for _ in 1 2; do"), 1)
+        # Ausgenommen ist der Befehl, nicht was am Schritt, am Job und oben steht.
+        umzug_schritt = "Schluessel und Host-Schluessel"
+        kopf, rest = umzug.split("\njobs:\n", 1)
+        job, danach = rest.split("    steps:\n", 1)
+        vor, scan_schritt = danach.split("      - name: " + umzug_schritt + "\n", 1)
+        for oben, am_job, am_schritt in (("defaults: {run: {shell: sh}}\n", "", ""), ("", "    continue-on-error: true\n", ""),
+                                         ("", "", "        continue-on-error: true\n"), ("", "", "        shell: bash {0}\n")):
+            pruefen(UMZUG[0], f"{kopf}\n{oben}jobs:\n{job}{am_job}    steps:\n{vor}      - name: {umzug_schritt}\n{am_schritt}{scan_schritt}", 1)
     # Welche Dateien der Waechter liest.
     hier = os.getcwd()
     with tempfile.TemporaryDirectory() as ordner:
