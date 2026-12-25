@@ -175,7 +175,7 @@ func quantenSPraepLesen(fs []quantenSPraepForm) (map[string]quantenSPraep, error
 	for i, f := range fs {
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) || !kanonischeAdresse(f.Konto) || istSystemAdresse(f.Konto) ||
 			f.K != quantenSPraepK(f.Konto) || !quantenSPraepPubPasst(f.Pub, f.Konto) || f.Gemeldet <= 0 || f.Gemeldet == math.MaxInt64 ||
-			f.Abgemeldet < 0 || (f.Abgemeldet != 0 && f.Abgemeldet < f.Gemeldet) || !quantenSPraepPfandGueltig(f.Pfand, f.N) {
+			f.Abgemeldet < 0 || !quantenSPraepPfandGueltig(f.Pfand, f.N) {
 			return nil, fmt.Errorf("quanten_w: Praeparator %d: Form", i)
 		}
 		out[f.K] = quantenSPraep{Konto: f.Konto, Pub: f.Pub, Gemeldet: f.Gemeldet, Abgemeldet: f.Abgemeldet, Pfand: f.Pfand, N: f.N}

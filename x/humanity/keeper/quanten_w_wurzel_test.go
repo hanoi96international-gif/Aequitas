@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -21,6 +22,9 @@ import (
 // Zeilen vorher plus die gemeldeten Aenderungen muessen die Zeilen nachher
 // sein. "Vorher" ist das Bild vom Setzen, nicht neu kodiert -- so faellt auch
 // ein Eintrag auf, der an Ort und Stelle geaendert statt ersetzt wurde.
+//
+// Ebenso prueft jeder dieser Tests, dass der Knoten jedes Register, das er
+// setzt, nach einem Neustart wieder lesen kann (quantenWLesbar).
 //
 // Mit AEQUITAS_TEST_WURZEL_JE_EINTRAG=1 gilt der Stichtag von Anfang an.
 var quantenWBilder sync.Map // *quantenWRegister -> map[quantenWZeile]string
@@ -50,8 +54,29 @@ func init() {
 				panic("quantenWUnterschied hat eine Aenderung uebersehen")
 			}
 		}
+		if err := quantenWLesbar(neu); err != nil {
+			panic("gesetzt, aber nach dem naechsten Start nicht lesbar: " + err.Error())
+		}
 		quantenWBilder.Store(neu, nachher)
 	}
+}
+
+// quantenWLesbar: Liest der Knoten r wieder, und zwar byte-gleich? Das ist die
+// Pruefung beim Start, beim Snapshot und beim Checkpoint. Sie darf nicht
+// strenger sein als die Regeln, nach denen r entstanden ist.
+func quantenWLesbar(r *quantenWRegister) error {
+	if r.JeEintrag && quantenWJeEintragAb() == math.MaxInt64 {
+		return nil // neues Format vor dem Stichtag: soll nicht lesbar sein, manche Tests setzen es von Hand
+	}
+	roh := r.kodiert()
+	g, err := quantenWRegisterLesen(roh)
+	if err != nil {
+		return err
+	}
+	if g.kodiert() != roh {
+		return errors.New("anders gelesen als geschrieben")
+	}
+	return nil
 }
 
 func TestQuantenWWurzel_Schlaeft(t *testing.T) {

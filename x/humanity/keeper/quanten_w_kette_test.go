@@ -167,6 +167,12 @@ func (w *qwWelt) bescheid(cs *ChainState, tx Transaction, zeit int64) quantenWBe
 // spielt der zweite Knoten denselben Block nach.
 func (w *qwWelt) annehmen(tx Transaction, zeit int64) Transaction {
 	w.t.Helper()
+	return w.annehmenIm(tx, zeit, zeit+7)
+}
+
+// annehmenIm: gebucht um zeit, in einem Block um block.
+func (w *qwWelt) annehmenIm(tx Transaction, zeit, block int64) Transaction {
+	w.t.Helper()
 	u := w.bescheid(w.cs, tx, zeit)
 	if u.regel != "" {
 		w.t.Fatalf("%s abgewiesen: %s: %s", tx.Type, u.regel, u.text)
@@ -181,7 +187,7 @@ func (w *qwWelt) annehmen(tx Transaction, zeit int64) Transaction {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if err := w.nachspielen(tx, zeit+7); err != nil {
+	if err := w.nachspielen(tx, block); err != nil {
 		w.t.Fatalf("Nachspielen %s: %v", tx.Type, err)
 	}
 	if w.cs.quantenWJetzt().kodiert() != w.nach.quantenWJetzt().kodiert() || w.cs.quantenWWurzel() != w.nach.quantenWWurzel() {

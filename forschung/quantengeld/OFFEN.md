@@ -235,6 +235,8 @@ In Abschnitt C ist nur noch C6 offen (Konto des Betreibers).
        die Präparation je Validator (A1–A4).
      - **Restlücke Register je Zeile** (Prüfauftrag W7): Eine Zeile in der Tabelle ohne
        Gegenstück im Speicher fiele erst nach einem Neustart als StateRoot-Abweichung auf.
+       Behoben mit QK1a (Kern #866, 24.12.2026), wirkt ab dem Stichtag von QK1; was dabei
+       offen blieb, steht in `docs/OFFEN.md`, Nr. 207.
      - Offen: Server im echten Netz statt Knoten in einem Job (braucht Server); Gutachten.
 
 ## E. Wartet auf dich (Freigaben und Konten)

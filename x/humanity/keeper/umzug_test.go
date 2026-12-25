@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"crypto/ecdsa"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -571,5 +572,82 @@ func TestUmzug_DiebKannNichtEwigWiderrufen(t *testing.T) {
 	reg, err := umzugRegisterLesen(f.cs.umzugRegisterJetzt().kodiert())
 	if err != nil || reg.widerrufeSeit(uzN, z+umzugJahr+1) != 0 {
 		t.Fatalf("Widerrufe nach einem Jahr: %v", err)
+	}
+}
+
+// Die Zahl der erledigten Umzuege wird beim Ankuendigen begrenzt; was dann
+// schon offen ist, wird noch vollzogen. Das Register, das so entsteht, muss ein
+// Knoten nach dem Neustart lesen koennen.
+func TestUmzug_VollesRegisterLesbar(t *testing.T) {
+	f := neuerUzFall(t)
+	z := uzZeit + 100
+	f.anwenden(f.antrag(f.neuKey, f.neu, f.alt, uzN, z, ""), z)
+	voll := f.cs.umzugRegisterJetzt().kopie()
+	for i := 0; i < umzugErledigtHoechstens; i++ {
+		voll.Erledigt = append(voll.Erledigt, umzugErledigt{Nullifier: fmt.Sprint(1_000_000 + i),
+			Alt: "0x" + strings.Repeat("a1", 20), Neu: "0x" + strings.Repeat("b2", 20), Am: z + int64(i)})
+	}
+	f.cs.mu.Lock()
+	err := f.cs.umzugRegisterSetzenLocked(context.Background(), voll.fertig())
+	f.cs.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Voll: keine neue Ankuendigung, aber der offene Umzug geht durch.
+	_, zweiter := neuerSchluessel(t)
+	addHuman(f.cs, zweiter, 1000)
+	f.cs.nullifiersMu.Lock()
+	f.cs.nullifiers[uzN2] = zweiter
+	f.cs.nullifiersMu.Unlock()
+	key, w := neuerSchluessel(t)
+	if b := f.anwenden(f.antrag(key, w, zweiter, uzN2, z+60, ""), z+60); b["umzug_voll"] != 1 {
+		t.Fatalf("Ankuendigung bei vollem Register: %v", b)
+	}
+	f.cs.mu.Lock()
+	txs, err := f.cs.umzugVollzuegeLocked(context.Background(), z+umzugFrist)
+	f.cs.mu.Unlock()
+	if err != nil || len(txs) != 1 || !f.umgezogen() {
+		t.Fatalf("Vollzug: %d Umzuege, %v", len(txs), err)
+	}
+	reg := f.cs.umzugRegisterJetzt()
+	if len(reg.Erledigt) != umzugErledigtHoechstens+1 {
+		t.Fatalf("Vorbedingung: %d erledigte Umzuege", len(reg.Erledigt))
+	}
+	if g, err := umzugRegisterLesen(reg.kodiert()); err != nil || g.kodiert() != reg.kodiert() {
+		t.Fatalf("nach dem Vollzug nicht lesbar: %v", err)
+	}
+
+	// Mehr als die offenen kann nicht dazukommen: darueber abgewiesen.
+	mitErledigten := func(zahl int) string {
+		k := &umzugRegister{}
+		for i := 0; i < zahl; i++ {
+			k.Erledigt = append(k.Erledigt, umzugErledigt{Nullifier: "5", Alt: f.alt, Neu: f.neu, Am: int64(i + 1)})
+		}
+		return k.fertig().kodiert()
+	}
+	if _, err := umzugRegisterLesen(mitErledigten(umzugErledigtHoechstens + umzugOffenHoechstens)); err != nil {
+		t.Errorf("an der Grenze: %v", err)
+	}
+	if _, err := umzugRegisterLesen(mitErledigten(umzugErledigtHoechstens + umzugOffenHoechstens + 1)); err == nil {
+		t.Error("ueber der Grenze angenommen")
+	}
+}
+
+// Die Annahme begrenzt Widerrufe je Mensch, nicht insgesamt; das Lesen darf
+// deshalb keine Gesamtzahl verlangen. Ordnung und Form prueft es weiter.
+func TestUmzug_VieleWiderrufeLesbar(t *testing.T) {
+	r := &umzugRegister{}
+	for i := 0; i < 20_001; i++ {
+		r.Widerrufe = append(r.Widerrufe, umzugWiderrufen{Nullifier: fmt.Sprint(1_000_000 + i), Am: uzZeit})
+	}
+	r = r.mitWiderruf(umzugWiderrufen{Nullifier: "7", Am: uzZeit + 1})
+	if g, err := umzugRegisterLesen(r.kodiert()); err != nil || len(g.Widerrufe) != 20_002 {
+		t.Fatalf("nicht lesbar: %v", err)
+	}
+	doppelt := r.kopie()
+	doppelt.Widerrufe = append(doppelt.Widerrufe, doppelt.Widerrufe[len(doppelt.Widerrufe)-1])
+	if _, err := umzugRegisterLesen(doppelt.fertig().kodiert()); err == nil {
+		t.Error("doppelter Widerruf angenommen")
 	}
 }

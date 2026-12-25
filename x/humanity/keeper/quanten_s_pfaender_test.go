@@ -287,7 +287,7 @@ func TestQuantenSPfand_GebundenKette(t *testing.T) {
 		reg := cs.quantenWJetzt().kopie()
 		reg.Tote[K] = z + 5
 		reg.Enden[K] = quantenWEnde{Ende: ende, Urteil: quantenWUrteilEingeloest}
-		reg.Lose[K] = []string{"0x00000000000000000000000000000000000000b2", w.anna, "0x00000000000000000000000000000000000000c3", "0x00000000000000000000000000000000000000d4"}
+		reg.Lose[K] = []string{"0x" + strings.Repeat("b2", 20), w.anna, "0x" + strings.Repeat("c3", 20), "0x" + strings.Repeat("d4", 20)}
 		cs.mu.Lock()
 		if err := cs.quantenWSetzenLocked(context.Background(), reg); err != nil {
 			t.Fatal(err)
