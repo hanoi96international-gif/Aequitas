@@ -21,8 +21,8 @@ package keeper
 //     Wallet, der der Nullifier dann gehoert (ohne Nullifier an das Konto).
 //     Ein Nachweis (P4) nimmt das Pfand vorher an die andere Stelle.
 //
-// GRENZE: hoechstens quantenSIPfandHoechstens Eintraege (lebende plus tote
-// Token); ist das Register voll, wird keine Bindung angenommen (fail-closed).
+// GRENZE: hoechstens so viele Eintraege wie lebende und tote Token
+// (quantenWGrenzen.ipfand); ist das Register voll, wird keine Bindung angenommen (fail-closed).
 // Jeder Eintrag bindet sein Pfand (D plus 10 %, D mindestens
 // quantenMindestDeckungMik) und braucht einen ausgegebenen Token, und jeder
 // darf ein faelliges Pfand zurueckgeben.
@@ -46,15 +46,6 @@ const (
 
 	// Zeile in quantenWTabelle (quanten_w_tabelle.go).
 	quantenWArtIPfand = "ipfand"
-
-	// So viele Pfaender der Inhaberinnen hoechstens: so viele, wie Token
-	// leben und tot gemerkt sein koennen. Geprueft bei der Bindung. Wer die
-	// Grenze fuellen will, fuellt damit auch die Toten -- und das haelt die
-	// Ausgabe ohnehin an (quantenWToteAufraeumen). Faellige Pfaender kann
-	// jeder zurueckgeben, bevor der tote Eintrag aufgeraeumt wird. Eine
-	// kleine Grenze (frueher 256) liesse sich mit 256 Token zu je 1 AEQ in
-	// 7 Tagen fuellen und sperrte jede Bindung (Sicherheitspruefung #672).
-	quantenSIPfandHoechstens = quantenWTokenHoechstens + quantenWToteHoechstens + quantenWNotenHoechstens + quantenWTokenHoechstens
 )
 
 // quantenSIPfand: das Pfand der Inhaberin (P3) zu einem Token K. Gezahlt hat
@@ -116,8 +107,8 @@ func quantenSIPfandFormen(m *quantenWKarte[quantenSIPfand]) []quantenSIPfandForm
 // kanonisch ist und keine Systemadresse. Ein beendetes Pfand gehoert zu
 // keinem lebenden Token.
 func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) error {
-	if len(fs) > quantenSIPfandHoechstens {
-		return fmt.Errorf("quanten_w: %d Pfaender der Inhaberinnen, hoechstens %d", len(fs), quantenSIPfandHoechstens)
+	if n := r.grenzen().ipfand(); len(fs) > n {
+		return fmt.Errorf("quanten_w: %d Pfaender der Inhaberinnen, hoechstens %d", len(fs), n)
 	}
 	for i, f := range fs {
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) || f.Betrag <= 0 || !kanonischeAdresse(f.Konto) || istSystemAdresse(f.Konto) ||
@@ -159,10 +150,10 @@ func quantenSIPfandNachricht(pfandVon, K, inhaber string, betrag int64) string {
 // und die Unterschrift passt. Dann gehoert das Pfand ihm: Konto und Nullifier
 // sind die des Pfandgebers, die Rueckgabe geht an die Wallet seines
 // Nullifiers, ohne Nullifier an sein Konto (quantenSEmpfaengerLocked).
-func (cs *ChainState) quantenSIPfandBindenLocked(ctx context.Context, u *quantenWBescheid, q *QuantenWAngaben, wallet string, deckung int64) (quantenWBescheid, error) {
+func (cs *ChainState) quantenSIPfandBindenLocked(ctx context.Context, u *quantenWBescheid, q *QuantenWAngaben, wallet string, deckung, blockZeit int64) (quantenWBescheid, error) {
 	K := q.K
 	betrag := quantenSIPfandFuer(deckung)
-	if u.reg.IPfand.zahl() >= quantenSIPfandHoechstens {
+	if u.reg.IPfand.zahl() >= quantenWGrenzenFuer(u.reg.neuesFormat(blockZeit)).ipfand() {
 		return quantenWBefund("quanten_w_voll", "zu viele Pfaender von Inhaberinnen (%d)", u.reg.IPfand.zahl()), nil
 	}
 	if q.PfandVon != "" || q.PfandSig != "" {

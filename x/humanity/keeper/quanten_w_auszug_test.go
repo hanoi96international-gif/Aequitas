@@ -15,10 +15,13 @@ import (
 func TestQuantenWAuszug_WieGezaehlt(t *testing.T) {
 	r := rand.New(rand.NewSource(11))
 	name := func() string { return fmt.Sprintf("0x%040x", r.Intn(5)) }
+	stellen := func() (int, string) { // klein, zu viele Stellen, ueber eine Leitung
+		return []int{64, quantenSStellenHoechstens, quantenSStellenHoechstens + 1}[r.Intn(3)], []string{"", "", "aa"}[r.Intn(3)]
+	}
 	alle := []*quantenWRegister{neuesQuantenWRegister()}
 	for schritt := range 6000 {
 		reg, k := alle[r.Intn(len(alle))], karteK(r.Intn(60))
-		switch r.Intn(10) {
+		switch r.Intn(12) {
 		case 0:
 			if n := reg.kopie(); len(alle) < 8 {
 				alle = append(alle, n)
@@ -28,9 +31,10 @@ func TestQuantenWAuszug_WieGezaehlt(t *testing.T) {
 		case 1:
 			reg.Noten.setze(k, &quantenWEintrag{Anteile: r.Int63n(1000) + 1, Mensch: name()})
 		case 2:
-			reg.Token.setze(k, &quantenWSEintrag{Anteile: r.Int63n(1000) + 1, Mensch: name()})
+			n, pulse := stellen()
+			reg.Token.setze(k, &quantenWSEintrag{token: &quantenSToken{N: n, Pulse: pulse}, Anteile: r.Int63n(1000) + 1, Mensch: name()})
 		case 3:
-			reg.Tote.setze(k, quantenWTot{Zeit: r.Int63n(1000) + 1, Ende: r.Int63n(1000)})
+			reg.Tote.setze(k, quantenWTot{Zeit: r.Int63n(1000) + 1, Ende: r.Int63n(1000), Mensch: name()})
 		case 4, 5:
 			reg.Lose.setze(k, []string{name(), name()})
 		case 6:
@@ -41,20 +45,45 @@ func TestQuantenWAuszug_WieGezaehlt(t *testing.T) {
 			reg.Tote.loesche(k)
 		case 9:
 			reg.Lose.loesche(k)
+		case 10:
+			n, pulse := stellen()
+			reg.Nachweis.setze(k, &quantenSNachweis{Token: quantenWSTokenForm{N: n, Pulse: pulse, Mensch: name()}})
+		case 11:
+			reg.Nachweis.loesche(k)
 		}
 		if schritt%3 != 0 {
 			continue
 		}
 		reg = alle[r.Intn(len(alle))]
 		var summe int64
-		zahl, imLos := map[string]int{}, map[string]int{}
+		zahl, grosse, imLos := map[string]int{}, map[string]int{}, map[string]int{}
+		klein, gross := 0, 0
+		platz := func(n int, pulse, mensch string) {
+			if pulse == "" && n <= quantenSStellenHoechstens {
+				klein++
+				return
+			}
+			gross++
+			grosse[mensch]++
+		}
 		for _, e := range reg.Noten.alle() {
 			summe += e.Anteile
 			zahl[e.Mensch]++
+			grosse[e.Mensch]++
 		}
 		for _, e := range reg.Token.alle() {
 			summe += e.Anteile
 			zahl[e.Mensch]++
+			platz(e.token.N, e.token.Pulse, e.Mensch)
+		}
+		for _, n := range reg.Nachweis.alle() {
+			platz(n.Token.N, n.Token.Pulse, n.Token.Mensch)
+		}
+		for _, e := range reg.Tote.alle() {
+			zahl[e.Mensch]++
+		}
+		if k, g := reg.belegt(); k != klein || g != gross {
+			t.Fatalf("Schritt %d: %d kleine und %d grosse Plaetze, gezaehlt %d und %d", schritt, k, g, klein, gross)
 		}
 		for _, los := range reg.Lose.alle() {
 			for _, x := range los {
@@ -74,8 +103,8 @@ func TestQuantenWAuszug_WieGezaehlt(t *testing.T) {
 			for _, a := range reg.Lose.auszuege(quantenSLoseAuszug) {
 				los += a.namen[m]
 			}
-			if reg.zahlVon(m) != zahl[m] || los != imLos[m] {
-				t.Fatalf("Schritt %d: %s zaehlt %d und %d, gezaehlt %d und %d", schritt, m, reg.zahlVon(m), los, zahl[m], imLos[m])
+			if alle, g := reg.zahlVon(m); alle != zahl[m] || g != grosse[m] || los != imLos[m] {
+				t.Fatalf("Schritt %d: %s zaehlt %d, %d und %d, gezaehlt %d, %d und %d", schritt, m, alle, g, los, zahl[m], grosse[m], imLos[m])
 			}
 		}
 		got := int64(math.MaxInt64)
@@ -89,10 +118,16 @@ func TestQuantenWAuszug_WieGezaehlt(t *testing.T) {
 }
 
 // Aufraeumen: genau die faelligen Toten gehen, mit ihrem Los, wenn kein
-// Nachweis es braucht. Das Original bleibt, auch mit schon gemerktem Auszug.
+// Nachweis es braucht; ab dem Stichtag der Wurzel je Eintrag geht der Nachweis
+// mit. Das Original bleibt, auch mit schon gemerktem Auszug.
 func TestQuantenWAuszug_AufraeumenWieGezaehlt(t *testing.T) {
+	wurzelJeEintragAb(t, 1) // stellt am Ende zurueck
 	r := rand.New(rand.NewSource(12))
 	for lauf := range 300 {
+		jeEintrag := lauf%3 == 0
+		if quantenWJeEintragAbOverride.Store(math.MaxInt64); jeEintrag {
+			quantenWJeEintragAbOverride.Store(1)
+		}
 		alt := neuesQuantenWRegister()
 		for i := range 40 {
 			alt.Tote.setze(karteK(i), quantenWTot{Zeit: r.Int63n(100) + 1, Ende: r.Int63n(100)})
@@ -113,9 +148,11 @@ func TestQuantenWAuszug_AufraeumenWieGezaehlt(t *testing.T) {
 		quantenWToteAufraeumen(neu, grenze+quantenWToteBehalten)
 		for k, x := range soll.Tote.alle() {
 			_, da := neu.Tote.lies(k)
-			los, nachweis := neu.Lose.hole(k) != nil, soll.Nachweis.hole(k) != nil
-			if faellig := max(x.Zeit, x.Ende) < grenze; da == faellig || (soll.Lose.hole(k) != nil && los != (!faellig || nachweis)) {
-				t.Fatalf("Lauf %d, Grenze %d: %+v da=%v los=%v nachweis=%v", lauf, grenze, x, da, los, nachweis)
+			los, hatte, hat := neu.Lose.hole(k) != nil, soll.Nachweis.hole(k) != nil, neu.Nachweis.hole(k) != nil
+			faellig := max(x.Zeit, x.Ende) < grenze
+			bleibt := hatte && (!faellig || !jeEintrag)
+			if da == faellig || hat != bleibt || (soll.Lose.hole(k) != nil && los != (!faellig || bleibt)) {
+				t.Fatalf("Lauf %d, Grenze %d: %+v da=%v los=%v Nachweis vorher=%v, nachher=%v", lauf, grenze, x, da, los, hatte, hat)
 			}
 		}
 		if alt.kodiert() != vorher {
@@ -174,7 +211,7 @@ func TestQuantenWAuszug_LeserZugleich(t *testing.T) {
 			defer wg.Done()
 			n := reg.kopie()
 			n.Noten.loesche(karteK(1))
-			if reg.summeAnteile() != 300 || reg.zahlVon("m") != 300 || n.summeAnteile() != 299 || !quantenSPraepGebunden(reg, "m", 0) {
+			if alle, _ := reg.zahlVon("m"); reg.summeAnteile() != 300 || alle != 300 || n.summeAnteile() != 299 || !quantenSPraepGebunden(reg, "m", 0) {
 				t.Error("Auszug falsch")
 			}
 		}()
@@ -193,7 +230,7 @@ func TestQuantenWAuszug_GebundenWieGezaehlt(t *testing.T) {
 			reg.Lose.setze(k, []string{fmt.Sprint(r.Intn(40)), fmt.Sprint(r.Intn(40))})
 			switch r.Intn(6) {
 			case 0:
-				reg.Token.setze(k, &quantenWSEintrag{Anteile: 1})
+				reg.Token.setze(k, &quantenWSEintrag{token: &quantenSToken{}, Anteile: 1})
 			case 1:
 				reg.Tote.setze(k, quantenWTot{Zeit: 1})
 			default:
@@ -224,7 +261,7 @@ func TestQuantenWAuszug_SummeGesaettigt(t *testing.T) {
 				if art == "Noten" {
 					reg.Noten.setze(karteK(i), &quantenWEintrag{Anteile: math.MaxInt64 / 2, Mensch: "a"})
 				} else {
-					reg.Token.setze(karteK(i), &quantenWSEintrag{Anteile: math.MaxInt64 / 2, Mensch: "a"})
+					reg.Token.setze(karteK(i), &quantenWSEintrag{token: &quantenSToken{}, Anteile: math.MaxInt64 / 2, Mensch: "a"})
 				}
 			}
 			soll := int64(math.MaxInt64)

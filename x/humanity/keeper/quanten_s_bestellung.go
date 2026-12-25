@@ -21,8 +21,9 @@ package keeper
 //     Menschen, je Mensch einer -- das Validator-Register braucht es hier
 //     nicht). Danach ist die Bestellung verbraucht.
 //
-// GRENZEN: hoechstens quantenSBestellHoechstens offene Bestellungen, je
-// Ausgeber (ein Mensch) eine. Eine Bestellung gilt quantenSBestellFrist; eine
+// GRENZEN: hoechstens quantenSBestellHoechstens offene Bestellungen, ab dem
+// Stichtag der Wurzel je Eintrag quantenSBestellJeEintrag; je Ausgeber (ein
+// Mensch) eine. Eine Bestellung gilt quantenSBestellFrist; eine
 // verfallene bleibt bis zum Ende der Frist stehen und sperrt ihren Ausgeber.
 //
 // BEFUND (B2b): ABBRUCH UND NEU BESTELLEN. s_weg_b.py zeigt, dass ein Los je
@@ -166,9 +167,9 @@ func (b *quantenSBestellung) form(K string) quantenSBestellungForm {
 
 // quantenSBestellungenLesen: fail-closed. Das Los rechnet jeder Knoten aus
 // Abbild und Zufall nach; die Runde muss die der Bestellzeit sein.
-func quantenSBestellungenLesen(fs []quantenSBestellungForm) (map[string]*quantenSBestellung, error) {
-	if len(fs) > quantenSBestellHoechstens {
-		return nil, fmt.Errorf("quanten_w: %d Bestellungen, hoechstens %d", len(fs), quantenSBestellHoechstens)
+func quantenSBestellungenLesen(fs []quantenSBestellungForm, hoechstens int) (map[string]*quantenSBestellung, error) {
+	if len(fs) > hoechstens {
+		return nil, fmt.Errorf("quanten_w: %d Bestellungen, hoechstens %d", len(fs), hoechstens)
 	}
 	out := make(map[string]*quantenSBestellung, len(fs))
 	ausgeber := map[string]bool{}
@@ -279,7 +280,7 @@ func (cs *ChainState) quantenSBestellBescheidLocked(ctx context.Context, tx *Tra
 		if !cs.quantenSPraepIstMenschLocked(ctx, wallet) {
 			return quantenWBefund("quanten_s_praep_mensch", "Ausgeber %s ist kein registrierter Mensch", kurzAdresse(wallet)), nil
 		}
-		if _, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, zeit); err != nil || u.regel != "" {
+		if _, u, err := cs.quantenWMenschLocked(ctx, wallet, q.K, quantenWPlatzKlein, reg, zeit); err != nil || u.regel != "" {
 			return u, err
 		}
 		if reg.Noten.hole(q.K) != nil || reg.Token.hole(q.K) != nil {
@@ -300,7 +301,7 @@ func (cs *ChainState) quantenSBestellBescheidLocked(ctx context.Context, tx *Tra
 				return quantenWBefund("quanten_s_bestellung_offen", "%s hat schon eine Bestellung bis %d", kurzAdresse(wallet), sattAdd(b.Zeit, quantenSBestellFrist)), nil
 			}
 		}
-		if len(neu.Best) >= quantenSBestellHoechstens {
+		if len(neu.Best) >= quantenWGrenzenFuer(reg.neuesFormat(zeit)).best {
 			return quantenWBefund("quanten_w_voll", "zu viele offene Bestellungen (%d)", len(neu.Best)), nil
 		}
 		if _, ok := quantenSLosRunde(zeit); !ok {

@@ -153,11 +153,12 @@ func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 		t.Fatalf("Vorbedingung: Nachweis %v, Pfand %+v, Los %v", n, pfand, los)
 	}
 	w := neueBWelt(t)
+	voll := quantenWGrenzenFuer(false).ipfand()
 	w.fwSetzen(func(r *quantenWRegister) {
-		for i := 0; i < quantenSIPfandHoechstens; i++ {
+		for i := 0; i < voll; i++ {
 			k := fmt.Sprintf("%064x", i+1)
 			form := n.Token
-			form.K = k
+			form.K, form.Mensch = k, ""
 			r.Nachweis.setze(k, &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende})
 			r.IPfand.setze(k, pfand)
 			r.Lose.setze(k, los)
@@ -167,7 +168,7 @@ func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 	w.annehmen(w.ausgabeMit(gelost, w.z+900), w.z+900)
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt()
-		if reg.Lose.zahl() != quantenSIPfandHoechstens+1 || !slices.Equal(reg.Lose.hole(w.p.K), gelost) {
+		if reg.Lose.zahl() != voll+1 || !slices.Equal(reg.Lose.hole(w.p.K), gelost) {
 			t.Fatalf("%d Lose", reg.Lose.zahl())
 		}
 		if err := quantenWLesbar(reg); err != nil {
@@ -177,47 +178,56 @@ func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 }
 
 // Jede Grenze zugleich voll: lebende Token, tote Eintraege und Nachweise ohne
-// toten Eintrag, jeder mit Los. So viele Lose muss das Lesen zulassen.
+// toten Eintrag, jeder mit Los. So viele Lose muss das Lesen zulassen. Mit
+// Wurzel je Eintrag teilen sich Token und Nachweise die Plaetze.
 func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
+	wurzelJeEintragAb(t, 1)
 	v, _ := neueFwWelt(t, true)
 	muster := v.cs.quantenWJetzt()
 	n, pfand := muster.Nachweis.hole(v.p.K), muster.IPfand.hole(v.p.K)
+	n.Token.Mensch = "" // sonst gehoerten alle einem Menschen (quanten_w_mensch.go)
 	leb, err := quantenWSTokenLesen(n.Token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	leb.Mensch = "" // sonst gehoerten alle einem Menschen (quanten_w_mensch.go)
-	reg := neuesQuantenWRegister()
-	reg.JeEintrag = muster.JeEintrag
-	nr := 0
-	k := func() string { nr++; return fmt.Sprintf("%064x", nr) }
-	for i := 0; i < quantenWTokenHoechstens; i++ {
-		x := k()
-		reg.Token.setze(x, leb)
-		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
-	}
-	for i := 0; i < quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens; i++ {
-		x := k()
-		reg.Tote.setze(x, quantenWTot{Zeit: qwT0})
-		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
-	}
-	for i := 0; i < quantenSIPfandHoechstens; i++ {
-		x := k()
-		form := n.Token
-		form.K = x
-		reg.Nachweis.setze(x, &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende})
-		reg.IPfand.setze(x, pfand)
-		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
-	}
-	// Kettenregel: Die Grenze der Pfaender gilt bei der Bindung. Sie waechst
-	// nicht mit, wenn das Lesen mehr Lose zulaesst.
-	if quantenSIPfandHoechstens != 1072 {
-		t.Fatalf("Grenze der Pfaender %d", quantenSIPfandHoechstens)
-	}
-	if reg.Lose.zahl() != quantenSLoseHoechstens {
-		t.Fatalf("%d Lose, Grenze %d", reg.Lose.zahl(), quantenSLoseHoechstens)
-	}
-	if err := quantenWLesbar(reg); err != nil {
-		t.Fatal(err)
+	for _, jeEintrag := range []bool{false, true} {
+		reg := neuesQuantenWRegister()
+		reg.JeEintrag = jeEintrag
+		g := reg.grenzen()
+		token, nachweise := g.token, g.ipfand()
+		if jeEintrag {
+			token, nachweise = quantenWPlaetzeKlein/2, quantenWPlaetzeKlein/2
+		}
+		nr := 0
+		k := func() string { nr++; return fmt.Sprintf("%02x%062x", nr%256, nr) }
+		for i := 0; i < token; i++ {
+			x := k()
+			reg.Token.setze(x, leb)
+			reg.Lose.setze(x, muster.Lose.hole(v.p.K))
+		}
+		for i := 0; i < g.toteMax(); i++ {
+			x := k()
+			reg.Tote.setze(x, quantenWTot{Zeit: qwT0})
+			reg.Lose.setze(x, muster.Lose.hole(v.p.K))
+		}
+		for i := 0; i < nachweise; i++ {
+			x := k()
+			form := n.Token
+			form.K = x
+			reg.Nachweis.setze(x, &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende})
+			reg.IPfand.setze(x, pfand)
+			reg.Lose.setze(x, muster.Lose.hole(v.p.K))
+		}
+		// Kettenregel: Die Grenze der Pfaender gilt bei der Bindung. Sie waechst
+		// nicht mit, wenn das Lesen mehr Lose zulaesst.
+		if !jeEintrag && (g.ipfand() != 1072 || reg.Lose.zahl() != g.lose()) {
+			t.Fatalf("Grenze der Pfaender %d, %d Lose, Grenze %d", g.ipfand(), reg.Lose.zahl(), g.lose())
+		}
+		if reg.Lose.zahl() > g.lose() {
+			t.Fatalf("%d Lose, Grenze %d", reg.Lose.zahl(), g.lose())
+		}
+		if err := quantenWLesbar(reg); err != nil {
+			t.Fatalf("Wurzel je Eintrag %v: %v", jeEintrag, err)
+		}
 	}
 }

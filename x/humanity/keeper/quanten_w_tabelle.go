@@ -29,20 +29,15 @@ import (
 //     (quantenWLaden).
 //
 // Gelesen wird fail-closed: jede Zeile streng (unbekannte Felder, K der
-// Zeile = K im JSON, bekannte Art), hoechstens quantenWZeilenHoechstens
-// Zeilen, und das zusammengesetzte Register noch einmal ganz durch
-// quantenWRegisterLesen (Grenzen, Ordnung, Summe der Anteile).
+// Zeile = K im JSON, bekannte Art), hoechstens so viele Zeilen, wie es geben
+// kann (quantenWGrenzen.zeilen), und das zusammengesetzte Register noch einmal
+// ganz durch quantenWRegisterLesen (Grenzen, Ordnung, Summe der Anteile).
 
 const (
 	quantenWTabelle = "quanten_w_eintraege"
 	quantenWArtNote = "note"
 	quantenWArtTok  = "token"
 	quantenWArtTot  = "tot"
-	// So viele Zeilen kann es geben (quantenWRegisterLesen: Tote bis zur
-	// Grenze plus die, die danach noch sterben).
-	quantenWZeilenHoechstens = quantenWNotenHoechstens + quantenWTokenHoechstens +
-		quantenWToteHoechstens + quantenWNotenHoechstens + quantenWTokenHoechstens + quantenSPraepHoechstens + quantenSBestellHoechstens + quantenSLoseHoechstens + quantenSIPfandHoechstens + quantenSIPfandHoechstens + // Nachweise wie Pfaender
-		quantenS3VormerkungenHoechstens + 1 // Zeile des Stands (quanten_w_wurzel.go)
 )
 
 // quantenWZeile: Schluessel einer Zeile.
@@ -193,7 +188,9 @@ func quantenWZeileLesen(daten string, v interface{}) error {
 // quanten_w_wurzel.go) und die Zahl der Zeilen. Ob das Register so entstehen
 // konnte, prueft danach quantenWRegisterLesen.
 func quantenWZeilenLesen(db sqlExecutor) (kodiert, wurzel string, zahl int, err error) {
-	rows, err := db.Query(`SELECT art, k, daten FROM `+quantenWTabelle+` LIMIT $1`, quantenWZeilenHoechstens+1)
+	// Das Format steht selbst in einer Zeile; darum gilt hier die groessere Zahl.
+	hoechstens := quantenWGrenzenFuer(true).zeilen()
+	rows, err := db.Query(`SELECT art, k, daten FROM `+quantenWTabelle+` LIMIT $1`, hoechstens+1)
 	if err != nil {
 		return "", "", 0, fmt.Errorf("quanten_w: Tabelle lesen: %w", err)
 	}
@@ -202,8 +199,8 @@ func quantenWZeilenLesen(db sqlExecutor) (kodiert, wurzel string, zahl int, err 
 	n := 0
 	for rows.Next() {
 		n++
-		if n > quantenWZeilenHoechstens {
-			return "", "", 0, fmt.Errorf("quanten_w: mehr als %d Zeilen", quantenWZeilenHoechstens)
+		if n > hoechstens {
+			return "", "", 0, fmt.Errorf("quanten_w: mehr als %d Zeilen", hoechstens)
 		}
 		var art, k, daten string
 		if err := rows.Scan(&art, &k, &daten); err != nil {

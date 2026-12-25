@@ -332,12 +332,16 @@ func TestQuantenWSKette_AusgebenMissbrauch(t *testing.T) {
 	// gehoert einem anderen Menschen, sonst griffe zuerst die Grenze je Mensch.
 	reg = w.cs.quantenWJetzt().kopie()
 	reg.Noten.loesche(w.p.K)
+	plaetze := quantenWTokenHoechstens
+	if reg.JeEintrag {
+		plaetze = quantenWPlaetzeKlein
+	}
 	voll := func(i int) {
 		e := *eintrag
 		e.Mensch = fmt.Sprintf("%064x", i)
 		reg.Token.setze(fmt.Sprintf("%064x", i), &e)
 	}
-	for i := 1; reg.Token.zahl() < quantenWTokenHoechstens-1; i++ {
+	for i := 1; reg.Token.zahl() < plaetze-1; i++ {
 		voll(i)
 	}
 	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
@@ -345,7 +349,7 @@ func TestQuantenWSKette_AusgebenMissbrauch(t *testing.T) {
 		t.Fatalf("letzter freier Platz: %+v", u)
 	}
 	reg = reg.kopie()
-	voll(quantenWTokenHoechstens)
+	voll(plaetze)
 	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
 	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "quanten_w_voll" {
 		t.Fatalf("voll: %+v", u)

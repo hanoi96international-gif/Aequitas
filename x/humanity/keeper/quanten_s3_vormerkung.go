@@ -88,7 +88,7 @@ const (
 	// Wie s_kette.S3_FRIST, S3_VORMERKUNGEN_MAX, S3_ZIEH_ABSTAND,
 	// S3_MELDUNG_TX_HEX_MAX.
 	quantenS3Frist                  int64 = 3600
-	quantenS3VormerkungenHoechstens       = quantenWTokenHoechstens
+	quantenS3VormerkungenHoechstens       = 16
 	quantenS3ZiehAbstand            int64 = 600
 	// Eine Meldung in einer Transaktion: unter quantenWKoerperMax (160 KiB)
 	// mit Platz fuer die uebrigen Felder. quantenS3MeldungMax Pulse mit
@@ -485,7 +485,7 @@ func (cs *ChainState) quantenS3VormerkenLocked(ctx context.Context, tx *Transact
 	if mehrere || (n != "" && !umzugNullifierKanonisch(n)) {
 		return quantenWBefund("quanten_s_pfand_mensch", "%s: Nullifier nicht eindeutig", kurzAdresse(wallet)), nil
 	}
-	if _, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, zeit); err != nil || u.regel != "" {
+	if _, u, err := cs.quantenWMenschLocked(ctx, wallet, q.K, quantenWPlatzGross, reg, zeit); err != nil || u.regel != "" {
 		return u, err
 	}
 	if !quantenS3KFrei(reg, q.K) {
