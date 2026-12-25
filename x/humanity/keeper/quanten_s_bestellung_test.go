@@ -129,10 +129,10 @@ func TestQuantenSBestellung_Gutfall(t *testing.T) {
 		t.Fatalf("Los: %v, erwartet %v", b.Los, soll)
 	}
 	w.annehmen(w.ausgabeMit(b.Los, w.z+900), w.z+900)
-	if w.best(w.cs) != nil || w.cs.quantenWJetzt().Token[w.p.K] == nil {
+	if w.best(w.cs) != nil || w.cs.quantenWJetzt().Token.hole(w.p.K) == nil {
 		t.Fatal("nach der Ausgabe: Bestellung nicht verbraucht oder kein Token")
 	}
-	if tok := w.cs.quantenWJetzt().Token[w.p.K].token; tok.NVal != 5 || tok.T != w.p.t {
+	if tok := w.cs.quantenWJetzt().Token.hole(w.p.K).token; tok.NVal != 5 || tok.T != w.p.t {
 		t.Fatalf("Token: v %d, t %d", tok.NVal, tok.T)
 	}
 }
@@ -443,6 +443,30 @@ func TestQuantenSBestellung_RegisterLesen(t *testing.T) {
 		f.Best = []quantenSBestellungForm{k}
 		if _, err := quantenWRegisterLesen(f.kodiert()); err == nil {
 			t.Errorf("%s: angenommen", name)
+		}
+	}
+	// Eine Bestellung mit dem K einer Note, eines Tokens oder eines beendeten
+	// Eintrags: Dieses K ist vergeben. Mit eigenem K stehen beide nebeneinander.
+	offen := b
+	offen.Runde, offen.Zufall, offen.Los = 0, "", nil
+	nw := neueQwWelt(t, 200)
+	nw.annehmen(nw.praegenTx(qwT0, 10_000_000), qwT0+1)
+	note := nw.cs.quantenWJetzt().form().Noten[0]
+	sw := neueQsWelt(t, 64, 24)
+	sw.bereit(qwT0)
+	token := sw.cs.quantenWJetzt().form().Token[0]
+	for name, setzen := range map[string]func(f *quantenWRegisterForm, k string){
+		"Note":    func(f *quantenWRegisterForm, k string) { n := note; n.K = k; f.Noten = append(f.Noten, n) },
+		"Token":   func(f *quantenWRegisterForm, k string) { s := token; s.K = k; f.Token = append(f.Token, s) },
+		"beendet": func(f *quantenWRegisterForm, k string) { f.Tote = append(f.Tote, quantenWTotForm{K: k, Zeit: 1}) },
+	} {
+		for _, k := range []string{strings.Repeat("e", 64), offen.K} {
+			f := gut
+			f.Best = []quantenSBestellungForm{offen}
+			setzen(&f, k)
+			if _, err := quantenWRegisterLesen(f.kodiert()); (err == nil) != (k != offen.K) {
+				t.Errorf("%s mit K %s neben der Bestellung %s: %v", name, k[:12], offen.K[:12], err)
+			}
 		}
 	}
 	// Zwei Bestellungen desselben Ausgebers.

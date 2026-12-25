@@ -30,7 +30,7 @@ type qsv2Netz struct {
 }
 
 func (n *qsv2Netz) oeffnung(ctx context.Context, x int, K string, b int) (string, error) {
-	if tok := n.q.w.cs.quantenWJetzt().Token[K]; tok == nil || tok.token.D == "" || tok.token.C == -1 {
+	if tok := n.q.w.cs.quantenWJetzt().Token.hole(K); tok == nil || tok.token.D == "" || tok.token.C == -1 {
 		n.vorBindung++
 	}
 	n.oeffnungen++
@@ -262,7 +262,7 @@ func TestQuantenSAusgabeV2_AntwortPasstNicht(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), fall.muss) {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if q.w.cs.quantenWJetzt().Token[strings.Repeat("0", 64)] != nil || len(q.w.cs.quantenWJetzt().Token) != 0 {
+		if q.w.cs.quantenWJetzt().Token.hole(strings.Repeat("0", 64)) != nil || q.w.cs.quantenWJetzt().Token.zahl() != 0 {
 			t.Fatalf("%s: trotzdem ausgegeben", name)
 		}
 	}
@@ -326,7 +326,7 @@ func TestQuantenSAusgabeV2_EhrlichNichtBestanden(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "bestuende") {
 		t.Fatalf("verrauscht: %v", err)
 	}
-	if len(q.w.cs.quantenWJetzt().Token) != 0 {
+	if q.w.cs.quantenWJetzt().Token.zahl() != 0 {
 		t.Fatal("trotzdem ausgegeben")
 	}
 }

@@ -196,7 +196,7 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 	gepraegt, offen, geprueft, _, token := qwtStaende(t)
 	var noten []*quantenWEintrag
 	for _, r := range []*quantenWRegister{gepraegt, offen, geprueft} {
-		for _, e := range r.Noten {
+		for _, e := range r.Noten.alle() {
 			noten = append(noten, e)
 		}
 	}
@@ -214,8 +214,8 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 		setze func(r *quantenWRegister, k string)
 		weg   func(r *quantenWRegister, k string)
 	}{
-		{"Noten", func(r *quantenWRegister, k string) { r.Noten[k] = noten[z.IntN(len(noten))] }, func(r *quantenWRegister, k string) { delete(r.Noten, k) }},
-		{"Token", func(r *quantenWRegister, k string) { r.Token[k] = tok[z.IntN(len(tok))] }, func(r *quantenWRegister, k string) { delete(r.Token, k) }},
+		{"Noten", func(r *quantenWRegister, k string) { r.Noten.setze(k, noten[z.IntN(len(noten))]) }, func(r *quantenWRegister, k string) { r.Noten.loesche(k) }},
+		{"Token", func(r *quantenWRegister, k string) { r.Token.setze(k, tok[z.IntN(len(tok))]) }, func(r *quantenWRegister, k string) { r.Token.loesche(k) }},
 		{"Tote", func(r *quantenWRegister, k string) { r.Tote.setze(k, zahl()) }, func(r *quantenWRegister, k string) { r.Tote.loesche(k); r.Enden.loesche(k) }},
 		{"Enden", func(r *quantenWRegister, k string) {
 			if _, da := r.Tote.lies(k); !da {
@@ -275,7 +275,7 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 	// Unveraenderte Eintraege werden nicht kodiert: Dieser hier hat keine Note,
 	// sein Kodieren braeche ab.
 	mitLeerer := r.kopie()
-	mitLeerer.Noten[strings.Repeat("9", 64)] = &quantenWEintrag{}
+	mitLeerer.Noten.setze(strings.Repeat("9", 64), &quantenWEintrag{})
 	eins := mitLeerer.kopie()
 	eins.Tote.setze(strings.Repeat("8", 64), 5)
 	if aend := quantenWUnterschied(mitLeerer, eins); len(aend) != 1 {

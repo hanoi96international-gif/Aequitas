@@ -282,7 +282,7 @@ func (cs *ChainState) quantenSBestellBescheidLocked(ctx context.Context, tx *Tra
 		if _, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, zeit); err != nil || u.regel != "" {
 			return u, err
 		}
-		if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
+		if reg.Noten.hole(q.K) != nil || reg.Token.hole(q.K) != nil {
 			return quantenWBefund("quanten_w_doppelt", "%s gibt es schon", q.K[:12]), nil
 		}
 		if _, tot := reg.Tote.lies(q.K); tot {

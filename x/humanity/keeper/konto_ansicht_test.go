@@ -311,10 +311,10 @@ func TestQuantenWAnsichten_KalterTopfNurGelesen_RealDB(t *testing.T) {
 	seedNichtMensch(t, cs, quantenWTopfAddr, 77)
 	kaltMachen(t, cs, quantenWTopfAddr)
 	kNote, kToken := strings.Repeat("a1", 32), strings.Repeat("b2", 32)
-	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
-		Noten: map[string]*quantenWEintrag{kNote: {note: &quantenWNote{}, Anteile: 1}},
-		Token: map[string]*quantenWSEintrag{kToken: {token: &quantenSToken{}, Anteile: 1}},
-	}, ""))
+	reg := neuesQuantenWRegister()
+	reg.Noten.setze(kNote, &quantenWEintrag{note: &quantenWNote{}, Anteile: 1})
+	reg.Token.setze(kToken, &quantenWSEintrag{token: &quantenSToken{}, Anteile: 1})
+	cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
 	a := &APIServer{state: cs}
 
 	// Zuerst die Handler mit einem Lesefehler (noch nichts zwischengespeichert).
@@ -398,9 +398,9 @@ func TestQuantenWAnsichten_VollerPoolSperrtNichts_RealDB(t *testing.T) {
 	seedNichtMensch(t, cs, quantenWTopfAddr, 77)
 	kaltMachen(t, cs, quantenWTopfAddr)
 	kNote := strings.Repeat("a1", 32)
-	cs.quantenWReg.Store(neuerQuantenWStand(&quantenWRegister{
-		Noten: map[string]*quantenWEintrag{kNote: {note: &quantenWNote{}, Anteile: 1}},
-	}, ""))
+	reg := neuesQuantenWRegister()
+	reg.Noten.setze(kNote, &quantenWEintrag{note: &quantenWNote{}, Anteile: 1})
+	cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
 	vorher := cs.db.Stats().MaxOpenConnections
 	cs.db.SetMaxOpenConns(1)
 	t.Cleanup(func() { cs.db.SetMaxOpenConns(vorher) })
@@ -495,11 +495,10 @@ func TestQuantenWMikroAnsicht_NoteUndTokenOhneTopf_OhneDB(t *testing.T) {
 		t.Fatal("Voraussetzung: Der Topf steht nicht im Speicher")
 	}
 	kNote, kToken, kS3, kTot := strings.Repeat("a1", 32), strings.Repeat("b2", 32), strings.Repeat("e5", 32), strings.Repeat("c3", 32)
-	reg := &quantenWRegister{
-		Noten: map[string]*quantenWEintrag{kNote: {note: &quantenWNote{}, Anteile: 1}},
-		Token: map[string]*quantenWSEintrag{kToken: {token: &quantenSToken{}, Anteile: 1}},
-		S3:    map[string]*quantenS3Vormerkung{kS3: {}},
-	}
+	reg := neuesQuantenWRegister()
+	reg.Noten.setze(kNote, &quantenWEintrag{note: &quantenWNote{}, Anteile: 1})
+	reg.Token.setze(kToken, &quantenWSEintrag{token: &quantenSToken{}, Anteile: 1})
+	reg.S3[kS3] = &quantenS3Vormerkung{}
 	reg.Tote.setze(kTot, 1)
 	cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
 	ansicht := func(k string, v kontostandVorab) (map[string]interface{}, error) {

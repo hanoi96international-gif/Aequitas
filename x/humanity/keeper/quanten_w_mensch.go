@@ -45,12 +45,12 @@ func (r *quantenWRegister) neuesFormat(zeit int64) bool {
 
 // zahlVon: lebende Noten und Token des Menschen.
 func (r *quantenWRegister) zahlVon(mensch string) (n int) {
-	for _, e := range r.Noten {
+	for _, e := range r.Noten.alle() {
 		if e.Mensch == mensch {
 			n++
 		}
 	}
-	for _, e := range r.Token {
+	for _, e := range r.Token.alle() {
 		if e.Mensch == mensch {
 			n++
 		}
@@ -121,12 +121,12 @@ func (r *quantenWRegister) menschenGueltig() error {
 		}
 		return nil
 	}
-	for k, e := range r.Noten {
+	for k, e := range r.Noten.alle() {
 		if err := pruefe(k, e.Mensch); err != nil {
 			return err
 		}
 	}
-	for k, e := range r.Token {
+	for k, e := range r.Token.alle() {
 		if err := pruefe(k, e.Mensch); err != nil {
 			return err
 		}

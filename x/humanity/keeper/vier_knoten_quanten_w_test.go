@@ -161,7 +161,7 @@ func TestVierKnotenQuantenW_RealDB(t *testing.T) {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
 		reg := cs.quantenWJetzt()
-		if e := reg.Noten[p.K]; e != nil {
+		if e := reg.Noten.hole(p.K); e != nil {
 			return e.note, false
 		}
 		_, tot := reg.Tote.lies(p.K)

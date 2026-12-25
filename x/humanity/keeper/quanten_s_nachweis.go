@@ -187,7 +187,7 @@ func (d *quantenWDienst) nachweisMerken(n *QuantenSNachweis) {
 // nachweis: der Nachweis zu K -- nur, wenn der Token auf der Kette nicht
 // (mehr) lebt (doppelt geprueft: er entsteht ohnehin erst nach dem Ende).
 func (d *quantenWDienst) nachweis(K string) (*QuantenSNachweis, error) {
-	if reg := d.cs.quantenWJetzt(); reg.Token[K] != nil {
+	if reg := d.cs.quantenWJetzt(); reg.Token.hole(K) != nil {
 		return nil, quantenWFehler("der Token lebt -- seine Praeparation bleibt geheim")
 	}
 	d.mu.Lock()

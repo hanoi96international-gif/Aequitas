@@ -232,7 +232,7 @@ func quantenSPraepGebunden(reg *quantenWRegister, konto string, zeit int64) bool
 		if !slices.Contains(los, konto) {
 			continue
 		}
-		if reg.Token[k] != nil {
+		if reg.Token.hole(k) != nil {
 			return true
 		}
 		// P4: ein Nachweis bindet bis zum Ende seiner Frist und, ist er

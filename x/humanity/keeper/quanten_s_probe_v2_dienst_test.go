@@ -151,7 +151,7 @@ func TestQuantenSProbeV2Dienst_Gutfall(t *testing.T) {
 	}
 	// Der Takt haelt die Sichtung fest (sonst raeumte sichtRaeumen sie weg und
 	// die Oeffnung wuerde nie reif).
-	tok := w.cs.quantenWJetzt().Token[a.K]
+	tok := w.cs.quantenWJetzt().Token.hole(a.K)
 	sicht := quantenSBindungSicht(a.K, tok.token)
 	for x := 1; x <= v; x++ {
 		gesehen := map[string]bool{}

@@ -197,7 +197,7 @@ func TestQuantenSAusgabeAbschnitte_Faelschung(t *testing.T) {
 			if _, err := quantenSAusgabeLaufAbschnitte(context.Background(), a, bs, q.w.val, 3, netz(&qsNetz{q: q}), &bytes.Buffer{}); err == nil {
 				t.Fatal("Faelschung nicht bemerkt")
 			}
-			if len(q.w.cs.quantenWJetzt().Token) != 0 {
+			if q.w.cs.quantenWJetzt().Token.zahl() != 0 {
 				t.Fatal("trotz Faelschung ausgegeben")
 			}
 		})

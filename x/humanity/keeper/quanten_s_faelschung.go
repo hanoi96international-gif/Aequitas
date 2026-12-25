@@ -133,7 +133,7 @@ func quantenSNachweisAnlegen(r *quantenWRegister, K string, e *quantenWSEintrag,
 // fuer ihn stand, geht mit.
 func quantenSNachweisWeg(r *quantenWRegister, K string) {
 	delete(r.Nachweis, K)
-	if _, tot := r.Tote.lies(K); !tot && r.Token[K] == nil {
+	if _, tot := r.Tote.lies(K); !tot && r.Token.hole(K) == nil {
 		r.Lose.loesche(K)
 	}
 }
@@ -160,7 +160,7 @@ func quantenSNachweiseLesen(fs []quantenSNachweisForm, r *quantenWRegister) (map
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) || f.Token.K != f.K || (f.An != 0 && f.An != 1) || f.Ende <= 0 {
 			return nil, fmt.Errorf("quanten_w: Nachweis %d: Form", i)
 		}
-		if p, ok := r.IPfand[f.K]; !ok || p.Ende != f.Ende || r.Token[f.K] != nil {
+		if p, ok := r.IPfand[f.K]; !ok || p.Ende != f.Ende || r.Token.hole(f.K) != nil {
 			return nil, fmt.Errorf("quanten_w: Nachweis %s: kein beendetes Pfand der Inhaberin dazu", f.K[:12])
 		}
 		e, err := quantenWSTokenLesen(f.Token)

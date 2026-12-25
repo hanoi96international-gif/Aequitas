@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
@@ -164,7 +165,7 @@ func (w *qsWelt) bereit(z int64) {
 }
 
 func (w *qsWelt) token(cs *ChainState) *quantenSToken {
-	if e := cs.quantenWJetzt().Token[w.p.K]; e != nil {
+	if e := cs.quantenWJetzt().Token.hole(w.p.K); e != nil {
 		return e.token
 	}
 	return nil
@@ -188,7 +189,7 @@ func TestQuantenWSKette_Gutfall(t *testing.T) {
 		t.Fatalf("Einloesen: %+v", g)
 	}
 	reg := w.cs.quantenWJetzt()
-	if len(reg.Token) != 0 || reg.Tote.hole(w.p.K) != z {
+	if reg.Token.zahl() != 0 || reg.Tote.hole(w.p.K) != z {
 		t.Fatal("eingeloester Token nicht weg oder nicht gemerkt")
 	}
 	if w.summe(w.cs)+w.stand(w.cs, w.stelle[0]) != summe0 {
@@ -317,6 +318,37 @@ func TestQuantenWSKette_AusgebenMissbrauch(t *testing.T) {
 	// Dieselbe K als W-Note: belegt.
 	if u := w.bescheid(w.cs, w.praegenTx(z, 10_000_000), z+2); u.regel != "quanten_w_doppelt" {
 		t.Fatalf("K als W-Note: %+v", u)
+	}
+	// Umgekehrt genauso: kein Token mit dem K einer Note.
+	reg := w.cs.quantenWJetzt().kopie()
+	eintrag := reg.Token.hole(w.p.K)
+	reg.Token.loesche(w.p.K)
+	reg.Noten.setze(w.p.K, &quantenWEintrag{})
+	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "quanten_w_doppelt" {
+		t.Fatalf("Token mit dem K einer Note: %+v", u)
+	}
+	// Voll: Mit einem freien Platz geht es, ohne nicht. Jeder andere Token
+	// gehoert einem anderen Menschen, sonst griffe zuerst die Grenze je Mensch.
+	reg = w.cs.quantenWJetzt().kopie()
+	reg.Noten.loesche(w.p.K)
+	voll := func(i int) {
+		e := *eintrag
+		e.Mensch = fmt.Sprintf("%064x", i)
+		reg.Token.setze(fmt.Sprintf("%064x", i), &e)
+	}
+	for i := 1; reg.Token.zahl() < quantenWTokenHoechstens-1; i++ {
+		voll(i)
+	}
+	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "" {
+		t.Fatalf("letzter freier Platz: %+v", u)
+	}
+	reg = reg.kopie()
+	voll(quantenWTokenHoechstens)
+	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "quanten_w_voll" {
+		t.Fatalf("voll: %+v", u)
 	}
 }
 
@@ -476,6 +508,23 @@ func TestQuantenWSKette_RegisterLesen(t *testing.T) {
 			t.Errorf("%s: gelesen", name)
 		}
 	}
+	// Eine Note neben dem Token ist lesbar, solange sie ein eigenes K hat.
+	nw := neueQwWelt(t, 200)
+	nw.annehmen(nw.praegenTx(z, 10_000_000), z+1)
+	for _, fall := range []struct {
+		k  string
+		ok bool
+	}{{nw.p.K, true}, {w.p.K, false}} {
+		var m, mitNote map[string]interface{}
+		json.Unmarshal([]byte(k), &m)
+		json.Unmarshal([]byte(nw.cs.quantenWJetzt().kodiert()), &mitNote)
+		mitNote["noten"].([]interface{})[0].(map[string]interface{})["k"] = fall.k
+		m["noten"] = mitNote["noten"]
+		b, _ := json.Marshal(m)
+		if _, err := quantenWRegisterLesen(string(b)); (err == nil) != fall.ok {
+			t.Errorf("Note mit K %s neben dem Token %s: %v", fall.k[:12], w.p.K[:12], err)
+		}
+	}
 	// GET zeigt Token und offene Anmeldung.
 	a := &APIServer{state: w.cs}
 	rec := httptest.NewRecorder()
@@ -489,7 +538,7 @@ func TestQuantenWSKette_RegisterLesen(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
 		t.Fatal(err)
 	}
-	tk := w.cs.quantenWJetzt().Token[w.p.K].token
+	tk := w.cs.quantenWJetzt().Token.hole(w.p.K).token
 	if ans.V != tk.NVal || ans.T != tk.T || ans.V < ans.T || ans.V < 1 {
 		t.Fatalf("Ansicht t=%d v=%d, Register t=%d v=%d", ans.T, ans.V, tk.T, tk.NVal)
 	}

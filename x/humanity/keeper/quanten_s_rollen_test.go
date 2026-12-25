@@ -519,7 +519,7 @@ func TestQuantenSRollen_AusgeberStreng(t *testing.T) {
 			t.Fatalf("%s angenommen", name)
 		}
 	}
-	if w.netz.anfragen != 0 || len(w.q.w.cs.quantenWJetzt().Token) != 0 {
+	if w.netz.anfragen != 0 || w.q.w.cs.quantenWJetzt().Token.zahl() != 0 {
 		t.Fatal("trotz falscher Bestellung gefragt oder ausgegeben")
 	}
 }

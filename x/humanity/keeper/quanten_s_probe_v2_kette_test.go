@@ -155,7 +155,7 @@ func TestQuantenSProbeV2Kette_Aktiv(t *testing.T) {
 		t.Fatalf("Art entfernt: %q", r)
 	}
 	a.ausgebenV2Art(t, proben, 2)
-	if tok := w.cs.quantenWJetzt().Token[a.K]; tok == nil || tok.token.ProbeArt != 2 {
+	if tok := w.cs.quantenWJetzt().Token.hole(a.K); tok == nil || tok.token.ProbeArt != 2 {
 		t.Fatal("Token nicht als Stichprobe v2 ausgegeben")
 	}
 	// Die oeffentliche Ansicht nennt die Art -- wie im Register, nicht mehr.
@@ -189,18 +189,18 @@ func TestQuantenSProbeV2Kette_Aktiv(t *testing.T) {
 	// Salzen angemeldet, von den Validatoren offengelegt, abgewiesen.
 	a.qsDienste.zeit = a.zeit + 10
 	w.annehmen(a.anmeldenV2Tx(1, probe[1], salze[1]), a.qsDienste.zeit)
-	if tok := w.cs.quantenWJetzt().Token[a.K]; tok.token.Anmeldung == nil || len(tok.token.Anmeldung.Salze) != len(w.val) {
+	if tok := w.cs.quantenWJetzt().Token.hole(a.K); tok.token.Anmeldung == nil || len(tok.token.Anmeldung.Salze) != len(w.val) {
 		t.Fatal("Anmeldung ohne Salze")
 	}
 	a.qsDienste.zeit += 5
 	a.takt()
 	a.takt()
-	if tok := w.cs.quantenWJetzt().Token[a.K]; tok == nil || tok.token.Fehl != 1 || tok.token.Anmeldung != nil {
+	if tok := w.cs.quantenWJetzt().Token.hole(a.K); tok == nil || tok.token.Fehl != 1 || tok.token.Anmeldung != nil {
 		t.Fatal("Doppelvorlage v2 nicht abgewiesen")
 	}
 	// Ehrliche Vorlage an Stelle 0: eingeloest, die Deckung geht an die Stelle.
 	w.annehmen(a.anmeldenV2Tx(0, probe[0], salze[0]), a.qsDienste.zeit)
-	tok := w.cs.quantenWJetzt().Token[a.K]
+	tok := w.cs.quantenWJetzt().Token.hole(a.K)
 	if tok.token.Anmeldung == nil || len(tok.token.Anmeldung.Salze) != len(w.val) {
 		t.Fatal("Anmeldung ohne Salze")
 	}
@@ -282,7 +282,7 @@ func TestQuantenSProbeV2Kette_BisherigeToken(t *testing.T) {
 	defer quantenSProbeV2AbOverride.Store(0)
 	a := neueQsaWelt(t, 140)
 	a.ausgebenAbschnitte(t) // bisheriger Weg (Stichproben vor der Ausgabe)
-	tok := a.w.cs.quantenWJetzt().Token[a.K]
+	tok := a.w.cs.quantenWJetzt().Token.hole(a.K)
 	roh, _ := json.Marshal(tok.form(a.K))
 	if strings.Contains(string(roh), "probe_art") || strings.Contains(string(roh), "salze") {
 		t.Fatalf("bisheriges Register traegt neue Felder: %s", roh)
@@ -294,7 +294,7 @@ func TestQuantenSProbeV2Kette_BisherigeToken(t *testing.T) {
 	}
 	an.QuantenW.Salze = nil
 	a.w.annehmen(an, a.zeit+4)
-	roh2, _ := json.Marshal(a.w.cs.quantenWJetzt().Token[a.K].form(a.K))
+	roh2, _ := json.Marshal(a.w.cs.quantenWJetzt().Token.hole(a.K).form(a.K))
 	if strings.Contains(string(roh2), "salze") {
 		t.Fatalf("Anmeldung eines bisherigen Tokens traegt salze: %s", roh2)
 	}

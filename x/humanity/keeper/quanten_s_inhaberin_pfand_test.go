@@ -393,8 +393,8 @@ func TestQuantenSIPfand_Tabelle_RealDB(t *testing.T) {
 	w.einloesen(qwT0 + 50)
 	reg := w.cs.quantenWJetzt().kopie()
 	quantenWToteAufraeumen(reg, reg.IPfand[w.p.K].Ende+quantenWToteBehalten+1)
-	if reg.Tote.zahl() != 0 || len(reg.Token) != 0 || len(reg.IPfand) != 1 {
-		t.Fatalf("Vorbedingung: %d Tote, %d Token, %d Pfaender", reg.Tote.zahl(), len(reg.Token), len(reg.IPfand))
+	if reg.Tote.zahl() != 0 || reg.Token.zahl() != 0 || len(reg.IPfand) != 1 {
+		t.Fatalf("Vorbedingung: %d Tote, %d Token, %d Pfaender", reg.Tote.zahl(), reg.Token.zahl(), len(reg.IPfand))
 	}
 	truncateDistTestTables(t)
 	cs := testKnoten(t, "unused-quanten-s-ipfand-realdb-test.json")

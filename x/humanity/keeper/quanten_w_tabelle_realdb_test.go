@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 	"testing"
@@ -76,12 +77,12 @@ func qwtStaende(t *testing.T) (gepraegt, offen, geprueft, tot *quantenWRegister,
 	q.zeit += 2
 	q.takt()
 	tot = w.cs.quantenWJetzt()
-	if len(gepraegt.Noten) != 1 || offen.Noten[w.p.K].note.Anfrage == nil || geprueft.Noten[w.p.K].note.Anfrage != nil || len(tot.Noten) != 0 || tot.Tote.zahl() != 1 {
+	if gepraegt.Noten.zahl() != 1 || offen.Noten.hole(w.p.K).note.Anfrage == nil || geprueft.Noten.hole(w.p.K).note.Anfrage != nil || tot.Noten.zahl() != 0 || tot.Tote.zahl() != 1 {
 		t.Fatal("Voraussetzung: die Ablaeufe liefern nicht die erwarteten Staende")
 	}
 	s := neueQsDienste(t, 64, 24)
 	s.ausgeben(t)
-	token = s.w.cs.quantenWJetzt().Token
+	token = maps.Collect(s.w.cs.quantenWJetzt().Token.alle())
 	if len(token) != 1 {
 		t.Fatal("Voraussetzung: kein S-Token")
 	}
@@ -91,7 +92,7 @@ func qwtStaende(t *testing.T) (gepraegt, offen, geprueft, tot *quantenWRegister,
 func qwtMit(r *quantenWRegister, token map[string]*quantenWSEintrag) *quantenWRegister {
 	n := r.kopie()
 	for k, e := range token {
-		n.Token[k] = e
+		n.Token.setze(k, e)
 	}
 	n.marke(1)
 	return n

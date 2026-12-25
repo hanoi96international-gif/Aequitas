@@ -608,7 +608,7 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 		return "", "", quantenWFehler("K")
 	}
 	reg := d.cs.quantenWJetzt()
-	if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
+	if reg.Noten.hole(q.K) != nil || reg.Token.hole(q.K) != nil {
 		return "", "", quantenWFehler("Note schon gepraegt")
 	}
 	if _, tot := reg.Tote.lies(q.K); tot {
@@ -788,7 +788,7 @@ func (d *quantenWDienst) bestaetigungUnterschreiben(q QuantenWBestaetigenAnfrage
 // Praeger nicht. Caller haelt d.mu.
 func (d *quantenWDienst) belegtLocked(reg *quantenWRegister, praeger string) (offen, jePraeger int) {
 	for k, x := range d.eintraege {
-		lebt := reg.Noten[k] != nil || reg.Token[k] != nil
+		lebt := reg.Noten.hole(k) != nil || reg.Token.hole(k) != nil
 		if !lebt {
 			offen++
 		}
@@ -949,10 +949,10 @@ func (d *quantenWDienst) anteile(K string, index, ab int) (QuantenWAnteilAusgabe
 	if e == nil {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("Note nicht im Tresor")
 	}
-	if tok := d.cs.quantenWJetzt().Token[K]; tok != nil {
+	if tok := d.cs.quantenWJetzt().Token.hole(K); tok != nil {
 		return d.anteileS(K, e, tok.token, index, ab)
 	}
-	ein := d.cs.quantenWJetzt().Noten[K]
+	ein := d.cs.quantenWJetzt().Noten.hole(K)
 	if ein == nil || ein.note.Anfrage == nil || ein.note.Anfrage.Index != index {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("keine offene Anfrage %d", index)
 	}
@@ -1264,11 +1264,11 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 		if e == nil {
 			continue
 		}
-		if tok := reg.Token[K]; tok != nil {
+		if tok := reg.Token.hole(K); tok != nil {
 			d.taktS(ctx, K, e, tok.token, jetzt, gesehen)
 			continue
 		}
-		ein := reg.Noten[K]
+		ein := reg.Noten.hole(K)
 		if ein == nil {
 			// Tot oder nie gepraegt: nach dem Praegefenster vergessen. Ein
 			// S-Abschnitt (Stichprobe v2) wird vorher offengelegt -- erst,
@@ -1320,7 +1320,7 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 				Zufall: []QuantenWZufall{{V: e.X, Z: hex.EncodeToString(z[:])}}})
 		case a.Antwort != nil && a.Offen < len(a.Stellen) && jetzt <= a.AntwortZeit+quantenWFristOffen:
 			for i := 0; i < quantenWTeileJeTakt; i++ {
-				ein := d.cs.quantenWJetzt().Noten[K]
+				ein := d.cs.quantenWJetzt().Noten.hole(K)
 				if ein == nil || ein.note.Anfrage == nil || ein.note.Anfrage.Index != a.Index {
 					break
 				}
@@ -1334,7 +1334,7 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 				}
 				d.gesendetMerken(K, na.Index, ab, jetzt, gesehen)
 				if !d.nachziehen(ctx, func() bool {
-					n := d.cs.quantenWJetzt().Noten[K]
+					n := d.cs.quantenWJetzt().Noten.hole(K)
 					return n == nil || n.note.Anfrage == nil || n.note.Anfrage.Index != na.Index || n.note.Anfrage.Offen != ab
 				}) {
 					break
@@ -1373,7 +1373,7 @@ func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorE
 		return // die Anmeldung ist noch nicht final
 	}
 	for i := 0; i < quantenWTeileJeTakt; i++ {
-		tok := d.cs.quantenWJetzt().Token[K]
+		tok := d.cs.quantenWJetzt().Token.hole(K)
 		if tok == nil || tok.token.Anmeldung == nil || tok.token.Fehl != t.Fehl || quantenWSAnmeldungSicht(K, tok.token) != sicht {
 			return
 		}
@@ -1388,7 +1388,7 @@ func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorE
 		}
 		d.gesendetMerken(K, t.Fehl, ab, jetzt, gesehen)
 		if !d.nachziehen(ctx, func() bool {
-			n := d.cs.quantenWJetzt().Token[K]
+			n := d.cs.quantenWJetzt().Token.hole(K)
 			return n == nil || n.token.Anmeldung == nil || n.token.Fehl != t.Fehl || n.token.Anmeldung.Offen != ab
 		}) {
 			return
