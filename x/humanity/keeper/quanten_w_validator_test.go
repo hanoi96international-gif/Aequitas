@@ -260,7 +260,7 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 	for name, vergeben := range map[string]func(r *quantenWRegister){
 		"K einer Note":   func(r *quantenWRegister) { r.Noten.setze(gut.K, &quantenWEintrag{}) },
 		"K eines Tokens": func(r *quantenWRegister) { r.Token.setze(gut.K, &quantenWSEintrag{}) },
-		"K tot":          func(r *quantenWRegister) { r.Tote.setze(gut.K, q.zeit) },
+		"K tot":          func(r *quantenWRegister) { r.Tote.setze(gut.K, quantenWTot{Zeit: q.zeit}) },
 	} {
 		reg := d.cs.quantenWJetzt().kopie()
 		vergeben(reg)
