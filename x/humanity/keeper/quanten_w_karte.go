@@ -38,7 +38,10 @@ type quantenWKarteEigner struct{ _ byte }
 
 // quantenWKarte: K -> Eintrag. Der Nullwert ist leer und benutzbar. Schreiben
 // darf nur eine Goroutine, und nur solange niemand sonst die Karte liest;
-// lesen und kopieren duerfen beliebig viele zugleich.
+// lesen und kopieren duerfen beliebig viele zugleich. Schriebe jemand in eine
+// Karte, die gerade gelesen wird, bliebe im Fach womoeglich ein falscher Auszug
+// stehen, bis dort wieder geschrieben wird. Was der Auszug aus einem Eintrag
+// liest, aendert man nur mit setze: Er merkt es sonst nicht.
 type quantenWKarte[V any] struct {
 	faecher []*quantenWKarteFach[V] // nil oder quantenWFaecher; nil darin = leer
 	anzahl  int

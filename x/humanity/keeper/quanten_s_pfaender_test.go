@@ -260,6 +260,25 @@ func TestQuantenSPfand_Gebunden(t *testing.T) {
 	if !quantenSPraepGebunden(r, anna, math.MaxInt64-1) {
 		t.Error("toter Eintrag ohne Ende frei (fail-closed verletzt)")
 	}
+	// Der Nachweis bindet auch allein, ohne den beendeten Eintrag in Tote:
+	// bis zum Ende der Frist, mit einer Anmeldung bis sie verfaellt.
+	rn := neuesQuantenWRegister()
+	rn.Lose.setze(K, los)
+	rn.Nachweis.setze(K, &quantenSNachweis{Ende: ende})
+	if !quantenSPraepGebunden(rn, anna, ende+quantenSNachweisFrist) {
+		t.Error("Nachweis: in der letzten Sekunde der Frist frei")
+	}
+	if quantenSPraepGebunden(rn, anna, ende+quantenSNachweisFrist+1) {
+		t.Error("Nachweis: nach der Frist gebunden")
+	}
+	an := ende + quantenSNachweisFrist
+	rn.Nachweis.setze(K, &quantenSNachweis{Token: quantenWSTokenForm{Anmeldung: &quantenWSAnmeldungForm{Zeit: an}}, Ende: ende})
+	if !quantenSPraepGebunden(rn, anna, an+quantenWFristOffen) {
+		t.Error("Nachweis: in der letzten Sekunde der Anmeldung frei")
+	}
+	if quantenSPraepGebunden(rn, anna, an+quantenWFristOffen+1) {
+		t.Error("Nachweis: nach dem Verfall der Anmeldung gebunden")
+	}
 	r2 := neuesQuantenWRegister()
 	r2.Lose.setze(K, los)
 	r2.Token.setze(K, &quantenWSEintrag{})
