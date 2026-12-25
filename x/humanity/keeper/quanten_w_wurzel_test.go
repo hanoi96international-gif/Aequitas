@@ -406,14 +406,3 @@ func TestQuantenWWurzel_Marke(t *testing.T) {
 		t.Error("neues Format gelesen, obwohl der Stichtag schlaeft")
 	}
 }
-
-// Ein Register an allen Grenzen zugleich hat eine Zeile mehr als Eintraege:
-// die des Stands. Auch sie passt unter die Zeilengrenze des Ladens.
-func TestQuantenWWurzel_ZeilengrenzeMitStand(t *testing.T) {
-	eintraege := 2*quantenWNotenHoechstens + 2*quantenWTokenHoechstens + quantenWToteHoechstens +
-		quantenSPraepHoechstens + quantenSBestellHoechstens + quantenSLoseHoechstens +
-		2*quantenSIPfandHoechstens + quantenS3VormerkungenHoechstens
-	if quantenWZeilenHoechstens != eintraege+1 {
-		t.Fatalf("Zeilengrenze %d, noetig %d", quantenWZeilenHoechstens, eintraege+1)
-	}
-}

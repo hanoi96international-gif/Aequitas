@@ -518,19 +518,35 @@ func quantenWNotenAuszug(m map[string]*quantenWEintrag) *quantenWFachAuszug {
 }
 
 func quantenWTokenAuszug(m map[string]*quantenWSEintrag) *quantenWFachAuszug {
-	a := &quantenWFachAuszug{namen: map[string]int{}}
+	a := &quantenWFachAuszug{namen: map[string]int{}, grosse: map[string]int{}}
 	for _, e := range m {
 		a.anteile = plusGesaettigt(a.anteile, e.Anteile)
 		a.namen[e.Mensch]++
+		if quantenSGross(e.token.N, e.token.Pulse) {
+			a.gross++
+			a.grosse[e.Mensch]++
+		}
+	}
+	return a
+}
+
+func quantenSNachweisAuszug(m map[string]*quantenSNachweis) *quantenWFachAuszug {
+	a := &quantenWFachAuszug{grosse: map[string]int{}}
+	for _, n := range m {
+		if quantenSGross(n.Token.N, n.Token.Pulse) {
+			a.gross++
+			a.grosse[n.Token.Mensch]++
+		}
 	}
 	return a
 }
 
 // quantenWToteAuszug: aeltestes nach derselben Regel wie quantenWToteAufraeumen.
 func quantenWToteAuszug(m map[string]quantenWTot) *quantenWFachAuszug {
-	a := &quantenWFachAuszug{aeltestes: math.MaxInt64}
+	a := &quantenWFachAuszug{aeltestes: math.MaxInt64, namen: map[string]int{}}
 	for _, t := range m {
 		a.aeltestes = min(a.aeltestes, t.zuletzt())
+		a.namen[t.Mensch]++
 	}
 	return a
 }
@@ -582,6 +598,8 @@ type quantenWTotForm struct {
 	// fehlen beide, die Bytes sind unveraendert.
 	Ende   int64  `json:"ende,omitempty"`
 	Urteil string `json:"urteil,omitempty"`
+	// Ab dem Stichtag der Wurzel je Eintrag (quanten_w_mensch.go).
+	Mensch string `json:"mensch,omitempty"`
 }
 
 type quantenWRegisterForm struct {
@@ -635,7 +653,7 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 		f.Token = append(f.Token, e.form(k))
 	}
 	for k, t := range r.Tote.alle() {
-		f.Tote = append(f.Tote, quantenWTotForm{K: k, Zeit: t.Zeit, Ende: t.Ende, Urteil: t.Urteil})
+		f.Tote = append(f.Tote, quantenWTotForm{K: k, Zeit: t.Zeit, Ende: t.Ende, Urteil: t.Urteil, Mensch: t.Mensch})
 	}
 	sort.Slice(f.Token, func(i, j int) bool { return f.Token[i].K < f.Token[j].K })
 	sort.Slice(f.Noten, func(i, j int) bool { return f.Noten[i].K < f.Noten[j].K })
@@ -738,8 +756,7 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 	default:
 		return nil, fmt.Errorf("quanten_w: Register im Format %.20s", f.Format)
 	}
-	// Tote: bis zur Grenze praegen, danach sterben noch die lebenden Noten.
-	if len(f.Noten) > quantenWNotenHoechstens || len(f.Token) > quantenWTokenHoechstens || len(f.Tote) > quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens {
+	if g := r.grenzen(); len(f.Noten) > quantenWNotenHoechstens || len(f.Token) > g.token || len(f.Tote) > g.toteMax() {
 		return nil, errors.New("quanten_w: Register ueber der Grenze")
 	}
 	var summe int64
@@ -825,22 +842,19 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		summe += e.Anteile
 		r.Token.setze(tf.K, e)
 	}
-	if err := r.menschenGueltig(); err != nil {
-		return nil, err
-	}
 	for i, t := range f.Tote {
 		if !istHash64(t.K) || (i > 0 && t.K <= f.Tote[i-1].K) || r.Noten.hole(t.K) != nil || r.Token.hole(t.K) != nil || t.Zeit <= 0 ||
 			!quantenWUrteilGueltig(t.Ende, t.Urteil) {
 			return nil, fmt.Errorf("quanten_w: tote Note %d", i)
 		}
-		r.Tote.setze(t.K, quantenWTot{Zeit: t.Zeit, Ende: t.Ende, Urteil: t.Urteil})
+		r.Tote.setze(t.K, quantenWTot{Zeit: t.Zeit, Ende: t.Ende, Urteil: t.Urteil, Mensch: t.Mensch})
 	}
 	praep, err := quantenSPraepLesen(f.Praep)
 	if err != nil {
 		return nil, err
 	}
 	r.Praep = praep
-	best, err := quantenSBestellungenLesen(f.Best)
+	best, err := quantenSBestellungenLesen(f.Best, r.grenzen().best)
 	if err != nil {
 		return nil, err
 	}
@@ -857,6 +871,12 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		return nil, err
 	}
 	if err := quantenSNachweiseLesen(f.Nachweis, r); err != nil {
+		return nil, err
+	}
+	if err := r.menschenGueltig(); err != nil {
+		return nil, err
+	}
+	if err := r.plaetzeGueltig(); err != nil {
 		return nil, err
 	}
 	// Lose nach den Nachweisen: ein Los darf fuer einen Nachweis stehen bleiben.
@@ -1306,7 +1326,7 @@ func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *T
 		if buchung.WertAn != "" {
 			urteil = quantenWUrteilEingeloest
 		}
-		u.reg.toteMerken(q.K, alt.Zeit, blockZeit, urteil)
+		u.reg.toteMerken(q.K, alt.Mensch, alt.Zeit, blockZeit, urteil)
 	} else {
 		u.reg.Noten.setze(q.K, neu)
 	}
@@ -1375,7 +1395,7 @@ func (cs *ChainState) quantenWPraegenBescheidLocked(ctx context.Context, tx *Tra
 	if !ok {
 		return quantenWBefund("quanten_w_voll", "Topf nimmt keine Note an (Anteile)"), nil
 	}
-	mensch, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, blockZeit)
+	mensch, u, err := cs.quantenWMenschLocked(ctx, wallet, q.K, quantenWPlatzNote, reg, blockZeit)
 	if err != nil || u.regel != "" {
 		return u, err
 	}
@@ -1422,8 +1442,15 @@ func (cs *ChainState) quantenWValidatorenLocked(ctx context.Context, validatoren
 
 // quantenWToteAufraeumen: Tote, deren Bestaetigungen nicht mehr gelten
 // koennen, vergessen; voll = kein neues Praegen oder Ausgeben (fail-closed).
+//
+// Ein Nachweis (P4) belegt einen Platz. Ab dem Stichtag der Wurzel je Eintrag
+// geht er mit dem toten Eintrag: Seine Frist (quantenSNachweisFrist) ist dann
+// vorbei. Laeuft noch eine Anmeldung, bleibt beides, bis sie verfaellt. Das
+// Pfand der Inhaberin bleibt, bis es jemand zurueckgibt. Vor dem Stichtag
+// bleibt der Nachweis so lange wie das Pfand, und das Los mit ihm.
 func quantenWToteAufraeumen(neu *quantenWRegister, blockZeit int64) bool {
 	grenze := blockZeit - quantenWToteBehalten
+	jeEintrag := neu.neuesFormat(blockZeit)
 	for m, a := range neu.Tote.auszuege(quantenWToteAuszug) {
 		if a.aeltestes >= grenze {
 			continue // in diesem Fach ist nichts faellig
@@ -1432,15 +1459,23 @@ func quantenWToteAufraeumen(neu *quantenWRegister, blockZeit int64) bool {
 			if t.zuletzt() >= grenze {
 				continue
 			}
+			n := neu.Nachweis.hole(k)
+			if n != nil && jeEintrag {
+				if quantenSNachweisOffen(n, blockZeit) {
+					continue
+				}
+				neu.Nachweis.loesche(k)
+				n = nil
+			}
 			neu.Tote.loesche(k)
 			// P2a: das Los geht mit dem toten Eintrag -- ausser es steht
-			// noch fuer einen Nachweis (P4).
-			if neu.Nachweis.hole(k) == nil {
+			// noch fuer einen Nachweis.
+			if n == nil {
 				neu.Lose.loesche(k)
 			}
 		}
 	}
-	return neu.Tote.zahl() < quantenWToteHoechstens
+	return neu.Tote.zahl() < quantenWGrenzenFuer(jeEintrag).tote
 }
 
 // quantenWOffenLesen: Anteile und Pfade aus der Transaktion (Form, Grenzen).

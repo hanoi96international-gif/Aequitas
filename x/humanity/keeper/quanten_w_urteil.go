@@ -62,11 +62,13 @@ const (
 
 // quantenWTot: ein beendeter Token oder eine beendete Note. Zeit ist die
 // Praege- bzw. Ausgabezeit. Ende und Urteil gibt es ab dem Stichtag, immer
-// beide; davor 0 und "".
+// beide; davor 0 und "". Mensch: wie in der Note oder im Token
+// (quanten_w_mensch.go).
 type quantenWTot struct {
 	Zeit   int64
 	Ende   int64
 	Urteil string
+	Mensch string
 }
 
 // zuletzt: ab hier zaehlt, wie lange der Eintrag bleibt (quantenWToteBehalten).
@@ -75,13 +77,13 @@ func (t quantenWTot) zuletzt() int64 { return max(t.Zeit, t.Ende) }
 // toteMerken: K endet im Block mit blockZeit (zeit = Praege- bzw.
 // Ausgabezeit). Vor dem Stichtag wie bisher: nur gemerkt, wenn die Ausgabe
 // hoechstens quantenWToteBehalten zurueckliegt, ohne Urteil.
-func (r *quantenWRegister) toteMerken(k string, zeit, blockZeit int64, urteil string) {
+func (r *quantenWRegister) toteMerken(k, mensch string, zeit, blockZeit int64, urteil string) {
 	if quantenWUrteilAktiv(blockZeit) {
-		r.Tote.setze(k, quantenWTot{Zeit: zeit, Ende: blockZeit, Urteil: urteil})
+		r.Tote.setze(k, quantenWTot{Zeit: zeit, Ende: blockZeit, Urteil: urteil, Mensch: mensch})
 		return
 	}
 	if zeit >= blockZeit-quantenWToteBehalten {
-		r.Tote.setze(k, quantenWTot{Zeit: zeit})
+		r.Tote.setze(k, quantenWTot{Zeit: zeit, Mensch: mensch})
 	}
 }
 

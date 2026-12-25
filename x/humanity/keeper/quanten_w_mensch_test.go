@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -30,6 +31,18 @@ func (w *qsWelt) regel(tx Transaction, zeit int64) string {
 	return a
 }
 
+// beendet: zahl vor kurzem beendete Eintraege dieses Menschen.
+func (w *qsWelt) beendet(mensch string, zahl int) {
+	w.t.Helper()
+	w.fwSetzen(func(r *quantenWRegister) {
+		r.JeEintrag = true
+		for i := range zahl {
+			h := quantenWHash([]byte(mensch), []byte{byte(i)})
+			r.Tote.setze(hex.EncodeToString(h[:]), quantenWTot{Zeit: qwT0, Ende: qwT0, Urteil: quantenWUrteilTot, Mensch: mensch})
+		}
+	})
+}
+
 // alsPraeger: ab hier gibt diese Wallet aus.
 func (w *qsWelt) alsPraeger(menschlich bool) string {
 	k, a := neuerSchluessel(w.t)
@@ -44,15 +57,17 @@ func (w *qsWelt) alsPraeger(menschlich bool) string {
 	return a
 }
 
-// Ein Mensch belegt hoechstens vier Plaetze, W und S zusammen, ueber jede seiner
-// Adressen: seine Wallet, die Signieradresse seines Validators, die neue Wallet
-// nach einem Umzug. Andere bleiben davon unberuehrt.
+// Ein Mensch hat hoechstens quantenWJeMenschHoechstens Eintraege, W und S
+// zusammen, lebend und vor kurzem beendet, ueber jede seiner Adressen: seine
+// Wallet, die Signieradresse seines Validators, die neue Wallet nach einem
+// Umzug. Andere bleiben davon unberuehrt.
 func TestQuantenWMensch_GrenzeUeberAlleAdressen(t *testing.T) {
 	wurzelJeEintragAb(t, 1)
 	w := neueQsWelt(t, 64, 24)
 	z := qwT0
 	alt := w.praeger
 	w.nullifier(pfNAnna, alt)
+	w.beendet(pfNAnna, quantenWJeMenschHoechstens-4)
 	w.annehmen(w.menschNote(1), z+1)
 	w.annehmen(w.menschToken(1), z+1)
 	signier := w.alsPraeger(false)
@@ -87,7 +102,7 @@ func TestQuantenWMensch_GrenzeUeberAlleAdressen(t *testing.T) {
 		t.Errorf("Mensch %q, erwartet das Konto", m)
 	}
 
-	// Endet eine Note, ist wieder ein Platz frei.
+	// Ist ein Eintrag vergessen, ist wieder ein Platz frei.
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt().kopie()
 		reg.Noten.loesche(letzte)
@@ -113,7 +128,7 @@ func TestQuantenWMensch_Stichtag(t *testing.T) {
 	w := neueQsWelt(t, 64, 24)
 	z := qwT0
 	wurzelJeEintragAb(t, z+30)
-	for i := 1; i <= quantenWJeMenschHoechstens+1; i++ {
+	for i := 1; i <= quantenWGrosseJeMensch+1; i++ {
 		w.annehmen(w.menschNote(i), z+1)
 	}
 	if s := w.cs.quantenWJetzt().kodiert(); strings.Contains(s, "mensch") {
@@ -123,7 +138,7 @@ func TestQuantenWMensch_Stichtag(t *testing.T) {
 	for i := 2; i <= quantenWJeMenschHoechstens; i++ {
 		w.annehmen(w.menschToken(i), z+29)
 	}
-	if n := w.cs.quantenWJetzt().zahlVon(w.praeger); n != quantenWJeMenschHoechstens {
+	if n, _ := w.cs.quantenWJetzt().zahlVon(w.praeger); n != quantenWJeMenschHoechstens {
 		t.Errorf("%d Eintraege des Menschen, erwartet %d", n, quantenWJeMenschHoechstens)
 	}
 	if r := w.regel(w.menschNote(9), z+29); r != "quanten_w_je_mensch" {
@@ -256,9 +271,15 @@ func TestQuantenWMensch_BestellenUndVormerken(t *testing.T) {
 	wurzelJeEintragAb(t, 1)
 	t.Run("bestellen", func(t *testing.T) {
 		w := neueBWelt(t)
-		for i := 1; i <= quantenWJeMenschHoechstens; i++ {
+		w.beendet(w.praeger, quantenWJeMenschHoechstens-quantenWGrosseJeMensch-1)
+		for i := 1; i <= quantenWGrosseJeMensch; i++ {
 			w.annehmen(w.menschNote(i), w.z)
 		}
+		w.p = qwPraegen(w.p.n, 3, 5, 9899)
+		if r := w.regel(w.bestellenTx(w.praeger, w.keys[w.praeger], w.p.K, 5, w.p.t, w.z), w.z); r != "" {
+			t.Errorf("vier Noten sperren die kleinen Token: %q", r)
+		}
+		w.beendet(w.praeger, quantenWJeMenschHoechstens-quantenWGrosseJeMensch)
 		w.p = qwPraegen(w.p.n, 3, 5, 9900)
 		if r := w.regel(w.bestellenTx(w.praeger, w.keys[w.praeger], w.p.K, 5, w.p.t, w.z), w.z); r != "quanten_w_je_mensch" {
 			t.Errorf("%q", r)
@@ -268,8 +289,11 @@ func TestQuantenWMensch_BestellenUndVormerken(t *testing.T) {
 	})
 	t.Run("vormerken", func(t *testing.T) {
 		w := neueS3Welt(t)
-		for i := 1; i <= quantenWJeMenschHoechstens; i++ {
+		for i := 1; i <= quantenWGrosseJeMensch; i++ {
 			w.annehmen(w.menschNote(i), w.z)
+		}
+		if r := w.regel(w.menschNote(9), w.z); r != "quanten_w_je_mensch" {
+			t.Errorf("fuenfte Note: %q", r)
 		}
 		K := strings.Repeat("7e", 32)
 		if r := w.regel(w.vormerkenTx(w.praeger, w.keys[w.praeger], K, w.anna, s3N, s3Deckung, w.z), w.z); r != "quanten_w_je_mensch" {
@@ -280,12 +304,54 @@ func TestQuantenWMensch_BestellenUndVormerken(t *testing.T) {
 	})
 }
 
+// Endet ein Eintrag, eingeloest oder gesperrt, zaehlt er bis zum Ende des
+// Fensters weiter fuer den Menschen, der ihn ausgegeben hat. Sonst koennte er
+// ohne Grenze ausgeben und einloesen.
+func TestQuantenWMensch_BeendeteBehaltenDenMenschen(t *testing.T) {
+	wurzelJeEintragAb(t, 1)
+	pruefe := func(name string, w *qwWelt, urteil string) {
+		t.Helper()
+		for _, cs := range []*ChainState{w.cs, w.nach} {
+			reg := cs.quantenWJetzt()
+			tot, da := reg.Tote.lies(w.p.K)
+			if alle, gross := reg.zahlVon(pfNAnna); !da || tot.Urteil != urteil || tot.Mensch != pfNAnna || alle != 1 || gross != 0 {
+				t.Errorf("%s: %+v (%v), der Mensch zaehlt %d und %d", name, tot, da, alle, gross)
+			}
+		}
+	}
+	qwuAktiv(t)
+	for _, tot := range []bool{false, true} {
+		w := neueQsWelt(t, 124, 80)
+		w.nullifier(pfNAnna, w.praeger)
+		w.bereit(qwT0)
+		if tot {
+			w.totMachen(qwT0 + 50)
+			pruefe("gesperrter Token", w.qwWelt, quantenWUrteilTot)
+		} else {
+			w.einloesen(qwT0 + 50)
+			pruefe("eingeloester Token", w.qwWelt, quantenWUrteilEingeloest)
+		}
+	}
+
+	w := neueQwWelt(t, 200)
+	z := qwT0
+	w.nullifier(pfNAnna, w.praeger)
+	w.annehmen(w.praegenTx(z, 10_000_000), z+1)
+	w.annehmen(w.anfrageTx(w.bert, 0, qwLK, w.bert, z+100), z+101)
+	w.annehmen(w.zufallTx(0), z+102)
+	a := w.anfrage(w.cs)
+	w.annehmen(w.antwortTx(w.bert, 0, w.p.ehrlich(a.Stellen, a.Basen)), z+103)
+	w.annehmen(w.offenTx(0, a.Stellen), z+104)
+	pruefe("eingeloeste Note", w, quantenWUrteilEingeloest)
+}
+
 // Ein Register mit einem Menschen, der so nie entstehen konnte, wird abgewiesen:
 // aus einem Snapshot oder aus der Tabelle.
 func TestQuantenWMensch_RegisterStreng(t *testing.T) {
 	wurzelJeEintragAb(t, 1)
 	w := neueQsWelt(t, 64, 24)
 	w.nullifier(pfNAnna, w.praeger)
+	w.beendet(pfNAnna, quantenWJeMenschHoechstens-4)
 	for i := 1; i <= 2; i++ {
 		w.annehmen(w.menschNote(i), qwT0+1)
 		w.annehmen(w.menschToken(i), qwT0+1)
@@ -294,12 +360,17 @@ func TestQuantenWMensch_RegisterStreng(t *testing.T) {
 	w.annehmen(w.menschNote(3), qwT0+1)
 	gut := w.cs.quantenWJetzt().kodiert()
 	r, err := quantenWRegisterLesen(gut)
-	if err != nil || r.kodiert() != gut || r.zahlVon(pfNAnna) != 4 || r.zahlVon(w.praeger) != 1 {
-		t.Fatalf("gelesen und wieder geschrieben: %v, %d und %d Eintraege, gleich: %v", err, r.zahlVon(pfNAnna), r.zahlVon(w.praeger), r.kodiert() == gut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anna, grosse := r.zahlVon(pfNAnna)
+	andere, _ := r.zahlVon(w.praeger)
+	if r.kodiert() != gut || anna != quantenWJeMenschHoechstens || grosse != 2 || andere != 1 {
+		t.Fatalf("gelesen und wieder geschrieben: %d (%d grosse) und %d Eintraege, gleich: %v", anna, grosse, andere, r.kodiert() == gut)
 	}
 	mensch := func(m string) string { return fmt.Sprintf(`"mensch":%q`, m) }
 	for name, s := range map[string]string{
-		"fuenfter Eintrag eines Menschen":      strings.Replace(gut, mensch(w.praeger), mensch(pfNAnna), 1),
+		"ein Eintrag zu viel":                  strings.Replace(gut, mensch(w.praeger), mensch(pfNAnna), 1),
 		"grosse Buchstaben":                    strings.Replace(gut, mensch(w.praeger), mensch(strings.ToUpper(w.praeger)), 1),
 		"Nullifier hexadezimal":                strings.Replace(gut, mensch(pfNAnna), mensch("0x12"), 1),
 		"Nullifier mit fuehrender Null":        strings.Replace(gut, mensch(pfNAnna), mensch("0"+pfNAnna), 1),
@@ -311,6 +382,27 @@ func TestQuantenWMensch_RegisterStreng(t *testing.T) {
 		} else if _, err := quantenWRegisterLesen(s); err == nil {
 			t.Errorf("%s: angenommen", name)
 		}
+	}
+}
+
+// Ebenso eines, in dem ein Mensch einen grossen Eintrag zu viel hat, auch wenn
+// er insgesamt unter seiner Grenze bleibt.
+func TestQuantenWMensch_GrosseStreng(t *testing.T) {
+	wurzelJeEintragAb(t, 1)
+	w := neueQsWelt(t, 64, 24)
+	w.nullifier(pfNAnna, w.praeger)
+	for i := range quantenWGrosseJeMensch {
+		w.annehmen(w.menschNote(i+1), qwT0+1)
+	}
+	w.alsPraeger(true)
+	w.annehmen(w.menschNote(quantenWGrosseJeMensch+1), qwT0+1)
+	gut := w.cs.quantenWJetzt().kodiert()
+	if _, err := quantenWRegisterLesen(gut); err != nil {
+		t.Fatal(err)
+	}
+	s := strings.Replace(gut, fmt.Sprintf(`"mensch":%q`, w.praeger), fmt.Sprintf(`"mensch":%q`, pfNAnna), 1)
+	if _, err := quantenWRegisterLesen(s); s == gut || err == nil || !strings.Contains(err.Error(), "Mensch des Ausgebers") {
+		t.Errorf("%d grosse Eintraege eines Menschen: %v", quantenWGrosseJeMensch+1, err)
 	}
 }
 
@@ -341,7 +433,8 @@ func TestQuantenWMensch_KopieVollstaendig(t *testing.T) {
 
 // Die Grenze je Mensch laesst mehreren Menschen Platz.
 func TestQuantenWMensch_GrenzeUnterDemRegister(t *testing.T) {
-	if 2*quantenWJeMenschHoechstens >= min(quantenWNotenHoechstens, quantenWTokenHoechstens) || quantenWJeMenschHoechstens < quantenWJePraegerHoechstens {
+	if 3*quantenWGrosseJeMensch > min(quantenWNotenHoechstens, quantenWPlaetzeGross) || 50*quantenWJeMenschHoechstens > min(quantenWPlaetzeKlein, quantenWToteJeEintrag) ||
+		quantenWGrosseJeMensch < quantenWJePraegerHoechstens {
 		t.Error("ein Mensch belegt zu viel vom Register, oder die Kette ist strenger als der Dienst der Validatoren")
 	}
 	if quantenWJeEintragAbUnix != math.MaxInt64 {

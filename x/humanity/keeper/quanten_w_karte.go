@@ -29,7 +29,9 @@ type quantenWKarteFach[V any] struct {
 // letzten geaendert haben.
 type quantenWFachAuszug struct {
 	anteile   int64          // Summe
-	namen     map[string]int // Name -> Zahl der Eintraege (Noten, Token: Mensch; Lose: Konto)
+	namen     map[string]int // Name -> Zahl der Eintraege (Noten, Token, Tote: Mensch; Lose: Konto)
+	gross     int            // Token, Nachweise: wie viele einen grossen Platz belegen
+	grosse    map[string]int // und davon je Mensch
 	aeltestes int64          // Tote: das frueheste max(Zeit, Ende)
 }
 

@@ -67,8 +67,9 @@ const (
 	quantenWSDomWahl     = "aequitas-quanten-s-wahl-v1"
 	quantenWSDomAnmelden = "aequitas-quanten-s-anmelden-v1"
 
-	// Lebende Token im Register (wie die Noten: ein Wert in chain_config;
-	// je Token bis ~4 KB Bindung und eine Anmeldung bis ~100 KB).
+	// Lebende Token im Register vor dem Stichtag der Wurzel je Eintrag (je
+	// Token bis ~4 KB Bindung und eine Anmeldung bis ~100 KB; jede Transaktion
+	// kodiert alle). Danach gelten die Grenzen in quanten_w_grenzen.go.
 	quantenWTokenHoechstens = 16
 )
 
@@ -537,7 +538,7 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 		if e.Eingeloest {
 			urteil = quantenWUrteilEingeloest
 		}
-		u.reg.toteMerken(q.K, alt.Zeit, blockZeit, urteil)
+		u.reg.toteMerken(q.K, alt.Mensch, alt.Zeit, blockZeit, urteil)
 		quantenSIPfandEnde(u.reg, q.K, blockZeit) // P3: die Frist laeuft ab dem Ende
 		// P4: eingeloest mit Pfand der Inhaberin -- der Stoff fuer einen Nachweis.
 		if e.Eingeloest && quantenSPfaenderAktiv(blockZeit) {
@@ -557,7 +558,7 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 	// P3 (quanten_s_inhaberin_pfand.go): ab dem Stichtag der Pfaender nimmt die
 	// Bindung das Pfand der Inhaberin (Deckung plus 10 %).
 	if tx.Type == quantenWSBindenTxArt && quantenSPfaenderAktiv(blockZeit) {
-		return cs.quantenSIPfandBindenLocked(ctx, &u, q, wallet, e.Deckung)
+		return cs.quantenSIPfandBindenLocked(ctx, &u, q, wallet, e.Deckung, blockZeit)
 	}
 	// Vor dem Stichtag gibt es keinen Pfandgeber: ein Satz mit seinen Feldern
 	// wird abgewiesen, nicht still uebergangen.
@@ -587,7 +588,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if _, da := reg.IPfand.lies(q.K); da {
 		return quantenWBefund("quanten_w_doppelt", "zu %s liegt noch das Pfand einer Inhaberin", q.K[:12]), nil
 	}
-	if reg.Token.zahl() >= quantenWTokenHoechstens {
+	if !reg.neuesFormat(blockZeit) && reg.Token.zahl() >= quantenWTokenHoechstens {
 		return quantenWBefund("quanten_w_voll", "Register voll (%d Token)", reg.Token.zahl()), nil
 	}
 	wurzel, ok := quantenWHex32(q.Wurzel)
@@ -661,7 +662,11 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if !ok {
 		return quantenWBefund("quanten_w_voll", "Topf nimmt keinen Token an (Anteile)"), nil
 	}
-	mensch, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, blockZeit)
+	platz := quantenWPlatzKlein
+	if s3 != nil {
+		platz = quantenWPlatzGross
+	}
+	mensch, u, err := cs.quantenWMenschLocked(ctx, wallet, q.K, platz, reg, blockZeit)
 	if err != nil || u.regel != "" {
 		return u, err
 	}

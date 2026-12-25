@@ -382,7 +382,7 @@ func qwtTabelle(t *testing.T, jeEintrag bool) {
 	}
 	// Mehr Zeilen, als es geben kann.
 	if _, err := cs.db.Exec(`INSERT INTO `+quantenWTabelle+` (art, k, daten)
-SELECT 'tot', k, '{"k":"' || k || '","zeit":5}' FROM (SELECT lpad(to_hex(g), 64, '0') AS k FROM generate_series(1, $1) g) s`, quantenWZeilenHoechstens); err != nil {
+SELECT 'tot', k, '{"k":"' || k || '","zeit":5}' FROM (SELECT lpad(to_hex(g), 64, '0') AS k FROM generate_series(1, $1) g) s`, quantenWGrenzenFuer(true).zeilen()); err != nil {
 		t.Fatal(err)
 	}
 	if err := qwtLaden(cs); err == nil || !strings.Contains(err.Error(), "mehr als") {

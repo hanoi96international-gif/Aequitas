@@ -212,23 +212,33 @@ func TestQuantenSIPfand_GefaelschtImBlock(t *testing.T) {
 	w.annehmen(gut, zz)
 }
 
-// Voll: keine Bindung mehr, solange die Grenze erreicht ist.
+// Voll: keine Bindung mehr, solange die Grenze erreicht ist. Der letzte Platz
+// ist noch zu haben, vor und nach dem Stichtag der Wurzel je Eintrag.
 func TestQuantenSIPfand_Voll(t *testing.T) {
-	w := neueIPfandWelt(t, true)
-	w.annehmen(w.ausgebenTx(qwT0, ipDeckung), qwT0+1)
-	for _, cs := range []*ChainState{w.cs, w.nach} {
-		reg := cs.quantenWJetzt().kopie()
-		for i := 0; reg.IPfand.zahl() < quantenSIPfandHoechstens; i++ {
-			reg.IPfand.setze(fmt.Sprintf("%064x", i+1), quantenSIPfand{Betrag: 1, Konto: w.bert, Ende: 5})
-		}
-		cs.mu.Lock()
-		if err := cs.quantenWSetzenLocked(context.Background(), reg); err != nil {
-			t.Fatal(err)
-		}
-		cs.mu.Unlock()
-	}
-	if r := w.praepRegel(w.bindenTx(w.anna), qwT0+2); r != "quanten_w_voll" {
-		t.Fatalf("volles Register: %q", r)
+	for name, f := range map[string]struct {
+		ab   int64
+		voll int
+	}{"vor dem Stichtag": {math.MaxInt64, quantenWGrenzenFuer(false).ipfand()}, "danach": {1, quantenWGrenzenFuer(true).ipfand()}} {
+		t.Run(name, func(t *testing.T) {
+			wurzelJeEintragAb(t, f.ab)
+			w := neueIPfandWelt(t, true)
+			w.annehmen(w.ausgebenTx(qwT0, ipDeckung), qwT0+1)
+			fuellen := func(bis int) {
+				w.fwSetzen(func(r *quantenWRegister) {
+					for i := r.IPfand.zahl(); i < bis; i++ {
+						r.IPfand.setze(fmt.Sprintf("%064x", i+1), quantenSIPfand{Betrag: 1, Konto: w.bert, Ende: 5})
+					}
+				})
+			}
+			fuellen(f.voll - 1)
+			if r := w.praepRegel(w.bindenTx(w.anna), qwT0+2); r != "" {
+				t.Errorf("der letzte Platz: %q", r)
+			}
+			fuellen(f.voll)
+			if r := w.praepRegel(w.bindenTx(w.anna), qwT0+2); r != "quanten_w_voll" {
+				t.Errorf("volles Register: %q", r)
+			}
+		})
 	}
 }
 
@@ -296,7 +306,7 @@ func TestQuantenSIPfand_RegisterLesen(t *testing.T) {
 		t.Error("doppelt angenommen")
 	}
 	f = gut
-	f.IPfand = make([]quantenSIPfandForm, quantenSIPfandHoechstens+1)
+	f.IPfand = make([]quantenSIPfandForm, w.cs.quantenWJetzt().grenzen().ipfand()+1)
 	for i := range f.IPfand {
 		f.IPfand[i] = quantenSIPfandForm{K: fmt.Sprintf("%064x", i+1), Betrag: 1, Konto: w.bert, Ende: 1}
 	}

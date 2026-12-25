@@ -35,13 +35,6 @@ import (
 const (
 	// Zeile in quantenWTabelle (quanten_w_tabelle.go).
 	quantenWArtLos = "los"
-	// Hoechstens so viele Eintraege: je lebendem Token und je totem K einer
-	// (wie in quantenWRegisterLesen: Tote bis zur Grenze plus die, die
-	// danach noch sterben), dazu je Nachweis einer. Denn ein Los bleibt ohne
-	// toten Eintrag stehen, solange ein Nachweis dazu besteht
-	// (quantenWToteAufraeumen), und Nachweise gibt es hoechstens so viele wie
-	// Pfaender. Die Ausgabe zaehlt die Lose nicht; geprueft wird nur beim Lesen.
-	quantenSLoseHoechstens = quantenWTokenHoechstens + quantenWToteHoechstens + quantenWNotenHoechstens + quantenWTokenHoechstens + quantenSIPfandHoechstens
 	// Nachweis-Frist nach dem Ende eines Tokens (P4, Entscheidung des
 	// Betreibers: 7 Tage). Das Register behaelt Tote laenger (s. o.).
 	quantenSNachweisFrist int64 = 7 * 86400
@@ -119,8 +112,8 @@ func quantenSLosGueltig(los []string) bool {
 // Eintrag gehoert zu genau einem lebenden Token (dann passt v) oder einem
 // toten K -- ein Eintrag ohne beides konnte nie entstehen.
 func quantenSLoseLesen(fs []quantenSLosForm, r *quantenWRegister) error {
-	if len(fs) > quantenSLoseHoechstens {
-		return fmt.Errorf("quanten_w: %d Lose, hoechstens %d", len(fs), quantenSLoseHoechstens)
+	if n := r.grenzen().lose(); len(fs) > n {
+		return fmt.Errorf("quanten_w: %d Lose, hoechstens %d", len(fs), n)
 	}
 	for i, f := range fs {
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) {

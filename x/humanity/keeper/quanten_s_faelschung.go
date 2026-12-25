@@ -39,7 +39,7 @@ package keeper
 // gebunden, verfaellt aber nie.
 //
 // GRENZE: ein Eintrag nur zusammen mit einem Pfand der Inhaberin
-// (quantenSIPfandHoechstens). Gespeichert als Form (Bits als Hex).
+// (quantenWGrenzen.ipfand). Gespeichert als Form (Bits als Hex).
 
 import (
 	"context"
@@ -152,8 +152,8 @@ func quantenSNachweiseFormen(m *quantenWKarte[*quantenSNachweis]) []quantenSNach
 
 // quantenSNachweiseLesen fuellt r.Nachweis, fail-closed. r traegt schon Token, Tote und IPfand.
 func quantenSNachweiseLesen(fs []quantenSNachweisForm, r *quantenWRegister) error {
-	if len(fs) > quantenSIPfandHoechstens {
-		return fmt.Errorf("quanten_w: %d Nachweise, hoechstens %d", len(fs), quantenSIPfandHoechstens)
+	if n := r.grenzen().ipfand(); len(fs) > n {
+		return fmt.Errorf("quanten_w: %d Nachweise, hoechstens %d", len(fs), n)
 	}
 	for i, f := range fs {
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) || f.Token.K != f.K || (f.An != 0 && f.An != 1) || f.Ende <= 0 {

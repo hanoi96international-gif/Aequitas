@@ -105,10 +105,23 @@ Grenze der Physik.
    das vor dem Bestellen abfangen (QK1c).
 4. **Neue, feste Grenzen:** etwa 100.000 lebende Token, eine Grenze je Mensch (E11), Bestellungen
    je Tag. Jede mit Missbrauchstest.
-   **Grenze je Mensch gebaut, schlafend** (`quanten_w_mensch.go`): Ab dem Stichtag aus 1. merkt sich
-   jeder neue Eintrag den Menschen hinter dem Ausgeber (seinen Nullifier; er bleibt beim Umzug auf
-   eine neue Wallet gleich). Je Mensch leben höchstens 4 Noten und Token zusammen, auch wenn er
-   über die Signieradresse seines Validators ausgibt. Die Zahl wächst mit den Grenzen des Registers.
+   **Gebaut, schlafend** (`quanten_w_grenzen.go`, `quanten_w_mensch.go`), ab dem Stichtag aus 1.:
+   - **2.048 Plätze** für Token bis 4.096 Stellen. Ein Platz ist belegt, solange der Token lebt, und
+     danach, solange ein Nachweis zu ihm möglich ist (gut 8 Tage). Offene Bestellungen halten ihren
+     Platz frei. Dazu 32 Plätze für Token über eine Leitung; W-Noten bleiben bei 16.
+   - **Je Mensch 32 Einträge,** lebend oder in den letzten gut 8 Tagen beendet, davon höchstens
+     4 W-Noten und Token über eine Leitung. Gemerkt wird der Mensch hinter dem Ausgeber (sein
+     Nullifier; er bleibt beim Umzug auf eine neue Wallet gleich), auch wenn er über die
+     Signieradresse seines Validators ausgibt. Um alle Plätze zu belegen, braucht es so mindestens
+     64 Menschen mit gebundener Deckung.
+   - **4.096 beendete Einträge** im Fenster, **512 offene Bestellungen.**
+
+   Warum 2.048 und nicht 100.000: Das Register reist als ein Wert im Snapshot, und ein Knoten
+   nimmt höchstens 50 MB an. Ein volles Register braucht im schlimmsten Fall 33 MB
+   (`TestQuantenWGrenzen_SnapshotPasst`). Die Rechenzeit begrenzt nicht mehr: Eine Ausgabe
+   kostete bei 2.000 belegten Plätzen 0,42 ms, im leeren Register 0,39 ms (Token mit 64 Stellen,
+   ohne Datenbank gemessen). Für 1000 Registrierungen mit je einem Token (unten) reicht das. Mehr
+   als 2.048 Token zugleich brauchen einen Snapshot in Teilen; das ist ein eigener Schritt.
 5. **Laufzeit** (Abschnitt 2): Verlorene Token geben ihren Platz frei.
 6. **Sammelläufe:** Ein IBM-Lauf mit vielen Parametersätzen (je Abschnitt einer, je ein Schuss)
    misst viele Token zugleich. Rechnung: 133 Qubits × 10.000 Parametersätze sind 1,33 Mio.

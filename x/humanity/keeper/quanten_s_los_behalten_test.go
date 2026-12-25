@@ -217,7 +217,7 @@ func TestQuantenSLosBehalten_RegisterLesen(t *testing.T) {
 	}
 	// Grenze: mehr Eintraege als je Token und tote K moeglich.
 	f = gut
-	f.Lose = make([]quantenSLosForm, quantenSLoseHoechstens+1)
+	f.Lose = make([]quantenSLosForm, w.cs.quantenWJetzt().grenzen().lose()+1)
 	for i := range f.Lose {
 		f.Lose[i] = quantenSLosForm{K: fmt.Sprintf("%064x", i+1), Los: los}
 	}

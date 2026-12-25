@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 	"sync/atomic"
@@ -238,8 +239,11 @@ func TestQuantenSFaelschung_AnmeldenMissbrauch(t *testing.T) {
 
 // Bindung: eine offene Anmeldung haelt beide Pfaender ueber die Frist
 // hinaus; verfaellt sie, ist das Pfand der Inhaberin frei (und der Eintrag
-// weg). Das Los der Gelosten bleibt ueber das Aufraeumen der Toten stehen.
+// weg). Das Los der Gelosten bleibt ueber das Aufraeumen der Toten stehen, so
+// die Regel vor dem Stichtag der Wurzel je Eintrag. Danach gehen Nachweis und
+// Los mit dem toten Eintrag (TestQuantenWGrenzen_NachweisGehtMitDemToten).
 func TestQuantenSFaelschung_BindetPfaender(t *testing.T) {
+	wurzelJeEintragAb(t, math.MaxInt64)
 	w, _ := neueFwWelt(t, true)
 	ende := w.fwEnde()
 	letzt := ende + quantenSNachweisFrist
@@ -366,7 +370,7 @@ func TestQuantenSFaelschung_RegisterLesen(t *testing.T) {
 		t.Errorf("Nachweis ohne Pfand: %v", err)
 	}
 	f := gut
-	f.Nachweis = make([]quantenSNachweisForm, quantenSIPfandHoechstens+1)
+	f.Nachweis = make([]quantenSNachweisForm, w.cs.quantenWJetzt().grenzen().ipfand()+1)
 	for i := range f.Nachweis {
 		f.Nachweis[i] = quantenSNachweisForm{K: fmt.Sprintf("%064x", i+1)}
 	}
