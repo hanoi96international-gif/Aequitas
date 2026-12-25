@@ -7757,6 +7757,7 @@ function checkProofParams() {
     }
     fetch('/api/prove/get/' + proofId).then(r => r.json()).then(pd => {
       proofData = pd;
+      showRegistration(null);
       document.getElementById('pbox').style.display = 'block';
       document.getElementById('pval').textContent = 'Proof ID: ' + proofId + ' — Connect wallet to register';
       document.querySelectorAll('.tab')[0].click();
@@ -7769,6 +7770,7 @@ function checkProofParams() {
     }
     try {
       proofData = JSON.parse(decodeURIComponent(proof));
+      showRegistration(null);
       document.getElementById('pbox').style.display = 'block';
       document.getElementById('pval').textContent = 'Proof received — Connect wallet to register';
       document.querySelectorAll('.tab')[0].click();

@@ -188,7 +188,7 @@ describe("Website: Wechsel der Wallet", () => {
   it("wechselt die Wallet mitten im Auftrag, gelten Nonce, Unterschrift und Anfrage fuer dieselbe", async () => {
     for (const [auftrag, feld] of [["doSwap()", "swap-amount"], ["doAddLiquidity()", "addliq-aeq"], ["doRemoveLiquidity()", ""], ["claimFaucet()", ""]]) {
       const s = await mitA();
-      s.js("currentPoolAEQ = currentPoolTUSD = 1000");
+      s.js("currentPoolAEQ = 1000; currentPoolTUSD = 4000");
       if (feld) s.el(feld).value = "1";
       s.el("addliq-tusd").value = "1";
       const wartet = auftrag === "claimFaucet()" ? "personal_sign" : "/api/nonce?wallet=" + A;
@@ -207,6 +207,8 @@ describe("Website: Wechsel der Wallet", () => {
       assert.ok(text.includes(A) && !text.includes(B), text);
       if (auftrag === "doSwap()") {
         assert.equal(gesendet[0].direction, "aeq_to_tusd");
+        // 1 AEQ gibt knapp 4 tUSD, die Gegenrichtung knapp 0,25 AEQ.
+        assert.ok(gesendet[0].min_amount_out > 3 && gesendet[0].min_amount_out < 4, String(gesendet[0].min_amount_out));
         assert.ok(text.includes("aeq_to_tusd") && !text.includes("tusd_to_aeq"), text);
       }
     }
@@ -270,6 +272,18 @@ describe("Website: Wechsel der Wallet", () => {
         verbinden(s, weg, konto);
         await s.ruhe();
         assert.deepEqual([s.stand().knopf, s.stand().gesperrt], frei ? ["PROOF READY — CLICK TO REGISTER", false] : ["ALREADY REGISTERED", true], weg);
+      }
+    }
+  });
+
+  it("ein Beweis aus der Adresse gibt den Knopf gleich frei, wenn eine Wallet da ist", async () => {
+    for (const [suche, antwort] of [["?proof=" + encodeURIComponent('{"pubSignals":[]}'), {}], ["?proofId=abc", { "/api/prove/get/abc": ok({ pubSignals: [] }) }]] as const) {
+      for (const [konto, frei] of [[B, true], [A, false]] as const) {
+        const s = seite(antwort);
+        await s.wechsel(konto);
+        s.js(`location.search = ${JSON.stringify(suche)}; document.querySelectorAll = () => [{ click() {} }]; checkProofParams()`);
+        await s.ruhe();
+        assert.deepEqual([s.stand().knopf, s.stand().gesperrt], frei ? ["PROOF READY — CLICK TO REGISTER", false] : ["ALREADY REGISTERED", true], suche);
       }
     }
   });
