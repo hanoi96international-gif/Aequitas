@@ -91,8 +91,8 @@ anhaken:
   - alles mit `ci / ` davor (etwa `ci / test`). Das sind dieselben Prüfungen,
     aber aus dem Deploy (`deploy-c1.yml` ruft `ci.yml` als `ci` auf). Sie
     laufen nie in einem PR, ein PR würde ewig auf sie warten.
-  - `db-tests-teil (…)`. Das sind die drei Teile von `db-tests`; `db-tests`
-    selbst ist nur grün, wenn alle drei es sind.
+  - `db-tests-teil (…)` und `quanten-neues-format (…)`. Das sind die Teile von
+    `db-tests`; `db-tests` selbst ist nur grün, wenn alle es sind.
   - `tests` (mit s). Die kommt aus `iris-station.yml` und läuft nur, wenn
     sich `forschung/iris-station/` ändert. Jeder andere PR bliebe gesperrt.
 
