@@ -30,7 +30,7 @@ ausgaben=()
 # timeout fuehrt jeden Befehl in einer eigenen Prozessgruppe mit seiner Nummer.
 beenden() { kill -KILL -- "-$1" 2>/dev/null || true; }
 ende() {
-  trap '' TERM INT HUP # ein zweites Signal braeche das Aufraeumen ab
+  trap '' TERM INT HUP # ein Signal braeche das Aufraeumen ab
   # Erst der Prozess selbst: Gleich nach dem Start hat er noch keine Gruppe.
   for p in "${!nummer[@]}"; do kill -KILL "$p" 2>/dev/null || true; beenden "$p"; done
   # Warten, bis sie wirklich weg sind: Einer legt sonst seine Ausgabe noch an.
@@ -48,10 +48,12 @@ for befehl in "$@"; do
   timeout -k 10 "$frist" bash -euo pipefail -c "$befehl" > "$w/$i.aus" 2>&1 < /dev/null &
   nummer[$!]=$i
 done
-trap 'exit 143' TERM
-trap 'exit 130' INT
-trap 'exit 129' HUP
-[ "$signal" = 0 ] || exit "$signal"
+# Ab dem ersten Signal zaehlt kein zweites mehr.
+schluss() { trap '' TERM INT HUP; exit "$1"; }
+trap 'schluss 143' TERM
+trap 'schluss 130' INT
+trap 'schluss 129' HUP
+[ "$signal" = 0 ] || schluss "$signal"
 ausgang=()
 dauer=()
 while [ "${#nummer[@]}" -gt 0 ]; do

@@ -128,7 +128,8 @@ UMZUG = (".github/workflows/c1-umzug.yml", "319035700c903bf43aac8e876f29e212e8c7
 
 def befunde(name, text, skripte={}):
     """Verstoesse in einer Datei; skripte: Pfad -> gescannte Dateien fuer jedes Skript mit einem Scan."""
-    fehler = [f"{name}: ein Scan und ein Steuerzeichen in einer Datei"] if "ssh-keyscan" in text and STEUERZEICHEN.search(text) else []
+    steuer = [f"{name}: ein Scan und ein Steuerzeichen in einer Datei"]
+    fehler = steuer[:] if "ssh-keyscan" in text and STEUERZEICHEN.search(text) else []
     fehler += [f"{name}:{nr}: nimmt einen unbekannten Host-Schluessel an -- pinnen und StrictHostKeyChecking=yes"
               for nr, z in enumerate(text.splitlines(), 1) if not z.lstrip().startswith("#")
               and (OHNE_LISTE.search(z) or any(w.lower() != "yes" for w in STRENG.findall(z)))]
@@ -140,8 +141,9 @@ def befunde(name, text, skripte={}):
         inhalt = yaml.safe_load(text)
     except yaml.YAMLError as e:
         return fehler + [f"{name}: kein YAML: {str(e)[:80]}"]
-    if "ssh-keyscan" in text and not STEUERZEICHEN.search(text) and any(STEUERZEICHEN.search(w) for w in texte(inhalt)):
-        fehler.append(f"{name}: ein Scan und ein Steuerzeichen in einer Datei")
+    werte = list(texte(inhalt))  # so, wie die Shell sie bekommt: aus \x2d ist ein - geworden
+    if steuer[0] not in fehler and any("ssh-keyscan" in w for w in werte) and any(STEUERZEICHEN.search(w) for w in werte):
+        fehler += steuer
     alle = list(schritte(inhalt))
     for wo, schritt, aussen in alle:
         befehl = schritt["run"]
@@ -183,7 +185,7 @@ def schritte(inhalt):
             if "run" in s:
                 yield (f"{job}, {s.get('name') or f'Schritt {nr}'}", s, {"defaults"} & set(inhalt) | {"defaults", "continue-on-error"} & set(j)
                        | umgebung(inhalt) | umgebung(j) | umgebung(j.get("container")) | umgebung(s) | gemerkt)
-                wohin = {w.lower() for w in SPAETER.findall(s["run"])}
+                wohin = {w.lower() for w in SPAETER.findall(" ".join(texte(s)))}  # auch ueber eine Variable in env
                 if "env" in wohin:
                     gemerkt = gemerkt | {f"GITHUB_ENV {k}" for k in GESCHRIEBEN.findall(s["run"])}
                 if "path" in wohin:
@@ -212,7 +214,7 @@ def nur_nach_erfolg(wann):
         return True
     wann = re.sub(r"^\$\{\{(.*)\}\}$", r"\1", wann)
     glieder = wann.split("&&")
-    return "success()" in glieder and not re.search(r"\|\||\$\{\{", wann) and all(g.count("(") == g.count(")") for g in glieder)
+    return "success()" in glieder and not re.search(r"\|\||\$\{\{", wann) and all(g.count(a) == g.count(z) for g in glieder for a, z in ("()", "[]"))
 
 
 def gescannt(befehl):
@@ -555,6 +557,7 @@ def selbsttest():
         # Was ein frueherer Schritt nach GITHUB_ENV oder GITHUB_PATH schreibt, gilt hier.
         for vorher, n in (("echo \"$PWD/x\" >> $GITHUB_PATH", 1), ("echo x >> ${{ github.path }}", 1), ("echo BASH_ENV=x >> ${{ github.env }}", 1),
                           ("echo BASH_ENV=x >> ${{ github['env'] }}", 1), ("echo 'BASH_FUNC_exit%%=() { :; }' >> $GITHUB_ENV", 1), ("echo A=x >> ${{ github.env }}", 0),
+                          ("echo BASH_ENV=x >> $Z\n        env: {Z: '${{ github.env }}'}", 1), ("echo x >> $Z\n        env: {Z: '${{ github.path }}'}", 1),
                           ("echo BASH_ENV=x >> $GITHUB_ENV", 1), ("printf 'LD_PRELOAD<<E\\nx\\nE\\n' >> $GITHUB_ENV", 1), ("echo ALT_PATH=$PATH >> $GITHUB_ENV", 0),
                           ("PATH=x make", 0)):
             pruefen(".github/workflows/x.yml", ablauf(befehl).replace("    steps:\n", f"    steps:\n      - run: {vorher}\n"), n, skripte=mit_scan)
@@ -562,8 +565,8 @@ def selbsttest():
     kurz = "on: x\njobs: {a: {steps: [{name: a, continue-on-error: true, run: \"%s\"}]}}\n"
     for text, n in (
             # Python liest aus \f und \u2028 eine neue Zeile, die Shell nicht.
-            *[(ablauf("", art="run: \"" + (scan + "# Vergleich@" + gleich + " || exit 1\n").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("@", z) + "\""), n)
-              for z, n in (("\\f", 1), ("\\r", 1), ("\\u2028", 1), ("\\n", 0))],
+            *[(ablauf("", art="run: \"" + (scan + "# Vergleich@" + gleich + " || exit 1\n").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("@", z).replace("h-k", strich) + "\""), n)
+              for strich in ("h-k", "h\\x2dk") for z, n in (("\\f", 1), ("\\r", 1), ("\\u2028", 1), ("\\n", 0))],
             (harmlos, 0), (kurz % "echo a", 0), (kurz % "bash .github/x.sh", 1), (kurz.replace("continue-on-error: true, ", "") % "bash .github/x.sh", 0),
             # YAML macht aus > und aus fortgesetzten Zeilen eine einzige.
             (ablauf(innen, art="run: >"), 1), (ablauf(innen, art="run: >-"), 1), (ablauf(innen, art="run: ssh-keyscan $H > ~/.ssh/kh"), 1),
@@ -588,7 +591,7 @@ def selbsttest():
                     ("if: inputs.x\n        run: cp ~/.ssh/kh ~/.ssh/known_hosts", 0),
                     *[(f"if: {wann}\n        run: cp ~/.ssh/kh ~/.ssh/known_hosts", n) for wann, n in (
                         ("ALWAYS()", 1), ("success() || true", 1), ("inputs.x || success()", 1), ("${{ !success() }}", 1),
-                        ("success() == false", 1), ("success() != true", 1), ("contains(inputs.x, success())", 1), ("${{ !(inputs.x && success() && inputs.y) }}", 1),
+                        ("success() == false", 1), ("success() != true", 1), ("contains(inputs.x, success())", 1), ("${{ !(inputs.x && success() && inputs.y) }}", 1), ("inputs[a && success() && b] == ''", 1),
                         ("(inputs.x && success()) == false", 1), ("inputs.x == 'a && success() && b' && success ( ) != true", 1), ("${{ success() }} && x", 1), ("success() && ${{ inputs.x }}", 1),
                         ("inputs.x || inputs.y && success()", 1), ("${{ inputs.x && Success () }}", 0), ("steps.a.outcome == 'success' || inputs.x", 0),
                         ("success()", 0), ("success() && inputs.x != ''", 0), ("success() && hashFiles('a/b') != ''", 0))],

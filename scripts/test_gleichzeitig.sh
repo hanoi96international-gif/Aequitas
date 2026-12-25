@@ -92,8 +92,23 @@ for signal in TERM:143 INT:130 HUP:129; do
   [ "$e" = "${signal#*:}" ] || { echo "FEHLER: zweimal ${signal%:*}: Ausgang $e"; cat "$D/aus"; fehler=1; }
   [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: zweimal ${signal%:*}: der Ordner bleibt"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
   weg "das Skript wird zweimal mit ${signal%:*} beendet" "sleep ${K}.6"
+  # Das erste Signal, wenn alle Befehle schon fertig und gruen sind.
+  e=0; SIGNAL=${signal%:*} TMPDIR="$D/tmp" PATH="$D/bin:$PATH" timeout 20 bash scripts/gleichzeitig.sh 'echo ja' > "$D/aus" 2>&1 || e=$?
+  [ "$e" = 0 ] && [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: ${signal%:*} am Ende: Ausgang $e"; cat "$D/aus"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
 done
 rm "$D/bin/rm"
+# Das zweite kommt schon, bevor das Aufraeumen anfaengt; das erste beim Starten
+# oder danach.
+sed 's/^ausgang=()$/kill -"$SIGNAL" $$\n&/' scripts/gleichzeitig.sh > "$D/spaet.sh"
+for wann in frueh spaet; do
+  sed 's/^ende() {$/&\n  kill -"$SIGNAL" $$/' "$D/$wann.sh" > "$D/doppelt.sh"
+  [ "$(diff scripts/gleichzeitig.sh "$D/doppelt.sh" | grep -c '^>')" = 2 ] || { echo "FEHLER: die Stelle fuer das zweite Signal fehlt"; fehler=1; }
+  for signal in TERM:143 INT:130 HUP:129; do
+    e=0; SIGNAL=${signal%:*} TMPDIR="$D/tmp" timeout 20 bash "$D/doppelt.sh" "sleep ${K}.8" "sleep ${K}.8" > "$D/aus" 2>&1 || e=$?
+    [ "$e" = "${signal#*:}" ] && [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: ${signal%:*} vor dem Aufraeumen ($wann): Ausgang $e"; cat "$D/aus"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
+    weg "das zweite ${signal%:*} kommt vor dem Aufraeumen ($wann)" "sleep ${K}.8"
+  done
+done
 # Das Skript endet erst, wenn seine Befehle wirklich weg sind: Hier sterben sie
 # 0,5 s nach dem kill.
 sed 's/^set -euo pipefail$/&\nkill() { [ "$2" != -- ] || { sleep 0.5; command kill "$@"; } \& }/' "$D/frueh.sh" > "$D/traege.sh"
