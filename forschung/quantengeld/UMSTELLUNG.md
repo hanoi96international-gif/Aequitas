@@ -119,7 +119,7 @@ Grenze der Physik.
 7. **Mehr Konten und Anbieter:** Präparatorinnen mit eigenem Konto (Weg B, F2), IQM (F10), AQT.
 
 **Was 1000 Registrierungen brauchen:** je Registrierung ein Token mit 1000 AEQ. Mit 1. bis 4.
-passt das in die Kette. Gemessen sind 90 Token je Lauf in 5 s, also etwa elf Läufe und eine Minute
+passt das in die Kette. Gemessen sind 90 Token je Lauf in 5 s, also zwölf Läufe und rund eine Minute
 Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein einziger, größerer Lauf.
 
 ## 4. Schritte
