@@ -433,7 +433,7 @@ func TestNachspielen_CommitOhneWirkungGibtNullifierFrei_RealDB(t *testing.T) {
 func TestNachspielen_VertragNichtLesbarIstKeinUrteil_RealDB(t *testing.T) {
 	zurueck := _setVertragForTest(&vertragKonfig{version: vertragVersionV7})
 	defer zurueck()
-	truncateDistTestTables(t)
+	v8DBLeeren(t)
 	cs := testKnoten(t, "unused-vertrag-nicht-lesbar-test.json")
 	evm, err := NewEVMEngine(cs)
 	if err != nil {

@@ -29,6 +29,11 @@ func v8DBLeeren(t *testing.T) {
 	if _, err := db.Exec(`TRUNCATE evm_contracts, evm_storage`); err != nil {
 		t.Fatalf("evm-Tabellen leeren: %v", err)
 	}
+	// Ein frueherer Test kann einen Vertrag ersetzt haben. Was er dabei an
+	// Speicherplaetzen aufhob, spielt der naechste V7-Deploy sonst wieder ein.
+	if _, err := db.Exec(`DROP TABLE IF EXISTS ` + upgradeRelationshipSlotsTable); err != nil {
+		t.Fatalf("aufgehobene Speicherplaetze loeschen: %v", err)
+	}
 }
 
 func TestV8Deploy_RealDB(t *testing.T) {
