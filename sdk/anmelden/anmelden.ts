@@ -185,7 +185,7 @@ export async function istMensch(
   const ab = new AbortController();
   const uhr = setTimeout(() => ab.abort(), o.zeitlimitMs ?? 10_000);
   try {
-    const res = await abruf(`${knoten}/api/balance?address=${adresse.toLowerCase()}`, {
+    const res = await abruf(`${knoten}/api/balance?wallet=${adresse.toLowerCase()}`, {
       redirect: "error",
       signal: ab.signal,
     });
