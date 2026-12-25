@@ -292,11 +292,13 @@ func quantenWNurAndersKarte[V any](alt, neu, altAus, neuAus *quantenWKarte[V], g
 }
 
 // quantenWUnterschied: die Zeilen, die sich von alt zu neu aendern, nach
-// (Art, K). Ein Eintrag wird im Register nie geaendert, nur ersetzt; darum
-// genuegt je Eintrag der Vergleich von Zeiger oder Wert, und nur die
-// geaenderten werden kodiert.
+// (Art, K). Beide haben dasselbe Format; wechselt es, aendert sich jede Zeile
+// (quantenWSetzenJeEintragLocked). Ein Eintrag wird im Register nie geaendert,
+// nur ersetzt; darum genuegt je Eintrag der Vergleich von Zeiger oder Wert, und
+// nur die geaenderten werden kodiert.
 func quantenWUnterschied(alt, neu *quantenWRegister) []quantenWAenderung {
 	a, n := neuesQuantenWRegister(), neuesQuantenWRegister()
+	a.JeEintrag, n.JeEintrag = alt.JeEintrag, neu.JeEintrag // form kodiert danach
 	quantenWNurAndersKarte(&alt.Noten, &neu.Noten, &a.Noten, &n.Noten, func(x, y *quantenWEintrag) bool { return x == y })
 	quantenWNurAndersKarte(&alt.Token, &neu.Token, &a.Token, &n.Token, func(x, y *quantenWSEintrag) bool { return x == y })
 	quantenWNurAndersKarte(&alt.Tote, &neu.Tote, &a.Tote, &n.Tote, func(x, y quantenWTot) bool { return x == y })
