@@ -123,7 +123,8 @@ Am 11.12. abends (Wortlaut aus der Betreiberliste, Abschnitt F, an den Betreiber
 > funktionieren ohne Ausnahme“ (Nr. 218)
 
 > 25.12., mittags: „Wichtig ist für mich das die App richtig funktioniert und Quantengeld komplett
-> implementiert wird“, „Danach weiter alles der Reihe nach abarbeiten“
+> implementiert wird“, „Danach weiter alles der Reihe nach abarbeiten“; „Es muss alles automatisiert
+> laufen in der App ohne das bisherige Annahme etc eintragen !“
 
 Was daraus folgt:
 
@@ -135,7 +136,9 @@ Was daraus folgt:
 - **Vorrang seit dem 25.12.: Bezahlen mit Quantengeld in der App, ohne Handarbeit** (QA3, Abschnitt 5;
   Abschnitt 3 beginnt damit). Mit dem Knopf „Bezahlen“ fällt das klassische Senden in App und
   Website weg. **Seit dem 25.12., mittags, geht der ganze Rest des Quantengelds vor** (App, dann die
-  Schritte QK und QA in Abschnitt 5), erst danach die übrigen Fehler der Reihe nach.
+  Schritte QK und QA in Abschnitt 5), erst danach die übrigen Fehler der Reihe nach. **Niemand trägt
+  beim Bezahlen oder Empfangen Annahmestelle, Validator, Token-Nummer oder Vorlage ein:** Wer bezahlt,
+  wählt Person und Betrag und bestätigt einmal; wer empfängt, tut nichts.
 - **Feature-Stopp im Kern** (AGENTS.md) bis zur externen, menschlichen Prüfung
   (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`). **Ausnahme: der ganze Umbau auf Quantengeld**
   (F12), auch der Tresor für alle (F5), ohne „ein Kern-PR pro Tag“ und ohne Abkühlzeit. Jeder
