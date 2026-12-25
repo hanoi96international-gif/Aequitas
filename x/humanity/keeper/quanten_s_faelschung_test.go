@@ -356,6 +356,11 @@ func TestQuantenSFaelschung_RegisterLesen(t *testing.T) {
 			t.Errorf("%s: angenommen", name)
 		}
 	}
+	ohne := gut
+	ohne.IPfand = nil
+	if _, err := quantenWRegisterLesen(ohne.kodiert()); err == nil || !strings.Contains(err.Error(), "kein beendetes Pfand") {
+		t.Errorf("Nachweis ohne Pfand: %v", err)
+	}
 	f := gut
 	f.Nachweis = make([]quantenSNachweisForm, quantenSIPfandHoechstens+1)
 	for i := range f.Nachweis {
