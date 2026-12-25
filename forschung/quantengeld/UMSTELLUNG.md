@@ -139,7 +139,9 @@ den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die 
   Stichtag mit Wächter beim Deploy. **Danach gibt es keinen Rückweg:** Hat das Register umgestellt,
   liest eine Fassung ohne den Stichtag die Tabelle nicht mehr, der Knoten hält beim Start an. Vor
   dem Stichtag muss darum jede Fassung, auf die ein Deploy zurückfallen kann, den Stichtag schon
-  kennen; der Wächter prüft das und vergleicht vorher die Tabelle mit dem Register.
+  kennen; der Wächter prüft das. Vor dem Stichtag vergleicht er außerdem das Register mit einer
+  zweiten Quelle (die StateRoot eines anderen Knotens oder ein Nachspielen der Blöcke): Fehlt im alten Format
+  eine Zeile, lädt der Start still, was da ist, und Tabelle und Speicher sind dann beide falsch.
 - **QK2:** Laufzeit; nach Ablauf geht der Wert an die Ausgeber-Wallet.
 - **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die
   Stichprobe kommt aus einem Zufall, der erst nach der Vorlage feststeht.

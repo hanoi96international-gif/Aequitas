@@ -144,9 +144,11 @@ ON CONFLICT (art, k) DO UPDATE SET daten = EXCLUDED.daten`, z.art, z.k, neu[z])
 
 // quantenWTabelleIst: Steht in der Tabelle genau soll, jede Zeile mit diesen
 // Daten und keine weitere? (art, k) ist ihr Primaerschluessel; darum genuegen
-// der Vergleich je Zeile und die Zahl.
+// der Vergleich je Zeile und die Zahl, und eine Zeile mehr als erwartet reicht,
+// um eine fremde zu sehen. Mehr liest die Abfrage nicht, solange cs.mu gehalten
+// wird.
 func quantenWTabelleIst(db sqlExecutor, soll map[quantenWZeile]string) error {
-	rows, err := db.Query(`SELECT art, k, daten FROM ` + quantenWTabelle)
+	rows, err := db.Query(`SELECT art, k, daten FROM `+quantenWTabelle+` LIMIT $1`, len(soll)+1)
 	if err != nil {
 		return fmt.Errorf("quanten_w: Tabelle vergleichen: %w", err)
 	}

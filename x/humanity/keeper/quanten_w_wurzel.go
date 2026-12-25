@@ -42,9 +42,12 @@ import (
 // eine Zeile oder die ganze Tabelle, faellt auch das auf. Geschrieben wird
 // streng: Eine neue Zeile darf es noch nicht geben, eine geaenderte oder
 // geloeschte muss die Daten haben, die der Speicher kennt. Beim Umstellen und
-// beim Leeren wird vorher jede Zeile verglichen (quantenWTabelleIst). Eine
-// Zeile ohne Gegenstueck im Speicher faellt so sofort oder beim naechsten Start
-// auf und nicht erst als abweichende StateRoot (OFFEN Nr. 121 und 207).
+// beim Leeren wird vorher jede Zeile verglichen (quantenWTabelleIst). Auch
+// dass das Register nach dem Umstellen leer wurde, steht in chain_config
+// (quantenWFormatLeer): Dann darf die Tabelle keine Zeile haben. Eine Zeile
+// ohne Gegenstueck im Speicher faellt so sofort oder beim naechsten Start auf
+// und nicht erst als abweichende StateRoot (OFFEN Nr. 121 und 207). Im alten
+// Format gilt das nicht: Dort laedt der Start, was in der Tabelle steht.
 
 // quantenWJeEintragAbUnix: Stichtag, math.MaxInt64 = schlafend.
 const quantenWJeEintragAbUnix int64 = math.MaxInt64
@@ -58,11 +61,12 @@ const (
 	quantenWDomJeEintrag  = "aequitas-quanten-w-register-v2|chain:1926|"
 	quantenWWurzelTeilNeu = "|quantenw2:"
 
-	// quantenWFormatSchluessel (chain_config): das Format der Tabelle, "1" mit
-	// Wurzel je Eintrag, sonst leer oder nicht da. Nur fuer diesen Knoten,
-	// steht in keinem Snapshot.
+	// quantenWFormatSchluessel (chain_config): das Format der Tabelle. Nicht
+	// da oder "" heisst: altes Format, oder noch nie eine Zeile. Nur fuer
+	// diesen Knoten, steht in keinem Snapshot.
 	quantenWFormatSchluessel = "quanten_w_format"
-	quantenWFormatText       = "1" // quantenWFormatEintrag als Text
+	quantenWFormatText       = "1"    // mit Wurzel je Eintrag (quantenWFormatEintrag als Text)
+	quantenWFormatLeer       = "leer" // umgestellt und danach geleert: keine Zeile
 )
 
 // quantenWJeEintragAbOverride: nur fuer Tests (0 = Konstante gilt).
@@ -388,9 +392,10 @@ func (cs *ChainState) quantenWSetzenJeEintragLocked(ctx context.Context, r *quan
 	return nil
 }
 
-// quantenWFormatWechselnLocked: Umstellen (format quantenWFormatText) oder
-// Leeren (format ""). Vorher muss die Tabelle Zeile fuer Zeile dem Speicher
-// gleichen; danach steht darin genau neu.
+// quantenWFormatWechselnLocked: Umstellen (format quantenWFormatText), Leeren
+// (quantenWFormatLeer) oder danach im alten Format neu beginnen (""). Vorher
+// muss die Tabelle Zeile fuer Zeile dem Speicher gleichen; danach steht darin
+// genau neu.
 func (cs *ChainState) quantenWFormatWechselnLocked(ctx context.Context, alt, neu map[quantenWZeile]string, format string) error {
 	if cs.db == nil {
 		return nil

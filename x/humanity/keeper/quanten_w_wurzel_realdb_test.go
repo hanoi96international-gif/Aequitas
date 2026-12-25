@@ -2,8 +2,12 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"maps"
 	"math"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -181,6 +185,9 @@ func TestQuantenWWurzel_TabelleBeschaedigt_RealDB(t *testing.T) {
 	}
 	tabelle, konfig := quantenWTabelle, `chain_config WHERE key = '`+quantenWFormatSchluessel+`'`
 	fremd := `INSERT INTO ` + tabelle + ` (art, k, daten) VALUES ('tot', '` + strings.Repeat("e", 64) + `', '{"k":"` + strings.Repeat("e", 64) + `","zeit":5}')`
+	umziehen := func(r *quantenWRegister) string {
+		return `; INSERT INTO chain_config (key, value) VALUES ('` + quantenWKonfigSchluessel + `', '` + r.kodiert() + `') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`
+	}
 	// Jeder Eingriff in eigener Transaktion, die danach zurueckgeht. Mit
 	// unveraenderter Tabelle muss es jedes Mal gelingen.
 	pruefe := func(wann string, tun func(context.Context) error, eingriffe map[string]string) {
@@ -243,7 +250,7 @@ func TestQuantenWWurzel_TabelleBeschaedigt_RealDB(t *testing.T) {
 		"das gemerkte Format fehlt":        `DELETE FROM ` + konfig,
 		"ein unbekanntes Format gemerkt":   `UPDATE chain_config SET value = '2' WHERE key = '` + quantenWFormatSchluessel + `'`,
 		"fremde Zeile":                     fremd,
-		"leer, dazu ein Wert zum Umziehen": `DELETE FROM ` + tabelle + `; INSERT INTO chain_config (key, value) VALUES ('` + quantenWKonfigSchluessel + `', '` + mit(tot, true).kodiert() + `') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+		"leer, dazu ein Wert zum Umziehen": `DELETE FROM ` + tabelle + umziehen(mit(tot, true)),
 	})
 	pruefe("Leeren", setzen(neuesQuantenWRegister()), map[string]string{
 		"fremde Zeile":       fremd,
@@ -253,21 +260,46 @@ func TestQuantenWWurzel_TabelleBeschaedigt_RealDB(t *testing.T) {
 		"ein anderer Stand":  `UPDATE ` + tabelle + ` SET daten = '{}' WHERE art = 'stand'`,
 	})
 
-	// Leeren und im alten Format neu beginnen: Der Start passt jedes Mal.
-	for i, r := range []*quantenWRegister{neuesQuantenWRegister(), mit(gepraegt, false), mit(offen, true), neuesQuantenWRegister(), mit(offen, true)} {
-		if err := qwtSetzen(t, cs, ctx, r); err != nil {
+	// Leeren und im alten Format neu beginnen: Der Start passt jedes Mal. Ein
+	// geleertes Register bleibt als geleert gemerkt, bis wieder etwas darin
+	// steht; so lange faellt jede Zeile in der Tabelle auf.
+	gemerkt := func(wann, soll string) {
+		t.Helper()
+		if ist := cs.getConfigValue(quantenWFormatSchluessel); ist != soll {
+			t.Fatalf("%s: gemerktes Format %q, erwartet %q", wann, ist, soll)
+		}
+	}
+	leer := neuesQuantenWRegister()
+	for i, s := range []struct {
+		r      *quantenWRegister
+		format string
+	}{{leer, "leer"}, {leer, "leer"}, {mit(gepraegt, false), ""}, {mit(offen, true), "1"}, {leer, "leer"}, {mit(offen, true), "1"}, {leer, "leer"}} {
+		if err := qwtSetzen(t, cs, ctx, s.r); err != nil {
 			t.Fatalf("Schritt %d: %v", i, err)
 		}
 		wurzel := cs.quantenWWurzel()
 		if err := qwtLaden(cs); err != nil || cs.quantenWWurzel() != wurzel {
 			t.Fatalf("Schritt %d: nach dem Laden Wurzel %s statt %s (%v)", i, cs.quantenWWurzel(), wurzel, err)
 		}
+		gemerkt(fmt.Sprintf("Schritt %d", i), s.format)
 	}
+	geleert := func(wann string) {
+		t.Helper()
+		pruefe(wann+", Start", laden, map[string]string{
+			"fremde Zeile":                          fremd,
+			"fremde Zeile, dazu ein Wert":           fremd + umziehen(mit(tot, true)),
+			"umgestellt gemerkt, aber keine Zeilen": `UPDATE chain_config SET value = '1' WHERE key = '` + quantenWFormatSchluessel + `'`,
+		})
+		for name, r := range map[string]*quantenWRegister{"umgestellt": mit(offen, true), "altes Format": mit(gepraegt, false), "leer": leer} {
+			pruefe(wann+", danach "+name, setzen(r), map[string]string{"fremde Zeile": fremd})
+		}
+	}
+	geleert("Geleert")
 
 	// Ein Resync ersetzt die Tabelle samt gemerktem Format, auch durch ein
 	// Register im alten Format oder durch ein leeres.
 	t.Setenv("ALLOW_RESYNC_REGRESSION", "true")
-	for _, wert := range []string{mit(gepraegt, false).kodiert(), mit(tot, true).kodiert(), ""} {
+	for wert, format := range map[string]string{mit(gepraegt, false).kodiert(): "", mit(tot, true).kodiert(): "1", "": "leer"} {
 		if err := qwtSetzen(t, cs, ctx, mit(offen, true)); err != nil {
 			t.Fatal(err)
 		}
@@ -285,8 +317,103 @@ func TestQuantenWWurzel_TabelleBeschaedigt_RealDB(t *testing.T) {
 		if err := qwtLaden(cs); err != nil || cs.quantenWStandJetzt().alsWert() != wert {
 			t.Fatalf("nach dem Resync: %v", err)
 		}
-		if err := qwtSetzen(t, cs, ctx, neuesQuantenWRegister()); err != nil {
+		gemerkt("Resync", format)
+		if wert == "" {
+			geleert("Resync auf ein leeres Register")
+		}
+		if err := qwtSetzen(t, cs, ctx, leer); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// zeilenZaehler zaehlt, wie viele Zeilen eine Abfrage liefert.
+type zeilenZaehler struct {
+	sqlExecutor
+	zeilen int
+}
+
+func (z *zeilenZaehler) Query(q string, args ...interface{}) (*sql.Rows, error) {
+	rows, err := z.sqlExecutor.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		z.zeilen++
+	}
+	rows.Close()
+	return z.sqlExecutor.Query(q, args...)
+}
+
+// Viele fremde Zeilen: Der Vergleich holt hoechstens eine mehr als erwartet,
+// denn so lange ist der Zustand gesperrt.
+func TestQuantenWWurzel_VergleichBegrenzt_RealDB(t *testing.T) {
+	truncateDistTestTables(t)
+	cs := testKnoten(t, "unused-quanten-w-begrenzt-realdb-test.json")
+	tx, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO ` + quantenWTabelle + ` (art, k, daten) SELECT 'tot', to_char(i, 'FM0000'), 'x' FROM generate_series(1, 500) i`); err != nil {
+		t.Fatal(err)
+	}
+	soll := map[quantenWZeile]string{}
+	for i := 1; i <= 500; i++ {
+		soll[quantenWZeile{quantenWArtTot, fmt.Sprintf("%04d", i)}] = "x"
+	}
+	if err := quantenWTabelleIst(tx, soll); err != nil {
+		t.Fatalf("gleiche Zeilen: %v", err)
+	}
+	for _, n := range []int{0, 1, 499} {
+		weniger := map[quantenWZeile]string{}
+		for i := 1; i <= n; i++ {
+			weniger[quantenWZeile{quantenWArtTot, fmt.Sprintf("%04d", i)}] = "x"
+		}
+		z := &zeilenZaehler{sqlExecutor: tx}
+		if err := quantenWTabelleIst(z, weniger); err == nil || z.zeilen > n+1 {
+			t.Errorf("%d erwartet: %d Zeilen geholt, Fehler %v", n, z.zeilen, err)
+		}
+	}
+}
+
+// RESET_DB_STATE verwirft den Zustand eines zweiten Knotens, bevor er einen
+// Snapshot einliest. Blieben die Register des Quantengelds stehen, hielte der
+// naechste Start an (umgestellt, aber kein Format gemerkt), oder der Knoten
+// behielte still sein altes Register.
+func TestQuantenWWurzel_Reset_RealDB(t *testing.T) {
+	const kind = "QUANTEN_RESET_KIND"
+	if os.Getenv(kind) == "1" {
+		NewChainState("unused-quanten-w-reset-realdb-test.json") // endet mit os.Exit(0)
+		fmt.Println("NICHT ZURUECKGESETZT")
+		os.Exit(1)
+	}
+	gepraegt, _, _, _, token := qwtStaende(t)
+	eigeneDatenbank(t)
+	wurzelJeEintragAb(t, math.MaxInt64-1)
+	for name, marke := range map[string]bool{"altes Format": false, "umgestellt": true} {
+		cs := testKnoten(t, "unused-quanten-w-reset-realdb-test.json")
+		r := qwtMit(gepraegt, token)
+		r.JeEintrag = marke
+		if err := qwtSetzen(t, cs, context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cs.db.Exec(`INSERT INTO ` + quantenNotenTabelle + ` (k, satz, von, anteile) VALUES ('k', 's', 'v', 1)`); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), kind+"=1", "RESET_DB_STATE=true", "ALLOW_DESTRUCTIVE_MAINTENANCE=true", "IS_PRIMARY_NODE=false", "BOOTSTRAP_SNAPSHOT_URL=http://peer.invalid/api/snapshot")
+		if aus, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(aus), "[DB-RESET] Done") {
+			t.Fatalf("%s: Reset: %v\n%s", name, err, aus)
+		}
+		for _, tabelle := range []string{quantenNotenTabelle, quantenWTabelle, "chain_config"} {
+			var n int
+			if err := cs.db.QueryRow(`SELECT COUNT(*) FROM ` + tabelle).Scan(&n); err != nil || n != 0 {
+				t.Errorf("%s: nach dem Reset %d Zeilen in %s (%v)", name, n, tabelle, err)
+			}
+		}
+		if err := qwtLaden(cs); err != nil || !cs.quantenWJetzt().leer() {
+			t.Errorf("%s: Start nach dem Reset: %v", name, err)
 		}
 	}
 }
