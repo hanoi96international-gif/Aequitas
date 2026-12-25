@@ -611,7 +611,7 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
 		return "", "", quantenWFehler("Note schon gepraegt")
 	}
-	if _, tot := reg.Tote[q.K]; tot {
+	if _, tot := reg.Tote.lies(q.K); tot {
 		return "", "", quantenWFehler("Note war schon gepraegt")
 	}
 	gesehenV := map[string]bool{}
@@ -795,7 +795,7 @@ func (d *quantenWDienst) belegtLocked(reg *quantenWRegister, praeger string) (of
 		if x.Praeger != praeger {
 			continue
 		}
-		if _, tot := reg.Tote[k]; lebt || !tot {
+		if _, tot := reg.Tote.lies(k); lebt || !tot {
 			jePraeger++
 		}
 	}
@@ -1273,7 +1273,7 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 			// Tot oder nie gepraegt: nach dem Praegefenster vergessen. Ein
 			// S-Abschnitt (Stichprobe v2) wird vorher offengelegt -- erst,
 			// wenn das Ende final ist (quanten_s_nachweis.go).
-			_, tot := reg.Tote[K]
+			_, tot := reg.Tote.lies(K)
 			if tot && e.Art == "s" && e.Abschnitt != nil && e.Abschnitt.ProbeArt == 2 && !e.Wartend {
 				sicht := "s-ende|" + K
 				gesehen[sicht] = true

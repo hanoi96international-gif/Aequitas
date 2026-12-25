@@ -118,15 +118,15 @@ func TestQuantenWWurzel_Umstellung_RealDB(t *testing.T) {
 	// oder andere Daten. Das Schreiben scheitert, der Speicher bleibt.
 	k := strings.Repeat("e", 64)
 	tote := mit(tot, true)
-	tote.Tote[k] = 5
+	tote.Tote.setze(k, 5)
 	andere := mit(tot, true)
-	for alt := range tot.Tote {
-		delete(andere.Tote, alt)
-		delete(andere.Enden, alt)
+	for alt := range tot.Tote.alle() {
+		andere.Tote.loesche(alt)
+		andere.Enden.loesche(alt)
 	}
 	geaendert := mit(tot, true)
-	for alt := range tot.Tote {
-		geaendert.Tote[alt]++
+	for alt := range tot.Tote.alle() {
+		geaendert.Tote.setze(alt, geaendert.Tote.hole(alt)+1)
 	}
 	for _, f := range []struct {
 		name, tu string

@@ -374,7 +374,7 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 	if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
 		return 0, 0, "", quantenWFehler("schon ausgegeben")
 	}
-	if _, tot := reg.Tote[q.K]; tot {
+	if _, tot := reg.Tote.lies(q.K); tot {
 		return 0, 0, "", quantenWFehler("war schon ausgegeben")
 	}
 	v := len(q.Validatoren)

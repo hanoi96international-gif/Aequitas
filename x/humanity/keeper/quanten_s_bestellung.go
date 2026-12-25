@@ -285,7 +285,7 @@ func (cs *ChainState) quantenSBestellBescheidLocked(ctx context.Context, tx *Tra
 		if reg.Noten[q.K] != nil || reg.Token[q.K] != nil {
 			return quantenWBefund("quanten_w_doppelt", "%s gibt es schon", q.K[:12]), nil
 		}
-		if _, tot := reg.Tote[q.K]; tot {
+		if _, tot := reg.Tote.lies(q.K); tot {
 			return quantenWBefund("quanten_w_doppelt", "%s war schon ausgegeben (tot)", q.K[:12]), nil
 		}
 		wege := quantenSBestellungenAufraeumen(neu, zeit)

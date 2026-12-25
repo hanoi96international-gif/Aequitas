@@ -86,12 +86,12 @@ type quantenSLosForm struct {
 }
 
 // quantenSLoseFormen: sortiert nach K (jeder Knoten schreibt dieselben Bytes).
-func quantenSLoseFormen(m map[string][]string) []quantenSLosForm {
-	if len(m) == 0 {
+func quantenSLoseFormen(m *quantenWKarte[[]string]) []quantenSLosForm {
+	if m.zahl() == 0 {
 		return nil
 	}
-	out := make([]quantenSLosForm, 0, len(m))
-	for k, los := range m {
+	out := make([]quantenSLosForm, 0, m.zahl())
+	for k, los := range m.alle() {
 		out = append(out, quantenSLosForm{K: k, Los: los})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].K < out[j].K })
@@ -115,37 +115,36 @@ func quantenSLosGueltig(los []string) bool {
 	return true
 }
 
-// quantenSLoseLesen: fail-closed. r traegt schon Token und Tote; jeder
+// quantenSLoseLesen legt die Lose in r, fail-closed. r traegt schon Token und Tote; jeder
 // Eintrag gehoert zu genau einem lebenden Token (dann passt v) oder einem
 // toten K -- ein Eintrag ohne beides konnte nie entstehen.
-func quantenSLoseLesen(fs []quantenSLosForm, r *quantenWRegister) (map[string][]string, error) {
-	out := make(map[string][]string, len(fs))
+func quantenSLoseLesen(fs []quantenSLosForm, r *quantenWRegister) error {
 	if len(fs) > quantenSLoseHoechstens {
-		return nil, fmt.Errorf("quanten_w: %d Lose, hoechstens %d", len(fs), quantenSLoseHoechstens)
+		return fmt.Errorf("quanten_w: %d Lose, hoechstens %d", len(fs), quantenSLoseHoechstens)
 	}
 	for i, f := range fs {
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) {
-			return nil, fmt.Errorf("quanten_w: Los %d: K oder Ordnung", i)
+			return fmt.Errorf("quanten_w: Los %d: K oder Ordnung", i)
 		}
 		if !quantenSLosGueltig(f.Los) {
-			return nil, fmt.Errorf("quanten_w: Los %s: Form", f.K[:12])
+			return fmt.Errorf("quanten_w: Los %s: Form", f.K[:12])
 		}
 		if e := r.Token[f.K]; e != nil {
 			if e.token.NVal != len(f.Los) {
-				return nil, fmt.Errorf("quanten_w: Los %s: v passt nicht zum Token", f.K[:12])
+				return fmt.Errorf("quanten_w: Los %s: v passt nicht zum Token", f.K[:12])
 			}
-		} else if _, tot := r.Tote[f.K]; !tot && r.Nachweis[f.K] == nil {
-			return nil, fmt.Errorf("quanten_w: Los %s ohne Token", f.K[:12])
+		} else if _, tot := r.Tote.lies(f.K); !tot && r.Nachweis[f.K] == nil {
+			return fmt.Errorf("quanten_w: Los %s ohne Token", f.K[:12])
 		}
-		out[f.K] = slices.Clone(f.Los)
+		r.Lose.setze(f.K, slices.Clone(f.Los))
 	}
-	return out, nil
+	return nil
 }
 
 // quantenSLosAnsicht: das Los in einer Ansicht (/api/quanten-w/note), wenn
 // die Kette es behalten hat.
 func quantenSLosAnsicht(reg *quantenWRegister, k string, v map[string]interface{}) {
-	if los, ok := reg.Lose[k]; ok {
+	if los, ok := reg.Lose.lies(k); ok {
 		v["los"] = slices.Clone(los)
 	}
 }

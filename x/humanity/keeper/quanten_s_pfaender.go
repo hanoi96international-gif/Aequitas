@@ -228,7 +228,7 @@ func (cs *ChainState) quantenSPfandMeldenLocked(ctx context.Context, reg *quante
 // beendeten mit offener Nachweis-Frist oder einer offenen Bestellung? Ein
 // toter Eintrag ohne Zeit des Endes zaehlt als gebunden (fail-closed).
 func quantenSPraepGebunden(reg *quantenWRegister, konto string, zeit int64) bool {
-	for k, los := range reg.Lose {
+	for k, los := range reg.Lose.alle() {
 		if !slices.Contains(los, konto) {
 			continue
 		}
@@ -241,11 +241,11 @@ func quantenSPraepGebunden(reg *quantenWRegister, konto string, zeit int64) bool
 			if quantenSNachweisOffen(n, zeit) || zeit <= sattAdd(n.Ende, quantenSNachweisFrist) {
 				return true
 			}
-			if _, tot := reg.Tote[k]; !tot {
+			if _, tot := reg.Tote.lies(k); !tot {
 				continue // nur noch fuer den Nachweis da: Frist vorbei, keine Anmeldung offen
 			}
 		}
-		en, ok := reg.Enden[k]
+		en, ok := reg.Enden.lies(k)
 		if !ok || zeit <= sattAdd(en.Ende, quantenSNachweisFrist) {
 			return true
 		}

@@ -330,7 +330,7 @@ func qwStirbt(t *testing.T, cs *ChainState, K string, zeit int64) {
 	}
 	delete(reg.Noten, K)
 	delete(reg.Token, K)
-	reg.Tote[K] = zeit
+	reg.Tote.setze(K, zeit)
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	if err := cs.quantenWSetzenLocked(context.Background(), reg); err != nil {

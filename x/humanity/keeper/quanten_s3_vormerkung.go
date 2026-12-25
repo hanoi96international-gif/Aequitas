@@ -228,7 +228,7 @@ func quantenS3VormerkungenLesen(fs []quantenS3VormerkungForm, r *quantenWRegiste
 		if r.Noten[f.K] != nil || r.Token[f.K] != nil || r.Best[f.K] != nil {
 			return nil, fmt.Errorf("quanten_w: Vormerkung %s ist schon ausgegeben oder bestellt", f.K[:12])
 		}
-		if _, tot := r.Tote[f.K]; tot {
+		if _, tot := r.Tote.lies(f.K); tot {
 			return nil, fmt.Errorf("quanten_w: Vormerkung %s ist schon tot", f.K[:12])
 		}
 		if _, da := r.IPfand[f.K]; da {
@@ -337,7 +337,7 @@ func quantenS3KFrei(reg *quantenWRegister, K string) bool {
 	if reg.Noten[K] != nil || reg.Token[K] != nil || reg.Best[K] != nil || reg.S3[K] != nil {
 		return false
 	}
-	if _, tot := reg.Tote[K]; tot {
+	if _, tot := reg.Tote.lies(K); tot {
 		return false
 	}
 	_, pfand := reg.IPfand[K]

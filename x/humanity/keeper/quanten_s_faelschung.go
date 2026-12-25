@@ -133,8 +133,8 @@ func quantenSNachweisAnlegen(r *quantenWRegister, K string, e *quantenWSEintrag,
 // fuer ihn stand, geht mit.
 func quantenSNachweisWeg(r *quantenWRegister, K string) {
 	delete(r.Nachweis, K)
-	if _, tot := r.Tote[K]; !tot && r.Token[K] == nil {
-		delete(r.Lose, K)
+	if _, tot := r.Tote.lies(K); !tot && r.Token[K] == nil {
+		r.Lose.loesche(K)
 	}
 }
 

@@ -164,7 +164,7 @@ func TestVierKnotenQuantenW_RealDB(t *testing.T) {
 		if e := reg.Noten[p.K]; e != nil {
 			return e.note, false
 		}
-		_, tot := reg.Tote[p.K]
+		_, tot := reg.Tote.lies(p.K)
 		return nil, tot
 	}
 	warte := func(was string, frist time.Duration, f func() bool) {

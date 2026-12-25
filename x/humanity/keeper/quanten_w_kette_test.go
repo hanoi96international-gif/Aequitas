@@ -252,7 +252,7 @@ func TestQuantenWKette_Gutfall(t *testing.T) {
 		t.Fatalf("Einloesen: %+v", g)
 	}
 	reg := w.cs.quantenWJetzt()
-	if len(reg.Noten) != 0 || reg.Tote[w.p.K] != z {
+	if len(reg.Noten) != 0 || reg.Tote.hole(w.p.K) != z {
 		t.Fatal("tote Note nicht gemerkt")
 	}
 	if w.summe(w.cs) != summe0 || w.summe(w.nach) != summe0 {
@@ -751,7 +751,7 @@ func TestQuantenWKette_ToteGegenZurueckdatieren(t *testing.T) {
 	spaeter := z + quantenWAlt + quantenWVoraus + quantenWBuchSpiel/2
 	w.p = qwPraegen(200, 3, 5, 4711)
 	w.annehmen(w.praegenTx(spaeter, 5_000_000), spaeter)
-	if _, da := w.cs.quantenWJetzt().Tote[alt.K]; !da {
+	if _, da := w.cs.quantenWJetzt().Tote.lies(alt.K); !da {
 		t.Fatal("tote Note zu frueh vergessen")
 	}
 	// Erzeuger datiert BuchAt zurueck (im erlaubten Spiel vor dem Block).

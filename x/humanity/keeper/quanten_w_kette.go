@@ -435,10 +435,10 @@ type quantenWEintrag struct {
 type quantenWRegister struct {
 	Noten map[string]*quantenWEintrag
 	Token map[string]*quantenWSEintrag // Variante S (quanten_w_s_kette.go)
-	Tote  map[string]int64             // K -> Praege- bzw. Ausgabezeit
+	Tote  quantenWKarte[int64]         // K -> Praege- bzw. Ausgabezeit
 	// Enden: ab dem Stichtag des eindeutigen Urteils (quanten_w_urteil.go)
 	// je K in Tote Urteil und Zeit des Endes; Schluessel immer auch in Tote.
-	Enden map[string]quantenWEnde
+	Enden quantenWKarte[quantenWEnde]
 	// Praep: Weg B, Register der Praeparatoren (quanten_s_praeparatoren.go),
 	// je K = quantenSPraepK(Konto). Leer bis zum Stichtag von Weg B.
 	Praep map[string]quantenSPraep
@@ -448,7 +448,7 @@ type quantenWRegister struct {
 	// Lose: P2a, je bestellt ausgegebenem K das Los in Losreihenfolge
 	// (quanten_s_los_behalten.go); solange K lebt oder tot gemerkt ist.
 	// Leer bis zum Stichtag. Die Listen werden nie geaendert, nur ersetzt.
-	Lose map[string][]string
+	Lose quantenWKarte[[]string]
 	// IPfand: P3, Pfand der Inhaberin je K (quanten_s_inhaberin_pfand.go),
 	// bis es zurueck ist. Leer bis zum Stichtag der Pfaender.
 	IPfand map[string]quantenSIPfand
@@ -466,19 +466,19 @@ type quantenWRegister struct {
 
 // leer: kein Eintrag im Register (kodiert als "", StateRoot ohne W-Teil).
 func (r *quantenWRegister) leer() bool {
-	return len(r.Noten) == 0 && len(r.Token) == 0 && len(r.Tote) == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && len(r.Lose) == 0 && len(r.IPfand) == 0 && len(r.Nachweis) == 0 && len(r.S3) == 0
+	return len(r.Noten) == 0 && len(r.Token) == 0 && r.Tote.zahl() == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && r.Lose.zahl() == 0 && len(r.IPfand) == 0 && len(r.Nachweis) == 0 && len(r.S3) == 0
 }
 
 func neuesQuantenWRegister() *quantenWRegister {
-	return &quantenWRegister{Noten: map[string]*quantenWEintrag{}, Token: map[string]*quantenWSEintrag{}, Tote: map[string]int64{}, Enden: map[string]quantenWEnde{}, Praep: map[string]quantenSPraep{},
-		Best: map[string]*quantenSBestellung{}, Lose: map[string][]string{}, IPfand: map[string]quantenSIPfand{},
+	return &quantenWRegister{Noten: map[string]*quantenWEintrag{}, Token: map[string]*quantenWSEintrag{}, Praep: map[string]quantenSPraep{},
+		Best: map[string]*quantenSBestellung{}, IPfand: map[string]quantenSIPfand{},
 		Nachweis: map[string]*quantenSNachweis{}, S3: map[string]*quantenS3Vormerkung{}}
 }
 
 func (r *quantenWRegister) kopie() *quantenWRegister {
-	n := &quantenWRegister{Noten: make(map[string]*quantenWEintrag, len(r.Noten)), Token: make(map[string]*quantenWSEintrag, len(r.Token)), Tote: make(map[string]int64, len(r.Tote)),
-		Enden: make(map[string]quantenWEnde, len(r.Enden)), Praep: make(map[string]quantenSPraep, len(r.Praep)),
-		Best: make(map[string]*quantenSBestellung, len(r.Best)), Lose: make(map[string][]string, len(r.Lose)),
+	n := &quantenWRegister{Noten: make(map[string]*quantenWEintrag, len(r.Noten)), Token: make(map[string]*quantenWSEintrag, len(r.Token)),
+		Praep:  make(map[string]quantenSPraep, len(r.Praep)),
+		Best:   make(map[string]*quantenSBestellung, len(r.Best)),
 		IPfand: make(map[string]quantenSIPfand, len(r.IPfand)), Nachweis: make(map[string]*quantenSNachweis, len(r.Nachweis)),
 		S3: make(map[string]*quantenS3Vormerkung, len(r.S3)), JeEintrag: r.JeEintrag}
 	for k, e := range r.Noten {
@@ -487,20 +487,14 @@ func (r *quantenWRegister) kopie() *quantenWRegister {
 	for k, e := range r.Token {
 		n.Token[k] = e
 	}
-	for k, z := range r.Tote {
-		n.Tote[k] = z
-	}
-	for k, e := range r.Enden {
-		n.Enden[k] = e
-	}
+	r.Tote.kopieIn(&n.Tote)
+	r.Enden.kopieIn(&n.Enden)
+	r.Lose.kopieIn(&n.Lose) // Eintraege unveraenderlich
 	for k, e := range r.Praep {
 		n.Praep[k] = e
 	}
 	for k, b := range r.Best {
 		n.Best[k] = b // unveraenderlich: Aenderungen ersetzen den Eintrag
-	}
-	for k, los := range r.Lose {
-		n.Lose[k] = los // unveraenderlich
 	}
 	for k, p := range r.IPfand {
 		n.IPfand[k] = p
@@ -624,8 +618,8 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 	for k, e := range r.Token {
 		f.Token = append(f.Token, e.form(k))
 	}
-	for k, z := range r.Tote {
-		en := r.Enden[k]
+	for k, z := range r.Tote.alle() {
+		en := r.Enden.hole(k)
 		f.Tote = append(f.Tote, quantenWTotForm{K: k, Zeit: z, Ende: en.Ende, Urteil: en.Urteil})
 	}
 	sort.Slice(f.Token, func(i, j int) bool { return f.Token[i].K < f.Token[j].K })
@@ -633,7 +627,7 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 	sort.Slice(f.Tote, func(i, j int) bool { return f.Tote[i].K < f.Tote[j].K })
 	f.Praep = quantenSPraepFormen(r.Praep)
 	f.Best = quantenSBestellungenFormen(r.Best)
-	f.Lose = quantenSLoseFormen(r.Lose)
+	f.Lose = quantenSLoseFormen(&r.Lose)
 	f.IPfand = quantenSIPfandFormen(r.IPfand)
 	f.Nachweis = quantenSNachweiseFormen(r.Nachweis)
 	f.S3 = quantenS3VormerkungenFormen(r.S3)
@@ -808,9 +802,9 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 			!quantenWUrteilGueltig(t.Ende, t.Urteil) {
 			return nil, fmt.Errorf("quanten_w: tote Note %d", i)
 		}
-		r.Tote[t.K] = t.Zeit
+		r.Tote.setze(t.K, t.Zeit)
 		if t.Urteil != "" {
-			r.Enden[t.K] = quantenWEnde{Ende: t.Ende, Urteil: t.Urteil}
+			r.Enden.setze(t.K, quantenWEnde{Ende: t.Ende, Urteil: t.Urteil})
 		}
 	}
 	praep, err := quantenSPraepLesen(f.Praep)
@@ -826,7 +820,7 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		if r.Noten[k] != nil || r.Token[k] != nil {
 			return nil, fmt.Errorf("quanten_w: Bestellung %s ist schon ausgegeben", k[:12])
 		}
-		if _, tot := r.Tote[k]; tot {
+		if _, tot := r.Tote.lies(k); tot {
 			return nil, fmt.Errorf("quanten_w: Bestellung %s ist schon tot", k[:12])
 		}
 	}
@@ -842,11 +836,9 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 	}
 	r.Nachweis = nachweis
 	// Lose nach den Nachweisen: ein Los darf fuer einen Nachweis stehen bleiben.
-	lose, err := quantenSLoseLesen(f.Lose, r)
-	if err != nil {
+	if err := quantenSLoseLesen(f.Lose, r); err != nil {
 		return nil, err
 	}
-	r.Lose = lose
 	s3, err := quantenS3VormerkungenLesen(f.S3, r)
 	if err != nil {
 		return nil, err
@@ -1317,7 +1309,7 @@ func (cs *ChainState) quantenWPraegenBescheidLocked(ctx context.Context, tx *Tra
 	if reg.S3[q.K] != nil {
 		return quantenWBefund("quanten_w_doppelt", "%s ist ueber eine Leitung vorgemerkt", q.K[:12]), nil
 	}
-	if _, tot := reg.Tote[q.K]; tot {
+	if _, tot := reg.Tote.lies(q.K); tot {
 		return quantenWBefund("quanten_w_doppelt", "Note %s war schon gepraegt (tot)", q.K[:12]), nil
 	}
 	if len(reg.Noten) >= quantenWNotenHoechstens {
@@ -1407,22 +1399,22 @@ func (cs *ChainState) quantenWValidatorenLocked(ctx context.Context, validatoren
 // quantenWToteAufraeumen: Tote, deren Bestaetigungen nicht mehr gelten
 // koennen, vergessen; voll = kein neues Praegen oder Ausgeben (fail-closed).
 func quantenWToteAufraeumen(neu *quantenWRegister, blockZeit int64) bool {
-	for k, z := range neu.Tote {
+	for k, z := range neu.Tote.alle() {
 		// Mit Urteil: ab dem spaeteren von Ausgabe und Ende gezaehlt.
-		if en, ok := neu.Enden[k]; ok && en.Ende > z {
+		if en, ok := neu.Enden.lies(k); ok && en.Ende > z {
 			z = en.Ende
 		}
 		if z < blockZeit-quantenWToteBehalten {
-			delete(neu.Tote, k)
-			delete(neu.Enden, k)
+			neu.Tote.loesche(k)
+			neu.Enden.loesche(k)
 			// P2a: das Los geht mit dem toten Eintrag -- ausser es steht
 			// noch fuer einen Nachweis (P4).
 			if neu.Nachweis[k] == nil {
-				delete(neu.Lose, k)
+				neu.Lose.loesche(k)
 			}
 		}
 	}
-	return len(neu.Tote) < quantenWToteHoechstens
+	return neu.Tote.zahl() < quantenWToteHoechstens
 }
 
 // quantenWOffenLesen: Anteile und Pfade aus der Transaktion (Form, Grenzen).
@@ -1792,11 +1784,11 @@ func (cs *ChainState) quantenWNoteAnsichtLocked(k string, topfVorab kontostandVo
 	if v := reg.S3[k]; v != nil {
 		return quantenS3Ansicht(k, v), nil
 	}
-	if _, tot := reg.Tote[k]; tot {
+	if _, tot := reg.Tote.lies(k); tot {
 		// "tot" heisst hier: beendet (eingeloest oder tot). Das Urteil steht
 		// ab dem Stichtag dabei (quanten_w_urteil.go); fehlt es, ist es offen.
 		v := map[string]interface{}{"k": k, "tot": true}
-		if en, ok := reg.Enden[k]; ok {
+		if en, ok := reg.Enden.lies(k); ok {
 			v["urteil"], v["ende"] = en.Urteil, en.Ende
 		}
 		quantenSLosAnsicht(reg, k, v)

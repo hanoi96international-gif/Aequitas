@@ -50,7 +50,7 @@ func neueFwWelt(t *testing.T, aktiv bool) (*qsWelt, int64) {
 	z := qwT0
 	w.bereit(z)
 	w.fwSetzen(func(r *quantenWRegister) {
-		r.Lose[w.p.K] = append([]string(nil), w.val...)
+		r.Lose.setze(w.p.K, append([]string(nil), w.val...))
 		for i := 0; i < fwGelost; i++ {
 			a := w.val[i]
 			r.Praep[quantenSPraepK(a)] = quantenSPraep{Konto: a, Pub: praepPubTest(w.valKeys[i]), Gemeldet: z - 100, Pfand: quantenSPraepPfand}
@@ -58,7 +58,7 @@ func neueFwWelt(t *testing.T, aktiv bool) (*qsWelt, int64) {
 	})
 	w.fwGuthaben(quantenWPfandAddr, w.stand(w.cs, quantenWPfandAddr)+fwGelost*quantenSPraepPfand)
 	w.einloesen(z + 50)
-	return w, w.cs.quantenWJetzt().Tote[w.p.K]
+	return w, w.cs.quantenWJetzt().Tote.hole(w.p.K)
 }
 
 // fwWerteTx: ein Teil des Nachweises -- je Stelle der Wert w (aus den
@@ -252,7 +252,7 @@ func TestQuantenSFaelschung_BindetPfaender(t *testing.T) {
 		r.Praep[quantenSPraepK(w.val[0])] = e
 	})
 	reg := w.cs.quantenWJetzt()
-	if _, tot := reg.Tote[w.p.K]; tot || len(reg.Lose[w.p.K]) == 0 {
+	if _, tot := reg.Tote.lies(w.p.K); tot || len(reg.Lose.hole(w.p.K)) == 0 {
 		t.Fatal("Vorbedingung: Tote weg, Los da")
 	}
 	if _, err := quantenWRegisterLesen(reg.kodiert()); err != nil {
@@ -270,7 +270,7 @@ func TestQuantenSFaelschung_BindetPfaender(t *testing.T) {
 		t.Fatalf("nach dem Verfall: %+v", tx.QuantenW.gerechnet())
 	}
 	reg = w.cs.quantenWJetzt()
-	if reg.Nachweis[w.p.K] != nil || reg.Lose[w.p.K] != nil {
+	if reg.Nachweis[w.p.K] != nil || reg.Lose.hole(w.p.K) != nil {
 		t.Fatal("Nachweis oder Los nach der Rueckgabe geblieben")
 	}
 	w.annehmen(pfZurueckTx(w.val[0]), offen+2)

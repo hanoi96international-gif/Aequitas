@@ -126,7 +126,7 @@ func TestQuantenSAusgabe_Toleranz2Gutfall(t *testing.T) {
 	if erg.Doppelvorlage != "abgewiesen" || erg.Vorlage != "eingeloest" || erg.KJeStelle != 1760 || erg.Toleranz != 2 {
 		t.Fatalf("Ergebnis: %+v", erg)
 	}
-	if _, tot := w.cs.quantenWJetzt().Tote[erg.K]; !tot {
+	if _, tot := w.cs.quantenWJetzt().Tote.lies(erg.K); !tot {
 		t.Fatal("eingeloester Token nicht tot")
 	}
 }

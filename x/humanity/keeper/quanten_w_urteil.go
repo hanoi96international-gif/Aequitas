@@ -71,12 +71,12 @@ type quantenWEnde struct {
 // hoechstens quantenWToteBehalten zurueckliegt, ohne Urteil.
 func (r *quantenWRegister) toteMerken(k string, zeit, blockZeit int64, urteil string) {
 	if quantenWUrteilAktiv(blockZeit) {
-		r.Tote[k] = zeit
-		r.Enden[k] = quantenWEnde{Ende: blockZeit, Urteil: urteil}
+		r.Tote.setze(k, zeit)
+		r.Enden.setze(k, quantenWEnde{Ende: blockZeit, Urteil: urteil})
 		return
 	}
 	if zeit >= blockZeit-quantenWToteBehalten {
-		r.Tote[k] = zeit
+		r.Tote.setze(k, zeit)
 	}
 }
 

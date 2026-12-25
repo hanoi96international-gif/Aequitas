@@ -148,7 +148,7 @@ func TestQuantenWLesbar_ZeitenUngueltig(t *testing.T) {
 func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 	v, _ := neueFwWelt(t, true)
 	muster := v.cs.quantenWJetzt()
-	n, pfand, los := muster.Nachweis[v.p.K], muster.IPfand[v.p.K], muster.Lose[v.p.K]
+	n, pfand, los := muster.Nachweis[v.p.K], muster.IPfand[v.p.K], muster.Lose.hole(v.p.K)
 	if n == nil || pfand.Ende == 0 || len(los) == 0 {
 		t.Fatalf("Vorbedingung: Nachweis %v, Pfand %+v, Los %v", n, pfand, los)
 	}
@@ -160,15 +160,15 @@ func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 			form.K = k
 			r.Nachweis[k] = &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende}
 			r.IPfand[k] = pfand
-			r.Lose[k] = los
+			r.Lose.setze(k, los)
 		}
 	})
 	gelost := slices.Clone(w.bestelltUndGelost())
 	w.annehmen(w.ausgabeMit(gelost, w.z+900), w.z+900)
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt()
-		if len(reg.Lose) != quantenSIPfandHoechstens+1 || !slices.Equal(reg.Lose[w.p.K], gelost) {
-			t.Fatalf("%d Lose", len(reg.Lose))
+		if reg.Lose.zahl() != quantenSIPfandHoechstens+1 || !slices.Equal(reg.Lose.hole(w.p.K), gelost) {
+			t.Fatalf("%d Lose", reg.Lose.zahl())
 		}
 		if err := quantenWLesbar(reg); err != nil {
 			t.Fatal(err)
@@ -193,25 +193,28 @@ func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
 	k := func() string { nr++; return fmt.Sprintf("%064x", nr) }
 	for i := 0; i < quantenWTokenHoechstens; i++ {
 		x := k()
-		reg.Token[x], reg.Lose[x] = leb, muster.Lose[v.p.K]
+		reg.Token[x] = leb
+		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
 	}
 	for i := 0; i < quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens; i++ {
 		x := k()
-		reg.Tote[x], reg.Lose[x] = qwT0, muster.Lose[v.p.K]
+		reg.Tote.setze(x, qwT0)
+		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
 	}
 	for i := 0; i < quantenSIPfandHoechstens; i++ {
 		x := k()
 		form := n.Token
 		form.K = x
-		reg.Nachweis[x], reg.IPfand[x], reg.Lose[x] = &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende}, pfand, muster.Lose[v.p.K]
+		reg.Nachweis[x], reg.IPfand[x] = &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende}, pfand
+		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
 	}
 	// Kettenregel: Die Grenze der Pfaender gilt bei der Bindung. Sie waechst
 	// nicht mit, wenn das Lesen mehr Lose zulaesst.
 	if quantenSIPfandHoechstens != 1072 {
 		t.Fatalf("Grenze der Pfaender %d", quantenSIPfandHoechstens)
 	}
-	if len(reg.Lose) != quantenSLoseHoechstens {
-		t.Fatalf("%d Lose, Grenze %d", len(reg.Lose), quantenSLoseHoechstens)
+	if reg.Lose.zahl() != quantenSLoseHoechstens {
+		t.Fatalf("%d Lose, Grenze %d", reg.Lose.zahl(), quantenSLoseHoechstens)
 	}
 	if err := quantenWLesbar(reg); err != nil {
 		t.Fatal(err)

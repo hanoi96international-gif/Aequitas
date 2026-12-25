@@ -560,7 +560,7 @@ func qsVierKnotenModusPfand(t *testing.T, ausfall, abschnitte, rollen, pfand boo
 		for {
 			cs.mu.RLock()
 			reg := cs.quantenWJetzt()
-			_, tot := reg.Tote[erg.K]
+			_, tot := reg.Tote.lies(erg.K)
 			lebt := reg.Token[erg.K] != nil
 			cs.mu.RUnlock()
 			topf := int64(0)
