@@ -132,6 +132,7 @@ func TestStart_WaehrendEinerSicherung_RealDB(t *testing.T) {
 // nachgezogen: jede Spalte, die der Start nachtraeglich anlegt oder umstellt,
 // mit Typ, Vorgabe ("-": keine) und ob sie NULL verbietet.
 const nachgezogen = `
+bio_hashes.nullifier text -
 bio_registrations.bio_hash text -
 chain_accounts.balance numeric(20,6) 0 NOT NULL
 chain_accounts.demurrage_14_day_warning_shown boolean false NOT NULL

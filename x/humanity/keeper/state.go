@@ -1406,7 +1406,9 @@ created_at     TIMESTAMP DEFAULT NOW()
 )`)
 	// nullifier: der Mensch, zu dem der Hash gehoert. wallet_address ist die
 	// Wallet der Registrierung; seine heutige steht nach einem Umzug nur in
-	// nullifiers. NULL: Zeile von vor dieser Spalte (proofNullifierNachtragen).
+	// nullifiers. NULL: Zeile von vor dieser Spalte, aus backfillBioHashesOnce
+	// oder mit unlesbarem Nullifier; leer: niemandem sicher zuzuordnen
+	// (proofNullifierNachtragen).
 	cs.spalteOderWarnung("bio_hashes", "nullifier", `TEXT`)
 	// GetHumanRegistrationInfo looks this table up by wallet, not by hash.
 	dbExec(`CREATE INDEX IF NOT EXISTS idx_bio_hashes_wallet ON bio_hashes (lower(wallet_address))`)

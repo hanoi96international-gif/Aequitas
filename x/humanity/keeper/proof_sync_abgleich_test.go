@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 // proofAttrappe: ein Proof-Server auf 127.0.0.1, also unter einer privaten
@@ -279,7 +281,8 @@ func TestProofSync_WalletNachUmzug_RealDB(t *testing.T) {
 // Zeilen von vor der Spalte bekommen den Nullifier des Menschen nachgetragen,
 // der heute unter ihrer Wallet steht, aber nur, wenn sicher ist, dass er
 // gemeint ist: kein Umzug an dieser Wallet, und von mehreren Zeilen die
-// juengste. Vorhandenes bleibt.
+// juengste. Vorhandenes bleibt. Zeilen mit Umzug bleiben ohne Menschen, auch
+// wenn das Register den Umzug vergessen hat und der naechste Prozess nachtraegt.
 func TestProofSync_NullifierNachtragen_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
@@ -291,6 +294,11 @@ func TestProofSync_NullifierNachtragen_RealDB(t *testing.T) {
 	jetzt := time.Now().Unix()
 	proofUmzug(t, cs, "102", w(2), w(3), jetzt) // w3 bezogen, w2 verlassen
 	proofMensch(t, cs, proofTestKey(5), "105", w(2), true)
+	proofMensch(t, cs, proofTestKey(10), "110", w(8), false)
+	proofUmzug(t, cs, "110", w(8), w(9), jetzt) // bringt seinen Nullifier mit
+	if _, err := cs.db.Exec(`UPDATE bio_hashes SET wallet_address = upper(wallet_address) WHERE hash = ANY($1)`, pq.Array([]string{proofTestKey(1), proofTestKey(2)})); err != nil {
+		t.Fatal(err)
+	}
 	for _, k := range []struct {
 		hash, wallet, zeit string
 	}{
@@ -303,10 +311,9 @@ func TestProofSync_NullifierNachtragen_RealDB(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a := &APIServer{state: cs}
 	stand := func() map[int]string {
 		out := map[int]string{}
-		for i := 1; i <= 9; i++ {
+		for i := 1; i <= 10; i++ {
 			var n sql.NullString
 			if err := cs.db.QueryRow(`SELECT nullifier FROM bio_hashes WHERE hash = $1`, proofTestKey(i)).Scan(&n); err != nil {
 				t.Fatal(err)
@@ -317,17 +324,25 @@ func TestProofSync_NullifierNachtragen_RealDB(t *testing.T) {
 		}
 		return out
 	}
-	a.proofNullifierNachtragen()
-	if got, soll := stand(), (map[int]string{1: "101", 4: "104", 7: "107"}); !maps.Equal(got, soll) {
-		t.Fatalf("nachgetragen %v, erwartet %v", got, soll)
+	soll := map[int]string{1: "101", 2: "", 3: "", 4: "104", 5: "", 7: "107", 10: "110"}
+	for _, lauf := range []string{"erster Prozess", "naechster Prozess, Umzug vergessen"} {
+		a := &APIServer{state: cs}
+		a.proofNullifierNachtragen()
+		if got := stand(); !maps.Equal(got, soll) {
+			t.Fatalf("%s: nachgetragen %v, erwartet %v", lauf, got, soll)
+		}
+		if !a.proofAbgleich.nachgetragen {
+			t.Errorf("%s: gilt nicht als erledigt", lauf)
+		}
+		cs.umzugReg.Store((&umzugRegister{}).fertig())
 	}
-	if !a.proofAbgleich.nachgetragen {
-		t.Error("gilt nicht als erledigt")
+	if n, err := cs.proofSyncNachreihen(); err != nil || n != 4 {
+		t.Errorf("eingereiht %d (%v), erwartet nur die vier mit Menschen", n, err)
 	}
 }
 
-// Ohne Umzug im Register traegt schon die erste Runde nach. Ist die Datenbank
-// gestoert, kommt es in der naechsten wieder.
+// Nachgetragen wird einmal je Prozess. Ist die Datenbank gestoert, kommt es in
+// der naechsten Runde wieder.
 func TestProofSync_NachtragenNachFehler_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
@@ -341,6 +356,15 @@ func TestProofSync_NachtragenNachFehler_RealDB(t *testing.T) {
 	a.proofNullifierNachtragen()
 	if n, err := cs.proofSyncNachreihen(); err != nil || n != 1 || !a.proofAbgleich.nachgetragen {
 		t.Fatalf("eingereiht %d, %v", n, err)
+	}
+	// Danach laeuft es in diesem Prozess nicht noch einmal.
+	if _, err := cs.db.Exec(`UPDATE bio_hashes SET nullifier = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	a.proofNullifierNachtragen()
+	var leer bool
+	if err := cs.db.QueryRow(`SELECT nullifier IS NULL FROM bio_hashes`).Scan(&leer); err != nil || !leer {
+		t.Errorf("noch einmal nachgetragen (%v)", err)
 	}
 }
 
@@ -442,7 +466,8 @@ func TestProofSync_Abgleich_RealDB(t *testing.T) {
 }
 
 // Mehr Eintraege als eine Seite: Jeder kommt genau einmal dran, und was schon
-// in der Warteschlange steht, bleibt, wie es ist.
+// in der Warteschlange steht, bleibt, wie es ist. Ein Schluessel in falscher
+// Form auf einer vollen Seite beendet den Durchgang nicht.
 func TestProofSync_AbgleichSeiten_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
@@ -457,12 +482,15 @@ func TestProofSync_AbgleichSeiten_RealDB(t *testing.T) {
 	if _, err := cs.db.Exec(`INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, attempts, next_retry_at) VALUES ($1, 'alt', 7, 9999999999)`, proofTestKey(3)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := cs.db.Exec(`UPDATE bio_hashes SET hash = hash || '-' WHERE hash = $1`, proofTestKey(5)); err != nil {
+		t.Fatal(err)
+	}
 	neu, err := cs.proofSyncNachreihen()
-	if err != nil || neu != n-1 {
-		t.Fatalf("eingereiht %d (%v), erwartet %d", neu, err, n-1)
+	if err != nil || neu != n-2 {
+		t.Fatalf("eingereiht %d (%v), erwartet %d", neu, err, n-2)
 	}
 	s := proofSchlange(t, cs)
-	if len(s) != n || s[proofTestKey(3)] != "alt" || s[proofTestKey(n)] != mensch {
+	if len(s) != n-1 || s[proofTestKey(3)] != "alt" || s[proofTestKey(n)] != mensch {
 		t.Fatalf("Warteschlange: %d Zeilen, die bestehende %q", len(s), s[proofTestKey(3)])
 	}
 }

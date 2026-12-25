@@ -81,11 +81,12 @@ func proofSyncSchluessel(k string) string {
 }
 
 // proofNullifierNachtragen ergaenzt den Nullifier in den Zeilen von bio_hashes,
-// die aelter sind als diese Spalte. Dort sagt nur die Wallet, wer gemeint ist:
-// der Mensch, den die Kette heute unter ihr fuehrt, mit seiner juengsten Zeile.
-// Hat ein Umzug die Wallet je verlassen oder bezogen, ist das nicht sicher, und
-// die Zeile bleibt, wie sie ist. Einmal je Prozess: Neue Zeilen bringen ihren
-// Nullifier mit (SaveBioHash).
+// denen er fehlt. Dort sagt nur die Wallet, wer gemeint ist: der Mensch, den die
+// Kette heute unter ihr fuehrt, mit seiner juengsten Zeile. Hat ein Umzug die
+// Wallet verlassen oder bezogen, ist das nicht sicher. Solche Zeilen bekommen
+// einen leeren Nullifier und bleiben damit fuer immer ohne Menschen, auch wenn
+// das Umzugsregister den Umzug spaeter vergisst (umzugErledigtHalten). Einmal je
+// Prozess: Neue Zeilen bringen ihren Nullifier mit (SaveBioHash).
 func (a *APIServer) proofNullifierNachtragen() {
 	if a.state == nil || a.state.db == nil || a.proofAbgleich.nachgetragen {
 		return
@@ -96,13 +97,16 @@ func (a *APIServer) proofNullifierNachtragen() {
 	}
 	ctx, abbruch := context.WithTimeout(context.Background(), proofAbgleichFrist)
 	defer abbruch()
-	if _, err := a.state.db.ExecContext(ctx,
-		`UPDATE bio_hashes b SET nullifier = n.nullifier FROM nullifiers n
-		 WHERE b.nullifier IS NULL AND lower(n.wallet_address) = lower(b.wallet_address)
-		   AND lower(b.wallet_address) <> ALL($1)
-		   AND NOT EXISTS (SELECT 1 FROM bio_hashes x WHERE lower(x.wallet_address) = lower(b.wallet_address)
-		                   AND (x.nullifier IS NOT NULL OR (x.created_at, x.hash) > (b.created_at, b.hash)))`,
-		pq.Array(umgezogen)); err != nil {
+	_, err := a.state.db.ExecContext(ctx,
+		`UPDATE bio_hashes SET nullifier = '' WHERE nullifier IS NULL AND lower(wallet_address) = ANY($1)`, pq.Array(umgezogen))
+	if err == nil {
+		_, err = a.state.db.ExecContext(ctx,
+			`UPDATE bio_hashes b SET nullifier = n.nullifier FROM nullifiers n
+			 WHERE b.nullifier IS NULL AND lower(n.wallet_address) = lower(b.wallet_address)
+			   AND NOT EXISTS (SELECT 1 FROM bio_hashes x WHERE lower(x.wallet_address) = lower(b.wallet_address)
+			                   AND (x.nullifier IS NOT NULL OR (x.created_at, x.hash) > (b.created_at, b.hash)))`)
+	}
+	if err != nil {
 		fmt.Printf("[PROOF-ABGLEICH] Nullifier nachtragen: %v\n", err)
 		return
 	}
