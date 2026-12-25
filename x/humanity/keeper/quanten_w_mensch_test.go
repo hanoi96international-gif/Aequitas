@@ -319,17 +319,25 @@ func TestQuantenWMensch_BeendeteBehaltenDenMenschen(t *testing.T) {
 			}
 		}
 	}
-	qwuAktiv(t)
-	for _, tot := range []bool{false, true} {
-		w := neueQsWelt(t, 124, 80)
-		w.nullifier(pfNAnna, w.praeger)
-		w.bereit(qwT0)
-		if tot {
-			w.totMachen(qwT0 + 50)
-			pruefe("gesperrter Token", w.qwWelt, quantenWUrteilTot)
-		} else {
-			w.einloesen(qwT0 + 50)
-			pruefe("eingeloester Token", w.qwWelt, quantenWUrteilEingeloest)
+	// Auch bevor sich das Register merkt, wie ein Eintrag endete.
+	for _, mitUrteil := range []bool{false, true} {
+		qwuAktiv(t)
+		urteil := func(u string) string { return u }
+		if !mitUrteil {
+			quantenWUrteilAbOverride.Store(math.MaxInt64)
+			urteil = func(string) string { return "" }
+		}
+		for _, tot := range []bool{false, true} {
+			w := neueQsWelt(t, 124, 80)
+			w.nullifier(pfNAnna, w.praeger)
+			w.bereit(qwT0)
+			if tot {
+				w.totMachen(qwT0 + 50)
+				pruefe("gesperrter Token", w.qwWelt, urteil(quantenWUrteilTot))
+			} else {
+				w.einloesen(qwT0 + 50)
+				pruefe("eingeloester Token", w.qwWelt, urteil(quantenWUrteilEingeloest))
+			}
 		}
 	}
 
