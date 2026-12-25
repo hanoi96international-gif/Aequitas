@@ -35,7 +35,13 @@ Grenzen: hoechstens MAX_GROESSEN Auftraege, je MAX_SAETZE Saetze, MAX_QUBITS
 Qubits; alle zusammen hoechstens MAX_AUSFUEHRUNGEN Ausfuehrungen und
 MAX_SEKUNDEN Rechenzeit: Jeder Auftrag bekommt bei IBM als Obergrenze nur, was
 davon noch uebrig ist (max_execution_time, IBM bricht ihn dann ab). Ist die
-Rechenzeit eines Auftrags nicht lesbar, faellt der Rest weg.
+Rechenzeit eines Auftrags nicht lesbar, faellt der Rest weg. Wie genau IBM die
+Obergrenze einhaelt, zeigt erst ein echter Lauf.
+Nach jedem Auftrag steht der Bericht bis dahin in den Dateien: Endet der Lauf
+vorzeitig, geht nichts verloren, was schon gemessen ist.
+Bei 10 Saetzen kommen auf jedes Qubit nur etwa fuenf passende Stellen, und
+1.000 Stellen sind noch kein ganzer Token: Fehlerrate je Qubit und Kosten je
+Token sagen erst bei den groesseren Auftraegen etwas aus.
 Der Zufall kommt aus dem Betriebssystem; die Werte selbst werden nicht
 ausgegeben, nur Summen.
 """
@@ -47,6 +53,7 @@ import os
 import random
 import sys
 import time
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hardware_ibm as hi  # noqa: E402
@@ -143,12 +150,12 @@ def rechenzeit(job, warten=time.sleep) -> float | None:
 def auswerten(u: list, t: list, y: list, bits, wiederholen: int) -> dict:
     """bits[s][r][i]: Satz s, Schuss r, Stelle i. Fehler nur, wo die Basen passen."""
     if len(bits) != len(u):
-        raise SystemExit(f"Sammellauf: {len(bits)} statt {len(u)} Saetze")
+        raise ValueError(f"Sammellauf: {len(bits)} statt {len(u)} Saetze")
     passend = fehler = fehler1 = 0
     je_qubit = [[0, 0] for _ in u[0]]
     for us, ts, ys, schuesse in zip(u, t, y, bits, strict=True):
         if len(schuesse) != wiederholen or any(len(z) != len(us) for z in schuesse):
-            raise SystemExit("Sammellauf: Form der Ergebnisse")
+            raise ValueError("Sammellauf: Form der Ergebnisse")
         x = hi.mehrheit(schuesse)
         for i, (ui, ti, yi) in enumerate(zip(us, ts, ys)):
             if ui != yi:
@@ -219,8 +226,29 @@ def bericht(wo: str, m: int, wiederholen: int, je_token: int, laeufe: list[dict]
         z.append(f"| {e['saetze']} | {e['stellen']} | {f(e['sekunden'], '.1f')} | {f(e['rate'], '.4f')} | {f(e['rate_erster_schuss'], '.4f')} "
                  f"| {e['qubits_ueber_2_prozent']} | {r['token']} | {f(r['sekunden_je_token'], '.3f')} | {f(r['token_im_kontingent'], 'd')} |")
     if weggefallen:
-        z += ["", f"Weggefallen (Grenze von {MAX_SEKUNDEN} s erreicht, Rechenzeit nicht lesbar oder Auftrag gescheitert): {', '.join(map(str, weggefallen))} Saetze."]
+        z += ["", f"Weggefallen (Grenze von {MAX_SEKUNDEN} s erreicht, Rechenzeit nicht lesbar, Auftrag gescheitert oder Lauf vorher beendet): {', '.join(map(str, weggefallen))} Saetze."]
     return "\n".join(z)
+
+
+def auftraege(groessen: list[int], ibm: bool, sampler, einer, schreiben) -> str:
+    """Je Groesse ein Auftrag, einer(g); nach jedem schreiben(gemessen, weggefallen).
+    Was noch nicht dran war, zaehlt so lange als weggefallen. Gibt die Art des
+    Fehlers zurueck, an dem ein Auftrag gescheitert ist, sonst ""."""
+    laeufe: list[dict] = []
+    for i, g in enumerate(groessen):
+        rest = rest_sekunden(laeufe) if ibm else 1
+        if rest < 1:
+            break
+        if ibm:
+            sampler.options.max_execution_time = rest
+        try:
+            laeufe.append(einer(g))
+        except Exception as e:
+            # Was schon gemessen (und bezahlt) ist, wird trotzdem berichtet.
+            schreiben(laeufe, groessen[i:])
+            return type(e).__name__
+        schreiben(laeufe, groessen[i + 1:])
+    return ""
 
 
 def lauf() -> None:
@@ -239,33 +267,27 @@ def lauf() -> None:
     qc, reihenfolge = schaltkreis(m)
     isa = uebersetzen(backend, qc, m) if backend is not None else qc
     rng = random.SystemRandom()
-    laeufe: list[dict] = []
-    weg: list[int] = []
-    gescheitert = ""
-    for g in groessen:
-        rest = rest_sekunden(laeufe) if ibm else 1
-        if gescheitert or rest < 1:
-            weg.append(g)
-            continue
-        if ibm:
-            sampler.options.max_execution_time = rest
-        try:
-            laeufe.append(ein_lauf(sampler, isa, reihenfolge, g, m, wiederholen, rng))
-        except Exception as e:
-            # Was schon gemessen (und bezahlt) ist, wird trotzdem berichtet.
-            gescheitert = type(e).__name__
-            weg.append(g)
-    text = bericht(wo, m, wiederholen, je_token, laeufe, weg)
-    print(text)
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
-            fh.write(text + "\n")
-    if "--json" in sys.argv:
-        with open(sys.argv[sys.argv.index("--json") + 1], "w") as fh:
-            json.dump({"wo": wo, "qubits": m, "wiederholen": wiederholen, "stellen_je_token": je_token,
-                       "laeufe": [e | token_rechnung(e, je_token) for e in laeufe], "weggefallen": weg}, fh, indent=1)
+
+    def schreiben(laeufe: list[dict], weg: list[int]) -> None:
+        text = bericht(wo, m, wiederholen, je_token, laeufe, weg)
+        print(text, flush=True)
+        if os.environ.get("GITHUB_STEP_SUMMARY"):  # gehoert allein diesem Schritt: immer der ganze Bericht
+            ersetzen(os.environ["GITHUB_STEP_SUMMARY"], text + "\n")
+        if "--json" in sys.argv:
+            ersetzen(sys.argv[sys.argv.index("--json") + 1], json.dumps(
+                {"wo": wo, "qubits": m, "wiederholen": wiederholen, "stellen_je_token": je_token,
+                 "laeufe": [e | token_rechnung(e, je_token) for e in laeufe], "weggefallen": weg}, indent=1))
+
+    gescheitert = auftraege(groessen, ibm, sampler, lambda g: ein_lauf(sampler, isa, reihenfolge, g, m, wiederholen, rng), schreiben)
     if gescheitert:
         raise SystemExit(f"Ein Auftrag ist gescheitert: {gescheitert}")
+
+
+def ersetzen(pfad: str, text: str) -> None:
+    """Der alte Inhalt bleibt, bis der neue ganz geschrieben ist."""
+    with open(pfad + ".neu", "w") as fh:
+        fh.write(text)
+    os.replace(pfad + ".neu", pfad)
 
 
 def muss_abbrechen(f, was: str) -> None:
@@ -312,6 +334,30 @@ def selbsttest_rechnung() -> None:
     assert r == {"token": 9, "sekunden_je_token": 0.5, "token_im_kontingent": 1200}, r
     assert token_rechnung({"stellen": 1000, "sekunden": 4.5}, 1104)["sekunden_je_token"] is None
     assert token_rechnung({"stellen": 10_000, "sekunden": None}, 1104)["token_im_kontingent"] is None
+    # Mehrere Auftraege: Was gemessen ist, steht nach jedem Auftrag im Bericht,
+    # auch wenn der naechste scheitert oder seine Antwort die falsche Form hat.
+    def reihe(ibm: bool, *antworten):
+        sampler, uebrig, stand = SimpleNamespace(options=SimpleNamespace(max_execution_time=None)), list(antworten), []
+
+        def einer(g: int) -> dict:
+            grenzen.append(sampler.options.max_execution_time)
+            a = uebrig.pop(0)
+            if a == "form":
+                auswerten([[0]], [[1]], [[0]], [], 1)
+            if isinstance(a, Exception):
+                raise a
+            return {"saetze": g, "sekunden": a}
+
+        grenzen: list = []
+        fehler = auftraege([1, 2, 3], ibm, sampler, einer, lambda l, w: stand.append(([e["saetze"] for e in l], list(w))))
+        return fehler, stand, grenzen
+
+    assert reihe(True, 3.2, 50.5, 60.0) == ("", [([1], [2, 3]), ([1, 2], [3]), ([1, 2, 3], [])], [120, 116, 66])
+    assert reihe(True, 3.2, "form") == ("ValueError", [([1], [2, 3]), ([1], [2, 3])], [120, 116])
+    assert reihe(True, OSError()) == ("OSError", [([], [1, 2, 3])], [120])
+    assert reihe(True, None) == ("", [([1], [2, 3])], [120]), "Rechenzeit unbekannt"
+    assert reihe(True, 119.5) == ("", [([1], [2, 3])], [120]), "nichts mehr uebrig"
+    assert reihe(False, None, None, None) == ("", [([1], [2, 3]), ([1, 2], [3]), ([1, 2, 3], [])], [None] * 3)
     # Grenzen.
     assert groessen_lesen("10,100", 100, 5) == [10, 100]
     for schlecht in ("", "0", "-1", "10001", "1,2,3,4,5", "1e3", "10000,10000,10000"):
@@ -347,10 +393,12 @@ def selbsttest_schaltkreis() -> None:
 
 
 if __name__ == "__main__":
-    if "--selbsttest" in sys.argv or "--selbsttest-rechnung" in sys.argv:
+    # Nur als einziger Schalter: Steht er im Feld fuer --saetze, ist das kein Selbsttest.
+    if sys.argv[1:] in (["--selbsttest"], ["--selbsttest-rechnung"]):
+        ganz = sys.argv[1] == "--selbsttest"
         selbsttest_rechnung()
-        if "--selbsttest" in sys.argv:
+        if ganz:
             selbsttest_schaltkreis()
-        print("SELBSTTEST BESTANDEN: Winkel, Auswertung, Abrechnung, Grenzen" + (", Schaltkreis" if "--selbsttest" in sys.argv else ""))
+        print("SELBSTTEST BESTANDEN: Winkel, Auswertung, Abrechnung, Grenzen" + (", Schaltkreis" if ganz else ""))
     else:
         lauf()

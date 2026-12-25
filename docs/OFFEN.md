@@ -24,7 +24,7 @@ alle älteren Listen (Abschnitt 10).
   dürfen Einzelheiten tragen und auf die Nummer verweisen. Eine neue Liste offener Punkte legt
   niemand an, auch nicht in `forschung/` oder in den anderen Repos.
 - **Jeder Punkt hat eine feste Nummer**, die sich nie ändert:
-  - Betreiberpunkte A1 bis F14 (Abschnitt 4), neue weiter je Gruppe (A17, B4, C7, D7, E39, F15).
+  - Betreiberpunkte A1 bis F14 (Abschnitt 4), neue weiter je Gruppe (A17, B4, C7, D7, E40, F15).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.

@@ -116,10 +116,13 @@ jobs:
             exit 0
           fi
           python3 -I forschung/quantengeld/hardware_ibm.py --rauschen "$MODELL" --laeufe "$LAEUFE" --schuesse "$SCHUESSE" "${extra[@]}" --json ergebnis.json
+      # Auch wenn der Lauf scheitert oder zu lange dauert: Was gemessen ist, bleibt.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
         with:
           name: quantengeld-rauschen
           path: ergebnis.json
+          if-no-files-found: ${{ inputs.wiesner == 'sammellauf' && 'error' || 'warn' }}
 
   ibm:
     if: inputs.modus == 'ibm'
@@ -137,6 +140,7 @@ jobs:
       - run: python3 -I forschung/quantengeld/hardware.py --selbsttest
       - run: python3 -I forschung/quantengeld/hardware_ibm.py --selbsttest
       - name: Lauf auf echter Hardware
+        timeout-minutes: 105 # vor dem Ende des Jobs, damit das Ergebnis noch hochgeladen wird
         env:
           IBM_QUANTUM_TOKEN: ${{ secrets.IBM_QUANTUM_TOKEN }}
           IBM_QUANTUM_INSTANCE: ${{ vars.IBM_QUANTUM_INSTANCE }}
@@ -165,10 +169,13 @@ jobs:
             exit 0
           fi
           python3 -I forschung/quantengeld/hardware_ibm.py --ibm --laeufe "$LAEUFE" --schuesse "$SCHUESSE" "${extra[@]}" --json ergebnis.json
+      # Auch wenn der Lauf scheitert oder zu lange dauert: Was gemessen ist, bleibt.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
         with:
           name: quantengeld-ibm
           path: ergebnis.json
+          if-no-files-found: ${{ inputs.wiesner == 'sammellauf' && 'error' || 'warn' }}
 
   quantinuum:
     if: startsWith(inputs.modus, 'quantinuum')

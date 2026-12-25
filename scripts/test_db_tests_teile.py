@@ -44,11 +44,13 @@ assert os.environ["AEQUITAS_TPS_BENCH"] == "1"
 datenbank, zweite = os.environ["DATABASE_URL"], os.environ["AEQUITAS_DB_B"]
 name = "aequitas_ci" if neu else "aeq_ci_"
 assert datenbank != zweite and name in datenbank and name in zweite
-skip = set(os.environ["SKIP"].split())
+skip, teil_skip = set(os.environ["SKIP"].split()), os.environ.get("TEIL_SKIP")
 for n in namen:
     if re.search(muster, n) and not (ausser and re.search(ausser, n)):
         print("=== RUN   " + n)
         print(("--- SKIP: " if n in skip else "--- PASS: ") + n + " (0.00s)")
+        if n == teil_skip:
+            print("    --- SKIP: " + n + "/teil (0.00s)")
 rot = os.environ.get("ROT", "")
 if rot in namen and re.search(muster, rot) and not (ausser and re.search(ausser, rot)):
     print("FAIL"); sys.exit(1)
@@ -202,10 +204,11 @@ def main():
                 fehler(f"Teil {teil} ist gruen, obwohl go test in {gruppe} rot ist")
         print(f"ok: ein roter Lauf macht seinen Teil rot, in jeder der {len(gruppen)} Gruppen")
 
-        # Das neue Format der Wurzel: Jeder Test, der Quanten im Namen hat oder in
-        # einer Datei quanten_*_test.go steht, laeuft dort genau einmal.
-        soll = {n for n in namen if "Quanten" in n and n.startswith("Test")}
-        for datei in glob.glob(PAKET + "/quanten_*_test.go"):
+        # Das neue Format der Wurzel: Jeder Test, der Quanten, KontoAnsicht oder
+        # KeinEntzug im Namen hat oder in einer Datei *quanten*_test.go steht,
+        # laeuft dort genau einmal.
+        soll = {n for n in namen if re.search("^Test.*(Quanten|KontoAnsicht|KeinEntzug)", n)}
+        for datei in glob.glob(PAKET + "/*quanten*_test.go"):
             soll |= set(re.findall(r"^func (Test\w*)\(", open(datei, encoding="utf-8").read(), re.M))
         neu, lief = ci["quanten-neues-format"], collections.Counter()
         fest = {k: v for k, v in neu["env"].items() if "${{" not in v}
@@ -220,7 +223,8 @@ def main():
             hier = re.findall(r"^=== RUN +(\S+)$", open(wo + "/aus.txt").read(), re.M)
             lief.update(hier)
             # MISSBRAUCH: ein roter, ein uebersprungener oder gar kein Test.
-            for was, mehr in (("rot", {"ROT": hier[0]}), ("uebersprungen", {"SKIP": hier[0]}), ("leer", {"MUSTER": "^GibtEsNicht$"})):
+            for was, mehr in (("rot", {"ROT": hier[0]}), ("uebersprungen", {"SKIP": hier[0]}),
+                              ("in einem Teiltest uebersprungen", {"TEIL_SKIP": hier[0]}), ("leer", {"MUSTER": "^GibtEsNicht$"})):
                 if laufen(lauf, wo, **dict(wahl, **mehr)).returncode == 0:
                     fehler(f"neues Format, {m['teil']}: gruen, obwohl ein Test {was} ist")
         if soll - set(lief) or max(lief.values()) > 1:

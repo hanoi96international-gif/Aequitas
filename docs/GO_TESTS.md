@@ -23,11 +23,12 @@ Aus `docs/SITZUNG_UEBERGABE.md` (Arbeitsweise) hierher verschoben am 06.12.2026,
   `-count=1` (ein Ergebnis aus dem Go-Cache macht den Job rot). `rest` am Ende
   nimmt jeden keeper-Test, der in keinem MUSTER davor steht; was ein AUSSER
   herausnimmt, muss eine andere Gruppe nehmen; neue Gruppen vor `rest`.
-  `quanten-neues-format` prüft die Tests zum Quantengeld noch einmal im neuen Format der Wurzel
-  (Nr. 227; lokal mit `AEQUITAS_TEST_WURZEL_JE_EINTRAG=1`). Ohne ihn ist `db-tests` rot. Ein Test,
-  der sich dort überspringt, braucht einen Eintrag mit Grund in
+  Ein Test, der sich dort überspringt, braucht einen Eintrag mit Grund in
   `.github/db-tests-uebersprungen.txt`, und jeder Eintrag muss sich überspringen;
   MUSTER und AUSSER ohne „/“ (am Ende prüft `scripts/db_tests_pruefen.sh` alles).
+  Der eigene Job `quanten-neues-format` prüft die Tests zum Quantengeld noch einmal im neuen Format
+  der Wurzel (Nr. 227; lokal mit `AEQUITAS_TEST_WURZEL_JE_EINTRAG=1`). Ohne ihn ist `db-tests` rot.
+  Für ihn gilt die Liste nicht: Jeder übersprungene Test oder Teiltest macht ihn rot.
 - Vor jedem Push (aus der Übergabe hierher verschoben am 12.12.2026, unverändert): die
   Schritte des CI-Jobs `test` lokal (`go build ./cmd/aequitasd`, `go vet ./...`,
   `go test ./...`), auch bei Kommentaren (Tests lesen `block.go`).

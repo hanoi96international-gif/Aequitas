@@ -495,7 +495,7 @@ jobs:
       matrix:
         include:
           - teil: einzeln
-            muster: 'Quanten|KontoAnsicht|KeinEntzug'
+            muster: 'Quanten|KontoAnsicht|KeinEntzug|^TestQs'
             ausser: '^TestVierKnoten'
           - teil: vier-knoten
             muster: '^TestVierKnoten.*Quanten'
@@ -538,8 +538,8 @@ jobs:
             grep -E '^ +[A-Za-z0-9_]+_test\.go:[0-9]+: ' aus.txt | tail -60 | cut -c1-400 || true
             exit "$rc"
           fi
-          # Mit Datenbank ueberspringt sich keiner dieser Tests.
-          if ! grep -qE '^--- PASS' aus.txt || grep -qE '^--- SKIP|\(cached\)' aus.txt; then
+          # Mit Datenbank ueberspringt sich keiner dieser Tests, auch kein Teiltest.
+          if ! grep -qE '^--- PASS' aus.txt || grep -qE '^ *--- SKIP|\(cached\)' aus.txt; then
             echo "::error title=quanten-neues-format::Kein Test lief, einer uebersprang sich, oder das Ergebnis kam aus dem Cache"
             exit 1
           fi
