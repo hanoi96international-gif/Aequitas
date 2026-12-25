@@ -42,7 +42,14 @@ function seite(antworten: Record<string, Antwort> = {}) {
   const get = (id: string) => el.get(id) ?? el.set(id, leer(id)).get(id);
   for (const id of ["demurrage-notice", "lp-position-box", "guardian-panel", "escrow-warning"]) get(id).style.display = "none";
   const angehalten: { url: string; weiter: () => void }[] = [];
-  const halten = new Set<string>();
+  const halten = new Set<string>(); // Adressen und Methoden der Wallet, deren Antwort wartet
+  const warten = async (url: string) => {
+    if (halten.has(url)) await new Promise<void>((f) => angehalten.push({ url, weiter: f }));
+  };
+  // Der Knopf traegt data-i18n: setLang schreibt seinen Text neu.
+  const knopf = get("btn-reg");
+  knopf.getAttribute = (n: string) => (n === "data-i18n" ? "btn-reg" : null);
+  Object.defineProperty(knopf, "innerHTML", { get: () => knopf.textContent, set: (t: string) => { knopf.textContent = t; } });
   const speicher = new Map<string, string>();
   const ctx: any = {
     console: { log() {}, warn() {}, error() {}, info() {} }, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, crypto: globalThis.crypto,
@@ -53,16 +60,22 @@ function seite(antworten: Record<string, Antwort> = {}) {
     history: { pushState() {}, replaceState() {} },
     localStorage: { getItem: (k: string) => speicher.get(k) ?? null, setItem: (k: string, v: string) => speicher.set(k, v), removeItem: (k: string) => speicher.delete(k) },
     document: {
-      ...leer("document"), getElementById: get, createElement: leer, createTextNode: leer, readyState: "complete", cookie: "", hidden: false,
+      ...leer("document"), querySelectorAll: (q: string) => (q === "[data-i18n]" ? [knopf] : []), getElementById: get, createElement: leer, createTextNode: leer, readyState: "complete", cookie: "", hidden: false,
       documentElement: leer("html"), body: leer("body"), head: leer("head"),
     },
     ethereum: {
       on() {}, isMetaMask: true,
-      request: async ({ method }: any) => (method === "personal_sign" ? "0x" + "00".repeat(65) : method === "eth_requestAccounts" ? [ctx.konto] : method === "eth_accounts" ? [] : null),
+      request: async ({ method, params }: any) => {
+        await warten(method);
+        if (method === "personal_sign") return ctx.unterschrieben.push(params), "0x" + "00".repeat(65);
+        return method === "eth_requestAccounts" ? [ctx.konto] : method === "eth_accounts" ? [] : null;
+      },
     },
-    konto: A,
-    fetch: async (url: string) => {
-      if (halten.has(url)) await new Promise<void>((f) => angehalten.push({ url, weiter: f }));
+    konto: A, unterschrieben: [] as string[][],
+    gesendet: [] as any[],
+    fetch: async (url: string, init?: any) => {
+      if (init?.body) ctx.gesendet.push(JSON.parse(init.body));
+      await warten(url);
       const a = antworten[url] ?? STAND[url] ?? { status: 404, body: {} };
       return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body, text: async () => JSON.stringify(a.body) };
     },
@@ -172,6 +185,33 @@ describe("Website: Wechsel der Wallet", () => {
     assert.deepEqual(s.stand(), { ...VON_A, aeq: "199 AEQ", tusd: "299 tUSD", von: "199 AEQ", nach: "299 tUSD", werte: "199,299,3,7,8" });
   });
 
+  it("wechselt die Wallet mitten im Auftrag, gelten Nonce, Unterschrift und Anfrage fuer dieselbe", async () => {
+    for (const [auftrag, feld] of [["doSwap()", "swap-amount"], ["doAddLiquidity()", "addliq-aeq"], ["doRemoveLiquidity()", ""], ["claimFaucet()", ""]]) {
+      const s = await mitA();
+      s.js("currentPoolAEQ = currentPoolTUSD = 1000");
+      if (feld) s.el(feld).value = "1";
+      s.el("addliq-tusd").value = "1";
+      const wartet = auftrag === "claimFaucet()" ? "personal_sign" : "/api/nonce?wallet=" + A;
+      s.halten.add(wartet);
+      s.js(auftrag);
+      await s.ruhe();
+      await s.wechsel(B);
+      s.js("setSwapDirection('tusd_to_aeq')");
+      await s.frei(wartet);
+      const [unterschrieben, gesendet] = [s.js("unterschrieben"), s.js("gesendet")];
+      assert.equal(unterschrieben.length, 1, auftrag);
+      assert.equal(gesendet.length, 1, auftrag);
+      const [text, wallet] = unterschrieben[0];
+      assert.equal(wallet, A, auftrag);
+      assert.equal(gesendet[0].wallet, A, auftrag);
+      assert.ok(text.includes(A) && !text.includes(B), text);
+      if (auftrag === "doSwap()") {
+        assert.equal(gesendet[0].direction, "aeq_to_tusd");
+        assert.ok(text.includes("aeq_to_tusd") && !text.includes("tusd_to_aeq"), text);
+      }
+    }
+  });
+
   it("mit Beweis: der Knopf ist nur fuer eine Wallet frei, die kein Mensch ist", async () => {
     const s = await mitA();
     s.js("proofData = { pubSignals: [] }");
@@ -183,16 +223,64 @@ describe("Website: Wechsel der Wallet", () => {
     assert.deepEqual([s.stand().knopf, s.stand().gesperrt], [KNOPF, true]);
   });
 
+  // Verbinden mit der Wallet konto, ueber jeden Weg.
+  const WEGE = ["connectWallet()", "connectSwapWallet()", "connectWalletConnect()", "applyRestoredWallet(konto)", "handleAccountsChanged([konto])"];
+  const verbinden = (s: ReturnType<typeof seite>, weg: string, konto: string) =>
+    s.js(`konto = "${konto}"; addToMetaMask = async () => {}; getWalletConnectProvider = async () => ({ enable: async () => [konto] }); ${weg}`);
+
   it("jeder Weg, eine Wallet zu verbinden, vergisst die vorige", async () => {
-    for (const weg of ["connectWallet()", "connectSwapWallet()", "connectWalletConnect()", `applyRestoredWallet("${B}")`]) {
+    for (const weg of WEGE) {
       const s = await mitA();
-      s.js(`konto = "${B}"; addToMetaMask = async () => {}; getWalletConnectProvider = async () => ({ enable: async () => [konto] })`);
       s.halten.add("/api/balance?wallet=" + B);
-      s.js(weg);
+      verbinden(s, weg, B);
       await s.ruhe();
       assert.deepEqual(s.stand(), LEER, weg);
       await s.frei("/api/balance?wallet=" + B);
       assert.deepEqual(s.stand(), VON_B, weg);
     }
+  });
+
+  it("jeder Weg: antwortet der Knoten erst nach dem Wechsel, zaehlt es nicht", async () => {
+    for (const weg of WEGE) {
+      for (const status of [200, 503]) {
+        const url = "/api/balance?wallet=" + A;
+        const s = seite(status === 200 ? {} : { [url]: { status, body: {} } });
+        s.js("proofData = { pubSignals: [] }");
+        verbinden(s, weg, A);
+        await s.ruhe();
+        // Guthaben sind da; jetzt haengt die Frage nach der Registrierung.
+        s.halten.add(url);
+        verbinden(s, weg, A);
+        await s.ruhe();
+        await s.wechsel(B);
+        await s.frei(url);
+        assert.deepEqual(s.stand(), { ...VON_B, knopf: "PROOF READY — CLICK TO REGISTER", gesperrt: false }, `${weg} ${status}`);
+      }
+    }
+  });
+
+  it("kommt der Beweis nach der Wallet, ist der Knopf auch bei 503 frei, fuer einen Menschen nicht", async () => {
+    for (const weg of WEGE.filter((w) => !/Swap|Restored/.test(w))) {
+      for (const [konto, frei] of [[B, true], [A, false]] as const) {
+        const s = seite();
+        await s.wechsel(konto);
+        assert.equal(s.stand().gesperrt, true);
+        s.js("proofData = { pubSignals: [] }");
+        s.antworten["/api/balance?wallet=" + konto] = { status: 503, body: {} };
+        verbinden(s, weg, konto);
+        await s.ruhe();
+        assert.deepEqual([s.stand().knopf, s.stand().gesperrt], frei ? ["PROOF READY — CLICK TO REGISTER", false] : ["ALREADY REGISTERED", true], weg);
+      }
+    }
+  });
+
+  it("ein Wechsel der Sprache laesst den Stand des Knopfs stehen", async () => {
+    const s = await mitA();
+    s.js("setLang('de')");
+    assert.deepEqual([s.stand().knopf, s.stand().gesperrt], ["ALREADY REGISTERED", true]);
+    await s.wechsel(B);
+    assert.deepEqual([s.stand().knopf, s.stand().gesperrt], ["🔐 ON-CHAIN REGISTRIEREN", true]);
+    s.js("proofData = { pubSignals: [] }; showRegistration(null); setLang('en')");
+    assert.deepEqual([s.stand().knopf, s.stand().gesperrt], ["PROOF READY — CLICK TO REGISTER", false]);
   });
 });

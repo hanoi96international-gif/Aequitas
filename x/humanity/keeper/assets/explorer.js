@@ -68,6 +68,7 @@ async function aeqChainId() {
 const V7_CONTRACT = '0x20D271028f32577FCd07b4583A8e0E4eBBdB4F78';
 const WC_PROJECT_ID = '32365adb6cf733a385948841ad399cf9';
 let waddr = '', proofData = null, curLang = 'en';
+let knownHuman = false; // die verbundene Wallet ist laut /api/balance ein Mensch
 let wcProvider = null; // WalletConnect EthereumProvider instance, once connected via connectWalletConnect()
 
 // The EIP-1193 provider actually in use for signing — WalletConnect if that's
@@ -4491,6 +4492,7 @@ function setLang(lang) {
     // Never allow user-supplied content to flow into the T object.
     if (t[key] !== undefined) el.innerHTML = t[key];
   });
+  showRegistrationText(); // "ALREADY REGISTERED" und "PROOF READY" bleiben
   // Re-apply the live block-time value into any translated string that
   // still has the __BT__ placeholder (see applyBlockTime's own comment) —
   // setLang() just overwrote innerHTML from the raw T[lang] dictionary
@@ -7091,15 +7093,21 @@ function showBalances(aeq, tusd) {
 }
 
 // Knopf "Registrieren": gesperrt fuer einen Menschen und ohne Beweis oder ohne
-// Wallet. bd: Antwort von /api/balance, null solange sie fehlt.
+// Wallet. bd: Antwort von /api/balance; null, wenn sie fehlt, dann gilt, was
+// von der Wallet schon bekannt ist.
 function showRegistration(bd) {
+  if (bd) knownHuman = bd.is_human === true;
   const btn = document.getElementById('btn-reg');
-  if (!btn) return;
-  const human = !!bd && bd.is_human === true;
-  const ready = !human && !!proofData && !!waddr;
-  btn.disabled = !ready;
+  if (btn) btn.disabled = !registrationReady();
+  showRegistrationText();
+}
+
+function registrationReady() { return !knownHuman && !!proofData && !!waddr; }
+
+function showRegistrationText() {
+  const btn = document.getElementById('btn-reg');
   const idle = (T[curLang] && T[curLang]['btn-reg']) || 'REGISTER ON-CHAIN';
-  btn.textContent = human ? 'ALREADY REGISTERED' : ready ? 'PROOF READY — CLICK TO REGISTER' : idle;
+  if (btn) btn.textContent = knownHuman ? 'ALREADY REGISTERED' : registrationReady() ? 'PROOF READY — CLICK TO REGISTER' : idle;
 }
 
 // Eine andere Wallet: Guthaben, LP-Anteil, Hinweis, Guardian und "ALREADY
@@ -7120,6 +7128,7 @@ function forgetPreviousWallet(wallet) {
     if (el) el.style.display = 'none';
   }
   showPanelBalances();
+  knownHuman = false;
   showRegistration(null);
 }
 
@@ -7206,15 +7215,17 @@ function liquiditaetAbNachrichtV2(w, anteile, nonce, ts) {
   return 'aequitas-liquiditaet-ab-v2|chain:1926|' + String(w).toLowerCase() + '|' + anteile.toFixed(8) + '|nonce:' + nonce + '|ts:' + ts;
 }
 
-async function signMessage(message) {
+// wallet: fuer sie wurden Nonce und Nachricht gebildet, auch wenn die Person
+// inzwischen gewechselt hat.
+async function signMessage(message, wallet) {
   return await activeProvider().request({
     method: 'personal_sign',
-    params: [message, swapWaddr]
+    params: [message, wallet]
   });
 }
 
 async function doSwap() {
-  const wallet = swapWaddr;
+  const wallet = swapWaddr, direction = swapDirection;
   if (!wallet) return;
   const amount = parseFloat(document.getElementById('swap-amount').value || '0');
   if (amount <= 0) { swapLog('Enter a valid amount', 'err'); return; }
@@ -7229,21 +7240,21 @@ async function doSwap() {
     const timestamp = Math.floor(Date.now() / 1000);
     // Slippage protection: 1% below the last on-screen estimate. Form 2
     // signs this floor, so it is fixed BEFORE signing.
-    const aeqToTusd = swapDirection === 'aeq_to_tusd';
+    const aeqToTusd = direction === 'aeq_to_tusd';
     const est = estimateSwapOutput(preciseAmount, aeqToTusd);
     const minAmountOut = mindestAchtStellen(est && !est.tooLarge ? est.amountOut * 0.99 : 0);
-    const message = tauschNachrichtV2(wallet, swapDirection, preciseAmount, minAmountOut, nonce, timestamp);
+    const message = tauschNachrichtV2(wallet, direction, preciseAmount, minAmountOut, nonce, timestamp);
     swapLog('Sign the message in MetaMask to confirm this swap...', 'info');
-    const signature = await signMessage(message);
+    const signature = await signMessage(message, wallet);
 
     const resp = await fetch('/api/swap', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ wallet: wallet, direction: swapDirection, amount: preciseAmount, nonce, timestamp, signature, min_amount_out: minAmountOut, form: AUFTRAG_FORM })
+      body: JSON.stringify({ wallet: wallet, direction: direction, amount: preciseAmount, nonce, timestamp, signature, min_amount_out: minAmountOut, form: AUFTRAG_FORM })
     });
     const data = await resp.json();
     if (data.success) {
-      swapLog('✓ Swapped! Received ' + data.amount_out.toFixed(6) + ' ' + (swapDirection === 'aeq_to_tusd' ? 'tUSD' : 'AEQ'), 'ok');
+      swapLog('✓ Swapped! Received ' + data.amount_out.toFixed(6) + ' ' + (direction === 'aeq_to_tusd' ? 'tUSD' : 'AEQ'), 'ok');
       if (wallet === swapWaddr) showBalances(data.new_aeq_balance, data.new_tusd_balance);
       loadPoolStatus();
     } else {
@@ -7256,18 +7267,19 @@ async function doSwap() {
 }
 
 async function claimFaucet() {
-  if (!swapWaddr) return;
+  const wallet = swapWaddr;
+  if (!wallet) return;
   document.getElementById('swap-btn-faucet').disabled = true;
   try {
     const faucetTs = Math.floor(Date.now() / 1000);
-    const message = 'Aequitas tUSD Faucet Claim: ' + swapWaddr.toLowerCase() + ' ts:' + faucetTs;
+    const message = 'Aequitas tUSD Faucet Claim: ' + wallet.toLowerCase() + ' ts:' + faucetTs;
     swapLog('Sign the message in MetaMask to claim test-tUSD...', 'info');
-    const signature = await signMessage(message);
+    const signature = await signMessage(message, wallet);
 
     const resp = await fetch('/api/faucet', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ wallet: swapWaddr, signature, timestamp: faucetTs })
+      body: JSON.stringify({ wallet: wallet, signature, timestamp: faucetTs })
     });
     const data = await resp.json();
     if (data.success) {
@@ -7301,24 +7313,25 @@ function updateLiquidityRatio(changed) {
 }
 
 async function doAddLiquidity() {
-  if (!swapWaddr) return;
+  const wallet = swapWaddr;
+  if (!wallet) return;
   const amountAEQ = achtStellen(parseFloat(document.getElementById('addliq-aeq').value || '0'));
   const amountTUSD = achtStellen(parseFloat(document.getElementById('addliq-tusd').value || '0'));
   if (amountAEQ <= 0 || amountTUSD <= 0) { swapLog('Enter both AEQ and tUSD amounts', 'err'); return; }
 
   document.getElementById('swap-btn-addliq').disabled = true;
   try {
-    const nonceRespL = await fetch('/api/nonce?wallet=' + swapWaddr);
+    const nonceRespL = await fetch('/api/nonce?wallet=' + wallet);
     const { nonce: nonce_l } = await nonceRespL.json();
     const timestamp = Math.floor(Date.now() / 1000);
-    const message = liquiditaetNachrichtV2(swapWaddr, amountAEQ, amountTUSD, nonce_l, timestamp);
+    const message = liquiditaetNachrichtV2(wallet, amountAEQ, amountTUSD, nonce_l, timestamp);
     swapLog('Sign the message in MetaMask to confirm this deposit...', 'info');
-    const signature = await signMessage(message);
+    const signature = await signMessage(message, wallet);
 
     const resp = await fetch('/api/add-liquidity', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ wallet: swapWaddr, amount_aeq: amountAEQ, amount_tusd: amountTUSD, nonce: nonce_l, timestamp, signature, form: AUFTRAG_FORM })
+      body: JSON.stringify({ wallet: wallet, amount_aeq: amountAEQ, amount_tusd: amountTUSD, nonce: nonce_l, timestamp, signature, form: AUFTRAG_FORM })
     });
     const data = await resp.json();
     if (data.success) {
@@ -7410,22 +7423,23 @@ function setRemovePct(pct, btn) {
 }
 
 async function doRemoveLiquidity() {
-  if (!swapWaddr || myLPShares <= 0) return;
+  const wallet = swapWaddr;
+  if (!wallet || myLPShares <= 0) return;
   const sharesToBurn = mindestAchtStellen(myLPShares * removePct); // nie mehr als vorhanden
 
   document.getElementById('swap-btn-removeliq').disabled = true;
   try {
-    const nonceRespR = await fetch('/api/nonce?wallet=' + swapWaddr);
+    const nonceRespR = await fetch('/api/nonce?wallet=' + wallet);
     const { nonce: nonce_r } = await nonceRespR.json();
     const timestamp = Math.floor(Date.now() / 1000);
-    const message = liquiditaetAbNachrichtV2(swapWaddr, sharesToBurn, nonce_r, timestamp);
+    const message = liquiditaetAbNachrichtV2(wallet, sharesToBurn, nonce_r, timestamp);
     swapLog('Sign the message in MetaMask to confirm this withdrawal...', 'info');
-    const signature = await signMessage(message);
+    const signature = await signMessage(message, wallet);
 
     const resp = await fetch('/api/remove-liquidity', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ wallet: swapWaddr, shares: sharesToBurn, nonce: nonce_r, timestamp, signature, form: AUFTRAG_FORM })
+      body: JSON.stringify({ wallet: wallet, shares: sharesToBurn, nonce: nonce_r, timestamp, signature, form: AUFTRAG_FORM })
     });
     const data = await resp.json();
     if (data.success) {
@@ -7803,7 +7817,9 @@ async function connectWallet() {
       if (waddr !== accounts[0]) return; // inzwischen gewechselt
       showRegistration(bd);
       if (bd.is_human) addLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
-    } catch (e) {} // nicht gelesen: der Knopf steht wie nach forgetPreviousWallet
+    } catch (e) {
+      if (waddr === accounts[0]) showRegistration(null);
+    }
   } catch (e) {
     addLog('Connection failed: ' + sanitize(e.message), 'err');
   }
@@ -7928,7 +7944,9 @@ async function connectWalletConnect() {
         walletLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
         loadGuardianStatus();
       }
-    } catch (e) {} // der Knopf steht wie nach forgetPreviousWallet
+    } catch (e) {
+      if (waddr === accounts[0]) showRegistration(null);
+    }
     document.getElementById('swap-btn-go').disabled = false;
     document.getElementById('swap-btn-faucet').disabled = false;
     document.getElementById('swap-btn-addliq').disabled = false;
@@ -8202,7 +8220,7 @@ function handleAccountsChanged(a) {
       addLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
       loadGuardianStatus();
     }
-  }).catch(function() {}); // nicht gelesen: der Knopf steht wie nach forgetPreviousWallet
+  }).catch(function() { if (waddr === newAddr) showRegistration(null); });
 }
 window.ethereum && window.ethereum.on('accountsChanged', handleAccountsChanged);
 
