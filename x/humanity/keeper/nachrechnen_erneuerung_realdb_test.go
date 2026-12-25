@@ -194,7 +194,7 @@ func TestErneuerung_Missbrauch_RealDB(t *testing.T) {
 	}
 	// Die Bescheinigung selbst taugte auch nicht: vor registerLeserAb
 	// (Zeitpunkt 0) ist kein Coordinator zugelassen (coordinator_zulassung.go).
-	if err := bescheinigungPruefen(f.wallet, 0, nullZeit.Bescheinigung, f.cs.coordinatorMenschStand, f.cs.coordinatorZugelassen); err == nil {
+	if err := f.cs.bescheinigungAnnehmen(erneuerungsNachricht, f.wallet, 0, nullZeit.Bescheinigung); err == nil {
 		t.Fatal("Bescheinigung ohne Zeitpunkt angenommen")
 	}
 
@@ -684,7 +684,7 @@ func TestCoordinatorEintragung_GespeicherteV1TaugtNicht_RealDB(t *testing.T) {
 		if got := f.pruefe(tx, f.jetzt); got["erneuerung_ohne_bescheinigung"] != 1 {
 			t.Fatalf("%s: Erneuerung mit dieser Bindung nicht gemeldet: %v", fall.name, got)
 		}
-		if err := bescheinigungPruefen(f.wallet, f.jetzt-60, tx.Bescheinigung, f.cs.coordinatorMenschStand, f.cs.coordinatorZugelassen); err == nil ||
+		if err := f.cs.bescheinigungAnnehmen(erneuerungsNachricht, f.wallet, f.jetzt-60, tx.Bescheinigung); err == nil ||
 			!strings.Contains(err.Error(), fall.grund) {
 			t.Fatalf("%s: Grund %v, erwartet %q", fall.name, err, fall.grund)
 		}

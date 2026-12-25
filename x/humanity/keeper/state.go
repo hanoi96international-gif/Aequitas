@@ -335,11 +335,13 @@ type ChainState struct {
 	// es ebenso machen (Test: konto_veroeffentlichung_test.go).
 	//
 	// Ein Konto laden (ensureAccountLoadedCtx) setzt eines ein, das noch
-	// nicht hier steht, und braucht cs.mu.Lock(). Ansichten
-	// (/api/wirtschaft/konto und die Ansichten von Quanten-W) lesen ein
-	// solches Konto vor ihrer Sperre mit kontostandVorLesen oder
-	// kontoVorLesen aus der Datenbank, ohne cs.mu, und setzen es nicht ein
-	// (Test: konto_ansicht_test.go). Ohne cs.mu.Lock() setzen es noch zwei
+	// nicht hier steht, und braucht cs.mu.Lock(). Ansichten und die
+	// Vorpruefung einer Annahme (/api/wirtschaft/konto, /api/unternehmen,
+	// /api/balance, die Ansichten von Quanten-W und die Erneuerung der
+	// Lebendigkeit) lesen ein solches Konto vor ihrer Sperre mit
+	// kontostandVorLesen, kontostaendeVorLesen oder kontoVorLesen aus der
+	// Datenbank, ohne cs.mu, und setzen es nicht ein (Test:
+	// konto_ansicht_test.go). Ohne cs.mu.Lock() setzen es noch zwei
 	// Wege ein: snapshotForRollback, das nur Tests rufen, und
 	// quantenWPraegerTauglich im Dienst der Validatoren, ganz ohne cs.mu
 	// (OFFEN.md, Eintraege zu beiden).
@@ -2667,11 +2669,11 @@ func (cs *ChainState) ensureAccountLoadedCtx(ctx context.Context, addr string) {
 	cs.accounts.Set(addr, acc)
 }
 
-// kontoAnsichtFrist begrenzt kontostandVorLesen, kontoVorLesen, kontoNurLesen
-// und nullifierInhaberVorLesen: das Warten auf eine Verbindung aus dem Pool
-// und die Abfrage zusammen. Gelesen wird ohne cs.mu; die Frist bindet also nur
-// die Goroutine der Anfrage und so lange hoechstens eine Verbindung, keine
-// Sperre.
+// kontoAnsichtFrist begrenzt kontostandVorLesen, kontostaendeVorLesen,
+// kontoVorLesen, kontoNurLesen und nullifierInhaberVorLesen: das Warten auf
+// eine Verbindung aus dem Pool und die Abfrage zusammen. Gelesen wird ohne
+// cs.mu; die Frist bindet also nur die Goroutine der Anfrage und so lange
+// hoechstens eine Verbindung, keine Sperre.
 const kontoAnsichtFrist = 5 * time.Second
 
 // kontostandVorab: der Stand eines Kontos, von kontostandVorLesen vor der
@@ -2734,6 +2736,58 @@ func (cs *ChainState) kontostandAnsichtLocked(addr string, v kontostandVorab) (D
 		return v.stand, nil
 	}
 	return 0, errKontoNichtVorGelesen
+}
+
+// kontostaendeVorLesen ist kontostandVorLesen fuer viele Adressen, in einer
+// Abfrage und mit einer gemeinsamen Frist (kontoAnsichtFrist): Zurueck kommt
+// je Adresse, die nicht in cs.accounts steht, ihr vorher gelesener Stand (0
+// ohne Zeile). Gelesen werden hoechstens die ersten hoechstens solchen
+// Adressen; fuer die uebrigen gibt kontostandAnsichtLocked
+// errKontoNichtVorGelesen. Ein Lesefehler kommt ohne Ergebnis zurueck.
+func (cs *ChainState) kontostaendeVorLesen(ctx context.Context, addrs []string, hoechstens int) (map[string]kontostandVorab, error) {
+	kalt := func() []string {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		var out []string
+		for _, addr := range addrs {
+			if len(out) >= hoechstens {
+				break
+			}
+			if _, ok := cs.accounts.Get(addr); !ok {
+				out = append(out, addr)
+			}
+		}
+		return out
+	}()
+	staende := make(map[string]kontostandVorab, len(kalt))
+	if len(kalt) == 0 {
+		return staende, nil
+	}
+	for _, addr := range kalt {
+		staende[addr] = kontostandVorab{addr: addr, gelesen: true}
+	}
+	if cs.db == nil {
+		return staende, nil
+	}
+	ctx, abbruch := context.WithTimeout(ctx, kontoAnsichtFrist)
+	defer abbruch()
+	rows, err := cs.db.QueryContext(ctx, `SELECT lower(address), balance FROM chain_accounts WHERE lower(address) = ANY($1)`, pq.Array(kalt))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var addr string
+		var bal float64
+		if err := rows.Scan(&addr, &bal); err != nil {
+			return nil, err
+		}
+		staende[addr] = kontostandVorab{addr: addr, stand: NewDecimal(bal), gelesen: true}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return staende, nil
 }
 
 // kontoVorab: ein Konto, von kontoVorLesen vor der Sperre einer Ansicht
@@ -5141,10 +5195,7 @@ func (cs *ChainState) GetDemurrageStatus(address string) DemurrageStatus {
 	// (lesegrenze.go). Fuer kalte Konten wird der 14-Tage-Hinweis hier nicht
 	// als gezeigt vermerkt -- er erscheint dann hoechstens einmal mehr.
 	if !cs.kontoImSpeicher(address) {
-		acc, ok := cs.kontoNurLesen(address)
-		if !ok || acc.LastActivityAt == 0 {
-			return DemurrageStatus{Active: false, DaysUntilStart: float64(demurrageGracePeriodSeconds) / 86400}
-		}
+		acc, _ := cs.kontoNurLesen(address)
 		return demurrageStatusVon(acc, nowUnix())
 	}
 	cs.mu.Lock()

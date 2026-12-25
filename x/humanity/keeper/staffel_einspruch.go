@@ -378,7 +378,16 @@ func (a *APIServer) handleStaffelEinspruch(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer a.state.annahmeEnde()
+	konten := []string{wallet}
+	for _, b := range tx.Einspruch.Bescheinigungen {
+		konten = append(konten, b.Mensch)
+	}
 	if err := a.state.runAtomicWithOutbox([]string{wallet}, false, func(ctx context.Context) (Transaction, error) {
+		// Vorher alle Konten laden: Ein nicht lesbares hielte das Urteil fuer
+		// keinen Menschen.
+		if err := a.state.kontenLadenLocked(ctx, konten...); err != nil {
+			return Transaction{}, err
+		}
 		u, err := a.state.staffelEinspruchUrteilLocked(ctx, &tx, now)
 		if err != nil {
 			return Transaction{}, err
@@ -400,6 +409,8 @@ func (a *APIServer) handleStaffelEinspruch(w http.ResponseWriter, r *http.Reques
 			json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "wallet": wallet, "schon_eingesprochen": true})
 		case errors.As(err, &abgelehnt):
 			jsonError(w, "objection rejected: "+abgelehnt.text, http.StatusConflict)
+		case errors.Is(err, errKontoNichtLesbar):
+			kontoNichtLesbarAntwort(w, "staffel objection", wallet, err)
 		default:
 			fmt.Printf("[API] staffel objection failed for %s: %v\n", kurzAdresse(wallet), err)
 			jsonError(w, "internal error, please retry shortly", http.StatusInternalServerError)

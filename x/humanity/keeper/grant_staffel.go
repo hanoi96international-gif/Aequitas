@@ -628,7 +628,11 @@ func (a *APIServer) handleLivenessRenewal(w http.ResponseWriter, r *http.Request
 		return
 	}
 	tx := erneuerungsTransaktion(wallet, req.IssuedAt, req.PublicKey, req.Signature, bindung)
-	if err := bescheinigungPruefen(wallet, req.IssuedAt, tx.Bescheinigung, a.state.coordinatorMenschStand, a.state.coordinatorZugelassen); err != nil {
+	if err := a.state.bescheinigungAnnehmen(erneuerungsNachricht, wallet, req.IssuedAt, tx.Bescheinigung); err != nil {
+		if errors.Is(err, errKontoNichtLesbar) {
+			kontoNichtLesbarAntwort(w, "liveness renewal", tx.Bescheinigung.Mensch, err)
+			return
+		}
 		// Ein Datenbankfehler (Zulassung) traegt Treiber- und Hostangaben:
 		// die gehen ins Log, nicht an den Aufrufer (Sicherheitsdurchgang
 		// #312).
@@ -640,33 +644,30 @@ func (a *APIServer) handleLivenessRenewal(w http.ResponseWriter, r *http.Request
 		jsonError(w, "invalid renewal attestation: "+err.Error(), http.StatusForbidden)
 		return
 	}
-	var offen bool
-	var ab int64
-	func() {
-		a.state.mu.RLock()
-		defer a.state.mu.RUnlock()
-		acc, ok := a.state.accounts.Get(wallet)
-		offen = ok && acc.IsHuman && acc.GrantStagedRest > 0
-		if offen {
-			ab = erneuerungFruehestens(acc)
-		}
-	}()
-	if !offen {
-		jsonError(w, "no staged grant on this wallet", http.StatusConflict)
+	// Ein kaltes Konto (Zeile in der Datenbank, nicht im Speicher) wird vor
+	// der Sperre gelesen und nicht eingesetzt; das tut erst der atomare Teil
+	// unten. Ist die Zeile nicht zu lesen, wird abgelehnt, mit dem Rat zu
+	// wiederholen -- nicht mit "kein Rest".
+	// Diese erste Pruefung spart nur den Rest; entschieden wird unten, unter
+	// der Sperre.
+	vorab, err := a.state.kontoVorLesen(r.Context(), wallet)
+	var ablehnung error
+	if err == nil {
+		func() {
+			a.state.mu.RLock()
+			defer a.state.mu.RUnlock()
+			var acc *AccountState
+			if acc, err = a.state.ansichtsKontoLocked(wallet, vorab); err == nil {
+				ablehnung = erneuerungAblehnung(acc, req.IssuedAt, now)
+			}
+		}()
+	}
+	if err != nil {
+		kontoNichtLesbarAntwort(w, "liveness renewal", wallet, err)
 		return
 	}
-	// Nur hier, bei der Annahme -- nicht in applyLivenessRenewalDeltaLocked:
-	// das Nachspielen bestehender Bloecke darf sich nicht aendern. Der
-	// Coordinator prueft dasselbe schon vor der Aufnahme (erneuerung.py);
-	// das hier haelt auch, wenn ein Coordinator es nicht tut.
-	// Tag 7 gilt fuer die Bescheinigung selbst, nicht nur fuer ihre Annahme
-	// -- so prueft es jeder Nachspielende (erneuerung_zu_frueh). Sonst nahme
-	// dieser Knoten eine an Tag 6 ausgestellte Bescheinigung an Tag 7 an, und
-	// im strengen Modus wiese jeder andere den Block ab.
-	if now < ab || req.IssuedAt < ab {
-		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]interface{}{
-			"error": "second liveness check counts from day 7 after registration", "frueh_ab": ab})
+	if ablehnung != nil {
+		erneuerungAblehnungAntwort(w, ablehnung)
 		return
 	}
 	// Durchs Annahme-Tor wie jeder andere Auftrag fuer ein Konto: nur der
@@ -687,9 +688,17 @@ func (a *APIServer) handleLivenessRenewal(w http.ResponseWriter, r *http.Request
 		// zwei gleichzeitige Anfragen nicht beide durchkommen. Nach einem
 		// Einspruch (staffel_einspruch.go) zaehlt nur eine NEUERE Pruefung --
 		// sie beendet die Pause, darum wird sie dann wieder angenommen.
-		a.state.ensureAccountLoadedCtx(ctx, wallet)
-		if acc, ok := a.state.accounts.Get(wallet); ok && staffelErneuertGueltig(acc) {
+		if err := a.state.kontenLadenLocked(ctx, wallet); err != nil {
+			return Transaction{}, err
+		}
+		acc, _ := a.state.accounts.Get(wallet)
+		if acc != nil && staffelErneuertGueltig(acc) {
 			return Transaction{}, errSchonErneuert
+		}
+		// Noch einmal, jetzt unter der Sperre: Seit der ersten Pruefung kann
+		// ein Block den Rest freigegeben haben.
+		if err := erneuerungAblehnung(acc, req.IssuedAt, now); err != nil {
+			return Transaction{}, err
 		}
 		if err := a.state.applyLivenessRenewalDeltaLocked(ctx, wallet, req.IssuedAt, now); err != nil {
 			return Transaction{}, err
@@ -698,6 +707,13 @@ func (a *APIServer) handleLivenessRenewal(w http.ResponseWriter, r *http.Request
 	}); err != nil {
 		if errors.Is(err, errSchonErneuert) {
 			json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "wallet": wallet, "schon_erneuert": true})
+			return
+		}
+		if errors.Is(err, errKontoNichtLesbar) {
+			kontoNichtLesbarAntwort(w, "liveness renewal", wallet, err)
+			return
+		}
+		if erneuerungAblehnungAntwort(w, err) {
 			return
 		}
 		if annahmeFehlerIntern(err) {
@@ -713,6 +729,54 @@ func (a *APIServer) handleLivenessRenewal(w http.ResponseWriter, r *http.Request
 
 // errSchonErneuert: das Konto ist schon erneuert -- nichts in den Ausgang.
 var errSchonErneuert = errors.New("schon erneuert")
+
+// errKeineStaffel: kein Mensch oder kein offener Rest -- nichts zu erneuern.
+var errKeineStaffel = errors.New("no staged grant on this wallet")
+
+const erneuerungZuFruehText = "second liveness check counts from day 7 after registration"
+
+// erneuerungZuFrueh: vor Tag 7 (erneuerungFruehestens).
+type erneuerungZuFrueh struct{ ab int64 }
+
+func (e *erneuerungZuFrueh) Error() string { return erneuerungZuFruehText }
+
+// erneuerungAblehnung: warum die Annahme eine Erneuerung fuer acc ablehnt; nil:
+// sie darf. acc ist nil ohne Konto. Der Aufrufer haelt cs.mu, zum Lesen
+// genuegt.
+//
+// Nur bei der Annahme -- nicht in applyLivenessRenewalDeltaLocked: das
+// Nachspielen bestehender Bloecke darf sich nicht aendern. Der Coordinator
+// prueft dasselbe schon vor der Aufnahme (erneuerung.py); das hier haelt auch,
+// wenn ein Coordinator es nicht tut.
+// Tag 7 gilt fuer die Bescheinigung selbst, nicht nur fuer ihre Annahme -- so
+// prueft es jeder Nachspielende (erneuerung_zu_frueh). Sonst nahme dieser
+// Knoten eine an Tag 6 ausgestellte Bescheinigung an Tag 7 an, und im strengen
+// Modus wiese jeder andere den Block ab.
+func erneuerungAblehnung(acc *AccountState, issuedAt, jetzt int64) error {
+	if acc == nil || !acc.IsHuman || acc.GrantStagedRest <= 0 {
+		return errKeineStaffel
+	}
+	if ab := erneuerungFruehestens(acc); jetzt < ab || issuedAt < ab {
+		return &erneuerungZuFrueh{ab: ab}
+	}
+	return nil
+}
+
+// erneuerungAblehnungAntwort schreibt die Antwort (409) auf eine Ablehnung aus
+// erneuerungAblehnung; false: err ist keine, geschrieben ist nichts.
+func erneuerungAblehnungAntwort(w http.ResponseWriter, err error) bool {
+	var frueh *erneuerungZuFrueh
+	switch {
+	case errors.Is(err, errKeineStaffel):
+		jsonError(w, errKeineStaffel.Error(), http.StatusConflict)
+	case errors.As(err, &frueh):
+		w.WriteHeader(http.StatusConflict)
+		json.NewEncoder(w).Encode(map[string]interface{}{"error": erneuerungZuFruehText, "frueh_ab": frueh.ab})
+	default:
+		return false
+	}
+	return true
+}
 
 // erneuerungFruehestens: ab wann eine Erneuerung angenommen wird -- Tag 7
 // nach der Registrierung. Die Registrierzeit steckt in GrantStagedUntil
@@ -766,12 +830,36 @@ func erneuerungsTransaktion(wallet string, issuedAt int64, publicHex, signatureH
 // einem Coordinator-Schluessel aus dem Kettenzustand braucht.
 type CoordinatorMenschStand func(mensch string) (istMensch, staffelOffen bool)
 
-// coordinatorMenschStand: dasselbe fuer die Annahme, ohne gehaltene Sperre.
-func (cs *ChainState) coordinatorMenschStand(mensch string) (istMensch, staffelOffen bool) {
-	cs.readAccount(mensch, func(acc *AccountState) {
+// coordinatorMenschStand: dasselbe fuer die Annahme, ohne gehaltene Sperre. War
+// das Konto nicht zu lesen, kommt errKontoNichtLesbar: unbekannt ist nicht
+// "kein Mensch".
+func (cs *ChainState) coordinatorMenschStand(mensch string) (istMensch, staffelOffen bool, err error) {
+	err = cs.readAccountGemeldet(mensch, func(acc *AccountState) {
 		istMensch, staffelOffen = acc.IsHuman, acc.GrantStagedRest > 0
 	})
-	return
+	if err != nil {
+		return false, false, fmt.Errorf("%w: %w", errKontoNichtLesbar, err)
+	}
+	return istMensch, staffelOffen, nil
+}
+
+// bescheinigungAnnehmen prueft eine Bescheinigung bei der Annahme, ohne
+// gehaltene Sperre: dieselben Regeln wie beim Nachspielen
+// (bescheinigungPruefenFuer), Mensch und Zulassung aus dem heutigen Stand. War
+// das Konto des Menschen nicht zu lesen, ist sie abgelehnt, mit
+// errKontoNichtLesbar.
+func (cs *ChainState) bescheinigungAnnehmen(nachricht func(wallet string, issuedAt int64) string, wallet string, issuedAt int64, b *Lebendigkeitsbescheinigung) error {
+	var unlesbar error
+	stand := func(mensch string) (bool, bool) {
+		istMensch, staffelOffen, err := cs.coordinatorMenschStand(mensch)
+		unlesbar = err
+		return istMensch, staffelOffen
+	}
+	err := bescheinigungPruefenFuer(nachricht, wallet, issuedAt, b, stand, cs.coordinatorZugelassen)
+	if unlesbar != nil {
+		return unlesbar
+	}
+	return err
 }
 
 // bescheinigungPruefen: ist die Bescheinigung fuer wallet zu issuedAt
@@ -870,14 +958,11 @@ func annahmeFehlerIntern(err error) bool {
 	return errors.Is(err, errZulassungNichtLesbar) || isInternalError(err)
 }
 
-// StaffelStandVon liest den Staffelstand eines Kontos unter der Lesesperre.
+// StaffelStandVon liest den Staffelstand eines Kontos (auch eines kalten).
 func (cs *ChainState) StaffelStandVon(address string) map[string]interface{} {
-	address = strings.ToLower(strings.TrimSpace(address))
-	cs.mu.RLock()
-	defer cs.mu.RUnlock()
-	acc, ok := cs.accounts.Get(address)
-	if !ok {
-		return nil
-	}
-	return StaffelStand(acc)
+	var st map[string]interface{}
+	cs.readAccount(strings.TrimSpace(address), func(acc *AccountState) {
+		st = StaffelStand(acc)
+	})
+	return st
 }

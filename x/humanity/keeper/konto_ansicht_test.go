@@ -4,19 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lib/pq"
 )
 
-// Ansichten (oeffentliche Abfragen: /api/wirtschaft/konto und die Ansichten
-// von Quanten-W) setzen kein Konto in cs.accounts ein. Ein kaltes Konto --
-// eine Zeile in chain_accounts, aber nicht im Speicher -- lesen sie vor ihrer
-// Sperre mit kontostandVorLesen (das abgefragte Konto von /api/wirtschaft/konto
-// ganz, mit kontoVorLesen), ohne cs.mu, und nehmen es unter cs.mu.RLock mit
+// Ansichten (oeffentliche Abfragen: /api/wirtschaft/konto, /api/unternehmen,
+// /api/balance und die Ansichten von Quanten-W) setzen kein Konto in
+// cs.accounts ein. Ein kaltes Konto -- eine Zeile in chain_accounts, aber
+// nicht im Speicher -- lesen sie vor ihrer Sperre mit kontostandVorLesen (das
+// abgefragte Konto von /api/wirtschaft/konto ganz, mit kontoVorLesen), ohne
+// cs.mu, und nehmen es unter cs.mu.RLock mit
 // kontostandAnsichtLocked (ansichtsKontoLocked). Eingesetzt wird nur unter
 // cs.mu.Lock() (ensureAccountLoadedCtx). Setzte eine Ansicht ohne diese
 // Sperre eine aeltere Zeile ein, waehrend ein Block dasselbe Konto laedt und
@@ -832,5 +839,373 @@ func TestKontoNurLesen_OkNurMitZeile_RealDB(t *testing.T) {
 	}
 	if imSpeicher(cs, da) || imSpeicher(cs, ohne) || cs.kontoUnlesbar(da) {
 		t.Fatal("ein Lesen hat den Zustand geaendert")
+	}
+}
+
+// Das Register /api/unternehmen zeigt das Guthaben eines kalten Unternehmens
+// aus seiner Zeile, ohne Zeile 0, und setzt kein Konto ein. Ist die Zeile
+// nicht zu lesen, steht dort null, nicht 0; die uebrigen bleiben richtig, und
+// die Liste kommt trotzdem.
+func TestUnternehmenListe_KalteKontenNurGelesen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	wirtschaftAn(t)
+	schnellpfadLeeren(t, cs) // beim Start Geladenes verwerfen
+	t.Cleanup(func() { schnellpfadLeeren(t, cs) })
+	gruenderin := distTestAddr(0x5140)
+	warm, kaltA, kaltB := distTestAddr(0xab41), distTestAddr(0xab42), distTestAddr(0xab43) // mit Buchstaben, s. u.
+	seedConcurrentTestAccount(t, cs, gruenderin, 3000, time.Now().Unix())
+	for i, firma := range []string{warm, kaltA, kaltB} {
+		eroeffne(t, cs, context.Background(), firma, gruenderin)
+		seedNichtMensch(t, cs, firma, 100*float64(i+1))
+	}
+	kaltMachen(t, cs, kaltA)
+	kaltMachen(t, cs, kaltB)
+	standImSpeicher(t, cs, warm, 101) // im Speicher gilt 101, die Zeile sagt 100
+
+	a := &APIServer{state: cs}
+	lies := func(ctx context.Context) (map[string]interface{}, string) {
+		rec := httptest.NewRecorder()
+		a.handleUnternehmenListe(rec, httptest.NewRequest(http.MethodGet, "/api/unternehmen", nil).WithContext(ctx))
+		var antwort struct {
+			Anzahl      int
+			Unternehmen []map[string]interface{}
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &antwort); rec.Code != http.StatusOK || err != nil || antwort.Anzahl != 3 {
+			return nil, fmt.Sprintf("Antwort %d (%v): %s", rec.Code, err, rec.Body.String())
+		}
+		out := map[string]interface{}{}
+		for _, u := range antwort.Unternehmen {
+			out[u["adresse"].(string)] = u["guthaben"]
+		}
+		return out, ""
+	}
+	guthaben := func(ctx context.Context) map[string]interface{} {
+		t.Helper()
+		out, fehler := lies(ctx)
+		if fehler != "" {
+			t.Fatal(fehler)
+		}
+		if imSpeicher(cs, kaltA) || imSpeicher(cs, kaltB) || cs.kontoUnlesbar(kaltA) || cs.kontoUnlesbar(kaltB) {
+			t.Fatal("die Liste hat den Zustand geaendert")
+		}
+		return out
+	}
+	soll := map[string]interface{}{warm: 101.0, kaltA: 200.0, kaltB: 300.0}
+	if g := guthaben(context.Background()); !reflect.DeepEqual(g, soll) {
+		t.Fatalf("Guthaben %v, erwartet %v", g, soll)
+	}
+	// Eine Adresse mit Grossbuchstaben in der Zeile ist dasselbe Konto.
+	if _, err := cs.db.Exec(`UPDATE chain_accounts SET address = '0x' || upper(substr(address, 3)) WHERE lower(address) = $1`, kaltB); err != nil {
+		t.Fatal(err)
+	}
+	if g := guthaben(context.Background()); !reflect.DeepEqual(g, soll) {
+		t.Fatalf("Zeile mit Grossbuchstaben: Guthaben %v, erwartet %v", g, soll)
+	}
+	soll[kaltA], soll[kaltB] = nil, nil
+	if g := guthaben(abgebrochen()); !reflect.DeepEqual(g, soll) {
+		t.Fatalf("mit Lesefehler: Guthaben %v, erwartet %v", g, soll)
+	}
+	// Das Lesen bricht nach der ersten Zeile ab (hier: Division durch 0 in der
+	// zweiten): Keine der beiden steht dann mit 0 da.
+	func() {
+		sicht := []string{`ALTER TABLE chain_accounts RENAME TO chain_accounts_echt`,
+			`CREATE VIEW chain_accounts AS SELECT address, balance / (CASE WHEN lower(address) = '` + kaltB + `' THEN 0 ELSE 1 END) AS balance FROM chain_accounts_echt`}
+		zurueck := []string{`DROP VIEW IF EXISTS chain_accounts`, `ALTER TABLE chain_accounts_echt RENAME TO chain_accounts`}
+		for _, q := range sicht {
+			if _, err := cs.db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		defer func() {
+			for _, q := range zurueck {
+				if _, err := cs.db.Exec(q); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+		rows, err := cs.db.Query(`SELECT lower(address), balance FROM chain_accounts WHERE lower(address) = ANY($1)`, pq.Array([]string{kaltA, kaltB}))
+		if err != nil {
+			t.Fatalf("die Abfrage scheitert schon vor der ersten Zeile: %v", err)
+		}
+		n := 0
+		for rows.Next() {
+			n++
+		}
+		if err := rows.Err(); n != 1 || err == nil {
+			t.Fatalf("Vorbedingung: %d Zeilen (%v), erwartet eine und dann ein Fehler", n, err)
+		}
+		rows.Close()
+		if g := guthaben(context.Background()); !reflect.DeepEqual(g, soll) {
+			t.Fatalf("Lesen bricht mittendrin ab: Guthaben %v, erwartet %v", g, soll)
+		}
+	}()
+	t.Run("voller Pool", func(t *testing.T) {
+		ansichtBeiVollemPool(t, cs, func() int {
+			if g, _ := lies(context.Background()); reflect.DeepEqual(g, soll) {
+				return http.StatusServiceUnavailable // die Liste kam, alles Kalte ist null
+			}
+			return http.StatusOK
+		})
+	})
+	if _, err := cs.db.Exec(`DELETE FROM chain_accounts WHERE lower(address) = $1`, kaltA); err != nil {
+		t.Fatal(err)
+	}
+	soll[kaltA], soll[kaltB] = 0.0, 300.0
+	if g := guthaben(context.Background()); !reflect.DeepEqual(g, soll) {
+		t.Fatalf("ohne Zeile: Guthaben %v, erwartet %v", g, soll)
+	}
+
+	// Die Grenze zaehlt nur kalte Konten; was darueber liegt, ist nicht
+	// gelesen, nicht 0.
+	v, err := cs.kontostaendeVorLesen(context.Background(), []string{warm, kaltB, kaltA}, 1)
+	if err != nil || !reflect.DeepEqual(v, map[string]kontostandVorab{kaltB: {addr: kaltB, stand: NewDecimal(300), gelesen: true}}) {
+		t.Fatalf("mit Grenze 1: %+v (%v), erwartet nur %s", v, err, kaltB)
+	}
+	// Alle im Speicher: keine Abfrage.
+	if v, err := cs.kontostaendeVorLesen(abgebrochen(), []string{warm, gruenderin}, 5); err != nil || len(v) != 0 {
+		t.Fatalf("alle im Speicher: %+v (%v)", v, err)
+	}
+}
+
+// Mehr kalte Unternehmen als unternehmenKaltHoechstens: Die Liste nennt alle,
+// liest aber nur so viele Guthaben; die uebrigen sind null, nicht 0.
+func TestUnternehmenListe_HoechstensSoVieleKalte_OhneDB(t *testing.T) {
+	cs := newTestState()
+	const mehr = 3
+	w := cs.wirt()
+	w.mu.Lock()
+	if w.unternehmen == nil {
+		w.unternehmen = map[string]*unternehmenEintrag{}
+	}
+	for i := 0; i < unternehmenKaltHoechstens+mehr; i++ {
+		adr := fmt.Sprintf("0x%040x", i+1)
+		w.unternehmen[adr] = &unternehmenEintrag{Adresse: adr, Name: "Cafe", Kategorie: "gastronomie", EroeffnetAm: 1}
+	}
+	w.mu.Unlock()
+	rec := httptest.NewRecorder()
+	(&APIServer{state: cs}).handleUnternehmenListe(rec, httptest.NewRequest(http.MethodGet, "/api/unternehmen", nil))
+	var antwort struct {
+		Anzahl      int
+		Unternehmen []struct{ Guthaben *float64 }
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &antwort); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("Antwort %d (%v)", rec.Code, err)
+	}
+	ohne := 0
+	for _, u := range antwort.Unternehmen {
+		if u.Guthaben == nil {
+			ohne++
+		}
+	}
+	if antwort.Anzahl != unternehmenKaltHoechstens+mehr || ohne != mehr {
+		t.Fatalf("%d Unternehmen, %d ohne Guthaben, erwartet %d und %d", antwort.Anzahl, ohne, unternehmenKaltHoechstens+mehr, mehr)
+	}
+}
+
+// Die Liste liest bei kalten Konten aus der Datenbank: Sie hat dieselbe
+// Grenze je Absender wie die anderen Ansichten (lesenBegrenzt).
+func TestUnternehmenListe_GrenzeJeAbsender(t *testing.T) {
+	const absender = "192.0.2.59"
+	schluessel := "lesen:/api/unternehmen:" + absender
+	ipBurst.Delete(schluessel)
+	t.Cleanup(func() { ipBurst.Delete(schluessel) })
+	for i := 0; i < lesenJeAbsender; i++ {
+		if !burstErlaubt(schluessel, lesenJeAbsender, burstFenster) {
+			t.Fatalf("Anfrage %d abgelehnt", i)
+		}
+	}
+	mux := (&APIServer{state: newTestState(), blockchain: &BlockDAG{}}).buildMux()
+	req := httptest.NewRequest(http.MethodGet, "/api/unternehmen", nil)
+	req.RemoteAddr = absender + ":1234"
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("Antwort %d, erwartet 429", rec.Code)
+	}
+}
+
+// /api/balance nennt fuer ein kaltes Konto dieselben Werte wie fuer eines im
+// Speicher und setzt es nicht ein. Ohne Zeile: Guthaben 0, kein Mensch. War
+// die Zeile nicht zu lesen, kommt 503 statt dieser Nullen, und nach einer
+// einzigen Frist: Das Konto wird einmal gelesen, nicht je Feld.
+func TestBalance_KaltesKontoEinmalGelesen_RealDB(t *testing.T) {
+	f := neuerErneuerungsFall(t, 10)
+	a := &APIServer{state: f.cs}
+	frage := func(ctx context.Context, wallet string) (int, map[string]interface{}, string) {
+		rec := httptest.NewRecorder()
+		a.handleBalance(rec, httptest.NewRequest(http.MethodGet, "/api/balance?wallet="+url.QueryEscape(wallet), nil).WithContext(ctx))
+		var m map[string]interface{}
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+			t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
+		}
+		return rec.Code, m, rec.Body.String()
+	}
+	f.cs.mu.Lock()
+	acc, _ := f.cs.accounts.Get(f.wallet)
+	acc.TUsdBalance, acc.LPShares, acc.LastActivityAt = NewDecimal(7), NewDecimal(25), f.jetzt-80*86400
+	err := f.cs.saveAccountToDB(acc)
+	vorher := f.cs.pool
+	f.cs.pool = &PoolState{ReserveAEQ: NewDecimal(400), ReserveTUSD: NewDecimal(80), TotalLPShares: NewDecimal(100)}
+	f.cs.mu.Unlock()
+	t.Cleanup(func() { f.cs.mu.Lock(); f.cs.pool = vorher; f.cs.mu.Unlock() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, warm, _ := frage(context.Background(), f.wallet)
+	if code != http.StatusOK || warm["balance"] != 200.0 || warm["tusd_balance"] != 7.0 || warm["is_human"] != true ||
+		warm["lp_shares"] != 25.0 || warm["lp_value_aeq"] != 100.0 || warm["lp_value_tusd"] != 20.0 || warm["total_value_aeq"] != 300.0 ||
+		warm["staffel"] == nil || warm["lebensnachweis"] == nil || warm["demurrage_active"] != false || warm["show_14_day_notice"] != true {
+		t.Fatalf("im Speicher: %d %v", code, warm)
+	}
+	kaltMachen(t, f.cs, f.wallet)
+	if code, m, _ := frage(context.Background(), f.wallet[2:]); code != http.StatusBadRequest {
+		t.Fatalf("keine Adresse: %d %v, erwartet 400", code, m)
+	}
+	code, kalt, _ := frage(context.Background(), " 0x"+strings.ToUpper(f.wallet[2:])+" ")
+	// Die Tage laufen mit der Uhr weiter, und der 14-Tage-Hinweis erscheint
+	// nur einmal (oben); der Rest ist gleich.
+	tageWarm, tageKalt := warm["demurrage_days_until_start"].(float64), kalt["demurrage_days_until_start"].(float64)
+	for _, feld := range []string{"demurrage_days_until_start", "show_14_day_notice"} {
+		delete(warm, feld)
+		delete(kalt, feld)
+	}
+	if code != http.StatusOK || !reflect.DeepEqual(kalt, warm) || tageKalt > tageWarm || tageWarm-tageKalt > 0.01 {
+		t.Fatalf("kalt %d %v (%v Tage)\nim Speicher %v (%v Tage)", code, kalt, tageKalt, warm, tageWarm)
+	}
+	ohne := distTestAddr(1901)
+	if code, m, _ := frage(context.Background(), ohne); code != http.StatusOK || m["balance"] != 0.0 || m["is_human"] != false ||
+		m["staffel"] != nil || m["lebensnachweis"] != nil || m["demurrage_days_until_start"] != 90.0 {
+		t.Fatalf("ohne Zeile: %d %v", code, m)
+	}
+
+	lesbar := kontenUnlesbar(t, f.cs)
+	code, _, text := frage(context.Background(), f.wallet)
+	lesbar()
+	if !wiederholen503(code, text) {
+		t.Fatalf("Zeile nicht lesbar: %d %s, erwartet 503 ohne Einzelheiten", code, text)
+	}
+	if code, _, text := frage(abgebrochen(), f.wallet); !wiederholen503(code, text) {
+		t.Fatalf("Anfrage abgebrochen: %d %s, erwartet 503", code, text)
+	}
+	t.Run("voller Pool", func(t *testing.T) {
+		ansichtBeiVollemPool(t, f.cs, func() int {
+			code, _, _ := frage(context.Background(), f.wallet)
+			return code
+		})
+	})
+	if imSpeicher(f.cs, f.wallet) || imSpeicher(f.cs, ohne) || f.cs.kontoUnlesbar(f.wallet) {
+		t.Fatal("die Ansicht hat den Zustand geaendert")
+	}
+}
+
+// Kommt das Konto in den Speicher, waehrend die Ansicht seine Zeile liest,
+// gilt fuer alle Felder der Speicher, auch fuer das Liegegeld.
+func TestBalance_KontoKommtDazwischen_RealDB(t *testing.T) {
+	f := neuerErneuerungsFall(t, 10)
+	kaltMachen(t, f.cs, f.wallet)
+	// Die Ansicht wartet auf die einzige Verbindung des Pools.
+	vorher := f.cs.db.Stats()
+	f.cs.db.SetMaxOpenConns(1)
+	t.Cleanup(func() { f.cs.db.SetMaxOpenConns(vorher.MaxOpenConnections) })
+	conn, err := f.cs.db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	freigeben := sync.OnceFunc(func() { conn.Close() })
+	t.Cleanup(freigeben)
+	wartend := f.cs.db.Stats().WaitCount
+	type ergebnis struct {
+		an  balanceAnsicht
+		err error
+	}
+	fertig := make(chan ergebnis, 1)
+	go func() {
+		an, err := f.cs.balanceAnsicht(context.Background(), f.wallet)
+		fertig <- ergebnis{an, err}
+	}()
+	for bis := time.Now().Add(3 * time.Second); f.cs.db.Stats().WaitCount == wartend; time.Sleep(time.Millisecond) {
+		if time.Now().After(bis) {
+			t.Fatal("die Ansicht liest die Zeile nicht")
+		}
+	}
+	func() {
+		f.cs.mu.Lock()
+		defer f.cs.mu.Unlock()
+		f.cs.accounts.Set(f.wallet, &AccountState{Address: f.wallet, IsHuman: true, Balance: NewDecimal(777), LastActivityAt: nowUnix() - 85*86400})
+	}()
+	freigeben()
+	e := <-fertig
+	if tage := e.an.liegegeld.DaysUntilStart; e.err != nil || e.an.guthaben != 777 || !e.an.mensch || tage < 4.9 || tage > 5 || !e.an.liegegeld.ShowSevenDayNotice {
+		t.Fatalf("%+v (%v), erwartet 777 und 5 Tage aus dem Speicher", e.an, e.err)
+	}
+}
+
+// demurrageStatusVon sagt fuer ein kaltes Konto dasselbe wie GetDemurrageStatus
+// fuer dasselbe Konto im Speicher, auch ohne letzte Aktivitaet und ohne Konto.
+func TestDemurrageStatusVon_WieImSpeicher(t *testing.T) {
+	cs, jetzt := newTestState(), nowUnix()
+	tag := int64(86400)
+	for name, acc := range map[string]*AccountState{
+		"ohne Konto":              nil,
+		"ohne letzte Aktivitaet":  {},
+		"gerade aktiv":            {LastActivityAt: jetzt},
+		"14-Tage-Hinweis":         {LastActivityAt: jetzt - 80*tag},
+		"14-Tage-Hinweis gezeigt": {LastActivityAt: jetzt - 80*tag, Demurrage14DayWarningShown: true},
+		"7-Tage-Hinweis":          {LastActivityAt: jetzt - 85*tag},
+		"laeuft":                  {LastActivityAt: jetzt - 91*tag},
+	} {
+		kalt := demurrageStatusVon(acc, jetzt)
+		addr := distTestAddr(1980)
+		cs.accounts.Delete(addr)
+		if acc != nil {
+			acc.Address, acc.Balance = addr, NewDecimal(1)
+			cs.accounts.Set(addr, acc)
+		}
+		warm := cs.GetDemurrageStatus(addr)
+		if d := kalt.DaysUntilStart - warm.DaysUntilStart; d < 0 || d > 0.001 {
+			t.Errorf("%s: %v und %v Tage", name, kalt.DaysUntilStart, warm.DaysUntilStart)
+		}
+		kalt.DaysUntilStart, warm.DaysUntilStart = 0, 0
+		if kalt != warm {
+			t.Errorf("%s: kalt %+v, im Speicher %+v", name, kalt, warm)
+		}
+	}
+	if tage := demurrageStatusVon(&AccountState{}, jetzt).DaysUntilStart; tage != 90 {
+		t.Errorf("ohne letzte Aktivitaet: %v Tage, erwartet 90", tage)
+	}
+}
+
+// Die Website fragt /api/balance nur ueber kontostandHolen (assets/explorer.js):
+// Dort ist eine Antwort ausser 2xx ein Fehler, kein Guthaben 0.
+func TestExplorer_BalanceNurMitStatus(t *testing.T) {
+	src, err := os.ReadFile("assets/explorer.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(src)
+	const holen = "fetch('/api/balance?wallet=' + wallet);\n  if (!r.ok) throw new Error('HTTP ' + r.status);"
+	if n := strings.Count(js, "/api/balance?"); n != 1 || !strings.Contains(js, holen) {
+		t.Fatalf("%d Abfragen von /api/balance, erwartet eine in kontostandHolen, mit Pruefung des Status", n)
+	}
+}
+
+// StaffelStandVon (/api/staffel/einspruch) zeigt fuer ein kaltes Konto
+// denselben Staffelstand wie fuer eines im Speicher und setzt es nicht ein;
+// ohne Zeile nil.
+func TestStaffelStandVon_KaltesKontoNurGelesen_RealDB(t *testing.T) {
+	f := neuerErneuerungsFall(t, 10)
+	warm := f.cs.StaffelStandVon(f.wallet)
+	if warm == nil || warm["rest_aeq"] != 800.0 {
+		t.Fatalf("im Speicher: %v, erwartet 800 AEQ Rest", warm)
+	}
+	kaltMachen(t, f.cs, f.wallet)
+	if kalt := f.cs.StaffelStandVon(" " + strings.ToUpper(f.wallet) + " "); !reflect.DeepEqual(kalt, warm) {
+		t.Fatalf("kalt %v, im Speicher %v", kalt, warm)
+	}
+	if st := f.cs.StaffelStandVon(distTestAddr(1901)); st != nil {
+		t.Fatalf("ohne Zeile: %v", st)
+	}
+	if imSpeicher(f.cs, f.wallet) || imSpeicher(f.cs, distTestAddr(1901)) {
+		t.Fatal("die Ansicht hat ein Konto in cs.accounts eingesetzt")
 	}
 }

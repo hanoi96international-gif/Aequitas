@@ -255,24 +255,45 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 	json.NewEncoder(w).Encode(antwort)
 }
 
+// unternehmenKaltHoechstens: so viele Guthaben von Unternehmen, deren Konto
+// nicht im Speicher steht, liest eine Anfrage an die Liste. Gibt es mehr, sind
+// es immer dieselben: die ersten nach Adresse. Die uebrigen haben null. Mehr
+// kalte Unternehmen brauchen Seiten, keine hoehere Grenze.
+const unternehmenKaltHoechstens = 5000
+
+// handleUnternehmenListe: das oeffentliche Register. Guthaben kalter Konten
+// liest es vorher in einer Abfrage. War eines nicht zu lesen (Fehler, Frist,
+// ueber unternehmenKaltHoechstens), steht dort null statt 0: Das Register
+// selbst bleibt abrufbar.
 func (a *APIServer) handleUnternehmenListe(w http.ResponseWriter, r *http.Request) {
 	writeJSONCORS(w)
 	cs := a.state
 	jetzt := time.Now().Unix()
 	liste := cs.unternehmenFuerSnapshot()
+	var adressen []string
+	for _, e := range liste {
+		if e.offen() {
+			adressen = append(adressen, e.Adresse)
+		}
+	}
+	vorab, err := cs.kontostaendeVorLesen(r.Context(), adressen, unternehmenKaltHoechstens)
+	if err != nil {
+		fmt.Printf("[API] unternehmen: Guthaben kalter Konten nicht lesbar: %v\n", err)
+	}
 	kundschaft, _, _ := cs.kundschaftUndGrundeinkommen()
 	out := make([]map[string]interface{}, 0, len(liste))
 	for _, e := range liste {
 		if !e.offen() {
 			continue
 		}
-		stand := func() float64 {
+		guthaben := func() interface{} {
 			cs.mu.RLock()
 			defer cs.mu.RUnlock()
-			if acc, ok := cs.accounts.Get(e.Adresse); ok {
-				return acc.Balance.Float()
+			stand, err := cs.kontostandAnsichtLocked(e.Adresse, vorab[e.Adresse])
+			if err != nil {
+				return nil
 			}
-			return 0
+			return round6(stand.Float())
 		}()
 		wi := cs.wirt()
 		wi.mu.Lock()
@@ -282,7 +303,7 @@ func (a *APIServer) handleUnternehmenListe(w http.ResponseWriter, r *http.Reques
 		out = append(out, map[string]interface{}{
 			"adresse": e.Adresse, "name": e.Name, "kategorie": e.Kategorie,
 			"verantwortliche": len(e.Verantwortliche), "eroeffnet_am": e.EroeffnetAm,
-			"guthaben": round6(stand), "monat": monat,
+			"guthaben": guthaben, "monat": monat,
 			// Verschiedene verifizierte Menschen, die in 90 Tagen hier bezahlt
 			// haben (kundschaft.go). null = noch nicht berechnet.
 			"kundschaft_90_tage": kundschaftWert(kundschaft, e.Adresse),
