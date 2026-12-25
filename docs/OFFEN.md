@@ -28,7 +28,7 @@ alle älteren Listen (Abschnitt 10).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 229.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 230.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -141,6 +141,9 @@ Was daraus folgt:
   Schritte QK und QA in Abschnitt 5), erst danach die übrigen Fehler der Reihe nach. **Niemand trägt
   beim Bezahlen oder Empfangen Annahmestelle, Validator, Token-Nummer oder Vorlage ein:** Wer bezahlt,
   wählt Person und Betrag und bestätigt einmal; wer empfängt, tut nichts.
+- **Auf Dauer unabhängig von einem einzelnen IBM-Konto** (25.12., abends): „Ich brauche dann ne
+  langfristige Alternative auf Dauer. In offen.md mit aufnehmen als wichtigen Punkt“. Das ist
+  Nr. 229.
 - **Feature-Stopp im Kern** (AGENTS.md) bis zur externen, menschlichen Prüfung
   (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`). **Ausnahme: der ganze Umbau auf Quantengeld**
   (F12), auch der Tresor für alle (F5), ohne „ein Kern-PR pro Tag“ und ohne Abkühlzeit. Jeder
@@ -289,7 +292,7 @@ Konflikt direkt auf `main` neu aufgesetzt und werden je Stufe voll getestet.
    Teil 2b-2 App #217, gemergt 14.12.; Teil 2c App #219 und Teil 2d App #220, gemergt 15.12.; dann
    die folgenden), dann QA1d, Kern QK1
    (mit **121** und **207**, vor QK1d; behebt 65 ganz), dann QK2 und
-   QK3 mit QA2 und QA3, dann QK4 (braucht die Messung 112) und QK5, dann QK6 und QK7 (mit
+   QK3 mit QA2 und QA3, dann QK4 (Messung 112 erledigt; dabei **229**, Teil 1 und 2) und QK5, dann QK6 und QK7 (mit
    **88**), dann QA4 (mit **68**), zuletzt QK8.
 3. **Tragender Kern** (Bezug „trägt“), je ein Kern-PR, nach Schritt 2 (Vorrang, oben), in dieser
    Reihenfolge („kalt“: Zeile in `chain_accounts`, nicht in `cs.accounts`; heute lädt der Knoten
@@ -697,6 +700,7 @@ Lücken“.
 | 226 | **Neu 25.12. (biometric):** Dependabot hat am 25.12., 12:06 bis 12:07 UTC, neun PRs geöffnet: Coordinator #189 `uvicorn` 0.57.0 → 0.58.0, #191 `fastapi` 0.168.1 → 0.168.3, #194 `google-auth` 2.63.6 → 2.63.7, #196 `python-multipart` 0.0.34 → 0.0.36; Vergleichsdienst #190 `c2pa-python` 0.38.1 → 0.39.1, #192 `uvicorn` 0.57.0 → 0.58.0, #193 `fastapi` 0.168.1 → 0.168.3, #195 `filelock` 4.5.0 → 4.6.2, #197 `tqdm` 4.70.1 → 4.70.2. Wie bei Nr. 155 und 157 je Dienst gebündelt in einem PR mit Hashes und Prüfung; die einzelnen danach schließen. Schwere **H**. | Umfeld | Dependabot | |
 | 227 | **Neu 25.12. (CI, gefunden in der Nachprüfung von #878):** Kein Workflow setzt `AEQUITAS_TEST_WURZEL_JE_EINTRAG=1`. Die Tests zum Quantengeld laufen in der CI deshalb nur im alten Format der Wurzel; das neue (ab dem Stichtag von QK1) prüfen bisher nur die Sitzungen von Hand. So fiel ein Test, der nur im neuen Format rot war, erst der Prüfsitzung auf. Fix (kein Kern): die Tests zum Quantengeld ohne Datenbank und die Gruppe `quanten` der Datenbanktests in der CI in beiden Formaten laufen lassen. Schwere **N**, vor QK1d (Stichtag) nötig. **Erledigt** 25.12. mit #881 (`8453053d`): neuer Job `quanten-neues-format`, auf den die Pflichtprüfung `db-tests` wartet. | Umfeld | Nachprüfung von #878 | |
 | 228 | **Neu 25.12. (Kern und proof-server, gefunden bei der Abnahme von innen, Lauf 51552628065; schon vor dem Umzug da):** In der Warteschlange `proof_server_sync_queue` von C1 liegt ein Eintrag, den der Knoten nach 20 Versuchen aufgegeben hat (`dead` = 1). Darum meldet `/api/health/combined` für die Kette `warn`. Der Proof-Server kennt keinen einzigen Menschen (`bio_hash_count` = 0), auf der Kette steht einer; so war es schon am 22.10. und am 01.11. Eine Doppelregistrierung lässt das nicht zu, denn die Kette prüft selbst (Kommentar an `notifyProofServer`); es fehlt der frühe Vorabgleich. Zuerst den Grund lesen (`last_error` des Eintrags, nur lesend über `betrieb-pruefen-c1.yml`), dann beheben und den Eintrag nachholen. Schwere **N**. | Umfeld | Abnahme zu E7 | `session_01WHEW6PLX4pvWKSDpdjo9Kq`, 25.12.2026 |
+| 229 | **WICHTIG (Betreiber, 25.12.): eine Quelle für Token, die auf Dauer hält.** Jede Zahlung braucht einen frisch gemessenen Token. Heute misst nur ein einziges kostenloses IBM-Konto; fällt es aus (wie das alte, E39) oder ändert IBM die Bedingungen, kann niemand mehr neu bezahlen. In dieser Folge: **(1) Anbieter austauschbar machen:** Messdienst (QA3d) und Sammelläufe (QK4) sprechen den Quantenrechner über eine schmale Schnittstelle an; ein zweiter Anbieter springt ein, wenn der erste ausfällt, und der Dienst meldet rechtzeitig, wenn Kontingent oder Konto zu Ende gehen. **(2) Zweiter Anbieter:** IQM Resonance (F10), laut Anbieter bis 30 Credits im Monat kostenlos; mit `sammellauf.py` messen, was ein Token dort kostet und ob die Fehlerrate unter 2 % bleibt. Dritter: AQT über Open Quantum. **(3) Viele Konten statt eines:** Validatoren und Präparatorinnen messen mit eigenem Konto (Weg B, F2). Dann hängt nichts mehr an einer Person. **(4) Ganz ohne Anbieter:** eigene Geräte (Weg C, `WEG_C.md`): einzelne Photonen statt Quantenrechner, zuerst mit einem Labor als Partner (F1, F2); allein die Detektoren kosten nach `UEBERGANG.md` 7 etwa 5.400 bis 10.800 € je Empfänger. Das ist das Ziel auf Dauer. **Zur Überbrückung:** bezahlte Rechenzeit. Nach IBMs Listenpreis (96 $ je Minute, Suche vom 25.12.2026, vor einer Zusage nachsehen) kostet ein Token im gemessenen Sammellauf (5 s für 90 Token) etwa 9 US-Cent, ein halb leerer Lauf entsprechend mehr. | Quantengeld | E39, F1, F2, F10, QA3d, QK4; `UEBERGANG.md` 7 und 10 | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 
