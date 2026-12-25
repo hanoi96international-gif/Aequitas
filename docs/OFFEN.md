@@ -169,13 +169,16 @@ Was daraus folgt:
   (Index) und `download-r2.pytorch.org` (die Räder von `torch`) gesperrt (Stand 23.12.): pytest des Vergleichsdienstes läuft
   lokal mit einem Platzhalter für `torch`, echt nur in der CI.
 - **Zuletzt gemergt** (24. und 25.12.; frühere in den Zeilen): App #246 (`3b9f26ae`, QA3a Teil 2), App #245 (`3f94bacb`, QA3a Teil 1), #873 (`ac736d32`, Nr. 214, kein Kern), Kern #872 (`432bd38a`, Nr. 181), App #244 (`6d5ff2ff`, Nr. 218), Kern #870 (`55c51160`, Nr. 59 mit 60), Kern #869 (`49db0523`, Nr. 207), #868 (`deb701f3`, Nr. 206), Kern #867 (`d4189f52`, Nr. 208), Kern #866 (`5e0a046d`, QK1a mit Nr. 121, schlafend), #865 (`ed72be4e`, Nr. 205), #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202).
-- **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen `=== PRÜFTEXT ANFANG ===` und
-  `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die Prüfsitzungen heißen „Prüfung …#NUMMER…“):
-  - **QK1b, Stufe 1** (Kern [#874](https://github.com/hanoi96international-gif/Aequitas/pull/874)): Grenze je Mensch, schlafend. Prüfung 6507073242 (`session_012TWXJGF9NCzaajC5bgTh2v`) „Mergen: nein“: N1 (Lesefehler beim Betreiber galt als „kein Mensch“) und N3 (fehlender Test) sind behoben, N2 steht im Kommentar und bei QA4, M1 ist Nr. 220 und sperrt QK1d. Es fehlen: Nachprüfung und CI. Danach die Stufen 2 bis 9, je ein PR.
-- **Gebaut, noch ohne PR, in dieser Reihenfolge** (gesichert 25.12., 11:20 UTC, im privaten Repo `aequitas-proof-server`, Zweig `claude/lucid-rubin-vcvwnh`, Ordner `sicherung/`, Anleitung in `README-qa3a.md`; nicht nach `main`):
-  - **QA3b, Teil 1** (App, als Nächstes): Die Vorlage kommt verschlüsselt über den Briefkasten in einen Eingang im Gerät (`lib/quantenSEingang.ts`). 37 Gegenproben rot.
-  - **Nr. 112, Sammellauf** (kein Kern, nach #874): Messskript und Schalter im Workflow. Selbsttest und Probe mit dem Rauschmodell grün.
-  - **QK1b, Stufen 2 bis 9** (Kern, je ein PR nach dem anderen), auf `main` gesetzt. Stufe 2 steht auf #874, alle Tests ohne Datenbank in beiden Formaten grün.
+- **Übergabe, Stand 25.12., 11:50 UTC. Hier weitermachen.** Die aktuelle Fassung dieser Datei liegt bis zum Merge von #874 auf dem
+  Zweig `claude/lucid-rubin-vcvwnh`, nicht auf `main`. Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
+  `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten.
+  1. **QK1b, Stufe 1** (Kern [#874](https://github.com/hanoi96international-gif/Aequitas/pull/874)): Grenze je Mensch, schlafend. Prüfung 6507073242 „Mergen: nein“; N1 (Lesefehler beim Betreiber galt als „kein Mensch“) und N3 (Test) behoben in `aee625c7`, N2 im Kommentar und bei QA4, M1 ist Nr. 220 und sperrt QK1d. Tests zum Quantengeld und die 24 mit Datenbank in beiden Formaten grün. Es fehlen: die Nachprüfung (läuft seit 11:38 UTC in `session_012TWXJGF9NCzaajC5bgTh2v`; nach `aee625c7` änderte sich nur diese Datei) und die CI. Dann mergen.
+  2. **QA3b, Teil 1, mit Nr. 221** (App [#247](https://github.com/hanoi96international-gif/Aequitas-App/pull/247), Kopf `c7825bda`): Die Vorlage kommt verschlüsselt über den Briefkasten in einen Eingang im Gerät (`lib/quantenSEingang.ts`), die Deckung hat eine Reserve und eine Frist. Es fehlen: die Prüfung (noch keine Prüfsitzung gestartet), die CI und fünf der zwölf Gegenproben zur Deckung (`mutqa3k.py`; sieben sind rot).
+  3. **QA3b, Teil 2** (App, noch kein Code): die ganze Zahlung mit einer Bestätigung. Entwurf: `entwurf-qa3b-teil2-zahlung.md` in der Sicherung. Dabei Nr. 222.
+  4. **QK1b, Stufe 2** (Kern, nach #874): Bits gepackt. Alle Tests ohne Datenbank in beiden Formaten grün; es fehlen die Tests mit Datenbank, die Gegenproben und der PR-Text. Danach die Stufen 3 bis 9, je ein PR.
+  5. **Nr. 112, Sammellauf** (kein Kern, nach #874): Messskript und Schalter im Workflow. Selbsttest und Probe mit dem Rauschmodell grün.
+- **Sicherung** (25.12., 11:45 UTC): privates Repo `aequitas-proof-server`, Zweig `claude/lucid-rubin-vcvwnh` (`f5af0b5`), Ordner `sicherung/`,
+  Anleitung in `README-qa3a.md`; nicht nach `main`. Dort liegen Punkt 3 bis 5, die Gegenproben und die Helfer für die Prüftexte.
 - **Fehler, gebaut ohne PR,** kommen nach dem Umbau (Vorrang, Abschnitt 3) einzeln als PR, in dieser Folge: Nr. 182 mit 183, Nr. 49 mit 54, Nr. 46, Nr. 47, Nr. 200, Nr. 48 mit 198, Nr. 185 in fünf Teilen, Nr. 191, Nr. 66,
   Nr. 40 mit 41, Nr. 35, Nr. 115, Nr. 109, Nr. 203 mit 204 und 211, Nr. 213. Gesichert im privaten Repo `aequitas-proof-server`,
   Zweig `claude/beautiful-hamilton-yszbmh`, Ordner `sicherung/kern-2026-12-25` (README dort; nicht nach `main`; PR-Texte und
