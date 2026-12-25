@@ -220,6 +220,19 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 		{"Tote, Urteil", func(r *quantenWRegister, k string) {
 			r.Tote.setze(k, quantenWTot{Zeit: 5, Ende: zahl(), Urteil: "echt"})
 		}, func(r *quantenWRegister, k string) { r.Tote.setze(k, quantenWTot{Zeit: 5}) }},
+		{"Tote, nur ein Wert", func(r *quantenWRegister, k string) {
+			e := r.Tote.hole(k)
+			e.Urteil = []string{"echt", "tot"}[z.IntN(2)]
+			r.Tote.setze(k, e)
+		}, func(r *quantenWRegister, k string) {
+			e := r.Tote.hole(k)
+			if z.IntN(2) == 0 {
+				e.Zeit = zahl()
+			} else {
+				e.Ende = zahl()
+			}
+			r.Tote.setze(k, e)
+		}},
 		{"Praep", func(r *quantenWRegister, k string) { r.Praep[k] = quantenSPraep{Konto: k, Gemeldet: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Praep, k) }},
 		{"Best", func(r *quantenWRegister, k string) { r.Best[k] = &quantenSBestellung{Zeit: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Best, k) }},
 		{"Lose", func(r *quantenWRegister, k string) { r.Lose.setze(k, []string{fmt.Sprint(zahl())}) }, func(r *quantenWRegister, k string) { r.Lose.loesche(k) }},
