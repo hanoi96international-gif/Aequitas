@@ -1111,7 +1111,9 @@ type schlangenStand struct {
 
 // schlangenZaehlen liest proof_server_sync_queue und evm_mirror_sync_queue
 // fuer /api/health/combined: Ein Betreiber sieht dort, ob noch wiederholt
-// wird oder ob Eintraege aufgegeben sind und Handarbeit brauchen.
+// wird und wie viele Eintraege retryQueueMaxAttempts erreicht haben. Beim
+// Spiegel brauchen die Handarbeit, Meldungen an den Proof-Server versucht der
+// Knoten weiter.
 func (cs *ChainState) schlangenZaehlen(ctx context.Context) (proof, spiegel schlangenStand) {
 	return cs.schlangeZaehlen(ctx, "proof_server_sync_queue"), cs.schlangeZaehlen(ctx, "evm_mirror_sync_queue")
 }
@@ -1510,29 +1512,32 @@ func (cs *ChainState) QueueProofServerSync(bioHashKey, wallet, lastErr string) {
 	}
 }
 
-// proofServerSyncQueueEntry is one row from proof_server_sync_queue.
+// proofServerSyncQueueEntry is one row from proof_server_sync_queue. Wallet
+// und Seit kommen aus bio_hashes, wenn der Mensch dort steht: seit Seit
+// (Unixzeit, 0 = unbekannt) steht er unter Wallet.
 type proofServerSyncQueueEntry struct {
 	BioHashKey string
 	Wallet     string
 	Attempts   int
-	Seit       int64 // Unixzeit des Eintrags, 0 = unbekannt
+	Seit       int64
 }
 
 // LoadProofServerSyncQueue returns up to 50 pending retry entries whose
 // next_retry_at is in the past (or NULL for pre-migration rows), oldest
 // first. Eintraege ueber der Grenze (dead) kommen nach den anderen, aber sie
 // kommen: Ein Mensch, den der Proof-Server nicht kennt, darf nicht so bleiben
-// (Nr. 228).
+// (Nr. 228). bio_hashes geht der Warteschlange vor, weil nur dort alte
+// Umzuege festgehalten sind (proofUmzuegeFesthalten).
 func (cs *ChainState) LoadProofServerSyncQueue() []proofServerSyncQueueEntry {
 	if cs.db == nil {
 		return nil
 	}
 	rows, err := cs.db.Query(
-		`SELECT bio_hash_key, wallet_address, attempts,
-		        COALESCE(EXTRACT(EPOCH FROM created_at AT TIME ZONE current_setting('TimeZone')), 0)::bigint
-		 FROM proof_server_sync_queue
-		 WHERE next_retry_at IS NULL OR next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint
-		 ORDER BY dead, created_at LIMIT 50`)
+		`SELECT q.bio_hash_key, COALESCE(b.wallet_address, q.wallet_address), q.attempts,
+		        COALESCE(EXTRACT(EPOCH FROM (CASE WHEN b.hash IS NULL THEN q.created_at ELSE b.created_at END) AT TIME ZONE current_setting('TimeZone')), 0)::bigint
+		 FROM proof_server_sync_queue q LEFT JOIN bio_hashes b ON b.hash = q.bio_hash_key
+		 WHERE q.next_retry_at IS NULL OR q.next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint
+		 ORDER BY q.dead, q.created_at LIMIT 50`)
 	if err != nil {
 		fmt.Printf("[REGISTER] Warning: could not load proof-server sync queue: %v\n", err)
 		return nil

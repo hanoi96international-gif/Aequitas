@@ -42,10 +42,8 @@ type APIServer struct {
 	startTime         time.Time
 	proofServerStatus map[string]interface{}
 	proofStatusMu     sync.RWMutex
-	// proofAbgleichAb: vorher ruht proofServerAbgleich. Nur dessen Schleife
-	// liest und schreibt es.
-	proofAbgleichAb time.Time
-	state           *ChainState
+	proofAbgleich     proofAbgleichLage
+	state             *ChainState
 	// Shared EVM RPC server — one instance so all registration calls share
 	// the same nonce map and mutex, preventing parallel registrations from
 	// reading the same DB nonce and writing the same follower value.
@@ -85,15 +83,15 @@ func NewAPIServer(bc *BlockDAG, p2p *P2PNode, state *ChainState) *APIServer {
 	// table comment in state.go and notifyProofServerWithRetryQueue in
 	// register.go) — without this, a registration whose initial sync
 	// attempt failed would stay queued forever with nothing ever
-	// re-attempting it.
+	// re-attempting it. Vorher gleicht die Runde ab, wen der Proof-Server
+	// nicht kennt (proof_sync_abgleich.go).
 	SafeGoroutine("RetryProofServerSyncQueue-loop", func() {
 		for {
 			time.Sleep(5 * time.Minute)
 			// FIX (P0-3, beta-launch audit 2026-07-05): recover per-iteration —
 			// see panic_recovery.go and registerAndDiscover-ticker's comment in
 			// sync_blocks.go for why per-iteration, not just once for the loop.
-			SafeCall("proofServerAbgleich", s.proofServerAbgleich)
-			SafeCall("RetryProofServerSyncQueue", func() { RetryProofServerSyncQueue(state) })
+			s.proofServerRunde()
 		}
 	})
 	// FIX (audit 2026-06-28 recheck 4, P1-6): same retry pattern as the
@@ -438,8 +436,8 @@ func doProofServerRequestFailover(method, path string, body []byte, timeout time
 // first successful response (fn returning a nil error) or the last error
 // if every url failed. Split out from doProofServerRequestFailover's
 // request-building so this ordering/failover decision -- not the network
-// I/O itself, which goes through pinningDialer's SSRF protections either
-// way -- can be unit-tested without real network targets.
+// I/O itself, which goes through proofProxyClient -- can be unit-tested
+// without real network targets.
 func attemptURLsInOrder(urls []string, fn func(url string) (*http.Response, error)) (*http.Response, error) {
 	var lastErr error
 	for _, url := range urls {
@@ -459,9 +457,9 @@ func addProofServerAuth(req *http.Request) {
 	}
 }
 
-// proofProxyClient returns an http.Client for calling out to PROOF_SERVER_URL
-// with pinningDialer (sync_blocks.go) and redirect-blocking, instead of a
-// bare http.Client.
+// proofProxyClient returns an http.Client for calling out to
+// PROOF_SERVER_URLS: with a timeout and redirect-blocking, but without
+// pinningDialer's refusal of private addresses (why: second FIX below).
 //
 // FIX (audit recheck3, P2 — "Chain-Proof-Proxy validiert PROOF_SERVER_URL
 // nicht gegen SSRF-Klasse"): every proof-proxy handler
