@@ -265,6 +265,10 @@ func TestQuantenSFaelschung_BindetPfaender(t *testing.T) {
 	if r := w.praepRegel(pfZurueckTx(w.val[0]), offen); r != "quanten_s_pfand_gebunden" {
 		t.Fatalf("Pfand der Gelosten bei offener Anmeldung: %q", r)
 	}
+	// Verfallen, aber noch da: Er bindet die Geloste nicht mehr.
+	if r := w.praepRegel(pfZurueckTx(w.val[0]), offen+1); r != "" || reg.Nachweis.hole(w.p.K) == nil {
+		t.Fatalf("Pfand der Gelosten nach dem Verfall: %q", r)
+	}
 	tx := w.annehmen(ipZurueckTx(w.p.K), offen+1)
 	if tx.QuantenW.PfandAn != w.anna {
 		t.Fatalf("nach dem Verfall: %+v", tx.QuantenW.gerechnet())
