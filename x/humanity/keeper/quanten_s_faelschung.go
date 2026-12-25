@@ -162,12 +162,16 @@ func quantenSNachweiseLesen(fs []quantenSNachweisForm, r *quantenWRegister) erro
 		if p, ok := r.IPfand.lies(f.K); !ok || p.Ende != f.Ende || r.Token.hole(f.K) != nil {
 			return fmt.Errorf("quanten_w: Nachweis %s: kein beendetes Pfand der Inhaberin dazu", f.K[:12])
 		}
+		var err error
+		if f.Token.Anmeldung, err = f.Token.Anmeldung.ausfuehrlich(f.Token.N, r.JeEintrag); err != nil {
+			return fmt.Errorf("quanten_w: Nachweis %s: %w", f.K[:12], err)
+		}
 		e, err := quantenWSTokenLesen(f.Token)
 		if err != nil {
 			return fmt.Errorf("quanten_w: Nachweis %s: %w", f.K[:12], err)
 		}
 		t := e.token
-		if t.D == "" || t.C == -1 || t.Fehl >= quantenWFehlMax {
+		if t.D == "" || t.C == -1 || t.Fehl >= quantenWFehlMax || e.zuVieleStellen() {
 			return fmt.Errorf("quanten_w: Nachweis %s: Token", f.K[:12])
 		}
 		if a := t.Anmeldung; a != nil && (a.B != 1-f.An || a.Stelle != e.Stellen[1-f.An]) {

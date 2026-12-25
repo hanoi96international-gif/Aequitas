@@ -646,6 +646,15 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 	f.IPfand = quantenSIPfandFormen(&r.IPfand)
 	f.Nachweis = quantenSNachweiseFormen(&r.Nachweis)
 	f.S3 = quantenS3VormerkungenFormen(r.S3)
+	if r.JeEintrag {
+		for i := range f.Token {
+			f.Token[i].Anmeldung = f.Token[i].Anmeldung.kompakt(f.Token[i].N)
+		}
+		for i := range f.Nachweis {
+			t := &f.Nachweis[i].Token
+			t.Anmeldung = t.Anmeldung.kompakt(t.N)
+		}
+	}
 	return f
 }
 
@@ -799,9 +808,16 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		if !istHash64(tf.K) || (i > 0 && tf.K <= f.Token[i-1].K) || r.Noten.hole(tf.K) != nil {
 			return nil, fmt.Errorf("quanten_w: Token %d: K oder Ordnung", i)
 		}
+		var err error
+		if tf.Anmeldung, err = tf.Anmeldung.ausfuehrlich(tf.N, r.JeEintrag); err != nil {
+			return nil, fmt.Errorf("quanten_w: Token %s: %w", tf.K[:12], err)
+		}
 		e, err := quantenWSTokenLesen(tf)
 		if err != nil {
 			return nil, err
+		}
+		if e.zuVieleStellen() {
+			return nil, fmt.Errorf("quanten_w: Token %s: %d Stellen", tf.K[:12], e.token.N)
 		}
 		if e.Anteile > quantenAnteileHoechstens-summe {
 			return nil, fmt.Errorf("quanten_w: Token %s: Anteile", tf.K[:12])

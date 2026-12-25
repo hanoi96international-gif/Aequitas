@@ -38,7 +38,13 @@ func init() {
 		if alt == neu {
 			panic("das geltende Register wurde geaendert statt einer Kopie")
 		}
-		if b, ok := quantenWBilder.LoadAndDelete(alt); ok {
+		if b, ok := quantenWBilder.LoadAndDelete(alt); ok && alt.JeEintrag != neu.JeEintrag {
+			// Wechselt das Format, schreibt der Knoten jede Zeile neu und fragt
+			// quantenWUnterschied nicht.
+			if !maps.Equal(b.(map[quantenWZeile]string), alt.form().zeilen()) {
+				panic("vor dem Wechsel des Formats wurde an Ort und Stelle geaendert")
+			}
+		} else if ok {
 			bild := maps.Clone(b.(map[quantenWZeile]string))
 			for _, a := range quantenWUnterschied(alt, neu) {
 				if bild[a.zeile] != a.alt {

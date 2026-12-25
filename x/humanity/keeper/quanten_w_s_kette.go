@@ -276,7 +276,7 @@ type quantenWSAnmeldungForm struct {
 	B       int    `json:"b"`
 	Stelle  string `json:"stelle"`
 	X       string `json:"x"`
-	Probe   []int  `json:"probe"`
+	Probe   []int  `json:"probe,omitempty"`
 	Offen   int    `json:"offen,omitempty"`
 	Treffer int    `json:"treffer,omitempty"`
 	Fehler  int    `json:"fehler,omitempty"`
@@ -284,6 +284,8 @@ type quantenWSAnmeldungForm struct {
 	// Stichprobe v2: je Abschnitt das Salz (hex); fehlt bei bisherigen Token,
 	// damit ihr Register und der StateRoot gleich bleiben.
 	Salze []string `json:"salze,omitempty"`
+	// Ab dem Stichtag der Wurzel je Eintrag statt Probe (quanten_s_kompakt.go).
+	ProbeFeld string `json:"probe_feld,omitempty"`
 }
 
 type quantenWSTokenForm struct {
@@ -628,6 +630,9 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 			return u, nil
 		}
 		tok.Pulse, tok.NPuls, tok.KMin = s3.Teil, s3.NPuls, k
+	}
+	if reg.neuesFormat(blockZeit) && quantenSZuVieleStellen(q.N, s3 != nil) {
+		return quantenWBefund("quanten_w_form", "n = %d, hoechstens %d", q.N, quantenSStellenHoechstens), nil
 	}
 	if err := quantenWUnterschrift(q, quantenWSAusgabeNachrichtArt(wallet, q.K, q.N, q.T, q.Wurzel, q.Validatoren, q.Proben, q.Annahme, inhaber, q.Deckung, zeit, q.Tol, q.ProbeArt), wallet, blockZeit); err != nil {
 		return quantenWBefund("quanten_w_unterschrift", "Ausgeber %s: %v", kurzAdresse(wallet), err), nil
