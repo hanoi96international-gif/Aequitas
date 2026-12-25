@@ -36,7 +36,8 @@ package keeper
 //
 // Hoechstens quantenSammlungenHoechstens offene Vorschlaege, je Pruefer
 // hoechstens quantenSammlungenJePruefer; je Vorschlag eine Stimme je Mensch
-// (die juengere ersetzt die aeltere), also hoechstens verifierHoechstens.
+// (die juengere ersetzt die aeltere), also hoechstens so viele, wie es
+// Pruefer geben kann (verifierLesbarHoechstens).
 // Alles verfaellt nach verifierStimmeHoechstensAlt. Koerper hoechstens
 // quantenStimmeKoerperMax, und jede Anfrage zaehlt in der Grenze je Adresse.
 

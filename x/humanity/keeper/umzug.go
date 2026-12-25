@@ -121,8 +121,7 @@ const (
 	// ein Dieb mit dem alten Schluessel den Menschen fuer immer aus).
 	umzugFristFest int64 = 30 * 86400
 	// Widerrufe je Nullifier in 365 Tagen, danach ist ein Umzug fest.
-	umzugWiderrufeJeJahr     = 1
-	umzugWiderrufeHoechstens = 20000
+	umzugWiderrufeJeJahr = 1
 	// Pruefstufe des Coordinators: ohne Code nur "streng" (Lebendigkeit gruen
 	// UND an die Aufnahme gebundene Hardware-Attestierung des Geraets).
 	umzugPruefungStreng  = "streng"
@@ -135,9 +134,13 @@ const (
 
 	// Grenzen des Registers. Bei umzugCodesHoechstens muss das Register
 	// spaetestens in eine eigene Tabelle (docs/UMZUG_ENTWURF.md).
-	umzugCodesHoechstens    = 50000
-	umzugOffenHoechstens    = 1000
+	umzugCodesHoechstens = 50000
+	umzugOffenHoechstens = 1000
+	// umzugErledigtHoechstens gilt beim Ankuendigen. Was dann schon offen ist,
+	// darf noch vollzogen werden und kommt dazu: Beim Lesen gilt deshalb
+	// umzugErledigtLesbar.
 	umzugErledigtHoechstens = 20000
+	umzugErledigtLesbar     = umzugErledigtHoechstens + umzugOffenHoechstens
 	// Codes je Wallet vor umzugCodeRegelnAbUnix (siehe umzugCode).
 	umzugCodesJeWallet = 3
 	// Vollzuege je Tagesrunde; der Rest am naechsten Tag.
@@ -352,7 +355,11 @@ type umzugRegister struct {
 	Codes    []umzugCode     `json:"codes,omitempty"`
 	Offen    []umzugOffen    `json:"offen,omitempty"`
 	Erledigt []umzugErledigt `json:"erledigt,omitempty"`
-	// Widerrufe: hoechstens umzugWiderrufeHoechstens, nach (Am, Nullifier).
+	// Widerrufe: hoechstens umzugWiderrufeJeJahr je Nullifier in 365 Tagen,
+	// nach (Am, Nullifier). Behalten werden sie etwas laenger
+	// (umzugErledigtHalten), darum koennen kurz mehr je Nullifier dastehen.
+	// Eine Grenze fuer alle zusammen hat die Annahme nicht, das Lesen darum
+	// auch nicht (es begrenzt nur die Groesse des Registers).
 	Widerrufe []umzugWiderrufen `json:"widerrufe,omitempty"`
 	// PQ-Zusagen (pq_zusage.go), nach Wallet sortiert.
 	PQ []pqZusage `json:"pq,omitempty"`
@@ -399,8 +406,7 @@ func umzugRegisterLesen(s string) (*umzugRegister, error) {
 	if err := dec.Decode(r); err != nil {
 		return nil, fmt.Errorf("Umzugs-Register nicht lesbar: %w", err)
 	}
-	if len(r.Codes) > umzugCodesHoechstens || len(r.Offen) > umzugOffenHoechstens || len(r.Erledigt) > umzugErledigtHoechstens ||
-		len(r.Widerrufe) > umzugWiderrufeHoechstens {
+	if len(r.Codes) > umzugCodesHoechstens || len(r.Offen) > umzugOffenHoechstens || len(r.Erledigt) > umzugErledigtLesbar {
 		return nil, errors.New("Umzugs-Register ueber seinen Grenzen")
 	}
 	for i, c := range r.Codes {
@@ -618,6 +624,7 @@ func (cs *ChainState) umzugRegisterLaden(ctx context.Context) error {
 // umzugRegisterSetzenLocked: in derselben Datenbank-Transaktion wie der Rest
 // des Blocks; der Zeiger geht mit blockRollbackSnapshot zurueck.
 func (cs *ChainState) umzugRegisterSetzenLocked(ctx context.Context, r *umzugRegister) error {
+	registerProbe(umzugKonfigSchluessel, r.kodiert)
 	if cs.db != nil {
 		if err := cs.setConfigValueCtx(ctx, umzugKonfigSchluessel, r.kodiert()); err != nil {
 			return fmt.Errorf("Umzugs-Register speichern: %w", err)

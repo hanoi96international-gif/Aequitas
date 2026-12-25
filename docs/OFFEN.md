@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 24.12.2026, 22:22 UTC.
+**Zuerst lesen.** Stand: 25.12.2026, 00:50 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -24,11 +24,11 @@ alle älteren Listen (Abschnitt 10).
   dürfen Einzelheiten tragen und auf die Nummer verweisen. Eine neue Liste offener Punkte legt
   niemand an, auch nicht in `forschung/` oder in den anderen Repos.
 - **Jeder Punkt hat eine feste Nummer**, die sich nie ändert:
-  - Betreiberpunkte A1 bis F14 (Abschnitt 4), neue weiter je Gruppe (A17, B4, C7, D7, E36, F15).
+  - Betreiberpunkte A1 bis F14 (Abschnitt 4), neue weiter je Gruppe (A17, B4, C7, D7, E37, F15).
   - Schritte des Umbaus QA1 bis QA4 (App) und QK1 bis QK8 (Kern) (Abschnitt 5).
   - Fehler im Code (Abschnitt 6): die Zahl der Zeile, in der der Punkt in der alten
     `docs/OFFEN.md` stand. „Zeile 106“ in Code, PRs und Archiv heißt hier Nr. 106.
-  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 207.
+  - Weitere Punkte ab Nr. 109, fortlaufend (Abschnitt 7); der nächste freie ist Nr. 211.
 - Jeder Fehler trägt in der Spalte **Bezug**, wie er zum Quantengeld steht (Abschnitt 3).
 - Spalte **Wer**: wer gerade daran arbeitet (Sitzung, PR). Leer heißt: niemand.
 - Erledigt: mit Datum und PR in die Zeile schreiben; beim nächsten Aufräumen ins Archiv
@@ -141,25 +141,27 @@ Was daraus folgt:
 - **App 1.35.8 (81)** veröffentlicht am 13.12., 20:20 UTC (`v1.35.8` auf `1c087c95`).
 - **Geschützt:** `main` (Aequitas) und `aequitas-app` (`docs/github/MAIN_SCHUTZ.md`); biometric
   und proof-server erst mit einem bezahlten Plan (A2).
-- **Sitzung:** `session_012TWXJLBumdpWYiPLmT6yRe` seit 22.12., 22:35 UTC (übernahm von
-  `session_013pzrhZeG6ZCwG3XXauBQS2`, nicht mehr erreichbar), Zweig
-  `claude/busy-gauss-rifp91` in allen Repos. Eigene, persönliche Umgebung
+- **Sitzung:** `session_013pzrhbYyAQmX6yST89Z2f3` seit 24.12., 23:20 UTC (übernahm von
+  `session_012TWXJLBumdpWYiPLmT6yRe`, nicht mehr erreichbar), Zweig
+  `claude/beautiful-hamilton-yszbmh` in allen Repos. Eigene, persönliche Umgebung
   „Aequitas“: `download.pytorch.org` (Index) und `download-r2.pytorch.org` (die Räder von `torch`)
   sind gesperrt (Stand 23.12.); pytest des Vergleichsdienstes läuft lokal mit einem Platzhalter für `torch`,
   echt nur in der CI. Laufen zwei Gruppen der Vier-Knoten-Tests zugleich gegen dasselbe Postgres,
   braucht jede ihr eigenes `AEQUITAS_VIER_DB_PRAEFIX`, sonst löschen sie einander die Datenbanken.
-- **Zuletzt gemergt** (24.12.; frühere in den Zeilen): #865 (`ed72be4e`, Nr. 205), #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202), Kern #862 (`b55f86f1`, Nr. 188), #861 (`2d5fa69c`, Nr. 199), Kern #860 (`79105b3e`, Nr. 195), #859 (`da446c02`, Nr. 196 und 197), #858 (`e1e812b4`, Nr. 193), Kern #857 (`c2ef9064`, Nr. 189), App #242
+- **Zuletzt gemergt** (24.12.; frühere in den Zeilen): Kern #866 (`5e0a046d`, QK1a mit Nr. 121, schlafend), #865 (`ed72be4e`, Nr. 205), #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202), Kern #862 (`b55f86f1`, Nr. 188), #861 (`2d5fa69c`, Nr. 199), Kern #860 (`79105b3e`, Nr. 195), #859 (`da446c02`, Nr. 196 und 197), #858 (`e1e812b4`, Nr. 193), Kern #857 (`c2ef9064`, Nr. 189), App #242
   (`b0127ae9`) und biometric #188 (`dfd873e1`, beide Nr. 192), #856 (Nr. 190), #855 (Nr. 170 und 177), App #241, Kern #854 (Nr. 186 und 187),
   Kern #853 (Nr. 178), App #240 (Nr. 176), Kern #852 (Nr. 171 und 173), App #239 (Nr. 169).
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die
   Prüfsitzungen heißen „Prüfung Kern #…“ und „Prüfung App #…“ mit der Nummer des PRs):
-  - **QK1a** (dieser, Kern, Umbau; mit Nr. 121). Es fehlen Prüfung, CI, Merge.
+  - **Nr. 208** (#867, dieser, Kern): Lesen der Register nicht strenger als die Annahme. Zwei Prüfungen: „Mergen: ja“; M1, N1, N2 und alle Hinweise sind in diesem PR behoben. Es fehlen CI und Merge.
 - **Gebaut ohne PR,** kommt einzeln als PR, in dieser Folge. Gesichert am 24.12., 22:00 UTC, im privaten Repo
-  `aequitas-proof-server`, Zweig der Sitzung, Ordner `sicherung/kern-2026-12-24` (README dort; nicht nach
-  `main`, vor dem nächsten PR jenes Repos entfernen): Nr. 59 mit 60, Nr. 181, Nr. 182 mit 183,
+  `aequitas-proof-server`, Zweig `claude/busy-gauss-rifp91`, Ordner `sicherung/kern-2026-12-24` (README dort;
+  nicht nach `main`): Nr. 206 (kein Kern), Nr. 59 mit 60, Nr. 181, Nr. 182 mit 183,
   Nr. 49 mit 54, Nr. 46, Nr. 47, Nr. 200, Nr. 48 mit 198, Nr. 185 in fünf Teilen, Nr. 191, Nr. 66,
-  Nr. 40 mit 41, Nr. 35, Nr. 115, Nr. 109, QK1b Teil 1, 2, 3a bis 3d und 4. Der Umbau (QK1) kommt im Wechsel mit den
+  Nr. 40 mit 41, Nr. 35, Nr. 115, Nr. 109, QK1b Teil 1, 2, 3a bis 3d und 4. Am 25.12. neu aufgesetzt auf den Stand von
+  Nr. 208, dazu Nr. 207 gebaut (Gegenproben grün): selbes Repo, Zweig `claude/beautiful-hamilton-yszbmh`, Ordner
+  `sicherung/kern-2026-12-25`. Der Umbau (QK1) kommt im Wechsel mit den
   Fehlern. Jede der Stufen bis QK1b Teil 1 baut für sich, `go vet` und die Wächter-Tests sind grün. Der volle Lauf über den
   Stapel bis Nr. 66 (3408 Tests, `-race`) fand kein Datenrennen; über den ganzen Stapel steht er noch aus,
   ebenso Gegenproben und die Vier-Knoten-Tests zu QK1b ab Teil 3a. Am 24.12., 21:54 UTC löschte eine falsch gebaute
@@ -180,7 +182,7 @@ Was daraus folgt:
   dann lässt der Betreiber den alten Server neu installieren. Die erste Tagesrunde auf dem neuen Server
   (24.12., 19:00 UTC) lief und zahlte aus.
 - **Als Nächstes** (der Reihe nach, Abschnitt 3): Nr. 192 zu Ende bringen (E31, E32, dann nachmessen;
-  der Betreiber wartet darauf), im Kern die Folge oben. Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
+  der Betreiber wartet darauf), im Kern Nr. 208, danach Nr. 206, 207 und die Folge oben. Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
 - **Wartet:** QK4 auf die Messung Nr. 112. Abschnitt 8 der Datenschutzerklärung (Anbieter und Ort des
   Servers, auch in biometric) auf den Standort des Rechenzentrums; den nennt der Betreiber (Nr. 180).
 
@@ -266,7 +268,7 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
    App #213, gemergt 13.12.; Teil 2a-1 App #214, Teil 2a-2 App #215, Teil 2b-1 App #216 und
    Teil 2b-2 App #217, gemergt 14.12.; Teil 2c App #219 und Teil 2d App #220, gemergt 15.12.; dann
    die folgenden), dann QA1d, Kern QK1
-   (mit **121**; behebt 65 ganz), dann QK2 und
+   (mit **121** und **207**, vor QK1d; behebt 65 ganz), dann QK2 und
    QK3 mit QA2 und QA3, dann QK4 (braucht die Messung 112) und QK5, dann QK6 und QK7 (mit
    **88**), dann QA4 (mit **68**), zuletzt QK8.
 3. **Tragender Kern** (Bezug „trägt“), je ein Kern-PR, im Wechsel mit Schritt 2, in dieser
@@ -287,7 +289,8 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
      `fb1ff128`), danach **144** (wackelnder Test neben Stapeln, gefunden in der CI von #823;
      **erledigt** 14.12. mit #824, `9dc596a8`); nach Teil 3 von 105 **145**
      (Fehler der Datenbank roh an den Aufrufer, gefunden beim Bau von H3 der Prüfung von #823).
-   - Vor K6, weil öffentlich erreichbar oder gerade gefunden: **186** mit **187** (Quittungen und
+   - Vor K6, weil öffentlich erreichbar oder gerade gefunden: **208** (Register nach dem Neustart nicht
+     lesbar; aus der Prüfung von #866, vor allem Weiteren), **186** mit **187** (Quittungen und
      gemeinsam gebuchte Überweisungen; klassisch, aber Verfügbarkeit), **195** (Reste aus der Prüfung
      von #857), **188** (Reparatur unfertiger Blöcke), **175** (Resync wartet ohne Frist auf eine Sicherung).
    - **K6: 59 und 60,** danach **61** (übrige Leser von `cs.accounts`; die Befunde der Durchsicht:
@@ -319,7 +322,7 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
    Coordinatoren, gehört in den Prüfauftrag): **63, 64** (Buchzeit und Fristen von W und S,
    Abhilfe entworfen, braucht E10), **120** (Zurückhalten von Anteilen bei W), **122**
    (Blockzeit über eigene Blöcke zurückführen?), **123** (Liveness der 120-s-Aufträge), **26, 85,
-   91 bis 96, 114**, **131** (Checkpoints, Weg (a)), **174** (Geschwister nach einem Neustart), **132** (Betreiberzugang zur Box); dazu die
+   91 bis 96, 114**, **131** (Checkpoints, Weg (a)), **174** (Geschwister nach einem Neustart), **132** (Betreiberzugang zur Box), **209** (Umzugs-Register ohne Gesamtgrenze); dazu die
    Grundursache 110 (Schritt 7).
 7. **Nicht in einer Sitzung lösbar:** **110** (H3, externe Prüfung, D1), **112** (Messung der
    Sammelläufe, braucht ein IBM-Konto), **124** (Pilot auf echten Geräten), **125** (Gerät für
@@ -421,6 +424,7 @@ gelten.
 | E33 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #860 (Nr. 195) freigeben | 24.12.2026 | entfällt 24.12.2026: vor der Freigabe überholt, der Lauf zu E34 bringt alles mit | Lauf 51620555540, abgebrochen. |
 | E34 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #862 (Nr. 188) freigeben | 24.12.2026 | entfällt 24.12.2026: vor der Freigabe überholt, der Lauf zu E35 bringt alles mit | Lauf 51650930524, abgebrochen. |
 | E35 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #863 (Nr. 175, 34, 202) freigeben. Er bringt auch #857 (Nr. 189), #860 (Nr. 195) und #862 (Nr. 188) mit | 24.12.2026 | offen, wartet seit 21:40 UTC auf die Freigabe | Lauf [51670159409](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51670159409). |
+| E36 | Entscheiden: den Deploy-Lauf von `deploy-c1.yml` nach dem Merge von #866 (QK1a, schläft) freigeben. Er bringt alles aus E35 mit. Kommt vorher ein weiterer Merge, ersetzt dessen Lauf diesen; es genügt immer der neueste | 24.12.2026 | offen, steht seit 22:58 UTC hinter dem Lauf zu E35 an | Lauf [51682341415](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51682341415). |
 
 ### F. Quantengeld und Geparktes
 
@@ -460,7 +464,7 @@ Unterschriften heißen „quantensicher“ (`UEBERGANG.md` 6, `ANALYSE.md` 5d).
 | QA2 | Viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen. | offen | |
 | QA3 | Bezahlen und Empfangen mit Token (braucht QK3). Dabei auch Nr. 124 (Benachrichtigung, Hintergrund). | offen | |
 | QA4 | Umzug von WalletConnect in die Wallet der App. Behebt mit: 68. | offen | |
-| QK1 | Kern: Wurzel je Eintrag und kleine Einträge (Stichtag), neue Grenzen (`UMSTELLUNG.md` 3.3, Punkte 1 bis 4; dazu E11). Zuerst im Kern: Ohne Platz für viele Token trägt nichts Weiteres. Behebt mit: 65 (Grenze je Mensch), 121 (Register je Zeile). | in Arbeit (24.12.2026), schläft bis zum Stichtag. Gebaut, je ein PR: **QK1a** Wurzel je Eintrag (behebt 121); **QK1b Teil 1** Grenze je Mensch (4 Noten und Token zugleich, über alle Adressen eines Menschen; behebt 65 mit dem Stichtag); **Teil 2** Bits und Pulse eines Tokens gepackt (ein Achtel Byte statt acht Byte je Stelle); **Teil 3a** Tote, Enden und Lose in Karten, die eine Kopie teilt (gemessen bei 100.000 Einträgen je Karte: 0,015 ms statt 16 ms). **Teil 3b und 3c** Noten, Token, Pfänder und Nachweise ebenso; **Teil 3d** Zeit, Ende und Urteil eines beendeten Eintrags in einer Karte; **Teil 4** Summe, Zahl je Mensch und Aufräumen ohne Durchlauf über alle Einträge. Offen: höhere Grenzen, bis 4.096 Stellen, Grenzen des Dienstes (QK1c), Stichtag (QK1d). | |
+| QK1 | Kern: Wurzel je Eintrag und kleine Einträge (Stichtag), neue Grenzen (`UMSTELLUNG.md` 3.3, Punkte 1 bis 4; dazu E11). Zuerst im Kern: Ohne Platz für viele Token trägt nichts Weiteres. Behebt mit: 65 (Grenze je Mensch), 121 (Register je Zeile), 207 (Reste aus der Prüfung von QK1a). | in Arbeit (24.12.2026), schläft bis zum Stichtag. **QK1a erledigt** 24.12. (#866, `5e0a046d`): Wurzel je Eintrag (behebt 121). Gebaut, je ein PR: **QK1b Teil 1** Grenze je Mensch (4 Noten und Token zugleich, über alle Adressen eines Menschen; behebt 65 mit dem Stichtag); **Teil 2** Bits und Pulse eines Tokens gepackt (ein Achtel Byte statt acht Byte je Stelle); **Teil 3a** Tote, Enden und Lose in Karten, die eine Kopie teilt (gemessen bei 100.000 Einträgen je Karte: 0,015 ms statt 16 ms). **Teil 3b und 3c** Noten, Token, Pfänder und Nachweise ebenso; **Teil 3d** Zeit, Ende und Urteil eines beendeten Eintrags in einer Karte; **Teil 4** Summe, Zahl je Mensch und Aufräumen ohne Durchlauf über alle Einträge. Offen: höhere Grenzen, bis 4.096 Stellen, Grenzen des Dienstes (QK1c), Stichtag (QK1d). | |
 | QK2 | Laufzeit der Token; nach Ablauf geht der Wert an die Ausgeber-Wallet (zu Nr. 65 und E11). | offen | |
 | QK3 | Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld; jeder darf sie einreichen; die Stichprobe kommt aus einem Zufall, der erst nach der Vorlage feststeht. | offen | |
 | QK4 | Sammelläufe: Werkzeug der Validatoren und Kette (ein Lauf für viele Bestellungen). Vorher messen, was ein Lauf kostet (Nr. 112). | offen | |
@@ -560,7 +564,7 @@ Lücken“.
 | 118 | **Das eine Dokument, Schritt 2:** die offenen Punkte der übrigen Listen hierher holen, jede Quelle bekommt einen Verweis. **Erledigt 12.12.2026** mit dem Doku-PR #807 (übernimmt #806): Abschnitte 4 bis 8 und 10. | – | Aufträge 12.12. | |
 | 119 | **AGENTS.md in App, biometric und proof-server:** Verweis auf diese Datei statt auf Übergabe und Betreiberliste, dazu der Auftrag, sie in jeder Sitzung zu aktualisieren: App #193, biometric #144, proof-server #40. Sie übernehmen #192, #143 und #39 (von `session_01LRJ6s6DHY3xpheQtsmKL3Y`) unverändert und ergänzen den Auftrag. Nach dem Doku-PR prüfen lassen und mergen; die alten mit Verweis schließen. **Erledigt 12.12.2026:** nach #807 gemergt (App `91c04824`, biometric `8a91b091`, proof-server `eeffb906`); #192, #143 und #39 mit Verweis geschlossen. | – | Aufträge 12.12. | |
 | 120 | **Quantengeld W, Zurückhalten:** v − t + 1 Validatoren können die Anteile einer Prüfung zurückhalten. Bei S verzögert das nur, der Token bleibt. Bei W kann es die **letzte** Einlösung einer Note zunichtemachen: Die Stellen sind gemessen, die Note ist danach erschöpft, ihr Wert geht an das Grundeinkommen. Falsche Anteile unterbringen kann kein Validator. Ein Ausweg ohne Fälschungsweg ist offen, etwa ein Pfand der Validatoren. **M**: heute prüft nur C1. | Quantengeld (M) | `forschung/quantengeld/OFFEN.md` D4 (Prüfauftrag W8) | |
-| 121 | **Quantengeld, Register je Zeile:** Eine Zeile in der Tabelle des Registers ohne Gegenstück im Speicher fiele erst nach einem Neustart als Abweichung der StateRoot auf (Prüfauftrag W7). **Gebaut 24.12.2026** mit QK1a (dieser PR), wirkt ab dem Stichtag von QK1: Jede Änderung trifft genau eine Zeile mit den Daten, die der Speicher kennt, und beim Start muss die Tabelle zu ihrer Wurzel passen. | Quantengeld | `forschung/quantengeld/OFFEN.md` D4 | |
+| 121 | **Quantengeld, Register je Zeile:** Eine Zeile in der Tabelle des Registers ohne Gegenstück im Speicher fiele erst nach einem Neustart als Abweichung der StateRoot auf (Prüfauftrag W7). **Erledigt 24.12.2026** mit QK1a (#866, `5e0a046d`), wirkt ab dem Stichtag von QK1; zwei Lücken bleiben bis dahin (Nr. 207): Jede Änderung trifft genau eine Zeile mit den Daten, die der Speicher kennt, und beim Start muss die Tabelle zu ihrer Wurzel passen. | Quantengeld | `forschung/quantengeld/OFFEN.md` D4 | |
 | 122 | **Blockzeit zurückführen?** `zeitstempelRueckdatiert` vergleicht nur mit dem jüngsten Elternblock. Ob ein Erzeuger mit einer Kette eigener Blöcke die Blockzeit Schritt für Schritt zurückführen kann, ist ungeprüft. Wenn ja, hilft kein Buchspiel (E10), und jede Zeitregel der Kette wäre betroffen. Vor E1 mit einem Test klären; mögliche Abhilfe: die Blockzeit eines Erzeugers liegt nie vor seinem vorigen Block. | trägt (M) | `forschung/quantengeld/OFFEN.md` F | |
 | 123 | **Liveness der Aufträge mit 120 s Buchspiel** (Bestellung, S3, Nachweis; mit E10 auch alle Fristen von W und S): Ein Auftrag muss binnen 120 s in einen Block. Nach einem Absturz wählt der Erzeuger eine frühere Blockzeit (`block_tauglich.go`); mit einem zweiten Erzeuger passt ein Auftrag, der länger liegen bleibt, in keinen Block mehr. Vor E1 klären. | Quantengeld (M) | `forschung/quantengeld/OFFEN.md` F | |
 | 124 | **Pilot Weg B, ehrlich offen:** nur ein Knoten (alle vertrauen C1), noch nie auf echten Geräten gelaufen (Dateiablage, SecureStore, IBM-Warteschlange, Dauer einer Runde), keine Benachrichtigung und nichts im Hintergrund (die Automatik läuft nur bei offener Seite). Der erste Durchlauf ist auch eine Messung. Braucht Präparatorinnen (F2). | Quantengeld | `docs/PILOT_WEG_B.md`, „Ehrlich offen“ | |
@@ -646,6 +650,10 @@ Lücken“.
 | 204 | **Neu 24.12. (H1 bis H3 der Prüfung 6501226975 von #863, dazu ein Test):** (a) Der Kommentar über `TestPerformResync_ClearsInProgressFlagOnFailure` nennt noch `dag.state` nil. (b) Die Pause des überholten Leiters (30 s) ist genau so lang wie die Drosselung beim Peer; scheitert sein Resync nach dem Abruf, nimmt er anderen Knoten hinter derselben Adresse den Platz weg. Fix: länger oder wachsend. (c) Kein Test merkt, wenn die Rückschritt-Schranke gleich nach dem Abruf fehlt (die zweite vor dem Austausch ist getestet). (d) `TestKonsensEVM_GoldenWerte_RealDB` ist rot, wenn andere Tests Zeilen im EVM-Speicher derselben Testdatenbank hinterließen; er muss selbst leeren. Schwere **N**. Kommt mit dem nächsten passenden Kern-PR. | trägt | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 205 | **Neu 24.12. (N1 bis N3, H1 und H3 bis H5 der Prüfung 6501369893 von #864):** (a) `lint_keyscan.py`: Die Ausnahme für `c1-umzug.yml` galt auch für Schlüssel am Schritt und am Job, ein per YAML-Anker wiederholter Schritt wurde nur einmal geprüft, dazu weitere Schreibweisen (Variablen, die eine Shell beim Start auswertet; ein Befehl in der Fehlermeldung; ein späterer Schritt, der auch nach einem roten Vergleich läuft). (b) `gleichzeitig.sh`: HUP beim Starten ließ Befehle zurück, und ein INT ganz am Anfang ging verloren. (c) `test_db_tests_teile.py`: Ein zweiter Job `db-tests` ließ sich über einen Ausdruck im Namen verstecken; `runs-on`, Datenbank-Image und die Fassung der Actions waren nicht verglichen. (d) Ein veralteter Kommentar in `coordinator-schluessel-eintragen.yml`. Schwere **N**, kein Kern. **Erledigt 24.12.2026** (#865, `ed72be4e`, Prüfung 6501607187), jede Korrektur mit Gegenprobe. Dazu löscht `gleichzeitig.sh` am Ende nur noch die eigenen Dateien, nie mehr einen ganzen Ordner. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
 | 206 | **Neu 24.12. (N1, N2 und H1 bis H5 der Prüfung 6501607187 von #865):** (a) `lint_keyscan.py`: Ein Rückstrich in der Fehlermeldung, spätere Schritte mit `success() ||` oder groß geschriebenen Funktionen und solche nach einem Scan in einem Skript fallen nicht auf; dazu `BASH_ENV` über `container` und `$GITHUB_ENV`. Keine dieser Formen steht im Repo. (b) `gleichzeitig.sh`: das Muster beim Löschen genauer fassen und nach `mktemp` prüfen, dass der Ordner da und leer ist; ein Signal beim Lesen der Zeile endet mit 2 statt 143 (auch rot). (c) `test_db_tests_teile.py`: Ein Job mit nur `uses:` gibt eine unklare Meldung. Schwere **N**, kein Kern. Kommt mit dem nächsten PR neben dem Kern. | Umfeld | `session_012TWXJLBumdpWYiPLmT6yRe`, 24.12.2026 | |
+| 207 | **Neu 24.12. (N1, N2, N4 und die Hinweise 2 und 3 der Prüfung von #866; wirkt erst ab dem Stichtag von QK1, vor QK1d zu beheben):** (a) Fehlt in der Tabelle des Registers nur die Zeile `stand`, merkt der Start es nicht und lädt im alten Format: andere StateRoot als die übrigen Knoten. Fix: das Format zusätzlich außerhalb der Tabelle merken (`chain_config`) und beim Start vergleichen. (b) Beim Umstellen und beim Leeren zählt nur die Zahl der getroffenen Zeilen, nicht ihr Inhalt; eine fremde Zeile fällt erst beim nächsten Start auf. Fix: in derselben Transaktion die Zeilen zählen und beim Löschen die Daten vergleichen. (c) Die Wurzel wird je Transaktion dreimal gerechnet; im Stand behalten. (d) Nach dem Stichtag startet eine Fassung ohne Stichtag nicht mehr: Der Rückweg ist dann zu, das gehört in den Plan von QK1d und in den Wächter beim Deploy. (e) Ein ausgeschriebenes `"format":0` wird gelesen, obwohl kein Knoten es schreibt. (a) und (b) brauchen einen Schaden an der Datenbank. Schwere **N**. | Quantengeld | | |
+| 208 | **Neu 24.12. (Kern, Hinweis 1 der Prüfung von #866, schon vorher da):** Der Knoten liest seine Register beim Start, aus einem Snapshot und aus einem Checkpoint an sechs Stellen strenger, als die Regeln beim Annehmen sind (vier beim Bau gefunden, zwei von der Prüfung des PRs). Ein gültig entstandenes Register wäre dann nicht mehr lesbar, und der Knoten hielte beim nächsten Start an. (a) W: Das Lesen verlangte, dass Zufall und Antwort keine frühere Buchzeit tragen als die Transaktion davor; keine Regel verlangt das (Nr. 64). (b) Präparatoren: ebenso Meldung und Abmeldung. (c) Umzüge: Beim Ankündigen gilt eine Grenze von 20.000 erledigten Umzügen, die offenen kommen danach noch dazu. (d) Widerrufe: Das Lesen hatte eine Gesamtgrenze, die Annahme nicht. (e) Lose (M1 der Prüfung): Ein Los bleibt ohne toten Eintrag stehen, solange ein Nachweis dazu besteht; die Grenze beim Lesen zählte diese nicht mit. (f) Prüfer-Register (N1): Austritt oder Entzug eines Gründers legt bei vollem Register einen Eintrag mehr an, als das Lesen zuließ. Auf C1 allein treten (a) und (b) nur auf, wenn die Uhr zurückgestellt wird; bei mehreren Erzeugern genügen verschieden gehende Uhren, darum muss es vor E1 weg. (c) bis (f) liegen weit über den heutigen Zahlen. Schwere **M**. Fix (dieser PR): Das Lesen verlangt nur noch, was die Regeln sichern; an der Annahme und an der StateRoot ändert sich nichts. Jeder Test des Pakets, der eines der Register nach den Regeln ändert (W und S, Umzug, Prüfer, Mitbestimmung, Offline-Bargeld, Satzplan, Quantengeld klassisch), prüft jetzt nebenbei, dass es danach lesbar ist. Eine Grenze, an die kein Test herankommt, findet das nicht: Zu jeder Grenze beim Lesen gehört ein Test am schlimmsten Fall der Annahme. | Quantengeld | `session_013pzrhbYyAQmX6yST89Z2f3`, 25.12.2026 | |
+| 209 | **Neu 25.12. (Kern, beim Bau von Nr. 208 gefunden, schon vorher da):** Das Umzugs-Register hat für Widerrufe nur eine Grenze je Mensch (einer im Jahr), keine für alle zusammen; beim Lesen gilt nur die Größe (64 MB, einige Hunderttausend Widerrufe in einem Jahr). Ein neuer Knoten scheitert schon früher: Der Abruf eines Snapshots liest höchstens 50 MB für alles zusammen. Eine Grenze bei der Annahme ändert die Regeln und braucht einen Stichtag. Fix: mit der eigenen Tabelle, die `docs/UMZUG_ENTWURF.md` ohnehin spätestens bei 50.000 Codes vorsieht. Schwere **N**, praktisch weit weg. | trägt | | |
+| 210 | **Neu 25.12. (Kern, beim Beheben von N1 zu #867 gefunden, schon vorher da):** Eine Abstimmung der Prüfer trägt höchstens 171 Stimmen (zwei Drittel von 256). Sind alle 256 Einträge aktiv und dazu ein Gründer ohne Eintrag, gibt es 257 Prüfer, und zwei Drittel davon sind 172: Eine Freischaltung beim klassischen Quantengeld kommt dann nicht mehr zustande. Mit zwei solchen Gründern geht schon bei 255 aktiven Einträgen keine Aufnahme mehr und bei 256 auch kein Entzug. Fix: die Zahl der Stimmen je Transaktion um die Gründer erhöhen (Regel der Annahme, braucht einen Stichtag). Schwere **N**, praktisch weit weg: heute ein Prüfer. | trägt | | |
 
 ## 8. Angehalten und geparkt (nicht weiterbauen)
 

@@ -37,8 +37,11 @@ const (
 	quantenWArtLos = "los"
 	// Hoechstens so viele Eintraege: je lebendem Token und je totem K einer
 	// (wie in quantenWRegisterLesen: Tote bis zur Grenze plus die, die
-	// danach noch sterben).
-	quantenSLoseHoechstens = quantenWTokenHoechstens + quantenWToteHoechstens + quantenWNotenHoechstens + quantenWTokenHoechstens
+	// danach noch sterben), dazu je Nachweis einer. Denn ein Los bleibt ohne
+	// toten Eintrag stehen, solange ein Nachweis dazu besteht
+	// (quantenWToteAufraeumen), und Nachweise gibt es hoechstens so viele wie
+	// Pfaender. Die Ausgabe zaehlt die Lose nicht; geprueft wird nur beim Lesen.
+	quantenSLoseHoechstens = quantenWTokenHoechstens + quantenWToteHoechstens + quantenWNotenHoechstens + quantenWTokenHoechstens + quantenSIPfandHoechstens
 	// Nachweis-Frist nach dem Ende eines Tokens (P4, Entscheidung des
 	// Betreibers: 7 Tage). Das Register behaelt Tote laenger (s. o.).
 	quantenSNachweisFrist int64 = 7 * 86400

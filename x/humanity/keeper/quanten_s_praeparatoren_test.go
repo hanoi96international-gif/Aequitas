@@ -399,16 +399,19 @@ func TestQuantenSPraep_RegisterLesen(t *testing.T) {
 	if z := r.form().zeilen(); len(z) != 2 || z[quantenWZeile{quantenWArtPraep, gut[0].K}] == "" {
 		t.Fatalf("Zeilen: %v", z)
 	}
+	// Gemeldet und Abgemeldet sind Buchzeiten; keine Regel verlangt ihre
+	// Reihenfolge (TestQuantenWLesbar_AbmeldungFrueherGebucht).
+	frueher := append([]quantenSPraepForm(nil), gut...)
+	frueher[0].Abgemeldet = frueher[0].Gemeldet - 1
+	if _, err := quantenWRegisterLesen(quantenWRegisterForm{Praep: frueher}.kodiert()); err != nil {
+		t.Errorf("Abmeldung frueher gebucht als die Meldung: %v", err)
+	}
 	kaputt := map[string]func(f []quantenSPraepForm) []quantenSPraepForm{
-		"K passt nicht": func(f []quantenSPraepForm) []quantenSPraepForm { f[0].K = quantenSPraepK(c); return f },
-		"Ordnung":       func(f []quantenSPraepForm) []quantenSPraepForm { f[0], f[1] = f[1], f[0]; return f },
-		"doppelt":       func(f []quantenSPraepForm) []quantenSPraepForm { f[1] = f[0]; return f },
-		"Konto gross":   func(f []quantenSPraepForm) []quantenSPraepForm { f[0].Konto = strings.ToUpper(f[0].Konto); return f },
-		"ohne Meldung":  func(f []quantenSPraepForm) []quantenSPraepForm { f[0].Gemeldet = 0; return f },
-		"vor Meldung abgemeldet": func(f []quantenSPraepForm) []quantenSPraepForm {
-			f[0].Abgemeldet = f[0].Gemeldet - 1
-			return f
-		},
+		"K passt nicht":      func(f []quantenSPraepForm) []quantenSPraepForm { f[0].K = quantenSPraepK(c); return f },
+		"Ordnung":            func(f []quantenSPraepForm) []quantenSPraepForm { f[0], f[1] = f[1], f[0]; return f },
+		"doppelt":            func(f []quantenSPraepForm) []quantenSPraepForm { f[1] = f[0]; return f },
+		"Konto gross":        func(f []quantenSPraepForm) []quantenSPraepForm { f[0].Konto = strings.ToUpper(f[0].Konto); return f },
+		"ohne Meldung":       func(f []quantenSPraepForm) []quantenSPraepForm { f[0].Gemeldet = 0; return f },
 		"negativ abgemeldet": func(f []quantenSPraepForm) []quantenSPraepForm { f[0].Abgemeldet = -1; return f },
 		// Schluessel (B4b-4a): fehlt, gehoert einem anderen, falsche Form,
 		// kein Punkt der Kurve -- nie ein Eintrag, an den niemand sicher

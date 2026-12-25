@@ -389,6 +389,7 @@ func (cs *ChainState) mitbestimmungLaden(ctx context.Context) error {
 // der Zeiger geht mit blockRollbackSnapshot zurueck.
 func (cs *ChainState) mitbestimmungSetzenLocked(ctx context.Context, r *mitbestimmungRegister) error {
 	r.fertig()
+	registerProbe(mitbestimmungKonfigSchluessel, r.kodiert)
 	if cs.db != nil {
 		if err := cs.setConfigValueCtx(ctx, mitbestimmungKonfigSchluessel, r.kodiert()); err != nil {
 			return fmt.Errorf("Mitbestimmungs-Register speichern: %w", err)

@@ -752,11 +752,16 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		}
 		if a := nf.Anfrage; a != nil {
 			gezogen := a.Basen != nil
+			// Die drei Zeiten sind Buchzeiten (quantenWBuchZeit). Jede liegt
+			// nahe an ihrem Block, aber keine Regel verlangt, dass die spaetere
+			// Transaktion auch die spaetere Buchzeit traegt. Deshalb verlangt
+			// es auch das Lesen nicht: Sonst haette ein Knoten einen Stand, den
+			// er nach dem naechsten Start nicht mehr lesen kann.
 			if a.Index != nf.Zaehl-1 || a.K < quantenWKMin || a.K > quantenWKMax || !kanonischeAdresse(a.Von) || a.Pfand < quantenWPfand ||
 				(a.EinloesenAn != "" && !kanonischeAdresse(a.EinloesenAn)) || a.Zeit <= 0 ||
 				(gezogen != (a.Stellen != nil)) || (!gezogen && (a.Antwort != nil || a.Gezogen != 0)) ||
-				(gezogen && (len(a.Stellen) != a.K || len(a.Basen) != a.K || !quantenWBitsGueltig(a.Basen) || a.Gezogen < a.Zeit)) ||
-				(a.Antwort != nil && (len(a.Antwort) != a.K || !quantenWBitsGueltig(a.Antwort) || a.AntwortZeit < a.Gezogen)) ||
+				(gezogen && (len(a.Stellen) != a.K || len(a.Basen) != a.K || !quantenWBitsGueltig(a.Basen) || a.Gezogen <= 0)) ||
+				(a.Antwort != nil && (len(a.Antwort) != a.K || !quantenWBitsGueltig(a.Antwort) || a.AntwortZeit <= 0)) ||
 				(a.Antwort == nil && a.AntwortZeit != 0) ||
 				(a.EinloesenAn != "" && a.K != kn) || a.Offen < 0 || a.Offen > a.K || (a.Antwort == nil && a.Offen != 0) ||
 				a.Fehler < 0 || a.Fehler > a.Treffer || a.Treffer > a.Offen || (a.Offen == a.K && a.K > 0) {
