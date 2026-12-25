@@ -120,6 +120,15 @@ func wurzelAusZeilen(zeilen map[quantenWZeile]string) string {
 	return "|quantenw2:" + hex.EncodeToString([]byte(hash(teile...)))
 }
 
+func leererQuantenWBaum(t *testing.T) *quantenWBaum {
+	t.Helper()
+	b, err := quantenWBaumAus(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 // Feste Werte, ausserhalb von Go gerechnet (Python, hashlib).
 func TestQuantenWWurzel_Vektor(t *testing.T) {
 	a, b, c := "00"+strings.Repeat("a", 62), "00"+strings.Repeat("b", 62), "ff"+strings.Repeat("1", 62)
@@ -130,10 +139,10 @@ func TestQuantenWWurzel_Vektor(t *testing.T) {
 		t.Fatal(err)
 	}
 	const soll, leer = "8dce8e149908c614f7cc6c797c91107a69c4dc4caa56ad2fd362cae4f4fa10a4", "b3b1406d432290d57d1b8ddfad5ab1f91c5100443ad2b76442b3b4159887a265"
-	if w := baum.wurzel(); w != soll {
+	if w := baum.wurzel; w != soll {
 		t.Errorf("Wurzel %s, erwartet %s", w, soll)
 	}
-	if w := (&quantenWBaum{}).wurzel(); w != leer {
+	if w := leererQuantenWBaum(t).wurzel; w != leer {
 		t.Errorf("leerer Baum %s, erwartet %s", w, leer)
 	}
 	if w := wurzelAusZeilen(zeilen); w != quantenWWurzelTeilNeu+soll {
@@ -152,7 +161,7 @@ func TestQuantenWWurzel_FalscherStandWirdAbgewiesen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wurzel := baum.wurzel()
+	wurzel := baum.wurzel
 	for name, aend := range map[string]quantenWAenderung{
 		"anlegen, was es gibt":        {zeile: a, neu: "2"},
 		"aendern, was es nicht gibt":  {zeile: b, alt: "1", neu: "2"},
@@ -172,10 +181,10 @@ func TestQuantenWWurzel_FalscherStandWirdAbgewiesen(t *testing.T) {
 		t.Error("eine Zeile zweimal geaendert: angenommen")
 	}
 	neu, err := baum.mit([]quantenWAenderung{{zeile: a, alt: "1", neu: "2"}, {zeile: b, neu: "3"}})
-	if err != nil || neu.wurzel() == wurzel {
+	if err != nil || neu.wurzel == wurzel {
 		t.Fatalf("gueltige Aenderung: %v", err)
 	}
-	if baum.wurzel() != wurzel || baum.faecher[0].blaetter[0].daten != "1" {
+	if baum.wurzel != wurzel || baum.faecher[0].blaetter[0].daten != "1" {
 		t.Error("der alte Baum hat sich geaendert")
 	}
 }
@@ -255,7 +264,7 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Schritt %d (%s): %v", schritt, art.karte, err)
 		}
-		if quantenWWurzelTeilNeu+neu.wurzel() != wurzelNachgerechnet(n) {
+		if quantenWWurzelTeilNeu+neu.wurzel != wurzelNachgerechnet(n) {
 			t.Fatalf("Schritt %d (%s): Wurzel weicht ab", schritt, art.karte)
 		}
 		r, baum = n, neu
@@ -274,11 +283,11 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 	}
 	// Mehrere auf einmal: vom leeren Register und zurueck.
 	auf, err := (&quantenWBaum{}).mit(quantenWUnterschied(neuesQuantenWRegister(), r))
-	if err != nil || auf.wurzel() != baum.wurzel() {
+	if err != nil || auf.wurzel != baum.wurzel {
 		t.Fatalf("alles auf einmal: %v", err)
 	}
 	ab, err := auf.mit(quantenWUnterschied(r, neuesQuantenWRegister()))
-	if err != nil || ab.wurzel() != (&quantenWBaum{}).wurzel() {
+	if err != nil || ab.wurzel != leererQuantenWBaum(t).wurzel {
 		t.Fatalf("alles weg: %v", err)
 	}
 }
@@ -365,7 +374,8 @@ func TestQuantenWWurzel_Marke(t *testing.T) {
 	if g, err := quantenWRegisterLesen(voll().kodiert()); err != nil || g.JeEintrag {
 		t.Fatalf("altes Format: %v", err)
 	}
-	for _, falsch := range []string{`"format":2`, `"format":-1`} {
+	// 0 heisst "ohne Wurzel je Eintrag" und steht dann nicht da.
+	for _, falsch := range []string{`"format":2`, `"format":-1`, `"format":0`, `"format":null`, `"format":"1"`, `"format":1.0`} {
 		if _, err := quantenWRegisterLesen(strings.Replace(neu, `"format":1`, falsch, 1)); err == nil {
 			t.Errorf("%s gelesen", falsch)
 		}

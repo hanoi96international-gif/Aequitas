@@ -37,11 +37,14 @@ import (
 // Stelle der Kette. Ein leeres Register traegt keine Marke und keine Wurzel.
 //
 // DIE TABELLE hat dann eine Zeile mehr (quantenWArtStand): das Format und die
-// Wurzel. Beim Laden muss sie zu den uebrigen Zeilen passen. Geschrieben wird
+// Wurzel. Beim Laden muss sie zu den uebrigen Zeilen passen, und das Format zu
+// dem, das in chain_config steht (quantenWFormatSchluessel): Fehlt nur diese
+// eine Zeile oder die ganze Tabelle, faellt auch das auf. Geschrieben wird
 // streng: Eine neue Zeile darf es noch nicht geben, eine geaenderte oder
-// geloeschte muss die Daten haben, die der Speicher kennt. Eine Zeile ohne
-// Gegenstueck im Speicher faellt so sofort oder beim naechsten Start auf und
-// nicht erst als abweichende StateRoot (OFFEN Nr. 121).
+// geloeschte muss die Daten haben, die der Speicher kennt. Beim Umstellen und
+// beim Leeren wird vorher jede Zeile verglichen (quantenWTabelleIst). Eine
+// Zeile ohne Gegenstueck im Speicher faellt so sofort oder beim naechsten Start
+// auf und nicht erst als abweichende StateRoot (OFFEN Nr. 121 und 207).
 
 // quantenWJeEintragAbUnix: Stichtag, math.MaxInt64 = schlafend.
 const quantenWJeEintragAbUnix int64 = math.MaxInt64
@@ -54,6 +57,12 @@ const (
 	quantenWDomFach       = "aequitas-quanten-w-fach-v1|chain:1926|"
 	quantenWDomJeEintrag  = "aequitas-quanten-w-register-v2|chain:1926|"
 	quantenWWurzelTeilNeu = "|quantenw2:"
+
+	// quantenWFormatSchluessel (chain_config): das Format der Tabelle, "1" mit
+	// Wurzel je Eintrag, sonst leer oder nicht da. Nur fuer diesen Knoten,
+	// steht in keinem Snapshot.
+	quantenWFormatSchluessel = "quanten_w_format"
+	quantenWFormatText       = "1" // quantenWFormatEintrag als Text
 )
 
 // quantenWJeEintragAbOverride: nur fuer Tests (0 = Konstante gilt).
@@ -102,6 +111,7 @@ type quantenWFach struct {
 // einen neuen zurueck, der die unveraenderten Faecher teilt.
 type quantenWBaum struct {
 	faecher [quantenWFaecher]*quantenWFach // nil = leer
+	wurzel  string                         // ueber alle Faecher, einmal gerechnet (mit)
 }
 
 func (a quantenWZeile) vergleiche(b quantenWZeile) int {
@@ -181,6 +191,7 @@ func (b *quantenWBaum) mit(aend []quantenWAenderung) (*quantenWBaum, error) {
 		}
 		out.faecher[nr] = neuesQuantenWFach(nr, blaetter)
 	}
+	out.wurzel = out.wurzelRechnen()
 	return &out, nil
 }
 
@@ -192,7 +203,7 @@ func quantenWBaumAus(zeilen map[quantenWZeile]string) (*quantenWBaum, error) {
 	return (&quantenWBaum{}).mit(aend)
 }
 
-func (b *quantenWBaum) wurzel() string {
+func (b *quantenWBaum) wurzelRechnen() string {
 	h := sha256.New()
 	h.Write([]byte(quantenWDomJeEintrag))
 	var leer [32]byte
@@ -216,7 +227,7 @@ func (b *quantenWBaum) tabelle() map[quantenWZeile]string {
 			}
 		}
 	}
-	out[quantenWStandZeile] = quantenWStandDaten(b.wurzel())
+	out[quantenWStandZeile] = quantenWStandDaten(b.wurzel)
 	return out
 }
 
@@ -325,7 +336,7 @@ func quantenWAenderungenSchreiben(db sqlExecutor, aend []quantenWAenderung) erro
 // ------------------------------------------------------------ Stand
 
 func quantenWStandMitBaum(r *quantenWRegister, b *quantenWBaum) *quantenWStand {
-	return &quantenWStand{reg: r, baum: b, wurzel: quantenWWurzelTeilNeu + b.wurzel()}
+	return &quantenWStand{reg: r, baum: b, wurzel: quantenWWurzelTeilNeu + b.wurzel}
 }
 
 // alsWert: das ganze Register als ein Wert (Snapshot).
@@ -353,10 +364,8 @@ func (cs *ChainState) quantenWSetzenJeEintragLocked(ctx context.Context, r *quan
 		if err != nil {
 			return err
 		}
-		if cs.db != nil {
-			if err := quantenWZeilenSchreiben(cs.dbExecCtx(ctx), alt.zeilen, b.tabelle()); err != nil {
-				return fmt.Errorf("quanten_w: Register umstellen: %w", err)
-			}
+		if err := cs.quantenWFormatWechselnLocked(ctx, alt.zeilen, b.tabelle(), quantenWFormatText); err != nil {
+			return err
 		}
 		cs.quantenWReg.Store(quantenWStandMitBaum(r, b))
 		return nil
@@ -369,12 +378,32 @@ func (cs *ChainState) quantenWSetzenJeEintragLocked(ctx context.Context, r *quan
 	st := quantenWStandMitBaum(r, b)
 	if cs.db != nil {
 		if st.wurzel != alt.wurzel {
-			aend = append(aend, quantenWAenderung{zeile: quantenWStandZeile, alt: quantenWStandDaten(alt.baum.wurzel()), neu: quantenWStandDaten(b.wurzel())})
+			aend = append(aend, quantenWAenderung{zeile: quantenWStandZeile, alt: quantenWStandDaten(alt.baum.wurzel), neu: quantenWStandDaten(b.wurzel)})
 		}
 		if err := quantenWAenderungenSchreiben(cs.dbExecCtx(ctx), aend); err != nil {
 			return fmt.Errorf("quanten_w: Register speichern: %w", err)
 		}
 	}
 	cs.quantenWReg.Store(st)
+	return nil
+}
+
+// quantenWFormatWechselnLocked: Umstellen (format quantenWFormatText) oder
+// Leeren (format ""). Vorher muss die Tabelle Zeile fuer Zeile dem Speicher
+// gleichen; danach steht darin genau neu.
+func (cs *ChainState) quantenWFormatWechselnLocked(ctx context.Context, alt, neu map[quantenWZeile]string, format string) error {
+	if cs.db == nil {
+		return nil
+	}
+	db := cs.dbExecCtx(ctx)
+	if err := quantenWTabelleIst(db, alt); err != nil {
+		return err
+	}
+	if err := quantenWZeilenSchreiben(db, alt, neu); err != nil {
+		return fmt.Errorf("quanten_w: Format wechseln: %w", err)
+	}
+	if err := cs.setConfigValueCtx(ctx, quantenWFormatSchluessel, format); err != nil {
+		return fmt.Errorf("quanten_w: Format merken: %w", err)
+	}
 	return nil
 }

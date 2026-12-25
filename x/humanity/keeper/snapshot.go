@@ -1255,10 +1255,13 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 		return fail(fmt.Errorf("resync: %w", err))
 	}
 	// Ebenso das Register der Variante W (quanten_w_tabelle.go): die Tabelle
-	// leeren; quantenWLaden zieht unten den Wert des Snapshots ein (oder
-	// laesst sie leer, wenn der Snapshot keinen traegt).
+	// leeren, samt ihrem gemerkten Format; quantenWLaden zieht unten den Wert
+	// des Snapshots ein (oder laesst sie leer, wenn der Snapshot keinen traegt).
 	if _, err := tx.Exec(`DELETE FROM ` + quantenWTabelle); err != nil {
 		return fail(fmt.Errorf("resync: could not clear %s: %w", quantenWTabelle, err))
+	}
+	if _, err := tx.Exec(`DELETE FROM chain_config WHERE key = $1`, quantenWFormatSchluessel); err != nil {
+		return fail(fmt.Errorf("resync: could not clear %s: %w", quantenWFormatSchluessel, err))
 	}
 	// chain_blocks wird NICHT mehr mitgeleert -- nur der abweichende Teil
 	// oberhalb der Snapshot-Hoehe.
