@@ -45,15 +45,11 @@ func (r *quantenWRegister) neuesFormat(zeit int64) bool {
 
 // zahlVon: lebende Noten und Token des Menschen.
 func (r *quantenWRegister) zahlVon(mensch string) (n int) {
-	for _, e := range r.Noten.alle() {
-		if e.Mensch == mensch {
-			n++
-		}
+	for _, a := range r.Noten.auszuege(quantenWNotenAuszug) {
+		n += a.namen[mensch]
 	}
-	for _, e := range r.Token.alle() {
-		if e.Mensch == mensch {
-			n++
-		}
+	for _, a := range r.Token.auszuege(quantenWTokenAuszug) {
+		n += a.namen[mensch]
 	}
 	return n
 }

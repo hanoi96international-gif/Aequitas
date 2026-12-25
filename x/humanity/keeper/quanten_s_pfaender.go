@@ -228,25 +228,30 @@ func (cs *ChainState) quantenSPfandMeldenLocked(ctx context.Context, reg *quante
 // beendeten mit offener Nachweis-Frist oder einer offenen Bestellung? Ein
 // toter Eintrag ohne Zeit des Endes zaehlt als gebunden (fail-closed).
 func quantenSPraepGebunden(reg *quantenWRegister, konto string, zeit int64) bool {
-	for k, los := range reg.Lose.alle() {
-		if !slices.Contains(los, konto) {
+	for m, a := range reg.Lose.auszuege(quantenSLoseAuszug) {
+		if a.namen[konto] == 0 {
 			continue
 		}
-		if reg.Token.hole(k) != nil {
-			return true
-		}
-		// P4: ein Nachweis bindet bis zum Ende seiner Frist und, ist er
-		// angemeldet, bis die Anmeldung verfaellt.
-		if n := reg.Nachweis.hole(k); n != nil {
-			if quantenSNachweisOffen(n, zeit) || zeit <= sattAdd(n.Ende, quantenSNachweisFrist) {
+		for k, los := range m {
+			if !slices.Contains(los, konto) {
+				continue
+			}
+			if reg.Token.hole(k) != nil {
 				return true
 			}
-			if _, tot := reg.Tote.lies(k); !tot {
-				continue // nur noch fuer den Nachweis da: Frist vorbei, keine Anmeldung offen
+			// P4: ein Nachweis bindet bis zum Ende seiner Frist und, ist er
+			// angemeldet, bis die Anmeldung verfaellt.
+			if n := reg.Nachweis.hole(k); n != nil {
+				if quantenSNachweisOffen(n, zeit) || zeit <= sattAdd(n.Ende, quantenSNachweisFrist) {
+					return true
+				}
+				if _, tot := reg.Tote.lies(k); !tot {
+					continue // nur noch fuer den Nachweis da: Frist vorbei, keine Anmeldung offen
+				}
 			}
-		}
-		if t := reg.Tote.hole(k); t.Urteil == "" || zeit <= sattAdd(t.Ende, quantenSNachweisFrist) {
-			return true
+			if t := reg.Tote.hole(k); t.Urteil == "" || zeit <= sattAdd(t.Ende, quantenSNachweisFrist) {
+				return true
+			}
 		}
 	}
 	for _, b := range reg.Best {
@@ -255,6 +260,16 @@ func quantenSPraepGebunden(reg *quantenWRegister, konto string, zeit int64) bool
 		}
 	}
 	return false
+}
+
+func quantenSLoseAuszug(m map[string][]string) *quantenWFachAuszug {
+	a := &quantenWFachAuszug{namen: map[string]int{}}
+	for _, los := range m {
+		for _, konto := range los {
+			a.namen[konto]++
+		}
+	}
+	return a
 }
 
 // quantenSPfandZurueckBescheidLocked: R-P3. Caller haelt cs.mu.

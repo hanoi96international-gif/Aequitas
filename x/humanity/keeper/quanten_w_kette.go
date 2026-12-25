@@ -499,13 +499,40 @@ func (r *quantenWRegister) kopie() *quantenWRegister {
 
 func (r *quantenWRegister) summeAnteile() int64 {
 	var s int64
-	for _, e := range r.Noten.alle() {
-		s = plusGesaettigt(s, e.Anteile)
+	for _, a := range r.Noten.auszuege(quantenWNotenAuszug) {
+		s = plusGesaettigt(s, a.anteile)
 	}
-	for _, e := range r.Token.alle() {
-		s = plusGesaettigt(s, e.Anteile)
+	for _, a := range r.Token.auszuege(quantenWTokenAuszug) {
+		s = plusGesaettigt(s, a.anteile)
 	}
 	return s
+}
+
+func quantenWNotenAuszug(m map[string]*quantenWEintrag) *quantenWFachAuszug {
+	a := &quantenWFachAuszug{namen: map[string]int{}}
+	for _, e := range m {
+		a.anteile = plusGesaettigt(a.anteile, e.Anteile)
+		a.namen[e.Mensch]++
+	}
+	return a
+}
+
+func quantenWTokenAuszug(m map[string]*quantenWSEintrag) *quantenWFachAuszug {
+	a := &quantenWFachAuszug{namen: map[string]int{}}
+	for _, e := range m {
+		a.anteile = plusGesaettigt(a.anteile, e.Anteile)
+		a.namen[e.Mensch]++
+	}
+	return a
+}
+
+// quantenWToteAuszug: aeltestes nach derselben Regel wie quantenWToteAufraeumen.
+func quantenWToteAuszug(m map[string]quantenWTot) *quantenWFachAuszug {
+	a := &quantenWFachAuszug{aeltestes: math.MaxInt64}
+	for _, t := range m {
+		a.aeltestes = min(a.aeltestes, t.zuletzt())
+	}
+	return a
 }
 
 // tiefeKopie: die Note zum Aendern (das Register im Speicher bleibt unberuehrt).
@@ -1380,9 +1407,15 @@ func (cs *ChainState) quantenWValidatorenLocked(ctx context.Context, validatoren
 // quantenWToteAufraeumen: Tote, deren Bestaetigungen nicht mehr gelten
 // koennen, vergessen; voll = kein neues Praegen oder Ausgeben (fail-closed).
 func quantenWToteAufraeumen(neu *quantenWRegister, blockZeit int64) bool {
-	for k, t := range neu.Tote.alle() {
-		// Mit Urteil: ab dem spaeteren von Ausgabe und Ende gezaehlt.
-		if max(t.Zeit, t.Ende) < blockZeit-quantenWToteBehalten {
+	grenze := blockZeit - quantenWToteBehalten
+	for m, a := range neu.Tote.auszuege(quantenWToteAuszug) {
+		if a.aeltestes >= grenze {
+			continue // in diesem Fach ist nichts faellig
+		}
+		for k, t := range m {
+			if t.zuletzt() >= grenze {
+				continue
+			}
 			neu.Tote.loesche(k)
 			// P2a: das Los geht mit dem toten Eintrag -- ausser es steht
 			// noch fuer einen Nachweis (P4).
