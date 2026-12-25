@@ -733,12 +733,12 @@ var errSchonErneuert = errors.New("schon erneuert")
 // errKeineStaffel: kein Mensch oder kein offener Rest -- nichts zu erneuern.
 var errKeineStaffel = errors.New("no staged grant on this wallet")
 
+const erneuerungZuFruehText = "second liveness check counts from day 7 after registration"
+
 // erneuerungZuFrueh: vor Tag 7 (erneuerungFruehestens).
 type erneuerungZuFrueh struct{ ab int64 }
 
-func (e *erneuerungZuFrueh) Error() string {
-	return "second liveness check counts from day 7 after registration"
-}
+func (e *erneuerungZuFrueh) Error() string { return erneuerungZuFruehText }
 
 // erneuerungAblehnung: warum die Annahme eine Erneuerung fuer acc ablehnt; nil:
 // sie darf. acc ist nil ohne Konto. Der Aufrufer haelt cs.mu, zum Lesen
@@ -771,7 +771,7 @@ func erneuerungAblehnungAntwort(w http.ResponseWriter, err error) bool {
 		jsonError(w, errKeineStaffel.Error(), http.StatusConflict)
 	case errors.As(err, &frueh):
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]interface{}{"error": frueh.Error(), "frueh_ab": frueh.ab})
+		json.NewEncoder(w).Encode(map[string]interface{}{"error": erneuerungZuFruehText, "frueh_ab": frueh.ab})
 	default:
 		return false
 	}
