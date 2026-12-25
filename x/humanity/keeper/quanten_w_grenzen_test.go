@@ -360,6 +360,13 @@ func TestQuantenWGrenzen_LesenStreng(t *testing.T) {
 		r.Nachweis.setze(k, &x)
 		r.IPfand.setze(k, pfand)
 	}
+	leitungen := func(r *quantenWRegister, zahl int) {
+		for i := range zahl {
+			x := *n
+			x.Token.Pulse, x.Token.NPuls, x.Token.KMin, x.Token.Mensch = pulse, leitung.token.NPuls, 1, fremd
+			nachweis(r, grenzenK(i), &x)
+		}
+	}
 	for _, f := range []struct {
 		name  string
 		bauen func(r *quantenWRegister)
@@ -419,6 +426,13 @@ func TestQuantenWGrenzen_LesenStreng(t *testing.T) {
 				nachweis(r, grenzenK(i), &x)
 			}
 		}, true},
+		{"Nachweis mit falschem Menschen", func(r *quantenWRegister) {
+			x := *n
+			x.Token.Mensch = "0x12"
+			nachweis(r, grenzenK(1), &x)
+		}, false},
+		{"Nachweise ueber eine Leitung an der Grenze je Mensch", func(r *quantenWRegister) { leitungen(r, quantenWGrosseJeMensch) }, true},
+		{"einer zu viel", func(r *quantenWRegister) { leitungen(r, quantenWGrosseJeMensch+1) }, false},
 		{"beendeter Eintrag mit falschem Menschen", func(r *quantenWRegister) {
 			r.Tote.setze(grenzenK(1), quantenWTot{Zeit: 1, Mensch: "0x12"})
 		}, false},
