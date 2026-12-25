@@ -20,12 +20,20 @@ import "fmt"
 
 // quantenSStellenHoechstens: Der Token hat zwei Annahmestellen, jede prueft
 // eine eigene Stichprobe von k Stellen, also n >= 2k. Bei 2 % Toleranz ist k je
-// nach Validatoren 552 bis 1.760 (quantenWKTabelle).
+// nach Validatoren 552 bis 1.760 (quantenWKTabelle). Bei mehr Toleranz reichen
+// 4.096 Stellen nicht fuer jede Zahl von Validatoren: bei 3 % und vier von sieben
+// waeren es 4.288. Einen solchen Token gibt es im neuen Format nicht.
 const quantenSStellenHoechstens = 4096
 
 // quantenSZuVieleStellen: mehr Stellen, als ein Token im neuen Format haben darf.
 func quantenSZuVieleStellen(n int, ueberLeitung bool) bool {
 	return !ueberLeitung && n > quantenSStellenHoechstens
+}
+
+// zuVieleStellen: So kann der Eintrag nie entstanden sein. Einen Menschen traegt
+// nur ein Token, der im neuen Format ausgegeben ist; fuer ihn galt die Grenze.
+func (e *quantenWSEintrag) zuVieleStellen() bool {
+	return e.Mensch != "" && quantenSZuVieleStellen(e.token.N, e.token.Pulse != "")
 }
 
 // kompakt: die Anmeldung in der Form ab dem Stichtag. a bleibt, wie sie ist.
@@ -43,7 +51,9 @@ func (a *quantenWSAnmeldungForm) kompakt(n int) *quantenWSAnmeldungForm {
 }
 
 // ausfuehrlich: die Anmeldung mit der Stichprobe als Liste. Fail-closed: In
-// jedem Format gilt nur eine der beiden Formen.
+// jedem Format gilt nur eine der beiden Formen; ein leeres Feld der anderen zaehlt
+// wie keines. n kommt aus derselben Eingabe wie das Bitfeld und wird begrenzt,
+// bevor daraus eine Liste wird.
 func (a *quantenWSAnmeldungForm) ausfuehrlich(n int, jeEintrag bool) (*quantenWSAnmeldungForm, error) {
 	if a == nil {
 		return nil, nil
@@ -53,6 +63,9 @@ func (a *quantenWSAnmeldungForm) ausfuehrlich(n int, jeEintrag bool) (*quantenWS
 	}
 	if !jeEintrag {
 		return a, nil
+	}
+	if n < 2 || n > quantenWNMax {
+		return nil, fmt.Errorf("Stichprobe der Anmeldung: %d Stellen", n)
 	}
 	k := *a
 	var ok bool

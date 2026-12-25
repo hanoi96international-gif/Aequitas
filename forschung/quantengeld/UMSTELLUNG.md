@@ -99,7 +99,10 @@ Grenze der Physik.
    Fälschungswahrscheinlichkeit), nicht 16.384. **Nachgerechnet 23.12.2026: n ≤ 1024 geht nicht.**
    Die Tabelle der Kette (`quantenWKTabelle`, Fälscher ≤ 2⁻⁴⁰) verlangt bei 2 % Toleranz je
    Stelle mindestens k = 552 Stellen, bei der größten Absprache-Grenze 1.760. Ein Token hat zwei
-   Stellen, also n ≥ 2k: 1.104 bis 3.520. Vorschlag: n ≤ 4.096.
+   Stellen, also n ≥ 2k: 1.104 bis 3.520. **Gebaut, schlafend** (`quanten_s_kompakt.go`): ab dem Stichtag aus 1. höchstens
+   4.096 Stellen je neuem Token, außer über eine Leitung (Weg C). Bei mehr als 2 % Toleranz reicht
+   das nicht für jede Zahl von Validatoren (3 % und vier von sieben: 4.288). Dienst und App müssen
+   das vor dem Bestellen abfangen (QK1c).
 4. **Neue, feste Grenzen:** etwa 100.000 lebende Token, eine Grenze je Mensch (E11), Bestellungen
    je Tag. Jede mit Missbrauchstest.
    **Grenze je Mensch gebaut, schlafend** (`quanten_w_mensch.go`): Ab dem Stichtag aus 1. merkt sich

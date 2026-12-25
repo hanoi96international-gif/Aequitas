@@ -87,6 +87,17 @@ func TestQuantenSKompakt_Nachweis(t *testing.T) {
 			t.Errorf("%s: angenommen", name)
 		}
 	}
+	// Auch hier gilt die Grenze der Stellen, wenn der Token einen Menschen traegt.
+	for mensch, soll := range map[string]bool{"": true, w.bert: false} {
+		reg := w.cs.quantenWJetzt().kopie()
+		n := *reg.Nachweis.hole(w.p.K)
+		n.Token.N, n.Token.Mensch, n.Token.Anmeldung = quantenSStellenHoechstens+8, mensch, nil
+		n.Token.D = strings.Repeat("00", n.Token.N/8)
+		reg.Nachweis.setze(w.p.K, &n)
+		if _, err := quantenWRegisterLesen(reg.kodiert()); (err == nil) != soll {
+			t.Errorf("Nachweis mit %d Stellen, Mensch %q: %v", n.Token.N, mensch, err)
+		}
+	}
 	if g := w.fwOffenlegenAlle(z + 40); g.Urteil != quantenSUrteilFaelschung {
 		t.Fatalf("Nachweis: %+v", g)
 	}
@@ -154,6 +165,14 @@ func TestQuantenSKompakt_Ausfuehrlich(t *testing.T) {
 			t.Errorf("Bitfeld %q angenommen: %+v", feld, z)
 		}
 	}
+	// Angriff: ein riesiges n mit passend langem Bitfeld. Die Liste dazu braeuchte
+	// ein Vielfaches der Eingabe an Speicher; sie entsteht gar nicht erst.
+	for n, gut := range map[int]bool{0: false, 1: false, 2: true, quantenWNMax: true, quantenWNMax + 1: false, 1 << 22: false} {
+		a := &quantenWSAnmeldungForm{ProbeFeld: quantenWBitfeld(map[int]bool{0: true}, max(n, 1))}
+		if _, err := a.ausfuehrlich(n, true); (err == nil) != gut {
+			t.Errorf("n = %d: %v", n, err)
+		}
+	}
 }
 
 // Die Grenze der Stellen gilt fuer neue Token ab dem Stichtag. Groessere von
@@ -174,6 +193,10 @@ func TestQuantenSKompakt_Stellen(t *testing.T) {
 	gut := reg.kodiert()
 	if r, err := quantenWRegisterLesen(gut); err != nil || r.Token.hole(alt).token.N != zuViele {
 		t.Fatalf("der Token von vorher: %v", err)
+	}
+	// Einmal umgestellt, gilt die Grenze auch fuer eine Buchzeit davor.
+	if r := w.regel(w.menschToken(1), z+29); r != "quanten_w_form" {
+		t.Errorf("umgestellt, Buchzeit vor dem Stichtag, %d Stellen: %q", zuViele, r)
 	}
 	mit := *reg.Token.hole(alt)
 	mit.Mensch = w.bert

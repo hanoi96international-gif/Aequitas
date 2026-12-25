@@ -171,7 +171,7 @@ func quantenSNachweiseLesen(fs []quantenSNachweisForm, r *quantenWRegister) erro
 			return fmt.Errorf("quanten_w: Nachweis %s: %w", f.K[:12], err)
 		}
 		t := e.token
-		if t.D == "" || t.C == -1 || t.Fehl >= quantenWFehlMax {
+		if t.D == "" || t.C == -1 || t.Fehl >= quantenWFehlMax || e.zuVieleStellen() {
 			return fmt.Errorf("quanten_w: Nachweis %s: Token", f.K[:12])
 		}
 		if a := t.Anmeldung; a != nil && (a.B != 1-f.An || a.Stelle != e.Stellen[1-f.An]) {

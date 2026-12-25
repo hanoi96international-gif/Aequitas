@@ -816,8 +816,7 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Einen Menschen traegt nur, was ab dem Stichtag ausgegeben ist.
-		if e.Mensch != "" && quantenSZuVieleStellen(e.token.N, e.token.Pulse != "") {
+		if e.zuVieleStellen() {
 			return nil, fmt.Errorf("quanten_w: Token %s: %d Stellen", tf.K[:12], e.token.N)
 		}
 		if e.Anteile > quantenAnteileHoechstens-summe {
