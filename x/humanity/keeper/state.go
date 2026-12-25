@@ -1404,6 +1404,12 @@ hash           TEXT PRIMARY KEY,
 wallet_address TEXT NOT NULL,
 created_at     TIMESTAMP DEFAULT NOW()
 )`)
+	// nullifier: der Mensch, zu dem der Hash gehoert. wallet_address ist die
+	// Wallet der Registrierung; seine heutige steht nach einem Umzug nur in
+	// nullifiers. NULL: Zeile von vor dieser Spalte, aus backfillBioHashesOnce
+	// oder mit unlesbarem Nullifier; leer: niemandem sicher zuzuordnen
+	// (proofNullifierNachtragen).
+	cs.spalteOderWarnung("bio_hashes", "nullifier", `TEXT`)
 	// GetHumanRegistrationInfo looks this table up by wallet, not by hash.
 	dbExec(`CREATE INDEX IF NOT EXISTS idx_bio_hashes_wallet ON bio_hashes (lower(wallet_address))`)
 
@@ -1762,7 +1768,8 @@ last_attempt_at TIMESTAMP DEFAULT NOW()
 	// P2-4 fix: exponential-backoff columns. next_retry_at is the unix
 	// timestamp after which the entry is eligible for retry (NULL = due now,
 	// for rows created before this migration). dead=TRUE means the entry
-	// has hit retryQueueMaxAttempts and requires manual intervention.
+	// has hit retryQueueMaxAttempts; der Knoten versucht ihn trotzdem weiter
+	// (LoadProofServerSyncQueue).
 	cs.spalteOderWarnung("proof_server_sync_queue", "next_retry_at", `BIGINT`)
 	cs.spalteOderWarnung("proof_server_sync_queue", "dead", `BOOLEAN NOT NULL DEFAULT FALSE`)
 

@@ -42,6 +42,7 @@ type APIServer struct {
 	startTime         time.Time
 	proofServerStatus map[string]interface{}
 	proofStatusMu     sync.RWMutex
+	proofAbgleich     proofAbgleichLage
 	state             *ChainState
 	// Shared EVM RPC server — one instance so all registration calls share
 	// the same nonce map and mutex, preventing parallel registrations from
@@ -82,14 +83,15 @@ func NewAPIServer(bc *BlockDAG, p2p *P2PNode, state *ChainState) *APIServer {
 	// table comment in state.go and notifyProofServerWithRetryQueue in
 	// register.go) — without this, a registration whose initial sync
 	// attempt failed would stay queued forever with nothing ever
-	// re-attempting it.
+	// re-attempting it. Vorher gleicht die Runde ab, wen der Proof-Server
+	// nicht kennt (proof_sync_abgleich.go).
 	SafeGoroutine("RetryProofServerSyncQueue-loop", func() {
 		for {
 			time.Sleep(5 * time.Minute)
 			// FIX (P0-3, beta-launch audit 2026-07-05): recover per-iteration —
 			// see panic_recovery.go and registerAndDiscover-ticker's comment in
 			// sync_blocks.go for why per-iteration, not just once for the loop.
-			SafeCall("RetryProofServerSyncQueue", func() { RetryProofServerSyncQueue(state) })
+			SafeCall("proofServerRunde", s.proofServerRunde)
 		}
 	})
 	// FIX (audit 2026-06-28 recheck 4, P1-6): same retry pattern as the
@@ -434,8 +436,8 @@ func doProofServerRequestFailover(method, path string, body []byte, timeout time
 // first successful response (fn returning a nil error) or the last error
 // if every url failed. Split out from doProofServerRequestFailover's
 // request-building so this ordering/failover decision -- not the network
-// I/O itself, which goes through pinningDialer's SSRF protections either
-// way -- can be unit-tested without real network targets.
+// I/O itself, which goes through proofProxyClient -- can be unit-tested
+// without real network targets.
 func attemptURLsInOrder(urls []string, fn func(url string) (*http.Response, error)) (*http.Response, error) {
 	var lastErr error
 	for _, url := range urls {
@@ -455,13 +457,12 @@ func addProofServerAuth(req *http.Request) {
 	}
 }
 
-// proofProxyClient returns an http.Client for calling out to PROOF_SERVER_URL
-// with pinningDialer (sync_blocks.go) and redirect-blocking, instead of a
-// bare http.Client.
+// proofProxyClient returns an http.Client for calling out to
+// PROOF_SERVER_URLS: with a timeout and redirect-blocking, but without
+// pinningDialer's refusal of private addresses (why: second FIX below).
 //
 // FIX (audit recheck3, P2 — "Chain-Proof-Proxy validiert PROOF_SERVER_URL
-// nicht gegen SSRF-Klasse"): notifyProofServer (register.go) already used
-// httpSyncClient for exactly this reason, but every proof-proxy handler
+// nicht gegen SSRF-Klasse"): every proof-proxy handler
 // below (syncProofServerStatus, handleSepoliaHumans, handleProveProxy,
 // handleProveGetProxy, handleProofCheckProxy) built a bare *http.Client
 // with no IP validation and no redirect blocking. PROOF_SERVER_URL is an
@@ -720,15 +721,25 @@ func (a *APIServer) healthBauen() map[string]interface{} {
 		}
 		notes = append(notes, "proof_server_sync_queue or evm_mirror_sync_queue could not be read — their counts below are not valid (see readable)")
 	}
-	if proofQueue.tot > 0 || evmQueue.tot > 0 {
+	if proofQueue.tot > 0 {
 		if status == "healthy" {
 			status = "warn"
 		}
 		notes = append(notes, fmt.Sprintf(
-			"%d proof-server sync and %d EVM-mirror sync entries hit the %d-attempt dead-letter limit — "+
+			"%d registered human(s) could not be reported to the proof server in at least %d attempts — "+
+				"the node keeps retrying every 4 hours; the reason is in last_error of proof_server_sync_queue",
+			proofQueue.tot, retryQueueMaxAttempts,
+		))
+	}
+	if evmQueue.tot > 0 {
+		if status == "healthy" {
+			status = "warn"
+		}
+		notes = append(notes, fmt.Sprintf(
+			"%d EVM-mirror sync entries hit the %d-attempt dead-letter limit — "+
 				"retry has permanently stopped; fix the underlying issue and run: "+
-				"UPDATE proof_server_sync_queue SET dead=FALSE; UPDATE evm_mirror_sync_queue SET dead=FALSE",
-			proofQueue.tot, evmQueue.tot, retryQueueMaxAttempts,
+				"UPDATE evm_mirror_sync_queue SET dead=FALSE",
+			evmQueue.tot, retryQueueMaxAttempts,
 		))
 	}
 	if len(destructiveFlagsSet) > 0 {

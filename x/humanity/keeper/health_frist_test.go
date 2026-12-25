@@ -149,7 +149,7 @@ func TestHealthCombined_VollerPoolKommtNachDerFristZurueck_RealDB(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	if err := cs.SaveBioHash("b1", distTestAddr(0x7a01)); err != nil {
+	if err := cs.SaveBioHash("b1", distTestAddr(0x7a01), ""); err != nil {
 		t.Fatal(err)
 	}
 

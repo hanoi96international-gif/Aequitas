@@ -535,9 +535,9 @@ INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, dead, created
 			t.Errorf("%s: %+v; erwartet %d wartend, %d aufgegeben, %d s alt, lesbar", s.name, s.ist, s.wartend, s.tot, soll)
 		}
 	}
-	if out.Chain.Status == "healthy" || !slices.ContainsFunc(out.Chain.Notes, func(n string) bool {
-		return strings.HasPrefix(n, "1 proof-server sync and 3 EVM-mirror sync entries")
-	}) {
-		t.Errorf("Status %q, Hinweise %q: erwartet eine Warnung mit 1 und 3 aufgegebenen Eintraegen", out.Chain.Status, out.Chain.Notes)
+	for _, anfang := range []string{"1 registered human(s) could not be reported to the proof server", "3 EVM-mirror sync entries"} {
+		if out.Chain.Status == "healthy" || !slices.ContainsFunc(out.Chain.Notes, func(n string) bool { return strings.HasPrefix(n, anfang) }) {
+			t.Errorf("Status %q, Hinweise %q: erwartet eine Warnung mit %q", out.Chain.Status, out.Chain.Notes, anfang)
+		}
 	}
 }

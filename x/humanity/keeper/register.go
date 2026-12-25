@@ -3,12 +3,14 @@ package keeper
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
 	"net"
 	"net/http"
 	"net/netip"
+	neturl "net/url"
 	"os"
 	"strings"
 	"sync"
@@ -851,7 +853,7 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 			bioIndexKeinSchluessel(wallet)
 		}
 		if mirrorBioHashKey != "" {
-			if err := a.state.SaveBioHash(mirrorBioHashKey, wallet); err != nil {
+			if err := a.state.SaveBioHash(mirrorBioHashKey, wallet, effectiveNullifier); err != nil {
 				fmt.Printf("[REGISTER] Warning: local bio_hashes sync failed for %s: %v\n", wallet, err)
 			}
 			SafeGoroutine("notifyProofServerWithRetryQueue", func() { notifyProofServerWithRetryQueue(a.state, mirrorBioHashKey, wallet) })
@@ -1070,7 +1072,7 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 		bioIndexKeinSchluessel(wallet)
 	}
 	if bioHashKey != "" {
-		if err := a.state.SaveBioHash(bioHashKey, wallet); err != nil {
+		if err := a.state.SaveBioHash(bioHashKey, wallet, effectiveNullifier); err != nil {
 			bioIndexFehler(wallet, err)
 		} else {
 			bioIndexErfolg()
@@ -1118,9 +1120,10 @@ func computeBioHashKeyFromBioHash(bioHash string) (string, error) {
 // (every /prove and /store-bio call independently re-checks this chain's
 // own is_human status first) but would waste that instance's proof-
 // generation compute and defeat the point of running its cache at all.
-// /store-bio's ON CONFLICT DO NOTHING makes re-notifying an already-synced
-// instance a safe no-op, so a retry-queue re-broadcast to every URL (not
-// just the ones that failed last time) is fine.
+// /store-bio answers 200 when it already holds exactly this pair, and a 409
+// bio_hash_already_registered counts as reported too (attemptStoreBio), so a
+// retry-queue re-broadcast to every URL (not just the ones that failed last
+// time) is fine.
 //
 // Requires at least one proof-server URL and CHAIN_SERVICE_TOKEN configured
 // on the chain node; if either is missing the call is skipped
@@ -1142,7 +1145,7 @@ func notifyProofServer(bioHashKey, wallet string) (attempted bool, err error) {
 	if token == "" {
 		return false, nil
 	}
-	body, _ := json.Marshal(map[string]string{"bioHashKey": bioHashKey, "wallet": wallet})
+	body, _ := json.Marshal(map[string]string{"bioHashKey": proofSyncSchluessel(bioHashKey), "wallet": wallet})
 
 	results := make(map[string]error, len(urls))
 	for _, url := range urls {
@@ -1154,31 +1157,58 @@ func notifyProofServer(bioHashKey, wallet string) (attempted bool, err error) {
 // attemptStoreBio does the actual /store-bio network call for one instance.
 // Split out from notifyProofServer so the broadcast/aggregation decision
 // (aggregateBroadcastResults) can be unit-tested without any real network
-// I/O -- this function itself still goes through httpSyncClient's full
-// pinningDialer SSRF protections unchanged.
+// I/O. Der Klient ist proofProxyClient, wie bei jedem anderen Aufruf des
+// Proof-Servers: Der steht mit Absicht nur im internen Netz, und
+// httpSyncClient weist private Adressen ab. So kam bis zum 25.12.2026 keine
+// Meldung an (Nr. 228). Das Ziel setzt nur der Betreiber
+// (PROOF_SERVER_URLS); einer Weiterleitung folgt auch dieser Klient nicht.
+//
+// Ein 409 bio_hash_already_registered ist kein Fehlschlag: Der Proof-Server
+// kennt den Hash und sperrt ihn, nur unter einer anderen Wallet, nach einem
+// Umzug etwa unter der alten. Die Wiederholung braechte dieselbe Antwort. Ein
+// 409 wallet_already_registered ist einer: Diesen Hash kennt er nicht.
 func attemptStoreBio(url string, body []byte, token string) error {
 	req, err := http.NewRequest("POST", url+"/store-bio", bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("could not build request: %w", err)
+		return errors.New("could not build request: unusable address")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-chain-token", token)
-	// FIX 2: use httpSyncClient (pinningDialer + redirect blocking) instead of
-	// a bare http.Client, preventing SSRF via PROOF_SERVER_URL redirect chains
-	// or DNS-rebinding to internal/cloud-metadata addresses.
-	resp, err := httpSyncClient.Do(req)
+	resp, err := proofProxyClient(proofSyncFrist).Do(req)
 	if err != nil {
+		// Nur der Grund, ohne die Adresse mit ihrem Benutzer.
+		var ue *neturl.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return fmt.Errorf("/store-bio call failed: %w", err)
 	}
-	// Den Rest der Antwort hoechstens 64 KiB weit verwerfen: Er wird nicht
-	// gebraucht, und ein fremder Dienst soll den Aufruf nicht mit einem
-	// endlosen Rumpf bis zur Zeitgrenze binden.
-	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	// Hoechstens 64 KiB der Antwort lesen: Ein fremder Dienst soll den Aufruf
+	// nicht mit einem endlosen Rumpf bis zur Zeitgrenze binden.
+	rumpf, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("/store-bio returned %d", resp.StatusCode)
+	if resp.StatusCode == http.StatusOK {
+		return nil
 	}
-	return nil
+	var antwort struct {
+		Error string `json:"error"`
+	}
+	if resp.StatusCode == http.StatusConflict && json.Unmarshal(rumpf, &antwort) == nil && antwort.Error == "bio_hash_already_registered" {
+		fmt.Printf("[STORE-BIO] %s kennt den Hash schon, unter einer anderen Wallet\n", ohneZugangsdaten(url))
+		return nil
+	}
+	return fmt.Errorf("/store-bio returned %d", resp.StatusCode)
+}
+
+// ohneZugangsdaten: die Adresse eines Proof-Servers fuer Meldungen und Logs,
+// ohne Benutzer und Passwort, falls der Betreiber welche hineingeschrieben hat.
+func ohneZugangsdaten(roh string) string {
+	u, err := neturl.Parse(roh)
+	if err != nil {
+		return "(unlesbare Adresse)"
+	}
+	u.User = nil
+	return u.String()
 }
 
 // aggregateBroadcastResults decides the overall outcome of broadcasting to
@@ -1195,7 +1225,7 @@ func aggregateBroadcastResults(results map[string]error) error {
 		if err == nil {
 			successCount++
 		} else {
-			errs = append(errs, fmt.Sprintf("%s: %v", url, err))
+			errs = append(errs, fmt.Sprintf("%s: %v", ohneZugangsdaten(url), err))
 		}
 	}
 	if successCount == 0 {
@@ -1214,8 +1244,15 @@ func aggregateBroadcastResults(results map[string]error) error {
 // FIX (audit 2026-06-28 recheck 4, P1-5; carried over from audit3 P0-1):
 // this used to be entirely fire-and-forget with no durable record of a
 // failed sync — see proof_server_sync_queue's table comment (state.go) for
-// the operational-divergence risk this closed.
+// the operational-divergence risk this closed. Ein Schluessel, den kein
+// Proof-Server annimmt, wird nicht gemeldet und nicht eingereiht: Jede
+// Wiederholung scheiterte wieder. Diesen Menschen erkennt nur die Kette.
 func notifyProofServerWithRetryQueue(cs *ChainState, bioHashKey, wallet string) {
+	if proofSyncKonfiguriert() && !proofSyncMeldbar.MatchString(bioHashKey) {
+		proofSyncFehlgeschl.Add(1)
+		fmt.Printf("[REGISTER] Warnung: %s hat einen Schluessel mitgebracht, den kein Proof-Server annimmt -- nicht gemeldet\n", kurzAdresse(wallet))
+		return
+	}
 	attempted, err := notifyProofServer(bioHashKey, wallet)
 	if !attempted {
 		// Nicht mehr still (proof_sync_status.go): ohne PROOF_SERVER_URLS
@@ -1239,9 +1276,18 @@ func notifyProofServerWithRetryQueue(cs *ChainState, bioHashKey, wallet string) 
 // RetryProofServerSyncQueue attempts every pending proof_server_sync_queue
 // entry once. Intended to be called periodically (see NewAPIServer's
 // startup goroutine) so a transient proof-server outage doesn't leave a
-// permanent gap — see proof_server_sync_queue's table comment.
+// permanent gap — see proof_server_sync_queue's table comment. Gemeldet wird
+// die Wallet, unter der die Kette den Menschen heute fuehrt. Was eine Runde
+// nicht mehr schafft, bleibt faellig und kommt in der naechsten.
 func RetryProofServerSyncQueue(cs *ChainState) {
+	proofSyncRunde(cs, time.Now().Add(proofSyncRundeHoechstens))
+}
+
+func proofSyncRunde(cs *ChainState, ende time.Time) {
 	for _, entry := range cs.LoadProofServerSyncQueue() {
+		if !time.Now().Before(ende) {
+			return
+		}
 		attempted, err := notifyProofServer(entry.BioHashKey, entry.Wallet)
 		if !attempted {
 			// No proof server configured on this node at all — nothing to

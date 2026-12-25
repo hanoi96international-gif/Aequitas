@@ -1057,9 +1057,11 @@ func (cs *ChainState) SyncGuardianEscrowSlots(contractAddr, addr string) {
 }
 
 // retryQueueMaxAttempts is the number of retry attempts after which a queue
-// entry is moved to dead-letter (dead=TRUE). Dead entries are no longer picked
-// up by Load* and require manual intervention (UPDATE ... SET dead=FALSE to
-// requeue). Exposed via /api/health/combined dead counts.
+// entry is moved to dead-letter (dead=TRUE). Dead entries of
+// evm_mirror_sync_queue are no longer picked up and require manual
+// intervention (UPDATE ... SET dead=FALSE to requeue); die der
+// proof_server_sync_queue versucht der Knoten weiter, alle 4 Stunden.
+// Exposed via /api/health/combined dead counts.
 const retryQueueMaxAttempts = 20
 
 // spiegelSchlangeEintragen vermerkt eine gescheiterte Schreibung des Spiegels
@@ -1109,7 +1111,9 @@ type schlangenStand struct {
 
 // schlangenZaehlen liest proof_server_sync_queue und evm_mirror_sync_queue
 // fuer /api/health/combined: Ein Betreiber sieht dort, ob noch wiederholt
-// wird oder ob Eintraege aufgegeben sind und Handarbeit brauchen.
+// wird und wie viele Eintraege retryQueueMaxAttempts erreicht haben. Beim
+// Spiegel brauchen die Handarbeit, Meldungen an den Proof-Server versucht der
+// Knoten weiter.
 func (cs *ChainState) schlangenZaehlen(ctx context.Context) (proof, spiegel schlangenStand) {
 	return cs.schlangeZaehlen(ctx, "proof_server_sync_queue"), cs.schlangeZaehlen(ctx, "evm_mirror_sync_queue")
 }
@@ -1460,14 +1464,20 @@ func (cs *ChainState) CountChainNullifiers(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-func (cs *ChainState) SaveBioHash(bioHash, walletAddress string) error {
+func (cs *ChainState) SaveBioHash(bioHash, walletAddress, nullifier string) error {
 	if cs.db == nil || bioHash == "" {
 		return nil
 	}
 	walletAddress = strings.ToLower(walletAddress)
-	_, err := cs.db.Exec(
-		`INSERT INTO bio_hashes (hash, wallet_address) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`,
-		bioHash, walletAddress,
+	// In der Form der Tabelle nullifiers. Ohne lesbaren Nullifier bleibt er
+	// leer, der Hash zaehlt trotzdem.
+	mensch, err := canonicalNullifier(nullifier)
+	if err != nil {
+		mensch = ""
+	}
+	_, err = cs.db.Exec(
+		`INSERT INTO bio_hashes (hash, wallet_address, nullifier) VALUES ($1, $2, NULLIF($3, '')) ON CONFLICT (hash) DO NOTHING`,
+		bioHash, walletAddress, mensch,
 	)
 	if err != nil {
 		fmt.Printf("[REGISTER] Warning: could not sync bio_hashes: %v\n", err)
@@ -1482,8 +1492,10 @@ func (cs *ChainState) SaveBioHash(bioHash, walletAddress string) error {
 // (state.go) for why this exists (audit 2026-06-28 recheck 4, P1-5).
 // P2-4 fix: ON CONFLICT now also sets next_retry_at using exponential
 // backoff (capped at 4h) and marks dead=TRUE after retryQueueMaxAttempts
-// failures so permanently-unreachable proof-servers don't grow the queue
-// unbounded and dead entries surface in /api/health/combined. Der Exponent
+// failures so such entries surface in /api/health/combined. Aufgegeben wird
+// hier nie: Auch ein Eintrag mit dead=TRUE kommt alle 4 Stunden wieder dran
+// (LoadProofServerSyncQueue). Die Tabelle waechst dadurch nicht ohne Grenze,
+// denn sie hat hoechstens eine Zeile je registriertem Menschen. Der Exponent
 // ist begrenzt wie in spiegelSchlangeEintragen.
 func (cs *ChainState) QueueProofServerSync(bioHashKey, wallet, lastErr string) {
 	if cs.db == nil || bioHashKey == "" {
@@ -1506,7 +1518,8 @@ func (cs *ChainState) QueueProofServerSync(bioHashKey, wallet, lastErr string) {
 	}
 }
 
-// proofServerSyncQueueEntry is one row from proof_server_sync_queue.
+// proofServerSyncQueueEntry is one row from proof_server_sync_queue. Wallet
+// ist die, unter der die Kette den Menschen heute fuehrt.
 type proofServerSyncQueueEntry struct {
 	BioHashKey string
 	Wallet     string
@@ -1514,17 +1527,22 @@ type proofServerSyncQueueEntry struct {
 }
 
 // LoadProofServerSyncQueue returns up to 50 pending retry entries whose
-// next_retry_at is in the past (or NULL for pre-migration rows) and that have
-// not yet hit the dead-letter limit, oldest first.
+// next_retry_at is in the past (or NULL for pre-migration rows), oldest
+// first. Eintraege ueber der Grenze (dead) kommen nach den anderen, aber sie
+// kommen: Ein Mensch, den der Proof-Server nicht kennt, darf nicht so bleiben
+// (Nr. 228). Die Wallet kommt ueber bio_hashes aus nullifiers, das jeder
+// Umzug mitfuehrt; die der Warteschlange gilt nur, wenn dort nichts steht.
 func (cs *ChainState) LoadProofServerSyncQueue() []proofServerSyncQueueEntry {
 	if cs.db == nil {
 		return nil
 	}
 	rows, err := cs.db.Query(
-		`SELECT bio_hash_key, wallet_address, attempts FROM proof_server_sync_queue
-		 WHERE NOT dead
-		   AND (next_retry_at IS NULL OR next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint)
-		 ORDER BY created_at LIMIT 50`)
+		`SELECT q.bio_hash_key, COALESCE(n.wallet_address, q.wallet_address), q.attempts
+		 FROM proof_server_sync_queue q
+		 LEFT JOIN bio_hashes b ON b.hash = q.bio_hash_key
+		 LEFT JOIN nullifiers n ON n.nullifier = b.nullifier
+		 WHERE q.next_retry_at IS NULL OR q.next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint
+		 ORDER BY q.dead, q.created_at LIMIT 50`)
 	if err != nil {
 		fmt.Printf("[REGISTER] Warning: could not load proof-server sync queue: %v\n", err)
 		return nil
