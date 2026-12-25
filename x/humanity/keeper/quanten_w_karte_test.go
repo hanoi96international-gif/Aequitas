@@ -111,6 +111,26 @@ func TestQuantenWKarte_FremdeSchluessel(t *testing.T) {
 	}
 }
 
+// Mit quantenWToteHoechstens beendeten Eintraegen ist das Register voll; ein
+// Eintrag, dessen Frist genau endet, bleibt noch, einer davor macht Platz.
+func TestQuantenWToteAufraeumen_Grenze(t *testing.T) {
+	r, jetzt := neuesQuantenWRegister(), int64(1_800_000_000)
+	for i := range quantenWToteHoechstens - 1 {
+		r.Tote.setze(karteK(i), jetzt-quantenWToteBehalten)
+	}
+	if !quantenWToteAufraeumen(r, jetzt) || r.Tote.zahl() != quantenWToteHoechstens-1 {
+		t.Fatalf("%d Eintraege: voll oder zu frueh geloescht", r.Tote.zahl())
+	}
+	voll := karteK(quantenWToteHoechstens)
+	r.Tote.setze(voll, jetzt)
+	if quantenWToteAufraeumen(r, jetzt) {
+		t.Fatalf("%d Eintraege: noch Platz", r.Tote.zahl())
+	}
+	if !quantenWToteAufraeumen(r, jetzt+1) || r.Tote.zahl() != 1 || r.Tote.hole(voll) != jetzt {
+		t.Fatalf("nach der Frist: %d Eintraege", r.Tote.zahl())
+	}
+}
+
 // Viele Leser kopieren und lesen dieselbe Karte zugleich, jeder aendert nur
 // seine Kopie (unter -race).
 func TestQuantenWKarte_LeserZugleich(t *testing.T) {
