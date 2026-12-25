@@ -261,7 +261,7 @@ func TestQuantenWAuszug_SummeGesaettigt(t *testing.T) {
 				if art == "Noten" {
 					reg.Noten.setze(karteK(i), &quantenWEintrag{Anteile: math.MaxInt64 / 2, Mensch: "a"})
 				} else {
-					reg.Token.setze(karteK(i), &quantenWSEintrag{Anteile: math.MaxInt64 / 2, Mensch: "a"})
+					reg.Token.setze(karteK(i), &quantenWSEintrag{token: &quantenSToken{}, Anteile: math.MaxInt64 / 2, Mensch: "a"})
 				}
 			}
 			soll := int64(math.MaxInt64)
