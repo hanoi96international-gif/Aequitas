@@ -452,11 +452,11 @@ type quantenWRegister struct {
 	Lose quantenWKarte[[]string]
 	// IPfand: P3, Pfand der Inhaberin je K (quanten_s_inhaberin_pfand.go),
 	// bis es zurueck ist. Leer bis zum Stichtag der Pfaender.
-	IPfand map[string]quantenSIPfand
+	IPfand quantenWKarte[quantenSIPfand]
 	// Nachweis: P4, Stoff fuer den Nachweis einer Faelschung je eingeloestem K
 	// mit Pfand der Inhaberin (quanten_s_faelschung.go). Eintraege werden
 	// nie geaendert, nur ersetzt.
-	Nachweis map[string]*quantenSNachweis
+	Nachweis quantenWKarte[*quantenSNachweis]
 	// S3: Weg C, Vormerkungen ueber eine Leitung (quanten_s3_vormerkung.go),
 	// je K. Leer bis zum Stichtag. Eintraege werden nie geaendert, nur ersetzt.
 	S3 map[string]*quantenS3Vormerkung
@@ -467,36 +467,33 @@ type quantenWRegister struct {
 
 // leer: kein Eintrag im Register (kodiert als "", StateRoot ohne W-Teil).
 func (r *quantenWRegister) leer() bool {
-	return r.Noten.zahl() == 0 && r.Token.zahl() == 0 && r.Tote.zahl() == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && r.Lose.zahl() == 0 && len(r.IPfand) == 0 && len(r.Nachweis) == 0 && len(r.S3) == 0
+	return r.Noten.zahl() == 0 && r.Token.zahl() == 0 && r.Tote.zahl() == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && r.Lose.zahl() == 0 && r.IPfand.zahl() == 0 && r.Nachweis.zahl() == 0 && len(r.S3) == 0
 }
 
 func neuesQuantenWRegister() *quantenWRegister {
 	return &quantenWRegister{Praep: map[string]quantenSPraep{},
-		Best: map[string]*quantenSBestellung{}, IPfand: map[string]quantenSIPfand{},
-		Nachweis: map[string]*quantenSNachweis{}, S3: map[string]*quantenS3Vormerkung{}}
+		Best: map[string]*quantenSBestellung{}, S3: map[string]*quantenS3Vormerkung{}}
 }
 
+// kopie zum Aendern. Die Eintraege teilt sie mit r: Wer einen aendert, setzt
+// einen neuen. Die Karten mit geteilten Faechern kosten je Fach, das sich
+// aendert, die uebrigen (wenige Eintraege) je Eintrag.
 func (r *quantenWRegister) kopie() *quantenWRegister {
 	n := &quantenWRegister{Praep: make(map[string]quantenSPraep, len(r.Praep)),
-		Best:   make(map[string]*quantenSBestellung, len(r.Best)),
-		IPfand: make(map[string]quantenSIPfand, len(r.IPfand)), Nachweis: make(map[string]*quantenSNachweis, len(r.Nachweis)),
-		S3: make(map[string]*quantenS3Vormerkung, len(r.S3)), JeEintrag: r.JeEintrag}
+		Best: make(map[string]*quantenSBestellung, len(r.Best)),
+		S3:   make(map[string]*quantenS3Vormerkung, len(r.S3)), JeEintrag: r.JeEintrag}
 	r.Noten.kopieIn(&n.Noten)
 	r.Token.kopieIn(&n.Token)
 	r.Tote.kopieIn(&n.Tote)
 	r.Enden.kopieIn(&n.Enden)
-	r.Lose.kopieIn(&n.Lose) // Eintraege unveraenderlich
+	r.Lose.kopieIn(&n.Lose)
+	r.IPfand.kopieIn(&n.IPfand)
+	r.Nachweis.kopieIn(&n.Nachweis)
 	for k, e := range r.Praep {
 		n.Praep[k] = e
 	}
 	for k, b := range r.Best {
 		n.Best[k] = b // unveraenderlich: Aenderungen ersetzen den Eintrag
-	}
-	for k, p := range r.IPfand {
-		n.IPfand[k] = p
-	}
-	for k, x := range r.Nachweis {
-		n.Nachweis[k] = x // unveraenderlich: Aenderungen ersetzen den Eintrag
 	}
 	for k, v := range r.S3 {
 		n.S3[k] = v // unveraenderlich: Aenderungen ersetzen den Eintrag
@@ -624,8 +621,8 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 	f.Praep = quantenSPraepFormen(r.Praep)
 	f.Best = quantenSBestellungenFormen(r.Best)
 	f.Lose = quantenSLoseFormen(&r.Lose)
-	f.IPfand = quantenSIPfandFormen(r.IPfand)
-	f.Nachweis = quantenSNachweiseFormen(r.Nachweis)
+	f.IPfand = quantenSIPfandFormen(&r.IPfand)
+	f.Nachweis = quantenSNachweiseFormen(&r.Nachweis)
 	f.S3 = quantenS3VormerkungenFormen(r.S3)
 	return f
 }
@@ -821,16 +818,12 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		}
 	}
 	r.Best = best
-	ipfand, err := quantenSIPfandLesen(f.IPfand, r)
-	if err != nil {
+	if err := quantenSIPfandLesen(f.IPfand, r); err != nil {
 		return nil, err
 	}
-	r.IPfand = ipfand
-	nachweis, err := quantenSNachweiseLesen(f.Nachweis, r)
-	if err != nil {
+	if err := quantenSNachweiseLesen(f.Nachweis, r); err != nil {
 		return nil, err
 	}
-	r.Nachweis = nachweis
 	// Lose nach den Nachweisen: ein Los darf fuer einen Nachweis stehen bleiben.
 	if err := quantenSLoseLesen(f.Lose, r); err != nil {
 		return nil, err
@@ -1405,7 +1398,7 @@ func quantenWToteAufraeumen(neu *quantenWRegister, blockZeit int64) bool {
 			neu.Enden.loesche(k)
 			// P2a: das Los geht mit dem toten Eintrag -- ausser es steht
 			// noch fuer einen Nachweis (P4).
-			if neu.Nachweis[k] == nil {
+			if neu.Nachweis.hole(k) == nil {
 				neu.Lose.loesche(k)
 			}
 		}
@@ -1570,7 +1563,7 @@ func (cs *ChainState) quantenWVorabKonten(tx *Transaction) []string {
 	// Sperre mit "wiederholen" ab (der Empfaenger ist dann nicht gesperrt).
 	// P4: der Nachweis zahlt an die andere Stelle des Tokens.
 	if istQuantenSFaelschungTxArt(tx.Type) {
-		if n := cs.quantenWJetzt().Nachweis[q.K]; n != nil {
+		if n := cs.quantenWJetzt().Nachweis.hole(q.K); n != nil {
 			konten = append(konten, n.Token.Stellen[1-n.An])
 		}
 	}
@@ -1580,7 +1573,7 @@ func (cs *ChainState) quantenWVorabKonten(tx *Transaction) []string {
 		if e, da := cs.quantenWJetzt().Praep[q.K]; da && istQuantenSPfandTxArt(tx.Type) {
 			konto, n = e.Konto, e.N
 		}
-		if p, da := cs.quantenWJetzt().IPfand[q.K]; da && istQuantenSIPfandTxArt(tx.Type) {
+		if p, da := cs.quantenWJetzt().IPfand.lies(q.K); da && istQuantenSIPfandTxArt(tx.Type) {
 			konto, n = p.Konto, p.N
 		}
 		if konto != "" {

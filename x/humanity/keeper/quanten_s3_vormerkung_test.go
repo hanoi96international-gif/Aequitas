@@ -355,6 +355,16 @@ func TestQuantenS3_AngriffeVormerken(t *testing.T) {
 	w.abgewiesen("Leitung noch nicht gueltig", w.vormerkenTx(w.praeger, pk, K, w.anna, s3N, s3Deckung, z), z, "quanten_s3_leitung")
 	w.leitungSetzen(20, 50_000, s3Gamma, z-86400)
 
+	// Zu K liegt noch das Pfand einer frueheren Inhaberin.
+	ohne := [2]*quantenWStand{w.cs.quantenWReg.Load(), w.nach.quantenWReg.Load()}
+	for _, cs := range []*ChainState{w.cs, w.nach} {
+		reg := cs.quantenWJetzt().kopie()
+		reg.IPfand.setze(K, quantenSIPfand{Betrag: 1, Konto: w.anna, Ende: qwT0})
+		cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	}
+	w.abgewiesen("K mit liegendem Pfand", w.vormerkenTx(w.praeger, pk, K, w.anna, s3N, s3Deckung, z), z, "quanten_w_doppelt")
+	w.cs.quantenWReg.Store(ohne[0])
+	w.nach.quantenWReg.Store(ohne[1])
 	w.annehmen(w.vormerkenTx(w.praeger, pk, K, w.anna, s3N, s3Deckung, z), z)
 	w.abgewiesen("K doppelt (anderer Ausgeber)", w.vormerkenTx(w.bert, w.keys[w.bert], K, w.anna, s3N, s3Deckung, z+1), z+1, "quanten_w_doppelt")
 	w.abgewiesen("zweite offene Vormerkung", w.vormerkenTx(w.praeger, pk, strings.Repeat("c4", 32), w.anna, s3N, s3Deckung, z+1), z+1, "quanten_s3_offen")
@@ -556,6 +566,9 @@ func TestQuantenS3_RegisterStreng(t *testing.T) {
 		tok := w2.cs.quantenWJetzt().form().Token[0]
 		tok.K = tf.K
 		fs.Token = []quantenWSTokenForm{tok}
+	})
+	pruefen("K mit liegendem Pfand", func(fs *quantenWRegisterForm) {
+		fs.IPfand = []quantenSIPfandForm{{K: K, Betrag: 1, Konto: w.anna, Ende: qwT0}}
 	})
 	pruefen("zu viele", func(fs *quantenWRegisterForm) {
 		for i := 0; i < quantenS3VormerkungenHoechstens; i++ {

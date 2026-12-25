@@ -148,7 +148,7 @@ func TestQuantenWLesbar_ZeitenUngueltig(t *testing.T) {
 func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 	v, _ := neueFwWelt(t, true)
 	muster := v.cs.quantenWJetzt()
-	n, pfand, los := muster.Nachweis[v.p.K], muster.IPfand[v.p.K], muster.Lose.hole(v.p.K)
+	n, pfand, los := muster.Nachweis.hole(v.p.K), muster.IPfand.hole(v.p.K), muster.Lose.hole(v.p.K)
 	if n == nil || pfand.Ende == 0 || len(los) == 0 {
 		t.Fatalf("Vorbedingung: Nachweis %v, Pfand %+v, Los %v", n, pfand, los)
 	}
@@ -158,8 +158,8 @@ func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 			k := fmt.Sprintf("%064x", i+1)
 			form := n.Token
 			form.K = k
-			r.Nachweis[k] = &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende}
-			r.IPfand[k] = pfand
+			r.Nachweis.setze(k, &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende})
+			r.IPfand.setze(k, pfand)
 			r.Lose.setze(k, los)
 		}
 	})
@@ -181,7 +181,7 @@ func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
 func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
 	v, _ := neueFwWelt(t, true)
 	muster := v.cs.quantenWJetzt()
-	n, pfand := muster.Nachweis[v.p.K], muster.IPfand[v.p.K]
+	n, pfand := muster.Nachweis.hole(v.p.K), muster.IPfand.hole(v.p.K)
 	leb, err := quantenWSTokenLesen(n.Token)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,8 @@ func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
 		x := k()
 		form := n.Token
 		form.K = x
-		reg.Nachweis[x], reg.IPfand[x] = &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende}, pfand
+		reg.Nachweis.setze(x, &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende})
+		reg.IPfand.setze(x, pfand)
 		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
 	}
 	// Kettenregel: Die Grenze der Pfaender gilt bei der Bindung. Sie waechst

@@ -226,8 +226,8 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 		{"Praep", func(r *quantenWRegister, k string) { r.Praep[k] = quantenSPraep{Konto: k, Gemeldet: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Praep, k) }},
 		{"Best", func(r *quantenWRegister, k string) { r.Best[k] = &quantenSBestellung{Zeit: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Best, k) }},
 		{"Lose", func(r *quantenWRegister, k string) { r.Lose.setze(k, []string{fmt.Sprint(zahl())}) }, func(r *quantenWRegister, k string) { r.Lose.loesche(k) }},
-		{"IPfand", func(r *quantenWRegister, k string) { r.IPfand[k] = quantenSIPfand{Betrag: zahl()} }, func(r *quantenWRegister, k string) { delete(r.IPfand, k) }},
-		{"Nachweis", func(r *quantenWRegister, k string) { r.Nachweis[k] = &quantenSNachweis{Ende: zahl()} }, func(r *quantenWRegister, k string) { delete(r.Nachweis, k) }},
+		{"IPfand", func(r *quantenWRegister, k string) { r.IPfand.setze(k, quantenSIPfand{Betrag: zahl()}) }, func(r *quantenWRegister, k string) { r.IPfand.loesche(k) }},
+		{"Nachweis", func(r *quantenWRegister, k string) { r.Nachweis.setze(k, &quantenSNachweis{Ende: zahl()}) }, func(r *quantenWRegister, k string) { r.Nachweis.loesche(k) }},
 		{"S3", func(r *quantenWRegister, k string) { r.S3[k] = &quantenS3Vormerkung{Zeit: zahl()} }, func(r *quantenWRegister, k string) { delete(r.S3, k) }},
 	}
 	// Alle Karten des Registers stehen oben: Eine neue muss auch in

@@ -231,7 +231,7 @@ func quantenS3VormerkungenLesen(fs []quantenS3VormerkungForm, r *quantenWRegiste
 		if _, tot := r.Tote.lies(f.K); tot {
 			return nil, fmt.Errorf("quanten_w: Vormerkung %s ist schon tot", f.K[:12])
 		}
-		if _, da := r.IPfand[f.K]; da {
+		if _, da := r.IPfand.lies(f.K); da {
 			return nil, fmt.Errorf("quanten_w: zu Vormerkung %s liegt ein Pfand", f.K[:12])
 		}
 		von[f.Von] = true
@@ -340,7 +340,7 @@ func quantenS3KFrei(reg *quantenWRegister, K string) bool {
 	if _, tot := reg.Tote.lies(K); tot {
 		return false
 	}
-	_, pfand := reg.IPfand[K]
+	_, pfand := reg.IPfand.lies(K)
 	return !pfand
 }
 

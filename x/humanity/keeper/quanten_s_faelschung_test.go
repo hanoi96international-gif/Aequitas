@@ -76,12 +76,12 @@ func (w *qsWelt) fwWerteTx(ab int, stellen []int) Transaction {
 	return Transaction{Type: quantenSFaelschungOffenlegenTxArt, QuantenW: q}
 }
 
-func (w *qsWelt) fwEnde() int64 { return w.cs.quantenWJetzt().IPfand[w.p.K].Ende }
+func (w *qsWelt) fwEnde() int64 { return w.cs.quantenWJetzt().IPfand.hole(w.p.K).Ende }
 
 func (w *qsWelt) fwAnmeldenTx(von string, b int, x []int, vorlageVon string) Transaction {
 	bs, xs := string(rune('0'+b)), qsBits(x)
 	fehl := 0
-	if n := w.cs.quantenWJetzt().Nachweis[w.p.K]; n != nil {
+	if n := w.cs.quantenWJetzt().Nachweis.hole(w.p.K); n != nil {
 		fehl = n.Token.Fehl
 	}
 	vorlage := personalSign(w.t, w.keys[vorlageVon], quantenSVorlageText(w.p.K, b, x))
@@ -109,7 +109,7 @@ func (w *qsWelt) fwOffenlegenAlle(zeit int64) QuantenWAngaben {
 // Schlafend: kein Nachweis-Eintrag, die Arten unbekannt.
 func TestQuantenSFaelschung_Schlafend(t *testing.T) {
 	w, _ := neueFwWelt(t, false)
-	if len(w.cs.quantenWJetzt().Nachweis) != 0 || strings.Contains(w.cs.quantenWJetzt().kodiert(), "nachweis") {
+	if w.cs.quantenWJetzt().Nachweis.zahl() != 0 || strings.Contains(w.cs.quantenWJetzt().kodiert(), "nachweis") {
 		t.Fatal("schlafend: Nachweis angelegt")
 	}
 	for _, art := range []string{quantenSFaelschungAnmeldenTxArt, quantenSFaelschungOffenlegenTxArt} {
@@ -126,7 +126,7 @@ func TestQuantenSFaelschung_Schlafend(t *testing.T) {
 // Inhaberin und je Geloster 10 % ihres Pfands; Geld bleibt erhalten.
 func TestQuantenSFaelschung_Nachgewiesen(t *testing.T) {
 	w, _ := neueFwWelt(t, true)
-	n := w.cs.quantenWJetzt().Nachweis[w.p.K]
+	n := w.cs.quantenWJetzt().Nachweis.hole(w.p.K)
 	if n == nil || n.An != 0 || n.Ende != w.fwEnde() || n.Token.Anmeldung != nil || n.Token.Fehl != 0 {
 		t.Fatalf("Nachweis-Eintrag: %+v", n)
 	}
@@ -149,7 +149,7 @@ func TestQuantenSFaelschung_Nachgewiesen(t *testing.T) {
 		t.Fatalf("Nachweis: %+v, B %d", g, w.stand(w.cs, w.stelle[1])-b0)
 	}
 	reg := w.cs.quantenWJetzt()
-	if reg.Nachweis[w.p.K] != nil || len(reg.IPfand) != 0 {
+	if reg.Nachweis.hole(w.p.K) != nil || reg.IPfand.zahl() != 0 {
 		t.Fatal("Nachweis oder Pfand der Inhaberin nicht weg")
 	}
 	// Befund 26.11.: die Gelosten verlieren nichts (der Nachweis beweist ihr
@@ -188,7 +188,7 @@ func TestQuantenSFaelschung_EhrlichKeinNachweis(t *testing.T) {
 		}
 	}
 	reg := w.cs.quantenWJetzt()
-	if reg.Nachweis[w.p.K] != nil || reg.IPfand[w.p.K].Betrag != ipPfand || w.stand(w.cs, w.stelle[1]) != b0 {
+	if reg.Nachweis.hole(w.p.K) != nil || reg.IPfand.hole(w.p.K).Betrag != ipPfand || w.stand(w.cs, w.stelle[1]) != b0 {
 		t.Fatal("ehrlich: Strafe oder Eintrag geblieben")
 	}
 	for i := 0; i < fwGelost; i++ {
@@ -265,12 +265,16 @@ func TestQuantenSFaelschung_BindetPfaender(t *testing.T) {
 	if r := w.praepRegel(pfZurueckTx(w.val[0]), offen); r != "quanten_s_pfand_gebunden" {
 		t.Fatalf("Pfand der Gelosten bei offener Anmeldung: %q", r)
 	}
+	// Verfallen, aber noch da: Er bindet die Geloste nicht mehr.
+	if r := w.praepRegel(pfZurueckTx(w.val[0]), offen+1); r != "" || reg.Nachweis.hole(w.p.K) == nil {
+		t.Fatalf("Pfand der Gelosten nach dem Verfall: %q", r)
+	}
 	tx := w.annehmen(ipZurueckTx(w.p.K), offen+1)
 	if tx.QuantenW.PfandAn != w.anna {
 		t.Fatalf("nach dem Verfall: %+v", tx.QuantenW.gerechnet())
 	}
 	reg = w.cs.quantenWJetzt()
-	if reg.Nachweis[w.p.K] != nil || reg.Lose.hole(w.p.K) != nil {
+	if reg.Nachweis.hole(w.p.K) != nil || reg.Lose.hole(w.p.K) != nil {
 		t.Fatal("Nachweis oder Los nach der Rueckgabe geblieben")
 	}
 	w.annehmen(pfZurueckTx(w.val[0]), offen+2)
@@ -356,6 +360,11 @@ func TestQuantenSFaelschung_RegisterLesen(t *testing.T) {
 			t.Errorf("%s: angenommen", name)
 		}
 	}
+	ohne := gut
+	ohne.IPfand = nil
+	if _, err := quantenWRegisterLesen(ohne.kodiert()); err == nil || !strings.Contains(err.Error(), "kein beendetes Pfand") {
+		t.Errorf("Nachweis ohne Pfand: %v", err)
+	}
 	f := gut
 	f.Nachweis = make([]quantenSNachweisForm, quantenSIPfandHoechstens+1)
 	for i := range f.Nachweis {
@@ -417,7 +426,7 @@ func TestQuantenSFaelschung_Tabelle_RealDB(t *testing.T) {
 		t.Fatal("keine Zeile der Art nachweis")
 	}
 	neu := testKnoten(t, "unused-quanten-s-faelschung-realdb-test-2.json")
-	if neu.quantenWWurzel() != cs.quantenWWurzel() || neu.quantenWJetzt().Nachweis[w.p.K].Token.Anmeldung == nil {
+	if neu.quantenWWurzel() != cs.quantenWWurzel() || neu.quantenWJetzt().Nachweis.hole(w.p.K).Token.Anmeldung == nil {
 		t.Fatal("nach dem Neustart ein anderes Register")
 	}
 }
@@ -432,8 +441,8 @@ func TestQuantenSFaelschung_OhnePfandKeinNachweis(t *testing.T) {
 	quantenSPfaenderAbOverride.Store(z + 10)
 	w.einloesen(z + 50)
 	reg := w.cs.quantenWJetzt()
-	if len(reg.Nachweis) != 0 || len(reg.IPfand) != 0 {
-		t.Fatalf("ohne Pfand: %d Nachweise", len(reg.Nachweis))
+	if reg.Nachweis.zahl() != 0 || reg.IPfand.zahl() != 0 {
+		t.Fatalf("ohne Pfand: %d Nachweise", reg.Nachweis.zahl())
 	}
 	if _, err := quantenWRegisterLesen(reg.kodiert()); err != nil {
 		t.Fatalf("Register: %v", err)
@@ -451,7 +460,7 @@ func TestQuantenSFaelschung_FehlversucheNeu(t *testing.T) {
 		t.Fatalf("Vorbedingung Fehlversuch: %+v", g)
 	}
 	w.einloesen(z + 50)
-	if n := w.cs.quantenWJetzt().Nachweis[w.p.K]; n == nil || n.Token.Fehl != 0 {
+	if n := w.cs.quantenWJetzt().Nachweis.hole(w.p.K); n == nil || n.Token.Fehl != 0 {
 		t.Fatalf("Nachweis nach einem Fehlversuch: %+v", n)
 	}
 }
@@ -466,7 +475,7 @@ func TestQuantenSFaelschung_EingeloestAnStelle1(t *testing.T) {
 	if g := w.offenlegenAlle(1, z+60); g.Urteil != "echt" || g.WertAn != w.stelle[1] {
 		t.Fatalf("Einloesen an 1: %+v", g)
 	}
-	n := w.cs.quantenWJetzt().Nachweis[w.p.K]
+	n := w.cs.quantenWJetzt().Nachweis.hole(w.p.K)
 	if n == nil || n.An != 1 {
 		t.Fatalf("Nachweis: %+v", n)
 	}

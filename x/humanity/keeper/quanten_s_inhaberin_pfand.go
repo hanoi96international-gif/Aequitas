@@ -97,46 +97,45 @@ func quantenSIPfandNurEigeneFelder(tx *Transaction, q QuantenWAngaben) bool {
 	return reflect.DeepEqual(q, QuantenWAngaben{}) && tx.QuantenW.Index == 0 && tx.Wallet == "" && tx.DistributionAt == 0
 }
 
-func quantenSIPfandFormen(m map[string]quantenSIPfand) []quantenSIPfandForm {
-	if len(m) == 0 {
+func quantenSIPfandFormen(m *quantenWKarte[quantenSIPfand]) []quantenSIPfandForm {
+	if m.zahl() == 0 {
 		return nil
 	}
-	out := make([]quantenSIPfandForm, 0, len(m))
-	for k, p := range m {
+	out := make([]quantenSIPfandForm, 0, m.zahl())
+	for k, p := range m.alle() {
 		out = append(out, quantenSIPfandForm{K: k, Betrag: p.Betrag, Konto: p.Konto, N: p.N, Ende: p.Ende})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].K < out[j].K })
 	return out
 }
 
-// quantenSIPfandLesen: fail-closed. r traegt schon Token und Tote. Ein
+// quantenSIPfandLesen fuellt r.IPfand, fail-closed. r traegt schon Token und Tote. Ein
 // laufendes Pfand (Ende 0) gehoert zu einem gebundenen Token, mit Betrag =
 // quantenSIPfandFuer(Deckung). Sein Konto ist gedacht als das dessen, der
 // gezahlt hat (Inhaberin oder Pfandgeber); geprueft wird nur, dass es
 // kanonisch ist und keine Systemadresse. Ein beendetes Pfand gehoert zu
 // keinem lebenden Token.
-func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) (map[string]quantenSIPfand, error) {
+func quantenSIPfandLesen(fs []quantenSIPfandForm, r *quantenWRegister) error {
 	if len(fs) > quantenSIPfandHoechstens {
-		return nil, fmt.Errorf("quanten_w: %d Pfaender der Inhaberinnen, hoechstens %d", len(fs), quantenSIPfandHoechstens)
+		return fmt.Errorf("quanten_w: %d Pfaender der Inhaberinnen, hoechstens %d", len(fs), quantenSIPfandHoechstens)
 	}
-	out := make(map[string]quantenSIPfand, len(fs))
 	for i, f := range fs {
 		if !istHash64(f.K) || (i > 0 && f.K <= fs[i-1].K) || f.Betrag <= 0 || !kanonischeAdresse(f.Konto) || istSystemAdresse(f.Konto) ||
 			(f.N != "" && !umzugNullifierKanonisch(f.N)) || f.Ende < 0 {
-			return nil, fmt.Errorf("quanten_w: Pfand der Inhaberin %d: Form", i)
+			return fmt.Errorf("quanten_w: Pfand der Inhaberin %d: Form", i)
 		}
 		e := r.Token.hole(f.K)
 		if f.Ende == 0 {
 			// Konto: oben nur auf die Form geprueft (kanonisch, keine Systemadresse).
 			if e == nil || e.token.D == "" || quantenSIPfandFuer(e.token.Deckung) != f.Betrag {
-				return nil, fmt.Errorf("quanten_w: Pfand der Inhaberin %s: kein gebundener Token dazu", f.K[:12])
+				return fmt.Errorf("quanten_w: Pfand der Inhaberin %s: kein gebundener Token dazu", f.K[:12])
 			}
 		} else if e != nil {
-			return nil, fmt.Errorf("quanten_w: Pfand der Inhaberin %s: beendet, aber Token lebt", f.K[:12])
+			return fmt.Errorf("quanten_w: Pfand der Inhaberin %s: beendet, aber Token lebt", f.K[:12])
 		}
-		out[f.K] = quantenSIPfand{Betrag: f.Betrag, Konto: f.Konto, N: f.N, Ende: f.Ende}
+		r.IPfand.setze(f.K, quantenSIPfand{Betrag: f.Betrag, Konto: f.Konto, N: f.N, Ende: f.Ende})
 	}
-	return out, nil
+	return nil
 }
 
 const quantenSDomIPfand = "aequitas-quanten-s-ipfand-v1"
@@ -163,8 +162,8 @@ func quantenSIPfandNachricht(pfandVon, K, inhaber string, betrag int64) string {
 func (cs *ChainState) quantenSIPfandBindenLocked(ctx context.Context, u *quantenWBescheid, q *QuantenWAngaben, wallet string, deckung int64) (quantenWBescheid, error) {
 	K := q.K
 	betrag := quantenSIPfandFuer(deckung)
-	if len(u.reg.IPfand) >= quantenSIPfandHoechstens {
-		return quantenWBefund("quanten_w_voll", "zu viele Pfaender von Inhaberinnen (%d)", len(u.reg.IPfand)), nil
+	if u.reg.IPfand.zahl() >= quantenSIPfandHoechstens {
+		return quantenWBefund("quanten_w_voll", "zu viele Pfaender von Inhaberinnen (%d)", u.reg.IPfand.zahl()), nil
 	}
 	if q.PfandVon != "" || q.PfandSig != "" {
 		von := q.PfandVon
@@ -186,7 +185,7 @@ func (cs *ChainState) quantenSIPfandBindenLocked(ctx context.Context, u *quanten
 	if cs.quantenWMikroLocked(ctx, wallet) < betrag {
 		return quantenWBefund("quanten_w_deckung", "%s hat keine %d Mikro-AEQ fuer das Pfand der Bindung (Deckung + %d %%)", kurzAdresse(wallet), betrag, quantenSIPfandAufschlagProzent), nil
 	}
-	u.reg.IPfand[K] = quantenSIPfand{Betrag: betrag, Konto: wallet, N: n}
+	u.reg.IPfand.setze(K, quantenSIPfand{Betrag: betrag, Konto: wallet, N: n})
 	u.wege = append(u.wege, quantenWWeg{wallet, quantenWPfandAddr, betrag})
 	u.felder.Pfand = betrag
 	return *u, nil
@@ -194,9 +193,9 @@ func (cs *ChainState) quantenSIPfandBindenLocked(ctx context.Context, u *quanten
 
 // quantenSIPfandEnde: der Token K endet (Register r, schon die Kopie).
 func quantenSIPfandEnde(r *quantenWRegister, K string, zeit int64) {
-	if p, ok := r.IPfand[K]; ok {
+	if p, ok := r.IPfand.lies(K); ok {
 		p.Ende = zeit
-		r.IPfand[K] = p
+		r.IPfand.setze(K, p)
 	}
 }
 
@@ -223,7 +222,7 @@ func (cs *ChainState) quantenSIPfandZurueckBescheidLocked(ctx context.Context, t
 		return quantenWBefund("quanten_s_pfand_inaktiv", "Pfaender sind noch nicht aktiv"), nil
 	}
 	q := tx.QuantenW
-	p, da := reg.IPfand[q.K]
+	p, da := reg.IPfand.lies(q.K)
 	if !da {
 		return quantenWBefund("quanten_s_pfand_unbekannt", "kein Pfand der Inhaberin zu %s", q.K[:12]), nil
 	}
@@ -234,7 +233,7 @@ func (cs *ChainState) quantenSIPfandZurueckBescheidLocked(ctx context.Context, t
 		return quantenWBefund("quanten_s_pfand_frist", "Pfand zu %s zurueck nach %d", q.K[:12], sattAdd(p.Ende, quantenSNachweisFrist)), nil
 	}
 	// P4: solange ein Nachweis angemeldet ist und nicht verfallen, bleibt das Pfand.
-	if n := reg.Nachweis[q.K]; n != nil && quantenSNachweisOffen(n, zeit) {
+	if n := reg.Nachweis.hole(q.K); n != nil && quantenSNachweisOffen(n, zeit) {
 		return quantenWBefund("quanten_s_pfand_gebunden", "zu %s laeuft ein Nachweis", q.K[:12]), nil
 	}
 	an, err := cs.quantenSEmpfaengerLocked(ctx, p.Konto, p.N)
@@ -245,14 +244,14 @@ func (cs *ChainState) quantenSIPfandZurueckBescheidLocked(ctx context.Context, t
 		return quantenWBefund("quanten_s_pfand_empfaenger", "der Mensch hinter %s hat keine Wallet", kurzAdresse(p.Konto)), nil
 	}
 	neu := reg.kopie()
-	delete(neu.IPfand, q.K)
+	neu.IPfand.loesche(q.K)
 	quantenSNachweisWeg(neu, q.K) // P4: ohne Pfand kein Nachweis mehr
 	return quantenWBescheid{reg: neu, wege: []quantenWWeg{{quantenWPfandAddr, an, p.Betrag}}, felder: QuantenWAngaben{Pfand: p.Betrag, PfandAn: an}}, nil
 }
 
 // quantenSIPfandAnsicht: Pfand der Inhaberin in der Ansicht des Tokens.
 func quantenSIPfandAnsicht(reg *quantenWRegister, k string, v map[string]interface{}) {
-	if p, ok := reg.IPfand[k]; ok {
+	if p, ok := reg.IPfand.lies(k); ok {
 		v["pfand_inhaberin"] = p.Betrag
 		if p.Ende != 0 {
 			v["pfand_inhaberin_zurueck_nach"] = sattAdd(p.Ende, quantenSNachweisFrist)

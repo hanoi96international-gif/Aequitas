@@ -314,8 +314,8 @@ func quantenWUnterschied(alt, neu *quantenWRegister) []quantenWAenderung {
 	quantenWNurAnders(alt.Praep, neu.Praep, a.Praep, n.Praep, func(x, y quantenSPraep) bool { return x == y })
 	quantenWNurAnders(alt.Best, neu.Best, a.Best, n.Best, func(x, y *quantenSBestellung) bool { return x == y })
 	quantenWNurAndersKarte(&alt.Lose, &neu.Lose, &a.Lose, &n.Lose, slices.Equal[[]string])
-	quantenWNurAnders(alt.IPfand, neu.IPfand, a.IPfand, n.IPfand, func(x, y quantenSIPfand) bool { return x == y })
-	quantenWNurAnders(alt.Nachweis, neu.Nachweis, a.Nachweis, n.Nachweis, func(x, y *quantenSNachweis) bool { return x == y })
+	quantenWNurAndersKarte(&alt.IPfand, &neu.IPfand, &a.IPfand, &n.IPfand, func(x, y quantenSIPfand) bool { return x == y })
+	quantenWNurAndersKarte(&alt.Nachweis, &neu.Nachweis, &a.Nachweis, &n.Nachweis, func(x, y *quantenSNachweis) bool { return x == y })
 	quantenWNurAnders(alt.S3, neu.S3, a.S3, n.S3, func(x, y *quantenS3Vormerkung) bool { return x == y })
 	for k := range a.Tote.alle() {
 		a.Enden.setze(k, alt.Enden.hole(k))

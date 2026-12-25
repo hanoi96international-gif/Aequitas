@@ -47,7 +47,7 @@ func TestQuantenSIPfand_Schlafend(t *testing.T) {
 	w := neueIPfandWelt(t, false)
 	anna := w.stand(w.cs, w.anna)
 	w.bereit(qwT0)
-	if w.stand(w.cs, w.anna) != anna || len(w.cs.quantenWJetzt().IPfand) != 0 || strings.Contains(w.cs.quantenWJetzt().kodiert(), "ipfand") {
+	if w.stand(w.cs, w.anna) != anna || w.cs.quantenWJetzt().IPfand.zahl() != 0 || strings.Contains(w.cs.quantenWJetzt().kodiert(), "ipfand") {
 		t.Fatal("schlafend: Pfand genommen")
 	}
 	if bekannteTxArt(quantenSIPfandZurueckTxArt, qwT0) {
@@ -69,7 +69,7 @@ func TestQuantenSIPfand_Gutfall(t *testing.T) {
 		anna0 := w.stand(w.cs, w.anna)
 		w.annehmen(w.ausgebenTx(z, ipDeckung), z+1)
 		tx := w.annehmen(w.bindenTx(w.anna), z+2)
-		p := w.cs.quantenWJetzt().IPfand[w.p.K]
+		p := w.cs.quantenWJetzt().IPfand.hole(w.p.K)
 		if tx.QuantenW.Pfand != ipPfand || p.Betrag != ipPfand || p.Konto != w.anna || p.N != pfNAnna || p.Ende != 0 ||
 			w.stand(w.cs, w.anna) != anna0-ipPfand {
 			t.Fatalf("Bindung: %+v, Anna %d", p, w.stand(w.cs, w.anna))
@@ -86,7 +86,7 @@ func TestQuantenSIPfand_Gutfall(t *testing.T) {
 		} else {
 			w.einloesen(z + 50)
 		}
-		ende := w.cs.quantenWJetzt().IPfand[w.p.K].Ende
+		ende := w.cs.quantenWJetzt().IPfand.hole(w.p.K).Ende
 		if ende == 0 || ende != w.cs.quantenWJetzt().Enden.hole(w.p.K).Ende {
 			t.Fatalf("Ende nicht festgehalten: %d", ende)
 		}
@@ -100,7 +100,7 @@ func TestQuantenSIPfand_Gutfall(t *testing.T) {
 			if _, da := reg.Tote.lies(w.p.K); da {
 				t.Fatal("Vorbedingung: nicht aufgeraeumt")
 			}
-			if _, err := quantenWRegisterLesen(reg.kodiert()); err != nil || reg.IPfand[w.p.K].Betrag != ipPfand {
+			if _, err := quantenWRegisterLesen(reg.kodiert()); err != nil || reg.IPfand.hole(w.p.K).Betrag != ipPfand {
 				t.Fatalf("nach dem Aufraeumen: %v", err)
 			}
 			cs.mu.Lock()
@@ -112,7 +112,7 @@ func TestQuantenSIPfand_Gutfall(t *testing.T) {
 		vorher := w.stand(w.cs, w.anna)
 		zz := ende + quantenWToteBehalten + 2
 		tx = w.annehmen(ipZurueckTx(w.p.K), zz)
-		if tx.QuantenW.PfandAn != w.anna || w.stand(w.cs, w.anna) != vorher+ipPfand || len(w.cs.quantenWJetzt().IPfand) != 0 {
+		if tx.QuantenW.PfandAn != w.anna || w.stand(w.cs, w.anna) != vorher+ipPfand || w.cs.quantenWJetzt().IPfand.zahl() != 0 {
 			t.Fatalf("Rueckgabe: %+v", tx.QuantenW.gerechnet())
 		}
 		if summe() != summe0 {
@@ -143,7 +143,7 @@ func TestQuantenSIPfand_Umzug(t *testing.T) {
 	z := qwT0
 	w.bereit(z)
 	w.einloesen(z + 50)
-	ende := w.cs.quantenWJetzt().IPfand[w.p.K].Ende
+	ende := w.cs.quantenWJetzt().IPfand.hole(w.p.K).Ende
 	_, neu := neuerSchluessel(t)
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		addHuman(cs, neu, 0)
@@ -181,7 +181,7 @@ func TestQuantenSIPfand_GefaelschtImBlock(t *testing.T) {
 	w.annehmen(binden, z+2)
 	w.annehmen(w.waehlenTx(w.anna, string(rune('0'+w.c))), z+3)
 	w.einloesen(z + 50)
-	zz := w.cs.quantenWJetzt().IPfand[w.p.K].Ende + quantenSNachweisFrist + 1
+	zz := w.cs.quantenWJetzt().IPfand.hole(w.p.K).Ende + quantenSNachweisFrist + 1
 	gut := ipZurueckTx(w.p.K)
 	for name, f := range map[string]func(q *QuantenWAngaben){
 		"fremder Empfaenger": func(q *QuantenWAngaben) { q.Pfand, q.PfandAn = ipPfand, w.bert },
@@ -218,8 +218,8 @@ func TestQuantenSIPfand_Voll(t *testing.T) {
 	w.annehmen(w.ausgebenTx(qwT0, ipDeckung), qwT0+1)
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt().kopie()
-		for i := 0; len(reg.IPfand) < quantenSIPfandHoechstens; i++ {
-			reg.IPfand[fmt.Sprintf("%064x", i+1)] = quantenSIPfand{Betrag: 1, Konto: w.bert, Ende: 5}
+		for i := 0; reg.IPfand.zahl() < quantenSIPfandHoechstens; i++ {
+			reg.IPfand.setze(fmt.Sprintf("%064x", i+1), quantenSIPfand{Betrag: 1, Konto: w.bert, Ende: 5})
 		}
 		cs.mu.Lock()
 		if err := cs.quantenWSetzenLocked(context.Background(), reg); err != nil {
@@ -238,7 +238,7 @@ func TestQuantenSIPfand_KNichtWiederverwenden(t *testing.T) {
 	z := qwT0
 	w.bereit(z)
 	w.einloesen(z + 50)
-	ende := w.cs.quantenWJetzt().IPfand[w.p.K].Ende
+	ende := w.cs.quantenWJetzt().IPfand.hole(w.p.K).Ende
 	spaet := ende + quantenWToteBehalten + 100
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt().kopie()
@@ -372,12 +372,12 @@ func TestQuantenSIPfand_RegisterLesenBeendet(t *testing.T) {
 func TestQuantenSIPfand_NurPfandNichtLeer(t *testing.T) {
 	_, konto := neuerSchluessel(t)
 	r := neuesQuantenWRegister()
-	r.IPfand[strings.Repeat("a", 64)] = quantenSIPfand{Betrag: ipPfand, Konto: konto, Ende: 5}
+	r.IPfand.setze(strings.Repeat("a", 64), quantenSIPfand{Betrag: ipPfand, Konto: konto, Ende: 5})
 	if r.leer() || r.kodiert() == "" {
 		t.Fatal("Register mit Pfand gilt als leer")
 	}
 	g, err := quantenWRegisterLesen(r.kodiert())
-	if err != nil || g.IPfand[strings.Repeat("a", 64)].Betrag != ipPfand {
+	if err != nil || g.IPfand.hole(strings.Repeat("a", 64)).Betrag != ipPfand {
 		t.Fatalf("Rundweg: %v", err)
 	}
 	if neuerQuantenWStand(r, r.kodiert()).wurzel == "" {
@@ -392,9 +392,9 @@ func TestQuantenSIPfand_Tabelle_RealDB(t *testing.T) {
 	w.bereit(qwT0)
 	w.einloesen(qwT0 + 50)
 	reg := w.cs.quantenWJetzt().kopie()
-	quantenWToteAufraeumen(reg, reg.IPfand[w.p.K].Ende+quantenWToteBehalten+1)
-	if reg.Tote.zahl() != 0 || reg.Token.zahl() != 0 || len(reg.IPfand) != 1 {
-		t.Fatalf("Vorbedingung: %d Tote, %d Token, %d Pfaender", reg.Tote.zahl(), reg.Token.zahl(), len(reg.IPfand))
+	quantenWToteAufraeumen(reg, reg.IPfand.hole(w.p.K).Ende+quantenWToteBehalten+1)
+	if reg.Tote.zahl() != 0 || reg.Token.zahl() != 0 || reg.IPfand.zahl() != 1 {
+		t.Fatalf("Vorbedingung: %d Tote, %d Token, %d Pfaender", reg.Tote.zahl(), reg.Token.zahl(), reg.IPfand.zahl())
 	}
 	truncateDistTestTables(t)
 	cs := testKnoten(t, "unused-quanten-s-ipfand-realdb-test.json")
@@ -408,7 +408,7 @@ func TestQuantenSIPfand_Tabelle_RealDB(t *testing.T) {
 		t.Fatal("keine Zeile der Art ipfand")
 	}
 	neu := testKnoten(t, "unused-quanten-s-ipfand-realdb-test-2.json")
-	if neu.quantenWWurzel() != cs.quantenWWurzel() || neu.quantenWJetzt().IPfand[w.p.K].Betrag != ipPfand {
+	if neu.quantenWWurzel() != cs.quantenWWurzel() || neu.quantenWJetzt().IPfand.hole(w.p.K).Betrag != ipPfand {
 		t.Fatal("nach dem Neustart ein anderes Register")
 	}
 }
@@ -430,7 +430,7 @@ func TestQuantenSIPfand_Pfandgeber(t *testing.T) {
 	w.annehmen(w.ausgebenTx(z, ipDeckung), z+1)
 	anna0, bert0 := w.stand(w.cs, w.anna), w.stand(w.cs, w.bert)
 	tx := w.annehmen(w.ipGeberTx(w.bert, w.bert, w.p.K, w.anna, ipPfand), z+2)
-	p := w.cs.quantenWJetzt().IPfand[w.p.K]
+	p := w.cs.quantenWJetzt().IPfand.hole(w.p.K)
 	if tx.QuantenW.Pfand != ipPfand || p.Konto != w.bert || p.N != pfNBert || w.stand(w.cs, w.bert) != bert0-ipPfand || w.stand(w.cs, w.anna) != anna0 {
 		t.Fatalf("Pfandgeber: %+v, Bert %d, Anna %d", p, w.stand(w.cs, w.bert)-bert0, w.stand(w.cs, w.anna)-anna0)
 	}

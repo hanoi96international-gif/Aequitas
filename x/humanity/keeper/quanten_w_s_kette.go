@@ -582,7 +582,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	// P3: solange das Pfand einer frueheren Inhaberin zu K liegt, kein neuer
 	// Token mit K (es ueberschriebe das Pfand, und das Register waere nicht
 	// mehr lesbar).
-	if _, da := reg.IPfand[q.K]; da {
+	if _, da := reg.IPfand.lies(q.K); da {
 		return quantenWBefund("quanten_w_doppelt", "zu %s liegt noch das Pfand einer Inhaberin", q.K[:12]), nil
 	}
 	if reg.Token.zahl() >= quantenWTokenHoechstens {
