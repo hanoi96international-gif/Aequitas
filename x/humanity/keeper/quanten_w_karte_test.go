@@ -209,6 +209,7 @@ func BenchmarkQuantenWKarte_KopieUndEineAenderung(b *testing.B) {
 			for i := range n {
 				a.setze(quantenWHashHex(i), i)
 			}
+			b.ResetTimer()
 			for i := range b.N {
 				var k quantenWKarte[int]
 				a.kopieIn(&k)

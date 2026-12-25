@@ -11,9 +11,8 @@ import (
 //
 // Jede Transaktion aendert eine Kopie des Registers, damit Leser das bisherige
 // ohne Sperre weiter nutzen und ein Fehler nichts hinterlaesst. Als ganze Karte
-// kostete jede Kopie Zeit fuer alle lebenden Token. Hier teilt sich die Kopie
-// die Faecher mit dem Original und kopiert ein Fach erst, wenn sie darin
-// schreibt.
+// kostete jede Kopie Zeit fuer alle Eintraege. Hier teilt sich die Kopie die
+// Faecher mit dem Original und kopiert ein Fach erst, wenn sie darin schreibt.
 //
 // Ein Fach je erstem Byte von K, wie im Baum der Wurzel (quantenWFachVon).
 
