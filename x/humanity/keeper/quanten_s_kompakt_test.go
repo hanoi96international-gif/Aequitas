@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -133,6 +134,24 @@ func TestQuantenSKompakt_FormStreng(t *testing.T) {
 			} else if _, err := quantenWRegisterLesen(s); err == nil {
 				t.Errorf("neu %v, %s: angenommen", neu, name)
 			}
+		}
+	}
+}
+
+// Gelesen steht die Stichprobe nur als Liste im Speicher, und ein kaputtes
+// Bitfeld faellt schon beim Umrechnen auf, nicht erst an der Unterschrift.
+func TestQuantenSKompakt_Ausfuehrlich(t *testing.T) {
+	voll := &quantenWSAnmeldungForm{Probe: []int{0, 9, 11}, X: "01", Zeit: 7}
+	k := voll.kompakt(12)
+	if k.Probe != nil || k.ProbeFeld != "010a" || !slices.Equal(voll.Probe, []int{0, 9, 11}) {
+		t.Fatalf("kompakt: %+v aus %+v", k, voll)
+	}
+	if z, err := k.ausfuehrlich(12, true); err != nil || !reflect.DeepEqual(z, voll) {
+		t.Fatalf("und zurueck: %+v, %v", z, err)
+	}
+	for _, feld := range []string{"010a00", "01", "011a", "010A", "zzzz", "0000"} {
+		if z, err := (&quantenWSAnmeldungForm{ProbeFeld: feld}).ausfuehrlich(12, true); err == nil {
+			t.Errorf("Bitfeld %q angenommen: %+v", feld, z)
 		}
 	}
 }
