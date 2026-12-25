@@ -6510,29 +6510,25 @@ function guardianLog(msg, type) {
 }
 
 async function loadGuardianStatus() {
-  if (!waddr) return;
+  const wallet = waddr;
+  if (!wallet) return;
   // Always show the panel for registered humans — regardless of whether a
   // guardian is already set (404 from /api/guardian = no guardian yet = show "None")
   const panel = document.getElementById('guardian-panel');
   if (panel) panel.style.display = 'block';
+  let guardian = '';
   try {
-    const resp = await fetch('/api/guardian?wallet=' + waddr);
-    const addrEl = document.getElementById('guardian-addr-display');
-    const noneStr = (T[curLang] && T[curLang]['guard-none']) || 'None';
+    const resp = await fetch('/api/guardian?wallet=' + wallet);
+    if (resp.ok) guardian = (await resp.json()).guardian;
+  } catch(_) {}
+  if (wallet !== waddr) return; // inzwischen gewechselt
+  const addrEl = document.getElementById('guardian-addr-display');
+  if (addrEl) addrEl.textContent = guardian || (T[curLang] && T[curLang]['guard-none']) || 'None';
+  try {
+    const resp = await fetch('/api/escrow?wallet=' + wallet);
     if (resp.ok) {
       const d = await resp.json();
-      if (addrEl) addrEl.textContent = d.guardian || noneStr;
-    } else {
-      if (addrEl) addrEl.textContent = noneStr;
-    }
-  } catch(_) {
-    const addrEl = document.getElementById('guardian-addr-display');
-    if (addrEl) addrEl.textContent = (T[curLang] && T[curLang]['guard-none']) || 'None';
-  }
-  try {
-    const resp = await fetch('/api/escrow?wallet=' + waddr);
-    if (resp.ok) {
-      const d = await resp.json();
+      if (wallet !== waddr) return;
       const warn = document.getElementById('escrow-warning');
       const amtEl = document.getElementById('escrow-amount-display');
       if (warn) warn.style.display = 'block';
@@ -7056,6 +7052,8 @@ async function connectSwapWallet() {
     // FIX 4: load guardian status for registered humans connecting via Exchange tab
     try {
       const balData = await kontostandHolen(accounts[0]);
+      if (waddr !== accounts[0]) return; // inzwischen gewechselt
+      showRegistration(balData);
       if (balData.is_human) loadGuardianStatus();
     } catch(_) {}
   } catch (e) {
@@ -7082,26 +7080,51 @@ function showPanelBalances() {
   if (toBal) toBal.textContent = swapDirection === 'aeq_to_tusd' ? tusd : aeq;
 }
 
-// Eine andere Wallet: Guthaben, LP-Anteil und Hinweis der vorigen verschwinden
-// sofort. Scheitert danach das Lesen, steht neben der neuen Adresse "—", nicht
-// das Guthaben der alten.
+// Guthaben von shownWallet in beiden Anzeigen des Swap-Tabs.
+function showBalances(aeq, tusd) {
+  myAEQBalance = aeq || 0;
+  myTUSDBalance = tusd || 0;
+  balancesKnown = true;
+  document.getElementById('swap-bal-aeq').textContent = fmt(aeq) + ' AEQ';
+  document.getElementById('swap-bal-tusd').textContent = fmt(tusd) + ' tUSD';
+  showPanelBalances();
+}
+
+// Knopf "Registrieren": gesperrt fuer einen Menschen und ohne Beweis oder ohne
+// Wallet. bd: Antwort von /api/balance, null solange sie fehlt.
+function showRegistration(bd) {
+  const btn = document.getElementById('btn-reg');
+  if (!btn) return;
+  const human = !!bd && bd.is_human === true;
+  const ready = !human && !!proofData && !!waddr;
+  btn.disabled = !ready;
+  const idle = (T[curLang] && T[curLang]['btn-reg']) || 'REGISTER ON-CHAIN';
+  btn.textContent = human ? 'ALREADY REGISTERED' : ready ? 'PROOF READY — CLICK TO REGISTER' : idle;
+}
+
+// Eine andere Wallet: Guthaben, LP-Anteil, Hinweis, Guardian und "ALREADY
+// REGISTERED" der vorigen verschwinden sofort. Scheitert danach das Lesen,
+// steht neben der neuen Adresse "—", nicht das Guthaben der alten.
 function forgetPreviousWallet(wallet) {
   if (wallet === shownWallet) return;
   shownWallet = wallet;
   balancesKnown = false;
   myAEQBalance = myTUSDBalance = 0;
   myLPShares = myFullWithdrawableAEQ = myFullWithdrawableTUSD = 0;
-  for (const id of ['swap-bal-aeq', 'swap-bal-tusd']) {
+  for (const id of ['swap-bal-aeq', 'swap-bal-tusd', 'guardian-addr-display']) {
     const el = document.getElementById(id);
     if (el) el.textContent = '—';
   }
-  for (const id of ['demurrage-notice', 'lp-position-box']) {
+  for (const id of ['demurrage-notice', 'lp-position-box', 'guardian-panel', 'escrow-warning']) {
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
   }
   showPanelBalances();
+  showRegistration(null);
 }
 
+// Jeder Weg, der eine Wallet setzt, ruft danach refreshSwapBalances, bevor er
+// etwas anderes liest.
 async function refreshSwapBalances() {
   const wallet = swapWaddr;
   if (!wallet) return;
@@ -7109,12 +7132,7 @@ async function refreshSwapBalances() {
   try {
     const bd = await kontostandHolen(wallet);
     if (wallet !== swapWaddr) return; // inzwischen gewechselt
-    myAEQBalance = bd.balance || 0;
-    myTUSDBalance = bd.tusd_balance || 0;
-    balancesKnown = true;
-    document.getElementById('swap-bal-aeq').textContent = fmt(bd.balance) + ' AEQ';
-    document.getElementById('swap-bal-tusd').textContent = fmt(bd.tusd_balance) + ' tUSD';
-    showPanelBalances();
+    showBalances(bd.balance, bd.tusd_balance);
     showDemurrageNotice(bd);
   } catch (e) {}
 }
@@ -7196,7 +7214,8 @@ async function signMessage(message) {
 }
 
 async function doSwap() {
-  if (!swapWaddr) return;
+  const wallet = swapWaddr;
+  if (!wallet) return;
   const amount = parseFloat(document.getElementById('swap-amount').value || '0');
   if (amount <= 0) { swapLog('Enter a valid amount', 'err'); return; }
   // FIX 7: guard against sub-precision amounts rounding to zero
@@ -7205,7 +7224,7 @@ async function doSwap() {
 
   document.getElementById('swap-btn-go').disabled = true;
   try {
-    const nonceResp = await fetch('/api/nonce?wallet=' + swapWaddr);
+    const nonceResp = await fetch('/api/nonce?wallet=' + wallet);
     const { nonce } = await nonceResp.json();
     const timestamp = Math.floor(Date.now() / 1000);
     // Slippage protection: 1% below the last on-screen estimate. Form 2
@@ -7213,20 +7232,19 @@ async function doSwap() {
     const aeqToTusd = swapDirection === 'aeq_to_tusd';
     const est = estimateSwapOutput(preciseAmount, aeqToTusd);
     const minAmountOut = mindestAchtStellen(est && !est.tooLarge ? est.amountOut * 0.99 : 0);
-    const message = tauschNachrichtV2(swapWaddr, swapDirection, preciseAmount, minAmountOut, nonce, timestamp);
+    const message = tauschNachrichtV2(wallet, swapDirection, preciseAmount, minAmountOut, nonce, timestamp);
     swapLog('Sign the message in MetaMask to confirm this swap...', 'info');
     const signature = await signMessage(message);
 
     const resp = await fetch('/api/swap', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ wallet: swapWaddr, direction: swapDirection, amount: preciseAmount, nonce, timestamp, signature, min_amount_out: minAmountOut, form: AUFTRAG_FORM })
+      body: JSON.stringify({ wallet: wallet, direction: swapDirection, amount: preciseAmount, nonce, timestamp, signature, min_amount_out: minAmountOut, form: AUFTRAG_FORM })
     });
     const data = await resp.json();
     if (data.success) {
       swapLog('✓ Swapped! Received ' + data.amount_out.toFixed(6) + ' ' + (swapDirection === 'aeq_to_tusd' ? 'tUSD' : 'AEQ'), 'ok');
-      document.getElementById('swap-bal-aeq').textContent = fmt(data.new_aeq_balance) + ' AEQ';
-      document.getElementById('swap-bal-tusd').textContent = fmt(data.new_tusd_balance) + ' tUSD';
+      if (wallet === swapWaddr) showBalances(data.new_aeq_balance, data.new_tusd_balance);
       loadPoolStatus();
     } else {
       swapLog(ablehnungText('Swap', data.message), 'err');
@@ -7327,9 +7345,10 @@ let myFullWithdrawableTUSD = 0;
 async function loadLPPosition() {
   const wallet = swapWaddr;
   if (!wallet) return;
-  forgetPreviousWallet(wallet);
   try {
-    const d = await (await fetch('/api/lp-position?wallet=' + wallet)).json();
+    const r = await fetch('/api/lp-position?wallet=' + wallet);
+    if (!r.ok) return; // 429, 503: kein "keine Anteile"
+    const d = await r.json();
     if (wallet !== swapWaddr) return; // inzwischen gewechselt
     myLPShares = d.shares || 0;
     myFullWithdrawableAEQ = d.withdrawable_aeq || 0;
@@ -7755,7 +7774,6 @@ async function connectWallet() {
     const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
     waddr = accounts[0];
     swapWaddr = waddr;
-    forgetPreviousWallet(waddr);
     localStorage.setItem('aeq_wallet', waddr);
     document.getElementById('wbox').style.display = 'block';
     document.getElementById('wadr').textContent = waddr;
@@ -7778,21 +7796,14 @@ async function connectWallet() {
     if (swapBtn) { swapBtn.textContent = waddr.slice(0, 10) + '...' + waddr.slice(-4); swapBtn.style.background = 'var(--green)'; swapBtn.style.color = '#050A14'; }
     if (swapDBtn) swapDBtn.style.display = 'block';
     if (swapWcBtn) swapWcBtn.style.display = 'none';
+    refreshSwapBalances();
+    loadLPPosition();
     try {
-      const bd = await kontostandHolen(waddr);
-      if (bd.is_human) {
-        addLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
-        document.getElementById('btn-reg').disabled = true;
-        document.getElementById('btn-reg').textContent = 'ALREADY REGISTERED';
-      } else if (proofData) {
-        document.getElementById('btn-reg').disabled = false;
-        document.getElementById('btn-reg').textContent = 'PROOF READY — CLICK TO REGISTER';
-      } else {
-        document.getElementById('btn-reg').disabled = true;
-      }
-    } catch (e) {
-      document.getElementById('btn-reg').disabled = !proofData;
-    }
+      const bd = await kontostandHolen(accounts[0]);
+      if (waddr !== accounts[0]) return; // inzwischen gewechselt
+      showRegistration(bd);
+      if (bd.is_human) addLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
+    } catch (e) {} // nicht gelesen: der Knopf steht wie nach forgetPreviousWallet
   } catch (e) {
     addLog('Connection failed: ' + sanitize(e.message), 'err');
   }
@@ -7907,25 +7918,17 @@ async function connectWalletConnect() {
     if (swapDBtn) swapDBtn.style.display = 'block';
     if (swapWcBtn) swapWcBtn.style.display = 'none';
 
-    try {
-      const bd = await kontostandHolen(waddr);
-      if (bd.is_human) {
-        walletLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
-        document.getElementById('btn-reg').disabled = true;
-        document.getElementById('btn-reg').textContent = 'ALREADY REGISTERED';
-        loadGuardianStatus();
-      } else if (proofData) {
-        document.getElementById('btn-reg').disabled = false;
-        document.getElementById('btn-reg').textContent = 'PROOF READY — CLICK TO REGISTER';
-      } else {
-        document.getElementById('btn-reg').disabled = true;
-      }
-    } catch (e) {
-      document.getElementById('btn-reg').disabled = !proofData;
-    }
-
     await refreshSwapBalances();
     await loadLPPosition();
+    try {
+      const bd = await kontostandHolen(accounts[0]);
+      if (waddr !== accounts[0]) throw new Error('inzwischen gewechselt');
+      showRegistration(bd);
+      if (bd.is_human) {
+        walletLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
+        loadGuardianStatus();
+      }
+    } catch (e) {} // der Knopf steht wie nach forgetPreviousWallet
     document.getElementById('swap-btn-go').disabled = false;
     document.getElementById('swap-btn-faucet').disabled = false;
     document.getElementById('swap-btn-addliq').disabled = false;
@@ -8192,17 +8195,14 @@ function handleAccountsChanged(a) {
   if (typeof refreshSwapBalances === 'function') refreshSwapBalances().catch(function() {});
   if (typeof loadLPPosition === 'function') loadLPPosition().catch(function() {});
 
-  kontostandHolen(waddr).then(function(bd) {
+  kontostandHolen(newAddr).then(function(bd) {
+    if (waddr !== newAddr) return; // inzwischen gewechselt
+    showRegistration(bd);
     if (bd.is_human) {
-      document.getElementById('btn-reg').disabled = true;
-      document.getElementById('btn-reg').textContent = 'ALREADY REGISTERED';
       addLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
       loadGuardianStatus();
-    } else {
-      document.getElementById('btn-reg').disabled = !proofData;
-      if (proofData) document.getElementById('btn-reg').textContent = 'PROOF READY — CLICK TO REGISTER';
     }
-  }).catch(function() { document.getElementById('btn-reg').disabled = !proofData; });
+  }).catch(function() {}); // nicht gelesen: der Knopf steht wie nach forgetPreviousWallet
 }
 window.ethereum && window.ethereum.on('accountsChanged', handleAccountsChanged);
 
@@ -8231,13 +8231,11 @@ function disconnectWallet() {
   const wadr = document.getElementById('wadr');
   const bConn = document.getElementById('btn-conn');
   const bDisc = document.getElementById('btn-disconnect');
-  const bReg = document.getElementById('btn-reg');
   const bWc = document.getElementById('btn-wc');
   if (wbox) wbox.style.display = 'none';
   if (wadr) wadr.textContent = '—';
   if (bConn) { bConn.textContent = '🦊 CONNECT METAMASK'; bConn.style.background = ''; bConn.style.color = ''; }
   if (bDisc) bDisc.style.display = 'none';
-  if (bReg) { bReg.disabled = true; bReg.textContent = 'REGISTER ON-CHAIN'; }
   if (bWc) bWc.style.display = '';
   // Reset swap tab
   const swapBox = document.getElementById('swap-wbox');
@@ -8295,9 +8293,9 @@ async function applyRestoredWallet(addr) {
   // Check registration status silently — no popup
   try {
     const bd = await kontostandHolen(addr);
+    if (waddr !== addr) return; // inzwischen gewechselt
+    showRegistration(bd);
     if (bd.is_human) {
-      const bReg = document.getElementById('btn-reg');
-      if (bReg) { bReg.disabled = true; bReg.textContent = 'ALREADY REGISTERED ✓'; }
       addLog('✓ Wallet restored. Balance: ' + (bd.balance || 0).toFixed(4) + ' AEQ · Already registered.', 'ok');
       loadGuardianStatus();
     }

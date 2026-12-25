@@ -152,7 +152,7 @@ Was daraus folgt:
 - **Zuletzt gemergt** (24. und 25.12.; frühere in den Zeilen): Kern #869 (`49db0523`, Nr. 207), #868 (`deb701f3`, Nr. 206), Kern #867 (`d4189f52`, Nr. 208), Kern #866 (`5e0a046d`, QK1a mit Nr. 121, schlafend), #865 (`ed72be4e`, Nr. 205), #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202).
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen `=== PRÜFTEXT ANFANG ===` und
   `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die Prüfsitzungen heißen „Prüfung …#NUMMER…“):
-  - **#870, Nr. 59 mit 60** (Kern): Ansichten lesen kalte Konten richtig. Geprüft und nachgeprüft, „Mergen: ja“; alle Befunde behoben, zuletzt N1 bis N3 der Nachprüfung (Test zum Einspruch, Guthaben nach einem Wechsel der Wallet auf der Website, `/api/balance` aus einem Stand). Es fehlen zweite Nachprüfung, CI, Merge.
+  - **#870, Nr. 59 mit 60** (Kern): Ansichten lesen kalte Konten richtig. Geprüft und nachgeprüft, „Mergen: ja“; alle Befunde behoben, zuletzt die der beiden Nachprüfungen (Test zum Einspruch, `/api/balance` aus einem Stand, die Website zeigt nach einem Wechsel der Wallet nichts mehr von der vorigen). Es fehlen dritte Nachprüfung, CI, Merge.
 - **Gebaut ohne PR,** kommt einzeln als PR, in dieser Folge, der Umbau (QK1) im Wechsel mit den Fehlern: Nr. 181, Nr. 182 mit 183, Nr. 49 mit 54, Nr. 46, Nr. 47, Nr. 200, Nr. 48 mit 198, Nr. 185 in fünf Teilen, Nr. 191, Nr. 66,
   Nr. 40 mit 41, Nr. 35, Nr. 115, Nr. 109, QK1b Teil 1, 2, 3a bis 3d und 4, Nr. 203 mit 204 und 211. Gesichert im privaten Repo `aequitas-proof-server`,
   Zweig `claude/beautiful-hamilton-yszbmh`, Ordner `sicherung/kern-2026-12-25` (README dort; nicht nach `main`; PR-Texte und

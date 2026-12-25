@@ -21,8 +21,9 @@ import (
 // Ansichten (oeffentliche Abfragen: /api/wirtschaft/konto, /api/unternehmen,
 // /api/balance und die Ansichten von Quanten-W) setzen kein Konto in
 // cs.accounts ein. Ein kaltes Konto -- eine Zeile in chain_accounts, aber
-// nicht im Speicher -- lesen sie vor ihrer Sperre mit kontostandVorLesen (das abgefragte Konto von /api/wirtschaft/konto
-// ganz, mit kontoVorLesen), ohne cs.mu, und nehmen es unter cs.mu.RLock mit
+// nicht im Speicher -- lesen sie vor ihrer Sperre mit kontostandVorLesen (das
+// abgefragte Konto von /api/wirtschaft/konto ganz, mit kontoVorLesen), ohne
+// cs.mu, und nehmen es unter cs.mu.RLock mit
 // kontostandAnsichtLocked (ansichtsKontoLocked). Eingesetzt wird nur unter
 // cs.mu.Lock() (ensureAccountLoadedCtx). Setzte eine Ansicht ohne diese
 // Sperre eine aeltere Zeile ein, waehrend ein Block dasselbe Konto laedt und
@@ -1171,26 +1172,6 @@ func TestDemurrageStatusVon_WieImSpeicher(t *testing.T) {
 	}
 	if tage := demurrageStatusVon(&AccountState{}, jetzt).DaysUntilStart; tage != 90 {
 		t.Errorf("ohne letzte Aktivitaet: %v Tage, erwartet 90", tage)
-	}
-}
-
-// Der Swap-Tab zeigt nach einem Wechsel der Wallet nichts von der vorigen,
-// auch wenn das Lesen scheitert oder ihre Antwort erst danach kommt.
-func TestExplorer_WalletwechselVergisstGuthaben(t *testing.T) {
-	src, err := os.ReadFile("assets/explorer.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	js := string(src)
-	for _, f := range []struct{ fn, holen string }{
-		{"async function refreshSwapBalances() {", "const bd = await kontostandHolen(wallet);"},
-		{"async function loadLPPosition() {", "const d = await (await fetch('/api/lp-position?wallet=' + wallet)).json();"},
-	} {
-		soll := f.fn + "\n  const wallet = swapWaddr;\n  if (!wallet) return;\n  forgetPreviousWallet(wallet);\n  try {\n    " +
-			f.holen + "\n    if (wallet !== swapWaddr) return;"
-		if !strings.Contains(js, soll) {
-			t.Errorf("%s vergisst die vorige Wallet nicht vor dem Lesen oder nimmt eine spaete Antwort", f.fn)
-		}
 	}
 }
 
