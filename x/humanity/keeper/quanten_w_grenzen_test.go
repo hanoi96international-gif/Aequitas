@@ -168,12 +168,17 @@ func TestQuantenWGrenzen_VorDemStichtag(t *testing.T) {
 	if r := w.regel(w.menschToken(1), qwT0+1); r != "" {
 		t.Fatalf("der letzte Platz: %q", r)
 	}
-	w.fwSetzen(func(r *quantenWRegister) { r.Tote.setze(grenzenK(99), quantenWTot{Zeit: qwT0}) })
-	if r := w.regel(w.menschToken(1), qwT0+1); r != "quanten_w_voll" {
-		t.Errorf("1.024 tote Eintraege: %q", r)
+	if r := w.regel(w.menschNote(1), qwT0+1); r != "" {
+		t.Fatalf("der letzte Platz, Note: %q", r)
 	}
-	if r := w.regel(w.menschToken(1), qwT0+100); r != "" {
-		t.Errorf("ab dem Stichtag: %q", r)
+	w.fwSetzen(func(r *quantenWRegister) { r.Tote.setze(grenzenK(99), quantenWTot{Zeit: qwT0}) })
+	for name, tx := range map[string]Transaction{"Note": w.menschNote(1), "Token": w.menschToken(1)} {
+		if r := w.regel(tx, qwT0+1); r != "quanten_w_voll" {
+			t.Errorf("1.024 tote Eintraege, %s: %q", name, r)
+		}
+		if r := w.regel(tx, qwT0+100); r != "" {
+			t.Errorf("ab dem Stichtag, %s: %q", name, r)
+		}
 	}
 	w.fwSetzen(func(r *quantenWRegister) { r.Tote.loesche(grenzenK(99)); r.Token.setze(grenzenK(98), leb) })
 	if r := w.regel(w.menschToken(1), qwT0+1); r != "quanten_w_voll" {
@@ -310,6 +315,8 @@ func TestQuantenWGrenzen_FensterFrei(t *testing.T) {
 	}
 	platz, voll := reg(g.tote-1, 0), reg(g.tote, 0)
 	knapp, amEnde := reg(g.toteMax()-3, 2), reg(g.toteMax()-2, 2)
+	mitNote := reg(g.toteMax()-2, 1)
+	mitNote.Noten.setze(grenzenK(30000), &quantenWEintrag{})
 	for _, f := range []struct {
 		name string
 		r    *quantenWRegister
@@ -328,6 +335,7 @@ func TestQuantenWGrenzen_FensterFrei(t *testing.T) {
 		{"einer passt noch", knapp, best, qwT0, true},
 		{"keiner passt mehr", amEnde, best, qwT0, false},
 		{"keiner passt mehr, vorgemerkt", amEnde, vorg, qwT0, false},
+		{"keiner passt mehr, eine Note lebt", mitNote, best, qwT0, false},
 	} {
 		if u := f.r.fensterFrei(grenzenK(f.k), f.zeit); (u.regel == "") != f.frei {
 			t.Errorf("%s: %q", f.name, u.regel)
