@@ -179,6 +179,75 @@ func TestQuantenWMensch_NichtLesbarUndUneindeutig(t *testing.T) {
 	}
 }
 
+// MISSBRAUCH: In einer gescheiterten Transaktion ist nichts lesbar. Konto des
+// Ausgebers, Konto des Betreibers und Nullifier stehen nacheinander nur in der
+// Datenbank: Jedes Mal kommt ein Fehler ohne Mensch und ohne Befund, sonst wiese
+// der Knoten beim Nachspielen einen gueltigen Block ab oder merkte sich das Konto
+// statt des Nullifiers. Danach, wieder lesbar, kommt der Nullifier.
+func TestQuantenWMensch_NichtLesbar_RealDB(t *testing.T) {
+	wurzelJeEintragAb(t, 1)
+	truncateDistTestTables(t)
+	cs := testKnoten(t, "unused-quanten-w-mensch-realdb-test.json")
+	if !cs.useDB {
+		t.Fatal("erwartet eine echte PostgreSQL-Verbindung")
+	}
+	mensch, signier := distTestAddr(0x5a01), distTestAddr(0x5a02)
+	praegerZeile(t, cs, mensch, 5, true)
+	praegerZeile(t, cs, signier, 5, false)
+	t.Cleanup(func() { cs.db.Exec(`DELETE FROM nullifiers WHERE nullifier = $1`, pfNAnna) })
+	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, pfNAnna, mensch); err != nil {
+		t.Fatal(err)
+	}
+	vorher := quantenWBetreiberVon
+	t.Cleanup(func() { quantenWBetreiberVon = vorher })
+	quantenWBetreiberVon = func(_ *ChainState, _ context.Context, a string) (string, error) {
+		if a == signier {
+			return mensch, nil
+		}
+		return "", nil
+	}
+	reg := &quantenWRegister{JeEintrag: true}
+	frage := func(ctx context.Context, wallet string) (string, string, error) {
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		m, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, qwT0)
+		return m, u.regel, err
+	}
+	for _, f := range []struct {
+		was, wallet string
+		warm        []string
+	}{
+		{"Konto des Ausgebers", mensch, nil},
+		{"Konto des Betreibers", signier, []string{signier}},
+		{"Nullifier", mensch, []string{mensch}},
+	} {
+		kaltMachen(t, cs, mensch)
+		kaltMachen(t, cs, signier)
+		cs.mu.Lock()
+		err := cs.kontenLadenLocked(context.Background(), f.warm...)
+		cs.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := cs.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(`SELECT 1/0`); err == nil {
+			t.Fatal("Testaufbau: SELECT 1/0 ohne Fehler")
+		}
+		if m, regel, err := frage(withTx(context.Background(), tx), f.wallet); err == nil || m != "" || regel != "" {
+			t.Errorf("%s nicht lesbar: Mensch %q, Befund %q, Fehler %v; erwartet nur den Fehler", f.was, m, regel, err)
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		if m, regel, err := frage(context.Background(), f.wallet); err != nil || m != pfNAnna || regel != "" {
+			t.Errorf("%s wieder lesbar: Mensch %q, Befund %q, Fehler %v", f.was, m, regel, err)
+		}
+	}
+}
+
 // Wer keinen Platz mehr hat, zahlt weder fuer eine Bestellung noch fuer eine
 // Vormerkung ein Pfand.
 func TestQuantenWMensch_BestellenUndVormerken(t *testing.T) {

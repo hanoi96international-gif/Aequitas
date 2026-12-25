@@ -26,8 +26,11 @@ import (
 // niemanden; sie enden mit ihrer Einloesung.
 //
 // BESTELLEN UND VORMERKEN nehmen ein Pfand und weisen darum schon dort ab, wenn
-// kein Platz ist. Belegt der Mensch den Platz danach anders, scheitert die
-// Ausgabe, und die Frist der Bestellung oder Vormerkung laeuft wie sonst ab.
+// kein Platz ist. Offene Bestellungen und Vormerkungen belegen selbst keinen
+// Platz. Belegt der Mensch den Platz danach anders oder zieht er vor der Ausgabe
+// auf eine neue Wallet um (hinter der alten steht dann kein Mensch mehr),
+// scheitert die Ausgabe, und die Frist der Bestellung oder Vormerkung laeuft wie
+// sonst ab, mit ihren Folgen fuer das Pfand. Ausloesen kann beides nur er selbst.
 
 // quantenWJeMenschHoechstens: so viele Noten und Token je Mensch zugleich. Dieselbe
 // Zahl wie im Dienst der Validatoren (quantenWJePraegerHoechstens); sie waechst
@@ -55,22 +58,39 @@ func (r *quantenWRegister) zahlVon(mensch string) (n int) {
 	return n
 }
 
+// quantenWIstMenschLocked: Ist das Konto jetzt ein Mensch? Anders als bei
+// quantenSPraepIstMenschLocked ist ein nicht lesbares Konto ein Fehler, kein
+// Nein. Caller haelt cs.mu.
+func (cs *ChainState) quantenWIstMenschLocked(ctx context.Context, konto string) (bool, error) {
+	if err := cs.kontenLadenLocked(ctx, konto); err != nil {
+		return false, fmt.Errorf("quanten_w: %w", err)
+	}
+	return cs.quantenSPraepIstMenschLocked(ctx, konto), nil
+}
+
 // quantenWMenschLocked: der Mensch hinter dem Ausgeber wallet, wenn er noch
 // einen Platz hat. "" ohne Befund: vor dem Stichtag. Fehler = Zustand nicht
-// lesbar. Caller haelt cs.mu.
+// lesbar (Konto, Validator-Register oder Nullifier). Caller haelt cs.mu.
 func (cs *ChainState) quantenWMenschLocked(ctx context.Context, wallet string, reg *quantenWRegister, zeit int64) (string, quantenWBescheid, error) {
 	if !reg.neuesFormat(zeit) {
 		return "", quantenWBescheid{}, nil
 	}
 	konto := wallet
-	if !cs.quantenSPraepIstMenschLocked(ctx, konto) {
-		b, err := quantenWBetreiberVon(cs, ctx, wallet)
-		if err != nil {
+	ist, err := cs.quantenWIstMenschLocked(ctx, konto)
+	if err == nil && !ist {
+		var b string
+		if b, err = quantenWBetreiberVon(cs, ctx, wallet); err != nil {
 			return "", quantenWBescheid{}, fmt.Errorf("quanten_w: Validator-Register nicht lesbar: %w", err)
 		}
-		if konto = strings.ToLower(b); konto == "" || !cs.quantenSPraepIstMenschLocked(ctx, konto) {
-			return "", quantenWBefund("quanten_w_mensch", "hinter dem Ausgeber %s steht kein registrierter Mensch", kurzAdresse(wallet)), nil
+		if konto = strings.ToLower(b); konto != "" {
+			ist, err = cs.quantenWIstMenschLocked(ctx, konto)
 		}
+	}
+	if err != nil {
+		return "", quantenWBescheid{}, err
+	}
+	if !ist {
+		return "", quantenWBefund("quanten_w_mensch", "hinter dem Ausgeber %s steht kein registrierter Mensch", kurzAdresse(wallet)), nil
 	}
 	mensch, mehrere, err := cs.quantenSNullifierVonLocked(ctx, konto)
 	if err != nil {
