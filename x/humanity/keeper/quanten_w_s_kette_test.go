@@ -328,18 +328,24 @@ func TestQuantenWSKette_AusgebenMissbrauch(t *testing.T) {
 	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "quanten_w_doppelt" {
 		t.Fatalf("Token mit dem K einer Note: %+v", u)
 	}
-	// Voll: Mit einem freien Platz geht es, ohne nicht.
+	// Voll: Mit einem freien Platz geht es, ohne nicht. Jeder andere Token
+	// gehoert einem anderen Menschen, sonst griffe zuerst die Grenze je Mensch.
 	reg = w.cs.quantenWJetzt().kopie()
 	reg.Noten.loesche(w.p.K)
-	for i := 0; reg.Token.zahl() < quantenWTokenHoechstens-1; i++ {
-		reg.Token.setze(fmt.Sprintf("%064x", i), eintrag)
+	voll := func(i int) {
+		e := *eintrag
+		e.Mensch = fmt.Sprintf("%064x", i)
+		reg.Token.setze(fmt.Sprintf("%064x", i), &e)
+	}
+	for i := 1; reg.Token.zahl() < quantenWTokenHoechstens-1; i++ {
+		voll(i)
 	}
 	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
 	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "" {
 		t.Fatalf("letzter freier Platz: %+v", u)
 	}
 	reg = reg.kopie()
-	reg.Token.setze(strings.Repeat("e", 64), eintrag)
+	voll(quantenWTokenHoechstens)
 	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
 	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "quanten_w_voll" {
 		t.Fatalf("voll: %+v", u)
