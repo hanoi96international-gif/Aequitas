@@ -11,6 +11,9 @@ Aus `docs/SITZUNG_UEBERGABE.md` (Arbeitsweise) hierher verschoben am 06.12.2026,
   einem Neustart `pg_ctlcluster 16 main start`. Datenbank-Tests nur mit
   `AEQUITAS_TPS_BENCH=1`, `DATABASE_URL=postgres://postgres:postgres@localhost:5432/<Wegwerf-DB>?sslmode=disable`
   und für zwei Knoten `AEQUITAS_DB_B` (zweite Wegwerf-DB), sonst übersprungen;
+  zwei Gruppen der Vier-Knoten-Tests zugleich brauchen je ein eigenes `AEQUITAS_VIER_DB_PRAEFIX`
+  (sonst löschen sie einander die Datenbanken); den vollen Lauf nicht neben Gegenproben starten
+  (25.12.: Speicher voll, vom Kernel beendet);
   `go test -race` wie in der CI ohne diese drei Variablen (sonst rot). WAL-Tests
   vor dem Abgleich oder mit Absturz ohne ihn: `walArbeiterAngehalten` (#741).
 - CI `db-tests`: Die Tests laufen auf drei Rechnern (`db-tests-teil`: realdb, quanten,

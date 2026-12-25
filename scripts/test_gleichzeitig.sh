@@ -71,7 +71,9 @@ done
 # Noch frueher: Das Signal kommt, waehrend das Skript seinen Ordner anlegt, vor
 # oder nach mkdir. Es bleibt weder ein Befehl noch der Ordner.
 rm "$D/bin/timeout"; mkdir "$D/tmp"
-for wann in 'kill -"$SIGNAL" "$PPID"; PATH=/usr/bin:/bin mkdir "$@"' 'PATH=/usr/bin:/bin mkdir "$@"; kill -"$SIGNAL" "$PPID"'; do
+# Beim dritten Mal trifft es wie Strg+C auch mkdir selbst.
+for wann in 'kill -"$SIGNAL" "$PPID"; PATH=/usr/bin:/bin mkdir "$@"' 'PATH=/usr/bin:/bin mkdir "$@"; kill -"$SIGNAL" "$PPID"' \
+  'PATH=/usr/bin:/bin mkdir "$@"; kill -"$SIGNAL" "$PPID" $$'; do
   printf '#!/bin/sh\n%s\nsleep 0.2\n' "$wann" > "$D/bin/mkdir"
   chmod +x "$D/bin/mkdir"
   for signal in TERM:143 INT:130 HUP:129; do
@@ -82,6 +84,25 @@ for wann in 'kill -"$SIGNAL" "$PPID"; PATH=/usr/bin:/bin mkdir "$@"' 'PATH=/usr/
   done
 done
 rm "$D/bin/mkdir"
+# Ein zweites Signal beim Aufraeumen: Es laeuft trotzdem zu Ende.
+printf '#!/bin/sh\nkill -"$SIGNAL" "$PPID"; sleep 0.1; PATH=/usr/bin:/bin exec rm "$@"\n' > "$D/bin/rm"
+chmod +x "$D/bin/rm"
+for signal in TERM:143 INT:130 HUP:129; do
+  e=0; SIGNAL=${signal%:*} TMPDIR="$D/tmp" PATH="$D/bin:$PATH" timeout 20 bash "$D/frueh.sh" "sleep ${K}.6" "sleep ${K}.6" > "$D/aus" 2>&1 || e=$?
+  [ "$e" = "${signal#*:}" ] || { echo "FEHLER: zweimal ${signal%:*}: Ausgang $e"; cat "$D/aus"; fehler=1; }
+  [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: zweimal ${signal%:*}: der Ordner bleibt"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
+  weg "das Skript wird zweimal mit ${signal%:*} beendet" "sleep ${K}.6"
+done
+rm "$D/bin/rm"
+# Das Skript endet erst, wenn seine Befehle wirklich weg sind: Hier sterben sie
+# 0,5 s nach dem kill.
+sed 's/^set -euo pipefail$/&\nkill() { [ "$2" != -- ] || { sleep 0.5; command kill "$@"; } \& }/' "$D/frueh.sh" > "$D/traege.sh"
+[ "$(diff "$D/frueh.sh" "$D/traege.sh" | grep -c '^>')" = 1 ] || { echo "FEHLER: die Stelle fuer das traege Ende fehlt"; fehler=1; }
+sed -i 's/kill -"$SIGNAL" \$\$/command &/' "$D/traege.sh"
+t=${EPOCHREALTIME/[.,]/}
+e=0; SIGNAL=TERM timeout 20 bash "$D/traege.sh" "sleep ${K}.7" "sleep ${K}.7" > "$D/aus" 2>&1 || e=$?
+[ "$e" = 143 ] && [ $((${EPOCHREALTIME/[.,]/} - t)) -ge 800000 ] || { echo "FEHLER: das Skript endet vor seinen Befehlen: Ausgang $e"; cat "$D/aus"; fehler=1; }
+weg "das Skript wartet auf seine Befehle" "sleep ${K}.7"
 # Laesst sich der Ordner nicht anlegen, laeuft nichts.
 e=0; TMPDIR="$D/gibt/es/nicht" bash scripts/gleichzeitig.sh "touch '$D/nie'" > "$D/aus" 2>&1 || e=$?
 [ "$e" = 1 ] && [ ! -e "$D/nie" ] || { echo "FEHLER: ohne Ordner: Ausgang $e"; fehler=1; }

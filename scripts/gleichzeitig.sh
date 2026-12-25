@@ -22,13 +22,15 @@ trap 'signal=130' INT
 trap 'signal=129' HUP
 # Nicht w=$(mktemp -d): Dabei verwirft bash ein INT. mkdir scheitert, wenn es
 # den Namen schon gibt, auch als Verweis: Der Ordner ist neu, leer und von hier.
+# Strg+C trifft auch mkdir: Es laeuft trotzdem zu Ende, sonst bliebe der Ordner.
 w=${TMPDIR:-/tmp}/gleichzeitig.$$.$RANDOM$RANDOM
-mkdir -m 700 "$w" || exit 1
+(trap '' TERM INT HUP; exec mkdir -m 700 "$w") || exit "$((signal == 0 ? 1 : signal))"
 declare -A nummer=()
 ausgaben=()
 # timeout fuehrt jeden Befehl in einer eigenen Prozessgruppe mit seiner Nummer.
 beenden() { kill -KILL -- "-$1" 2>/dev/null || true; }
 ende() {
+  trap '' TERM INT HUP # ein zweites Signal braeche das Aufraeumen ab
   # Erst der Prozess selbst: Gleich nach dem Start hat er noch keine Gruppe.
   for p in "${!nummer[@]}"; do kill -KILL "$p" 2>/dev/null || true; beenden "$p"; done
   # Warten, bis sie wirklich weg sind: Einer legt sonst seine Ausgabe noch an.

@@ -52,9 +52,10 @@ In einem Workflow hat der Schritt nur name, id, if, env und run: Mit
 continue-on-error oder einer eigenen shell haette der Abbruch keine Folge.
 Dasselbe gilt fuer defaults und continue-on-error am Job und im Workflow und
 fuer Variablen, die eine Shell beim Start auswertet (BASH_ENV, PATH, ...), auch
-am Container und wenn ein frueherer Schritt sie nach $GITHUB_ENV schreibt. Ruft
-ein Schritt ein Skript mit einem Scan auf, ist das sein ganzer Befehl:
-`run: bash PFAD`.
+am Container und wenn ein frueherer Schritt sie nach $GITHUB_ENV schreibt, fuer
+options am Container (dort geht auch -e NAME=WERT) und fuer einen frueheren
+Schritt, der $GITHUB_PATH nennt. Ruft ein Schritt ein Skript mit einem Scan auf,
+ist das sein ganzer Befehl: `run: bash PFAD`.
 
 Fuenfte Regel (24.12.2026): Ein Scan steht nur in einer dieser Formen da:
   ssh-keyscan ... [| grep -v '^#'] > DATEI [|| true]   eine Zeile fuer sich
@@ -72,7 +73,8 @@ entsteht (ssh-$x, bash .github/*/x.sh). Einen neuen Workflow muss darum
 trotzdem jemand lesen.
 
 Eine Datei mit einem Scan enthaelt ausser Zeilenende und Tabulator keine
-Steuerzeichen: Python saehe dort eine neue Zeile, die Shell nicht.
+Steuerzeichen, auch nicht als \\f oder \\r in einem YAML-Text: Python saehe dort
+eine neue Zeile, die Shell nicht.
 
 Geprueft werden die Workflows und alles unter .github/, deploy/ und scripts/,
 was eine Shell ausfuehrt.
@@ -117,7 +119,10 @@ VORSPANN = re.compile("|".join((
 # er beim Starten schon weg sein durfte. Er ist gelesen; hier steht seine
 # Pruefsumme. Mit dem Workflow faellt auch diese Ausnahme weg.
 STEUERZEICHEN = re.compile("[^\\S \\t\\n]|[\x00-\x08\x0e-\x1f\x7f]")
-START = r"(?:BASH\w*|SHELLOPTS|ENV|PATH|LD_\w+)"  # wertet eine Shell beim Start aus
+# Was eine Shell beim Start auswertet: ein Name in env:, und einer, den ein Schritt nach $GITHUB_ENV schreibt.
+START = re.compile(r"BASH|SHELLOPTS|LD_|(?:ENV|PATH)$")
+GESCHRIEBEN = re.compile(r"(?<![\w$])(?:BASH[^\s=<\"']*|SHELLOPTS|LD_\w+|ENV|PATH)(?=[\"']?(?:=|<<))")
+SPAETER = re.compile(r"github(?:[_.]|\[')(env|path)", re.I)  # $GITHUB_ENV, ${{ github.env }}, ${{ github['env'] }}
 UMZUG = (".github/workflows/c1-umzug.yml", "319035700c903bf43aac8e876f29e212e8c72454843f0c3194903e422074f453")
 
 
@@ -135,6 +140,8 @@ def befunde(name, text, skripte={}):
         inhalt = yaml.safe_load(text)
     except yaml.YAMLError as e:
         return fehler + [f"{name}: kein YAML: {str(e)[:80]}"]
+    if "ssh-keyscan" in text and not STEUERZEICHEN.search(text) and any(STEUERZEICHEN.search(w) for w in texte(inhalt)):
+        fehler.append(f"{name}: ein Scan und ein Steuerzeichen in einer Datei")
     alle = list(schritte(inhalt))
     for wo, schritt, aussen in alle:
         befehl = schritt["run"]
@@ -176,16 +183,36 @@ def schritte(inhalt):
             if "run" in s:
                 yield (f"{job}, {s.get('name') or f'Schritt {nr}'}", s, {"defaults"} & set(inhalt) | {"defaults", "continue-on-error"} & set(j)
                        | umgebung(inhalt) | umgebung(j) | umgebung(j.get("container")) | umgebung(s) | gemerkt)
-                if "GITHUB_ENV" in s["run"]:
-                    gemerkt = gemerkt | {f"GITHUB_ENV {k}" for k in re.findall(r"(?<![\w$])" + START + r"(?=[\"']?(?:=|<<))", s["run"])}
+                wohin = {w.lower() for w in SPAETER.findall(s["run"])}
+                if "env" in wohin:
+                    gemerkt = gemerkt | {f"GITHUB_ENV {k}" for k in GESCHRIEBEN.findall(s["run"])}
+                if "path" in wohin:
+                    gemerkt = gemerkt | {"GITHUB_PATH"}
 
 
 def umgebung(wo):
-    """Namen in env, mit denen bash beim Start etwas ausfuehrt, umdefiniert oder woanders sucht."""
-    env = wo.get("env") or {} if isinstance(wo, dict) else {}
+    """Namen in env, mit denen bash beim Start etwas ausfuehrt, umdefiniert oder woanders sucht; options eines Containers."""
+    if not isinstance(wo, dict):
+        return set()
+    env, options = wo.get("env") or {}, {"options"} & set(wo)
     if not isinstance(env, dict):
-        return {"env als Ausdruck"}  # die Namen stehen erst beim Lauf fest
-    return {f"env {k}" for k in env if re.match(START + r"(?:%%)?$", str(k))}
+        return options | {"env als Ausdruck"}  # die Namen stehen erst beim Lauf fest
+    return options | {f"env {k}" for k in env if START.match(str(k))}
+
+
+def nur_nach_erfolg(wann):
+    """Laeuft der Schritt sicher nur, wenn alle davor gruen sind? Im Zweifel nein."""
+    wann = wann.lower()  # GitHub unterscheidet nicht nach Gross und klein
+    if re.search(r"always|failure|cancelled", wann):
+        return False
+    wann = re.sub(r"'[^']*'|\s", "", wann)
+    # Steht success() nicht da, ergaenzt GitHub es. Sonst gilt es nur als ganzes
+    # Glied einer Kette aus &&: || , ! und ein Vergleich heben es auf.
+    if "success(" not in wann:
+        return True
+    wann = re.sub(r"^\$\{\{(.*)\}\}$", r"\1", wann)
+    glieder = wann.split("&&")
+    return "success()" in glieder and not re.search(r"\|\||\$\{\{", wann) and all(g.count("(") == g.count(")") for g in glieder)
 
 
 def gescannt(befehl):
@@ -197,9 +224,7 @@ def trotzdem(inhalt, skripte):
     for job, j in jobs(inhalt).items():
         namen = set()
         for nr, s in enumerate(j.get("steps") or [], 1):
-            wann = str(s.get("if", "")).lower()  # GitHub unterscheidet nicht nach Gross und klein
-            # Steht success() da, ergaenzt GitHub keins davor: || und ! heben es auf.
-            if re.search(r"always|failure|cancelled", wann) or "success" in wann and re.search(r"\|\||!(?!=)", wann):
+            if not nur_nach_erfolg(str(s.get("if", ""))):
                 for n in sorted(namen):
                     if re.search(r"(?<![\w.-])" + re.escape(n) + r"(?![\w-])|\.ssh/[\w.-]*[*?\[]", str(s)):
                         yield f"{job}, {s.get('name') or f'Schritt {nr}'}: laeuft auch, wenn der Vergleich rot ist, und nennt {n}"
@@ -520,19 +545,25 @@ def selbsttest():
                 ({"job": "    continue-on-error: true\n"}, 1), ({"job": "    defaults: {run: {shell: sh}}\n"}, 1),
                 ({"job": "    timeout-minutes: 5\n    env: {A: b}\n"}, 0),
                 ({"oben": "defaults: {run: {shell: sh}}\n"}, 1), ({"oben": "env: {A: b}\n"}, 0),
-                ({"schritt": "        env: {BASH_ENV: x}\n"}, 1), ({"job": "    env: {BASH_FUNC_exit%%: \"() { :; }\"}\n"}, 1),
+                ({"schritt": "        env: {BASH_ENV: x}\n"}, 1), ({"schritt": "        env: {BASH_FUNC_ssh-keygen%%: \"() { :; }\"}\n"}, 1),
+                ({"job": "    env: {BASH_FUNC_ssh-keygen%%: x}\n"}, 1), ({"schritt": "        env: {LD_: x}\n"}, 1), ({"job": "    env: {BASH_FUNC_exit%%: \"() { :; }\"}\n"}, 1),
                 ({"oben": "env: {PATH: x}\n"}, 1), ({"schritt": "        env: {SHELLOPTS: noexec}\n"}, 1), ({"job": "    env: {LD_PRELOAD: x}\n"}, 1),
                 ({"schritt": "        env: ${{ fromJSON(inputs.x) }}\n"}, 1), ({"schritt": "        env: {FP_ENV: x, PATHS: y}\n"}, 0),
                 ({"job": "    container: {image: a, env: {BASH_ENV: x}}\n"}, 1), ({"job": "    container: {image: a, env: {A: x}}\n"}, 0),
-                ({"job": "    container: a\n"}, 0)):
+                ({"job": "    container: {image: a, options: -e BASH_ENV=x}\n"}, 1), ({"job": "    container: a\n"}, 0)):
             pruefen(".github/workflows/x.yml", ablauf(befehl, **zusatz), n, skripte=mit_scan)
-        # Was ein frueherer Schritt nach GITHUB_ENV schreibt, gilt hier.
-        for vorher, n in (("echo BASH_ENV=x >> $GITHUB_ENV", 1), ("printf 'LD_PRELOAD<<E\\nx\\nE\\n' >> $GITHUB_ENV", 1), ("echo ALT_PATH=$PATH >> $GITHUB_ENV", 0),
+        # Was ein frueherer Schritt nach GITHUB_ENV oder GITHUB_PATH schreibt, gilt hier.
+        for vorher, n in (("echo \"$PWD/x\" >> $GITHUB_PATH", 1), ("echo x >> ${{ github.path }}", 1), ("echo BASH_ENV=x >> ${{ github.env }}", 1),
+                          ("echo BASH_ENV=x >> ${{ github['env'] }}", 1), ("echo 'BASH_FUNC_exit%%=() { :; }' >> $GITHUB_ENV", 1), ("echo A=x >> ${{ github.env }}", 0),
+                          ("echo BASH_ENV=x >> $GITHUB_ENV", 1), ("printf 'LD_PRELOAD<<E\\nx\\nE\\n' >> $GITHUB_ENV", 1), ("echo ALT_PATH=$PATH >> $GITHUB_ENV", 0),
                           ("PATH=x make", 0)):
             pruefen(".github/workflows/x.yml", ablauf(befehl).replace("    steps:\n", f"    steps:\n      - run: {vorher}\n"), n, skripte=mit_scan)
     harmlos = ablauf("echo a\n", schritt="        continue-on-error: true\n        shell: sh\n", oben="defaults: {run: {shell: sh}}\n")
     kurz = "on: x\njobs: {a: {steps: [{name: a, continue-on-error: true, run: \"%s\"}]}}\n"
     for text, n in (
+            # Python liest aus \f und \u2028 eine neue Zeile, die Shell nicht.
+            *[(ablauf("", art="run: \"" + (scan + "# Vergleich@" + gleich + " || exit 1\n").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("@", z) + "\""), n)
+              for z, n in (("\\f", 1), ("\\r", 1), ("\\u2028", 1), ("\\n", 0))],
             (harmlos, 0), (kurz % "echo a", 0), (kurz % "bash .github/x.sh", 1), (kurz.replace("continue-on-error: true, ", "") % "bash .github/x.sh", 0),
             # YAML macht aus > und aus fortgesetzten Zeilen eine einzige.
             (ablauf(innen, art="run: >"), 1), (ablauf(innen, art="run: >-"), 1), (ablauf(innen, art="run: ssh-keyscan $H > ~/.ssh/kh"), 1),
@@ -557,7 +588,10 @@ def selbsttest():
                     ("if: inputs.x\n        run: cp ~/.ssh/kh ~/.ssh/known_hosts", 0),
                     *[(f"if: {wann}\n        run: cp ~/.ssh/kh ~/.ssh/known_hosts", n) for wann, n in (
                         ("ALWAYS()", 1), ("success() || true", 1), ("inputs.x || success()", 1), ("${{ !success() }}", 1),
-                        ("success()", 0), ("success() && inputs.x != ''", 0))],
+                        ("success() == false", 1), ("success() != true", 1), ("contains(inputs.x, success())", 1), ("${{ !(inputs.x && success() && inputs.y) }}", 1),
+                        ("(inputs.x && success()) == false", 1), ("inputs.x == 'a && success() && b' && success ( ) != true", 1), ("${{ success() }} && x", 1), ("success() && ${{ inputs.x }}", 1),
+                        ("inputs.x || inputs.y && success()", 1), ("${{ inputs.x && Success () }}", 0), ("steps.a.outcome == 'success' || inputs.x", 0),
+                        ("success()", 0), ("success() && inputs.x != ''", 0), ("success() && hashFiles('a/b') != ''", 0))],
                     ("if: always()\n        run: cp ~/.ssh/k* ~/.ssh/known_hosts", 1), ("if: always()\n        run: ls build/*", 0)):
         for befehl in (innen, "bash .github/x.sh\n"):
             pruefen(".github/workflows/x.yml", ablauf(befehl) + f"      - name: danach\n        {text}\n", n, skripte=mit_scan)
@@ -595,15 +629,21 @@ def selbsttest():
             if dateien() != soll:
                 falsch += 1
                 print(f"Selbsttest: gelesen werden {dateien()}, erwartet {soll}")
+            # Ein einzelnes \r kommt so an, wie es in der Datei steht.
+            for z, n in (("\r", 1), ("\n", 0)):
+                with open("deploy/d.sh", "w", encoding="utf-8", newline="") as f:
+                    f.write(scan + "# Vergleich" + z + gleich + " || exit 1\n")
+                if len(alles()[0]) != n:
+                    falsch += 1
+                    print(f"Selbsttest: {z!r} in einer Datei: {alles()[0]}")
         finally:
             os.chdir(hier)
     print("Selbsttest bestanden." if not falsch else f"Selbsttest: {falsch} Fehler.")
     return 1 if falsch else 0
 
 
-def main():
-    if sys.argv[1:] == ["--selbsttest"]:
-        return selbsttest()
+def alles():
+    """(Verstoesse, gelesene Dateien) im ganzen Repo."""
     fehler = []
     pfade = dateien()
     # newline="": Sonst macht Python aus einem \r eine neue Zeile.
@@ -611,6 +651,13 @@ def main():
     skripte = {p: gescannt(t) for p, t in texte.items() if not p.endswith((".yml", ".yaml")) and any(SCAN.fullmatch(z) for z in zeilen(t))}
     for pfad in pfade:
         fehler += befunde(pfad, texte[pfad], skripte)
+    return fehler, pfade
+
+
+def main():
+    if sys.argv[1:] == ["--selbsttest"]:
+        return selbsttest()
+    fehler, pfade = alles()
     for f in fehler:
         print(f"::error::{f}")
     print(f"keyscan-Pruefung: {len(fehler)} Verstoesse in {len(pfade)} Workflows und Skripten")

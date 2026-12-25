@@ -86,6 +86,18 @@ def hochgeladen(teil_job, wo, teil):
     return s[0]["with"]["name"].replace("${{ matrix.teil }}", teil), dateien
 
 
+def gleichnamige(dateien):
+    """(Datei, Kennung) jedes Jobs, der wie die Pflichtpruefung db-tests heisst oder
+    heissen kann, ausser ihr selbst. Einen Ausdruck rechnet GitHub erst beim Lauf
+    aus: Vom ersten bis zum letzten zaehlt der Name als jeder Text. Auch eine
+    genaue Kopie ist einer zu viel."""
+    for datei, jobs in dateien.items():
+        for kennung, job in jobs.items():
+            name = "".join(".*" if t.startswith("${{") else re.escape(t) for t in re.split(r"(\$\{\{.*\}\})", str(job.get("name", kennung)), flags=re.S))
+            if (kennung == "db-tests" or re.fullmatch(name, "db-tests", re.S)) and (datei, kennung) != (CI, "db-tests"):
+                yield datei, kennung
+
+
 def main():
     ganz = yaml.safe_load(open(CI, encoding="utf-8"))
     ci = ganz["jobs"]
@@ -219,14 +231,14 @@ def main():
         for s in (s for job in ci.values() for s in job.get("steps", []) if "uses" in s):
             fassungen[s["uses"].split("@")[0]].add(s["uses"])
         gleich("Actions in mehreren Fassungen", {a: sorted(f) for a, f in fassungen.items() if len(f) > 1}, {})
-        # MISSBRAUCH: ein zweiter Job mit dem Namen der Pflichtpruefung. Einen
-        # Ausdruck rechnet GitHub erst beim Lauf aus: Vom ersten bis zum letzten
-        # zaehlt der Name als jeder Text. Auch eine genaue Kopie ist einer zu viel.
-        for datei in glob.glob(os.path.join(WURZEL, ".github/workflows/*.y*ml")):
-            for kennung, job in yaml.safe_load(open(datei, encoding="utf-8"))["jobs"].items():
-                name = "".join(".*" if t.startswith("${{") else re.escape(t) for t in re.split(r"(\$\{\{.*\}\})", str(job.get("name", kennung)), flags=re.S))
-                if (kennung == "db-tests" or re.fullmatch(name, "db-tests", re.S)) and (datei, kennung) != (CI, "db-tests"):
-                    fehler(f"{os.path.basename(datei)}: noch ein Job heisst db-tests: {kennung}")
+        # MISSBRAUCH: ein zweiter Job mit dem Namen der Pflichtpruefung.
+        for kennung, job, soll in (
+                ("db-tests", ende, 1), ("a", dict(ende, name="db-tests"), 1), ("db-tests", {"name": "b"}, 1), ("db-tests", {"uses": "./b.yml"}, 1),
+                ("a", {"name": "db-${{ matrix.x }}"}, 1), ("a", {"name": "${{ format('}}{0}', 1) }}"}, 1), ("a", {"name": "d${{ 1 }}-${{ 2 }}s"}, 1),
+                ("db-tests-teil", teil_job, 0), ("a", {"name": "db-tests ${{ matrix.x }}"}, 0), ("a", {}, 0)):
+            gleich(f"zweiter Job {kennung}: {job.get('name')}", list(gleichnamige({CI: ci, "x.yml": {kennung: job}})), [("x.yml", kennung)] * soll)
+        alle = {d: yaml.safe_load(open(d, encoding="utf-8"))["jobs"] for d in glob.glob(os.path.join(WURZEL, ".github/workflows/*.y*ml"))}
+        gleich("noch ein Job heisst db-tests", list(gleichnamige(alle)), [])
         for ergebnis, soll in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
             if laufen(erster["run"], ordner, ERGEBNIS=ergebnis).returncode != soll:
                 fehler(f"Teile {ergebnis!r}: erwartet {soll}")
