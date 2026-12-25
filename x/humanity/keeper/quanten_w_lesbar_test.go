@@ -186,7 +186,9 @@ func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	leb.Mensch = "" // sonst gehoerten alle einem Menschen (quanten_w_mensch.go)
 	reg := neuesQuantenWRegister()
+	reg.JeEintrag = muster.JeEintrag
 	nr := 0
 	k := func() string { nr++; return fmt.Sprintf("%064x", nr) }
 	for i := 0; i < quantenWTokenHoechstens; i++ {

@@ -428,7 +428,8 @@ func quantenWHex32(s string) ([32]byte, bool) {
 type quantenWEintrag struct {
 	note    *quantenWNote
 	Anteile int64
-	Zeit    int64 // Praegezeit
+	Zeit    int64  // Praegezeit
+	Mensch  string // hinter dem Praeger, "" vor dem Stichtag (quanten_w_mensch.go)
 }
 
 type quantenWRegister struct {
@@ -539,7 +540,7 @@ func (e *quantenWEintrag) tiefeKopie() *quantenWEintrag {
 		k.Stellen, k.Basen, k.Antwort = slices.Clone(a.Stellen), slices.Clone(a.Basen), slices.Clone(a.Antwort)
 		n.Anfrage = &k
 	}
-	return &quantenWEintrag{note: &n, Anteile: e.Anteile, Zeit: e.Zeit}
+	return &quantenWEintrag{note: &n, Anteile: e.Anteile, Zeit: e.Zeit, Mensch: e.Mensch}
 }
 
 // Kodierung in chain_config: sortiert, ohne Karten -- jeder Knoten schreibt
@@ -561,6 +562,7 @@ type quantenWNoteForm struct {
 	Gesperrt    bool             `json:"gesperrt,omitempty"`
 	Zaehl       int              `json:"zaehl,omitempty"`
 	Anfrage     *quantenWAnfrage `json:"anfrage,omitempty"`
+	Mensch      string           `json:"mensch,omitempty"` // quanten_w_mensch.go
 }
 
 type quantenWTotForm struct {
@@ -611,7 +613,7 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 		f.Format = quantenWFormatEintrag
 	}
 	for k, e := range r.Noten {
-		nf := quantenWNoteForm{K: k, N: e.note.N, T: e.note.T, Wurzel: hex.EncodeToString(e.note.Wurzel[:]),
+		nf := quantenWNoteForm{K: k, Mensch: e.Mensch, N: e.note.N, T: e.note.T, Wurzel: hex.EncodeToString(e.note.Wurzel[:]),
 			Validatoren: e.note.Validatoren, Tol: e.note.Tol, KNote: e.note.KNote, ZIndex: e.note.ZIndex, Anteile: e.Anteile, Zeit: e.Zeit,
 			Benutzt: quantenWBitfeld(e.note.Benutzt, e.note.N), Fehl: e.note.Fehl, Gesperrt: e.note.Gesperrt, Zaehl: e.note.Zaehl, Anfrage: e.note.Anfrage}
 		for _, z := range e.note.Z {
@@ -782,7 +784,7 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		for x := range e.Z {
 			e.Z[x], _ = quantenWHex32(nf.Z[x])
 		}
-		r.Noten[nf.K] = &quantenWEintrag{note: e, Anteile: nf.Anteile, Zeit: nf.Zeit}
+		r.Noten[nf.K] = &quantenWEintrag{note: e, Anteile: nf.Anteile, Zeit: nf.Zeit, Mensch: nf.Mensch}
 	}
 	for i, tf := range f.Token {
 		if !istHash64(tf.K) || (i > 0 && tf.K <= f.Token[i-1].K) || r.Noten[tf.K] != nil {
@@ -797,6 +799,9 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		}
 		summe += e.Anteile
 		r.Token[tf.K] = e
+	}
+	if err := r.menschenGueltig(); err != nil {
+		return nil, err
 	}
 	for i, t := range f.Tote {
 		if !istHash64(t.K) || (i > 0 && t.K <= f.Tote[i-1].K) || r.Noten[t.K] != nil || r.Token[t.K] != nil || t.Zeit <= 0 ||
@@ -1354,11 +1359,15 @@ func (cs *ChainState) quantenWPraegenBescheidLocked(ctx context.Context, tx *Tra
 	if !ok {
 		return quantenWBefund("quanten_w_voll", "Topf nimmt keine Note an (Anteile)"), nil
 	}
+	mensch, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, blockZeit)
+	if err != nil || u.regel != "" {
+		return u, err
+	}
 	neu := reg.kopie()
 	if !quantenWToteAufraeumen(neu, blockZeit) {
 		return quantenWBefund("quanten_w_voll", "zu viele tote Noten im Praegefenster"), nil
 	}
-	neu.Noten[q.K] = &quantenWEintrag{note: neueQuantenWNote(q.N, q.T, wurzel, q.Validatoren, anker, q.Tol, kn), Anteile: anteile, Zeit: zeit}
+	neu.Noten[q.K] = &quantenWEintrag{note: neueQuantenWNote(q.N, q.T, wurzel, q.Validatoren, anker, q.Tol, kn), Anteile: anteile, Zeit: zeit, Mensch: mensch}
 	return quantenWBescheid{reg: neu, wege: []quantenWWeg{{wallet, quantenWTopfAddr, q.Deckung}}, felder: QuantenWAngaben{Anteile: anteile}}, nil
 }
 

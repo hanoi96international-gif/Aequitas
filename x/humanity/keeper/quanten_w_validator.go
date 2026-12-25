@@ -92,7 +92,9 @@ const (
 	// Zaehlte die Grenze nur die noch nicht gepraegten, belegte ein Mensch
 	// mit 16 AEQ Deckung nach und nach alle Plaetze einer Art im Register
 	// (quantenWNotenHoechstens, quantenWTokenHoechstens) und sperrte jede
-	// weitere Ausgabe (OFFEN Nr. 65, Weg A).
+	// weitere Ausgabe (OFFEN Nr. 65, Weg A). Der Dienst zaehlt je Adresse und
+	// nur, was er selbst bestaetigt hat; je Mensch zaehlt ab dem Stichtag die
+	// Kette (quanten_w_mensch.go).
 	quantenWJePraegerHoechstens = 4
 	quantenWDomAuftrag          = "aequitas-quanten-w-auftrag-v2"
 	// Bestaetigen: n bis 16384 Anteile (~34 Zeichen) und Blaetter (~66 Zeichen).
