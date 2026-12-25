@@ -185,9 +185,11 @@ def schritte(inhalt):
             if "run" in s:
                 yield (f"{job}, {s.get('name') or f'Schritt {nr}'}", s, {"defaults"} & set(inhalt) | {"defaults", "continue-on-error"} & set(j)
                        | umgebung(inhalt) | umgebung(j) | umgebung(j.get("container")) | umgebung(s) | gemerkt)
-                wohin = {w.lower() for w in SPAETER.findall(" ".join(texte(s)))}  # auch ueber eine Variable in env
+                werte = s.get("env") or {}  # Ziel und Inhalt koennen auch in einer Variablen stehen
+                gelesen = "\n".join([s["run"], *map(str, werte.values() if isinstance(werte, dict) else [werte])])
+                wohin = {w.lower() for w in SPAETER.findall(gelesen)}
                 if "env" in wohin:
-                    gemerkt = gemerkt | {f"GITHUB_ENV {k}" for k in GESCHRIEBEN.findall(s["run"])}
+                    gemerkt = gemerkt | {f"GITHUB_ENV {k}" for k in GESCHRIEBEN.findall(gelesen)}
                 if "path" in wohin:
                     gemerkt = gemerkt | {"GITHUB_PATH"}
 
@@ -558,6 +560,8 @@ def selbsttest():
         for vorher, n in (("echo \"$PWD/x\" >> $GITHUB_PATH", 1), ("echo x >> ${{ github.path }}", 1), ("echo BASH_ENV=x >> ${{ github.env }}", 1),
                           ("echo BASH_ENV=x >> ${{ github['env'] }}", 1), ("echo 'BASH_FUNC_exit%%=() { :; }' >> $GITHUB_ENV", 1), ("echo A=x >> ${{ github.env }}", 0),
                           ("echo BASH_ENV=x >> $Z\n        env: {Z: '${{ github.env }}'}", 1), ("echo x >> $Z\n        env: {Z: '${{ github.path }}'}", 1),
+                          ("echo BASH_ENV=x >> $name\n        env: {name: '${{ github.env }}'}", 1), ("echo $Z >> $GITHUB_ENV\n        env: {Z: BASH_ENV=x}", 1),
+                          ("echo $Z >> $GITHUB_ENV\n        env: {Z: A=x}", 0), ("echo x\n        env: ${{ fromJSON(inputs.x) }}", 0),
                           ("echo BASH_ENV=x >> $GITHUB_ENV", 1), ("printf 'LD_PRELOAD<<E\\nx\\nE\\n' >> $GITHUB_ENV", 1), ("echo ALT_PATH=$PATH >> $GITHUB_ENV", 0),
                           ("PATH=x make", 0)):
             pruefen(".github/workflows/x.yml", ablauf(befehl).replace("    steps:\n", f"    steps:\n      - run: {vorher}\n"), n, skripte=mit_scan)

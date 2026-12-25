@@ -92,11 +92,20 @@ for signal in TERM:143 INT:130 HUP:129; do
   [ "$e" = "${signal#*:}" ] || { echo "FEHLER: zweimal ${signal%:*}: Ausgang $e"; cat "$D/aus"; fehler=1; }
   [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: zweimal ${signal%:*}: der Ordner bleibt"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
   weg "das Skript wird zweimal mit ${signal%:*} beendet" "sleep ${K}.6"
-  # Das erste Signal, wenn alle Befehle schon fertig und gruen sind.
+  # Das erste Signal erst beim Aufraeumen, nachdem das Skript selbst an cat
+  # gescheitert ist.
+  printf '#!/bin/sh\nexit 7\n' > "$D/bin/cat"; chmod +x "$D/bin/cat"
   e=0; SIGNAL=${signal%:*} TMPDIR="$D/tmp" PATH="$D/bin:$PATH" timeout 20 bash scripts/gleichzeitig.sh 'echo ja' > "$D/aus" 2>&1 || e=$?
-  [ "$e" = 0 ] && [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: ${signal%:*} am Ende: Ausgang $e"; cat "$D/aus"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
+  rm "$D/bin/cat"
+  [ "$e" = 7 ] && [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: ${signal%:*} nach einem eigenen Fehler: Ausgang $e"; cat "$D/aus"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
 done
 rm "$D/bin/rm"
+# Ein einzelnes Signal nach dem letzten Befehl, bevor das Aufraeumen anfaengt.
+sed 's/^ende() {$/&\n  kill -"$SIGNAL" $$/' scripts/gleichzeitig.sh > "$D/schluss.sh"
+for signal in TERM INT HUP; do
+  e=0; SIGNAL=$signal TMPDIR="$D/tmp" timeout 20 bash "$D/schluss.sh" 'echo ja' > "$D/aus" 2>&1 || e=$?
+  [ "$e" = 0 ] && [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: $signal nach dem letzten Befehl: Ausgang $e"; cat "$D/aus"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
+done
 # Das zweite kommt schon, bevor das Aufraeumen anfaengt; das erste beim Starten
 # oder danach.
 sed 's/^ausgang=()$/kill -"$SIGNAL" $$\n&/' scripts/gleichzeitig.sh > "$D/spaet.sh"
