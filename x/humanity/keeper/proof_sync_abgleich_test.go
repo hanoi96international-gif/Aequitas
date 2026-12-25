@@ -1,9 +1,11 @@
 package keeper
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,7 +18,7 @@ import (
 
 // proofAttrappe: ein Proof-Server auf 127.0.0.1, also unter einer privaten
 // Adresse wie im Betrieb. antwort bestimmt den Status je Meldung, fehler den
-// Grund, den ein 409 nennt.
+// Grund, den jede Ablehnung nennt.
 type proofAttrappe struct {
 	mu        sync.Mutex
 	meldungen []map[string]string
@@ -43,7 +45,7 @@ func neueProofAttrappe(t *testing.T) *proofAttrappe {
 		fehler := p.fehler
 		p.mu.Unlock()
 		w.WriteHeader(status)
-		if status == 409 {
+		if status != 200 && status != 204 {
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{"success": false, "error": fehler})
 		}
 	}))
@@ -144,33 +146,40 @@ func TestProofSync_Schluessel(t *testing.T) {
 	}
 }
 
-func proofUmzuege(cs *ChainState, e ...umzugErledigt) {
-	cs.umzugReg.Store((&umzugRegister{Erledigt: e}).fertig())
+// proofMensch: ein Mensch der Kette mit seinem Hash, ohne Nullifier in
+// bio_hashes, wenn alt.
+func proofMensch(t *testing.T, cs *ChainState, hash, nullifier, wallet string, alt bool) {
+	t.Helper()
+	inDerKette, err := canonicalNullifier(nullifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, inDerKette, wallet); err != nil {
+		t.Fatal(err)
+	}
+	seedConcurrentTestAccount(t, cs, wallet, 1, 0)
+	if alt {
+		nullifier = ""
+	}
+	if err := cs.SaveBioHash(hash, wallet, nullifier); err != nil {
+		t.Fatal(err)
+	}
 }
 
-// Nach einem Umzug wird die heutige Wallet gemeldet. Ein Umzug von vor dem
-// Eintrag gehoert jemand anderem.
-func TestProofSync_WalletNachUmzug(t *testing.T) {
-	cs := newTestState()
-	a, b, c := distTestAddr(0x7b0a), distTestAddr(0x7b0b), distTestAddr(0x7b0c)
-	proofUmzuege(cs, umzugErledigt{Nullifier: "1", Alt: a, Neu: b, Am: 100}, umzugErledigt{Nullifier: "1", Alt: b, Neu: c, Am: 200}, umzugErledigt{Nullifier: "2", Alt: c, Neu: a, Am: 150})
-	for _, f := range []struct {
-		w    string
-		seit int64
-		soll string
-	}{
-		{a, 50, c}, {strings.ToUpper(a[2:]), 50, strings.ToLower(a[2:])}, {a, 100, c}, {a, 101, a}, {b, 150, c}, {b, 201, b}, {c, 10, a}, {c, 200, c}, {a, 0, c},
-	} {
-		if got := cs.proofSyncWallet(f.w, f.seit); got != f.soll {
-			t.Errorf("proofSyncWallet(%s, %d) = %s, erwartet %s", f.w, f.seit, got, f.soll)
-		}
+// proofUmzug vollzieht einen Umzug, wie ihn ein Block vollzieht.
+func proofUmzug(t *testing.T, cs *ChainState, nullifier, alt, neu string, am int64) {
+	t.Helper()
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if err := cs.umzugVollziehenLocked(context.Background(), nullifier, alt, neu, am); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func proofSchlangeLeeren(t *testing.T, cs *ChainState) {
 	t.Helper()
 	leeren := func() {
-		if _, err := cs.db.Exec(`DELETE FROM proof_server_sync_queue; DELETE FROM bio_hashes; DELETE FROM nullifiers`); err != nil {
+		if _, err := cs.db.Exec(`DELETE FROM proof_server_sync_queue; DELETE FROM bio_hashes; DELETE FROM nullifiers; DELETE FROM chain_config WHERE key = '` + umzugKonfigSchluessel + `'`); err != nil {
 			t.Errorf("Aufraeumen: %v", err)
 		}
 	}
@@ -235,20 +244,141 @@ func TestProofSync_GibtNieAuf_RealDB(t *testing.T) {
 	}
 }
 
-// Nach einem Umzug meldet die Wiederholung die neue Wallet.
-func TestProofSync_WiederholungNachUmzug_RealDB(t *testing.T) {
+// Gemeldet wird jeder Hash unter der Wallet, die sein Mensch heute hat, auch
+// wenn dieselbe Wallet nacheinander zweien gehoerte und die Umzuege im Register
+// in anderer Folge stehen als in den Bloecken. Was dort laengst vergessen ist,
+// zaehlt genauso. Der Mensch kann vor oder nach dem Einreihen umziehen.
+func TestProofSync_WalletNachUmzug_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
 	p := neueProofAttrappe(t)
-	a, b := distTestAddr(0x7b20), distTestAddr(0x7b21)
+	a, b, c, d, e := distTestAddr(0x7b20), distTestAddr(0x7b21), distTestAddr(0x7b22), distTestAddr(0x7b23), distTestAddr(0x7b24)
 	jetzt := time.Now().Unix()
-	if _, err := cs.db.Exec(`INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, created_at) VALUES ($1, $2, NOW() - INTERVAL '2 hours'), ($3, $2, NOW())`, proofTestKey(1), a, proofTestKey(2)); err != nil {
-		t.Fatal(err)
+	proofMensch(t, cs, proofTestKey(1), "101", a, false)
+	proofMensch(t, cs, proofTestKey(2), "0x66", c, false) // 102, wie es die App schicken kann
+	proofMensch(t, cs, proofTestKey(3), "103", d, false)
+	// 1 zieht von a nach b, danach 2 von c nach a, mit aelterer Bescheinigung.
+	proofUmzug(t, cs, "101", a, b, jetzt)
+	proofUmzug(t, cs, "102", c, a, jetzt-600)
+	if u := cs.umzugRegisterJetzt().Erledigt; len(u) != 2 || u[0].Nullifier != "102" {
+		t.Fatalf("Register: %+v", u)
 	}
-	proofUmzuege(cs, umzugErledigt{Nullifier: "1", Alt: a, Neu: b, Am: jetzt - 3600})
+	if n, err := cs.proofSyncNachreihen(); err != nil || n != 3 {
+		t.Fatalf("eingereiht %d, %v", n, err)
+	}
+	proofUmzug(t, cs, "103", d, e, jetzt)
+	cs.umzugReg.Store((&umzugRegister{}).fertig())
 	RetryProofServerSyncQueue(cs)
-	if got := p.paare(); len(got) != 2 || got[0] != proofTestKey(1)+" "+b || got[1] != proofTestKey(2)+" "+a {
-		t.Fatalf("Meldungen %v", got)
+	got := p.paare()
+	slices.Sort(got)
+	if soll := []string{proofTestKey(1) + " " + b, proofTestKey(2) + " " + a, proofTestKey(3) + " " + e}; !slices.Equal(got, soll) {
+		t.Fatalf("gemeldet %v, erwartet %v", got, soll)
+	}
+}
+
+// Zeilen von vor der Spalte bekommen den Nullifier des Menschen nachgetragen,
+// der heute unter ihrer Wallet steht, aber nur, wenn sicher ist, dass er
+// gemeint ist: kein Umzug an dieser Wallet, und von mehreren Zeilen die
+// juengste. Vorhandenes bleibt.
+func TestProofSync_NullifierNachtragen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	proofSchlangeLeeren(t, cs)
+	w := func(i int) string { return distTestAddr(0x7b70 + i) }
+	proofMensch(t, cs, proofTestKey(1), "101", w(1), true)
+	proofMensch(t, cs, proofTestKey(2), "102", w(2), true)
+	proofMensch(t, cs, proofTestKey(4), "104", w(4), true)
+	proofMensch(t, cs, proofTestKey(7), "107", w(7), false)
+	jetzt := time.Now().Unix()
+	proofUmzug(t, cs, "102", w(2), w(3), jetzt) // w3 bezogen, w2 verlassen
+	proofMensch(t, cs, proofTestKey(5), "105", w(2), true)
+	for _, k := range []struct {
+		hash, wallet, zeit string
+	}{
+		{proofTestKey(3), w(3), "NOW()"},                                      // wer unter w3 steht, kam durch Umzug
+		{proofTestKey(6), w(6), "NOW()"},                                      // kein Mensch der Kette
+		{proofTestKey(8), w(7), "NOW() + INTERVAL '1 hour'"},                  // w7 hat schon seine Zeile
+		{proofTestKey(9), strings.ToUpper(w(4)), "NOW() - INTERVAL '1 hour'"}, // aeltere Zeile von w4
+	} {
+		if _, err := cs.db.Exec(`INSERT INTO bio_hashes (hash, wallet_address, created_at) VALUES ($1, $2, `+k.zeit+`)`, k.hash, k.wallet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := &APIServer{state: cs}
+	stand := func() map[int]string {
+		out := map[int]string{}
+		for i := 1; i <= 9; i++ {
+			var n sql.NullString
+			if err := cs.db.QueryRow(`SELECT nullifier FROM bio_hashes WHERE hash = $1`, proofTestKey(i)).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n.Valid {
+				out[i] = n.String
+			}
+		}
+		return out
+	}
+	a.proofNullifierNachtragen()
+	if got, soll := stand(), (map[int]string{1: "101", 4: "104", 7: "107"}); !maps.Equal(got, soll) {
+		t.Fatalf("nachgetragen %v, erwartet %v", got, soll)
+	}
+	if !a.proofAbgleich.nachgetragen {
+		t.Error("gilt nicht als erledigt")
+	}
+}
+
+// Ohne Umzug im Register traegt schon die erste Runde nach. Ist die Datenbank
+// gestoert, kommt es in der naechsten wieder.
+func TestProofSync_NachtragenNachFehler_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	proofSchlangeLeeren(t, cs)
+	mensch := distTestAddr(0x7b7a)
+	proofMensch(t, cs, proofTestKey(1), "101", mensch, true)
+	a := &APIServer{state: cs}
+	proofOhneTabelle(t, cs, "nullifiers", a.proofNullifierNachtragen)
+	if a.proofAbgleich.nachgetragen {
+		t.Fatal("ein Fehler gilt als erledigt")
+	}
+	a.proofNullifierNachtragen()
+	if n, err := cs.proofSyncNachreihen(); err != nil || n != 1 || !a.proofAbgleich.nachgetragen {
+		t.Fatalf("eingereiht %d, %v", n, err)
+	}
+}
+
+// proofOhneTabelle: f laeuft, waehrend die Tabelle fehlt.
+func proofOhneTabelle(t *testing.T, cs *ChainState, tabelle string, f func()) {
+	t.Helper()
+	umbenennen := func(von, nach string) {
+		if _, err := cs.db.Exec(`ALTER TABLE ` + von + ` RENAME TO ` + nach); err != nil {
+			t.Error(err)
+		}
+	}
+	umbenennen(tabelle, tabelle+"_weg")
+	defer umbenennen(tabelle+"_weg", tabelle)
+	f()
+}
+
+// Beide Wege der Registrierung geben den Nullifier mit, den sie beansprucht
+// haben.
+func TestProofSync_RegistrierungNenntDenNullifier(t *testing.T) {
+	b := functionBodyFromSource(t, "register.go", "func (a *APIServer) registerOnV7(")
+	if alle, mit := strings.Count(b, "a.state.SaveBioHash("), strings.Count(b, "ioHashKey, wallet, effectiveNullifier)"); alle != 2 || mit != 2 {
+		t.Errorf("SaveBioHash steht %d-mal da, davon %d-mal mit dem Nullifier; erwartet 2 und 2", alle, mit)
+	}
+}
+
+// Ein Nullifier, der sich nicht lesen laesst, kostet nicht den Hash.
+func TestProofSync_HashOhneNullifier_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	proofSchlangeLeeren(t, cs)
+	w := distTestAddr(0x7b7b)
+	for i, n := range []string{"", "kaputt", "-1"} {
+		if err := cs.SaveBioHash(proofTestKey(i), w, n); err != nil {
+			t.Fatal(err)
+		}
+		var leer bool
+		if err := cs.db.QueryRow(`SELECT nullifier IS NULL FROM bio_hashes WHERE hash = $1 AND wallet_address = $2`, proofTestKey(i), w).Scan(&leer); err != nil || !leer {
+			t.Errorf("%q: leer %t, %v", n, leer, err)
+		}
 	}
 }
 
@@ -258,17 +388,13 @@ func TestProofSync_Abgleich_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
 	p := neueProofAttrappe(t)
-	mensch, alt, neu, keiner := distTestAddr(0x7b30), distTestAddr(0x7b31), distTestAddr(0x7b32), distTestAddr(0x7b33)
-	seedConcurrentTestAccount(t, cs, mensch, 1, 0)
-	seedConcurrentTestAccount(t, cs, neu, 1, 0)
-	proofUmzuege(cs, umzugErledigt{Nullifier: "2", Alt: alt, Neu: neu, Am: time.Now().Unix()})
-	for i, w := range []string{mensch, alt, keiner} {
-		if _, err := cs.db.Exec(`INSERT INTO bio_hashes (hash, wallet_address, created_at) VALUES ($1, $2, NOW() - INTERVAL '1 day')`, proofTestKey(i+1), w); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i, w := range []string{mensch, neu} {
-		if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, fmt.Sprint("proofsync-", i), w); err != nil {
+	mensch, alt, neu := distTestAddr(0x7b30), distTestAddr(0x7b31), distTestAddr(0x7b32)
+	proofMensch(t, cs, proofTestKey(1), "101", mensch, false)
+	proofMensch(t, cs, proofTestKey(2), "102", alt, false)
+	proofUmzug(t, cs, "102", alt, neu, time.Now().Unix())
+	// Diesen Nullifier kennt die Kette nicht, und dieser Hash hat keinen.
+	for i, n := range []string{"103", ""} {
+		if err := cs.SaveBioHash(proofTestKey(3+i), mensch, n); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -295,7 +421,7 @@ func TestProofSync_Abgleich_RealDB(t *testing.T) {
 	leer("ohne Dienstzugang")
 	t.Setenv("CHAIN_SERVICE_TOKEN", "geheim")
 	a.proofServerAbgleich()
-	if s := proofSchlange(t, cs); len(s) != 2 || s[proofTestKey(1)] != mensch || s[proofTestKey(2)] != alt {
+	if s := proofSchlange(t, cs); len(s) != 2 || s[proofTestKey(1)] != mensch || s[proofTestKey(2)] != neu {
 		t.Fatalf("eingereiht: %v", s)
 	}
 	if faellig := cs.LoadProofServerSyncQueue(); len(faellig) != 2 {
@@ -321,9 +447,11 @@ func TestProofSync_AbgleichSeiten_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
 	mensch := distTestAddr(0x7b40)
-	seedConcurrentTestAccount(t, cs, mensch, 1, 0)
 	n := 2*proofAbgleichSeite + 1
-	if _, err := cs.db.Exec(`INSERT INTO bio_hashes (hash, wallet_address) SELECT '0x' || lpad(to_hex(i), 64, '0'), $1 FROM generate_series(1, $2::int) i`, mensch, n); err != nil {
+	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ('101', $1)`, mensch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cs.db.Exec(`INSERT INTO bio_hashes (hash, wallet_address, nullifier) SELECT '0x' || lpad(to_hex(i), 64, '0'), $1, '101' FROM generate_series(1, $2::int) i`, mensch, n); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cs.db.Exec(`INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, attempts, next_retry_at) VALUES ($1, 'alt', 7, 9999999999)`, proofTestKey(3)); err != nil {
@@ -339,14 +467,6 @@ func TestProofSync_AbgleichSeiten_RealDB(t *testing.T) {
 	}
 }
 
-// bio_hashes mit bekannter Zeit: der Mensch steht seit seit unter w.
-func proofBioHash(t *testing.T, cs *ChainState, k, w string, seit int64) {
-	t.Helper()
-	if _, err := cs.db.Exec(`INSERT INTO bio_hashes (hash, wallet_address, created_at) VALUES ($1, $2, to_timestamp($3::bigint)::timestamp)`, k, w, seit); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // Schon gemeldet und danach umgezogen: Der Proof-Server fuehrt den Hash unter
 // der alten Wallet und antwortet 409. Der Hash ist bekannt, die Meldung ist
 // damit erledigt und bleibt nicht als Daueralarm stehen. Ein 409, weil die
@@ -358,17 +478,14 @@ func TestProofSync_NachUmzugSchonBekannt_RealDB(t *testing.T) {
 	alt, neu, dritter := distTestAddr(0x7b50), distTestAddr(0x7b51), distTestAddr(0x7b52)
 	bekannt := map[string]string{proofTestKey(1): alt, proofTestKey(9): dritter}
 	p.wieBioStore(bekannt)
-	jetzt := time.Now().Unix()
-	proofBioHash(t, cs, proofTestKey(1), alt, jetzt-7200)
-	proofBioHash(t, cs, proofTestKey(2), dritter, jetzt-7200)
-	seedConcurrentTestAccount(t, cs, neu, 1, 0)
-	seedConcurrentTestAccount(t, cs, dritter, 1, 0)
-	proofUmzuege(cs, umzugErledigt{Nullifier: "1", Alt: alt, Neu: neu, Am: jetzt - 3600})
+	proofMensch(t, cs, proofTestKey(1), "101", alt, false)
+	proofMensch(t, cs, proofTestKey(2), "102", dritter, false)
+	proofUmzug(t, cs, "101", alt, neu, time.Now().Unix())
 	if n, err := cs.proofSyncNachreihen(); err != nil || n != 2 {
 		t.Fatalf("eingereiht %d, %v", n, err)
 	}
 	RetryProofServerSyncQueue(cs)
-	if got := p.paare(); len(got) != 2 || got[0] != proofTestKey(1)+" "+neu {
+	if got := p.paare(); len(got) != 2 || !slices.Contains(got, proofTestKey(1)+" "+neu) {
 		t.Fatalf("gemeldet: %v", got)
 	}
 	if rest := proofSchlange(t, cs); len(rest) != 1 || rest[proofTestKey(2)] != dritter {
@@ -394,128 +511,6 @@ func TestProofSync_409OhneBekanntenHash(t *testing.T) {
 	}
 }
 
-// Ein Umzug kann nach seiner Bescheinigung noch bis zu einem Tag warten. Wird
-// der Mensch dazwischen eingereiht, gilt trotzdem die Zeit aus bio_hashes und
-// damit die neue Wallet.
-func TestProofSync_UmzugNachDemEinreihen_RealDB(t *testing.T) {
-	cs := newConcurrentTransferTestState(t)
-	proofSchlangeLeeren(t, cs)
-	p := neueProofAttrappe(t)
-	alt, neu := distTestAddr(0x7b60), distTestAddr(0x7b61)
-	jetzt := time.Now().Unix()
-	seedConcurrentTestAccount(t, cs, alt, 1, 0)
-	proofBioHash(t, cs, proofTestKey(1), alt, jetzt-86400)
-	if n, err := cs.proofSyncNachreihen(); err != nil || n != 1 {
-		t.Fatalf("eingereiht %d, %v", n, err)
-	}
-	proofUmzuege(cs, umzugErledigt{Nullifier: "1", Alt: alt, Neu: neu, Am: jetzt - 3600})
-	RetryProofServerSyncQueue(cs)
-	if got := p.paare(); len(got) != 1 || got[0] != proofTestKey(1)+" "+neu {
-		t.Fatalf("gemeldet: %v, erwartet %s", got, neu)
-	}
-}
-
-// bio_hashes haelt alte Umzuege fest, bevor das Register sie vergisst. Danach
-// wird ein Hash nie der Wallet zugeschrieben, die inzwischen einem anderen
-// Menschen gehoert, und ein zweiter Lauf aendert nichts.
-func TestProofSync_UmzuegeFesthalten_RealDB(t *testing.T) {
-	cs := newConcurrentTransferTestState(t)
-	proofSchlangeLeeren(t, cs)
-	a, b, c, d := distTestAddr(0x7b70), distTestAddr(0x7b71), distTestAddr(0x7b72), distTestAddr(0x7b73)
-	jetzt := time.Now().Unix()
-	tag := func(n int64) int64 { return jetzt - n*86400 }
-	// 1 zog von a nach b. 2 zog danach von c nach a. 3 registrierte sich
-	// danach auf c und zog vor kurzem nach d.
-	proofBioHash(t, cs, proofTestKey(1), a, tag(360))
-	proofBioHash(t, cs, proofTestKey(2), strings.ToUpper(c), tag(359))
-	proofBioHash(t, cs, proofTestKey(3), c, tag(250))
-	alle := []umzugErledigt{{Nullifier: "1", Alt: a, Neu: b, Am: tag(300)}, {Nullifier: "2", Alt: c, Neu: a, Am: tag(280)}, {Nullifier: "3", Alt: c, Neu: d, Am: tag(10)}}
-	proofUmzuege(cs, alle...)
-	soll := map[string]string{proofTestKey(1): b, proofTestKey(2): a, proofTestKey(3): d}
-	pruefen := func(wann string) {
-		t.Helper()
-		seite, err := cs.proofSyncSeite("")
-		if err != nil || len(seite) != 3 {
-			t.Fatalf("%s: %d Zeilen, %v", wann, len(seite), err)
-		}
-		for _, e := range seite {
-			if got := cs.proofSyncWallet(e.Wallet, e.Seit); got != soll[e.BioHashKey] {
-				t.Errorf("%s: %s steht unter %s, erwartet %s", wann, e.BioHashKey[64:], got, soll[e.BioHashKey])
-			}
-		}
-	}
-	pruefen("vorher")
-	api := &APIServer{state: cs}
-	api.proofUmzuegeFesthalten()
-	pruefen("festgehalten")
-	(&APIServer{state: cs}).proofUmzuegeFesthalten()
-	pruefen("noch einmal nach einem Neustart")
-	if w := cs.GetWalletByStoredBioHash(proofTestKey(3)); w != c {
-		t.Errorf("junger Umzug schon festgehalten: %s", w)
-	}
-	proofUmzuege(cs, alle[2])
-	pruefen("nach dem Vergessen")
-
-	// Dieselbe Schleife uebernimmt spaeter, was inzwischen alt genug ist,
-	// und fasst nichts zweimal an.
-	api.proofAbgleich.festBis = tag(300)
-	proofUmzuege(cs, umzugErledigt{Nullifier: "1", Alt: b, Neu: c, Am: tag(300)}, umzugErledigt{Nullifier: "2", Alt: a, Neu: d, Am: tag(200)})
-	api.proofUmzuegeFesthalten()
-	if x, y := cs.GetWalletByStoredBioHash(proofTestKey(1)), cs.GetWalletByStoredBioHash(proofTestKey(2)); x != b || y != d {
-		t.Errorf("zweiter Lauf: %s und %s, erwartet %s und %s", x, y, b, d)
-	}
-}
-
-// Die Zeiten stimmen auch, wenn die Datenbank nicht in UTC rechnet.
-func TestProofSync_Zeitzone_RealDB(t *testing.T) {
-	cs := newConcurrentTransferTestState(t)
-	proofSchlangeLeeren(t, cs)
-	db, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`SET TIME ZONE 'Asia/Tokyo'`); err != nil {
-		t.Fatal(err)
-	}
-	vorher := cs.db
-	cs.db = db
-	defer func() { cs.db = vorher }()
-	a, b := distTestAddr(0x7b80), distTestAddr(0x7b81)
-	if err := cs.SaveBioHash(proofTestKey(1), a); err != nil {
-		t.Fatal(err)
-	}
-	cs.QueueProofServerSync(proofTestKey(1), a, "x")
-	cs.QueueProofServerSync(proofTestKey(2), a, "x")
-	if _, err := db.Exec(`UPDATE proof_server_sync_queue SET next_retry_at = 0`); err != nil {
-		t.Fatal(err)
-	}
-	jetzt := time.Now().Unix()
-	seite, err := cs.proofSyncSeite("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	alle := append(seite, cs.LoadProofServerSyncQueue()...)
-	if len(alle) != 3 {
-		t.Fatalf("%d Zeilen", len(alle))
-	}
-	for _, e := range alle {
-		if e.Seit < jetzt-60 || e.Seit > jetzt+60 {
-			t.Errorf("%s: %d s neben der Uhr", e.BioHashKey[64:], e.Seit-jetzt)
-		}
-	}
-	am := jetzt - umzugFesthaltenNach - 86400
-	if _, err := db.Exec(`UPDATE bio_hashes SET created_at = to_timestamp($1::bigint)::timestamp`, am-60); err != nil {
-		t.Fatal(err)
-	}
-	proofUmzuege(cs, umzugErledigt{Nullifier: "1", Alt: a, Neu: b, Am: am})
-	(&APIServer{state: cs}).proofUmzuegeFesthalten()
-	if seite, err = cs.proofSyncSeite(""); err != nil || len(seite) != 1 || seite[0].Wallet != b || seite[0].Seit != am {
-		t.Errorf("festgehalten: %+v, %v; erwartet %s seit %d", seite, err, b, am)
-	}
-}
-
 // Schliesst ein Durchgang die Luecke nicht, wird der Abstand laenger, aber
 // nicht ohne Grenze. Verliert der Proof-Server Menschen, gilt wieder der
 // kurze.
@@ -524,9 +519,8 @@ func TestProofSync_AbstandWaechst_RealDB(t *testing.T) {
 	proofSchlangeLeeren(t, cs)
 	neueProofAttrappe(t)
 	mensch := distTestAddr(0x7b90)
-	seedConcurrentTestAccount(t, cs, mensch, 1, 0)
-	proofBioHash(t, cs, proofTestKey(1), mensch, time.Now().Unix())
-	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) SELECT 'proofsync-' || i, $1 || i FROM generate_series(1, 9) i`, mensch); err != nil {
+	proofMensch(t, cs, proofTestKey(1), "101", mensch, false)
+	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) SELECT 'proofsync-' || i, $1 || i FROM generate_series(1, 8) i`, mensch); err != nil {
 		t.Fatal(err)
 	}
 	a := &APIServer{state: cs}
@@ -567,47 +561,55 @@ func TestProofSync_AbstandWaechst_RealDB(t *testing.T) {
 }
 
 // Ein Schluessel, den der Proof-Server nie annimmt, kommt nicht in die
-// Warteschlange. Ein roher dezimaler Hash ist umrechenbar und kommt hinein.
-func TestProofSync_AbgleichOhneKaputteSchluessel_RealDB(t *testing.T) {
+// Warteschlange, weder ueber den Abgleich noch gleich nach der Registrierung:
+// Sonst schluege die Anzeige fuer immer an, und jeder koennte das ausloesen.
+// Ein roher dezimaler Hash ist umrechenbar und kommt hinein.
+func TestProofSync_KaputteSchluessel_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
+	p := neueProofAttrappe(t)
+	p.antwort = func(map[string]string) int { return 503 }
 	mensch := distTestAddr(0x7ba0)
-	seedConcurrentTestAccount(t, cs, mensch, 1, 0)
-	for _, k := range []string{"12345", "kaputt", "0x12", proofTestKey(1) + "00", proofTestKey(1)[:65] + "g", proofTestKey(1) + "\n"} {
-		proofBioHash(t, cs, k, mensch, time.Now().Unix())
+	proofMensch(t, cs, "12345", "101", mensch, false)
+	kaputt := []string{"kaputt", "0x12", "", " 12345", "-5", strings.Repeat("9", 79), proofTestKey(1) + "00", proofTestKey(1)[:65] + "g", proofTestKey(1) + "\n"}
+	for _, k := range kaputt {
+		if err := cs.SaveBioHash(k, mensch, "101"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if n, err := cs.proofSyncNachreihen(); err != nil || n != 1 {
 		t.Fatalf("eingereiht %d, %v", n, err)
 	}
-	if s := proofSchlange(t, cs); s["12345"] != mensch {
-		t.Fatalf("Warteschlange: %v", s)
+	vorher := proofSyncFehlgeschl.Load()
+	for _, k := range kaputt {
+		notifyProofServerWithRetryQueue(cs, k, mensch)
+	}
+	if s := proofSchlange(t, cs); len(s) != 1 || s["12345"] != mensch || len(p.paare()) != 0 {
+		t.Fatalf("Warteschlange: %v, gemeldet: %v", s, p.paare())
+	}
+	if n := proofSyncFehlgeschl.Load() - vorher; n != int64(len(kaputt)) {
+		t.Errorf("%d Fehlschlaege gezaehlt, erwartet %d", n, len(kaputt))
+	}
+	notifyProofServerWithRetryQueue(cs, proofTestKey(1), mensch)
+	if s := proofSchlange(t, cs); s[proofTestKey(1)] != mensch {
+		t.Fatalf("ein gueltiger Schluessel fehlt nach dem Fehlschlag: %v", s)
 	}
 }
 
-// Ist ein Konto nicht lesbar, heisst das nicht "kein Mensch": Der Durchgang
-// bricht ab und kommt in der naechsten Runde wieder.
-func TestProofSync_AbgleichKontoUnlesbar_RealDB(t *testing.T) {
+// Ist die Datenbank gestoert, gilt der Durchgang nicht als gemacht und kommt
+// in der naechsten Runde wieder.
+func TestProofSync_AbgleichNachFehler_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
 	neueProofAttrappe(t)
 	mensch := distTestAddr(0x7bb0)
-	seedConcurrentTestAccount(t, cs, mensch, 1, 0)
-	cs.accounts.Delete(mensch)
-	proofBioHash(t, cs, proofTestKey(1), mensch, time.Now().Unix())
-	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ('proofsync-1', $1)`, mensch); err != nil {
-		t.Fatal(err)
-	}
-	umbenennen := func(von, nach string) {
-		if _, err := cs.db.Exec(`ALTER TABLE ` + von + ` RENAME TO ` + nach); err != nil {
-			t.Error(err)
-		}
-	}
+	proofMensch(t, cs, proofTestKey(1), "101", mensch, false)
 	a := &APIServer{state: cs, proofServerStatus: map[string]interface{}{"bio_hash_count": float64(0)}}
-	umbenennen("chain_accounts", "chain_accounts_weg")
-	a.proofServerAbgleich()
-	umbenennen("chain_accounts_weg", "chain_accounts")
-	if s := proofSchlange(t, cs); len(s) != 0 || !a.proofAbgleich.zuletzt.IsZero() {
-		t.Fatalf("eingereiht %v, letzter Durchgang %s", s, a.proofAbgleich.zuletzt)
+	for _, tabelle := range []string{"bio_hashes", "nullifiers"} {
+		proofOhneTabelle(t, cs, tabelle, a.proofServerAbgleich)
+		if s := proofSchlange(t, cs); len(s) != 0 || !a.proofAbgleich.zuletzt.IsZero() {
+			t.Fatalf("ohne %s: eingereiht %v, letzter Durchgang %s", tabelle, s, a.proofAbgleich.zuletzt)
+		}
 	}
 	a.proofServerAbgleich()
 	if s := proofSchlange(t, cs); s[proofTestKey(1)] != mensch {
@@ -615,32 +617,24 @@ func TestProofSync_AbgleichKontoUnlesbar_RealDB(t *testing.T) {
 	}
 }
 
-// Eine Runde gleicht ab und meldet gleich danach. Die Schleife ruft sie auf.
+// Eine Runde traegt nach, gleicht ab und meldet, alles in einem Zug. Die
+// Schleife ruft sie auf.
 func TestProofSync_Runde_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	proofSchlangeLeeren(t, cs)
 	p := neueProofAttrappe(t)
-	alt, neu := distTestAddr(0x7bc0), distTestAddr(0x7bc1)
-	seedConcurrentTestAccount(t, cs, neu, 1, 0)
-	jetzt := time.Now().Unix()
-	proofBioHash(t, cs, proofTestKey(1), alt, jetzt-300*86400)
-	proofUmzuege(cs, umzugErledigt{Nullifier: "1", Alt: alt, Neu: neu, Am: jetzt - 200*86400})
-	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ('proofsync-1', $1)`, neu); err != nil {
-		t.Fatal(err)
-	}
+	mensch := distTestAddr(0x7bc0)
+	proofMensch(t, cs, proofTestKey(1), "101", mensch, true)
 	a := &APIServer{state: cs, proofServerStatus: map[string]interface{}{"bio_hash_count": float64(0)}}
 	a.proofServerRunde()
-	if got := p.paare(); len(got) != 1 || got[0] != proofTestKey(1)+" "+neu {
+	if got := p.paare(); len(got) != 1 || got[0] != proofTestKey(1)+" "+mensch {
 		t.Fatalf("gemeldet: %v", got)
-	}
-	if w := cs.GetWalletByStoredBioHash(proofTestKey(1)); w != neu {
-		t.Errorf("Umzug nicht festgehalten: %s", w)
 	}
 	src, err := os.ReadFile("api.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, schleife, ok := strings.Cut(string(src), `SafeGoroutine("RetryProofServerSyncQueue-loop", func() {`); !ok || !strings.Contains(schleife[:min(len(schleife), 700)], "\n\t\t\ts.proofServerRunde()\n") {
+	if _, schleife, ok := strings.Cut(string(src), `SafeGoroutine("RetryProofServerSyncQueue-loop", func() {`); !ok || !strings.Contains(schleife[:min(len(schleife), 700)], "\n\t\t\tSafeCall(\"proofServerRunde\", s.proofServerRunde)\n") {
 		t.Error("die Schleife in NewAPIServer ruft proofServerRunde nicht auf")
 	}
 }

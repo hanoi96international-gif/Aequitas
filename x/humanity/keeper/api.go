@@ -91,7 +91,7 @@ func NewAPIServer(bc *BlockDAG, p2p *P2PNode, state *ChainState) *APIServer {
 			// FIX (P0-3, beta-launch audit 2026-07-05): recover per-iteration —
 			// see panic_recovery.go and registerAndDiscover-ticker's comment in
 			// sync_blocks.go for why per-iteration, not just once for the loop.
-			s.proofServerRunde()
+			SafeCall("proofServerRunde", s.proofServerRunde)
 		}
 	})
 	// FIX (audit 2026-06-28 recheck 4, P1-6): same retry pattern as the

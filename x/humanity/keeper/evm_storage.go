@@ -1464,14 +1464,20 @@ func (cs *ChainState) CountChainNullifiers(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-func (cs *ChainState) SaveBioHash(bioHash, walletAddress string) error {
+func (cs *ChainState) SaveBioHash(bioHash, walletAddress, nullifier string) error {
 	if cs.db == nil || bioHash == "" {
 		return nil
 	}
 	walletAddress = strings.ToLower(walletAddress)
-	_, err := cs.db.Exec(
-		`INSERT INTO bio_hashes (hash, wallet_address) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`,
-		bioHash, walletAddress,
+	// In der Form der Tabelle nullifiers. Ohne lesbaren Nullifier bleibt er
+	// leer, der Hash zaehlt trotzdem.
+	mensch, err := canonicalNullifier(nullifier)
+	if err != nil {
+		mensch = ""
+	}
+	_, err = cs.db.Exec(
+		`INSERT INTO bio_hashes (hash, wallet_address, nullifier) VALUES ($1, $2, NULLIF($3, '')) ON CONFLICT (hash) DO NOTHING`,
+		bioHash, walletAddress, mensch,
 	)
 	if err != nil {
 		fmt.Printf("[REGISTER] Warning: could not sync bio_hashes: %v\n", err)
@@ -1513,29 +1519,28 @@ func (cs *ChainState) QueueProofServerSync(bioHashKey, wallet, lastErr string) {
 }
 
 // proofServerSyncQueueEntry is one row from proof_server_sync_queue. Wallet
-// und Seit kommen aus bio_hashes, wenn der Mensch dort steht: seit Seit
-// (Unixzeit, 0 = unbekannt) steht er unter Wallet.
+// ist die, unter der die Kette den Menschen heute fuehrt.
 type proofServerSyncQueueEntry struct {
 	BioHashKey string
 	Wallet     string
 	Attempts   int
-	Seit       int64
 }
 
 // LoadProofServerSyncQueue returns up to 50 pending retry entries whose
 // next_retry_at is in the past (or NULL for pre-migration rows), oldest
 // first. Eintraege ueber der Grenze (dead) kommen nach den anderen, aber sie
 // kommen: Ein Mensch, den der Proof-Server nicht kennt, darf nicht so bleiben
-// (Nr. 228). bio_hashes geht der Warteschlange vor, weil nur dort alte
-// Umzuege festgehalten sind (proofUmzuegeFesthalten).
+// (Nr. 228). Die Wallet kommt ueber bio_hashes aus nullifiers, das jeder
+// Umzug mitfuehrt; die der Warteschlange gilt nur, wenn dort nichts steht.
 func (cs *ChainState) LoadProofServerSyncQueue() []proofServerSyncQueueEntry {
 	if cs.db == nil {
 		return nil
 	}
 	rows, err := cs.db.Query(
-		`SELECT q.bio_hash_key, COALESCE(b.wallet_address, q.wallet_address), q.attempts,
-		        COALESCE(EXTRACT(EPOCH FROM (CASE WHEN b.hash IS NULL THEN q.created_at ELSE b.created_at END) AT TIME ZONE current_setting('TimeZone')), 0)::bigint
-		 FROM proof_server_sync_queue q LEFT JOIN bio_hashes b ON b.hash = q.bio_hash_key
+		`SELECT q.bio_hash_key, COALESCE(n.wallet_address, q.wallet_address), q.attempts
+		 FROM proof_server_sync_queue q
+		 LEFT JOIN bio_hashes b ON b.hash = q.bio_hash_key
+		 LEFT JOIN nullifiers n ON n.nullifier = b.nullifier
 		 WHERE q.next_retry_at IS NULL OR q.next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint
 		 ORDER BY q.dead, q.created_at LIMIT 50`)
 	if err != nil {
@@ -1546,7 +1551,7 @@ func (cs *ChainState) LoadProofServerSyncQueue() []proofServerSyncQueueEntry {
 	var entries []proofServerSyncQueueEntry
 	for rows.Next() {
 		var e proofServerSyncQueueEntry
-		if err := rows.Scan(&e.BioHashKey, &e.Wallet, &e.Attempts, &e.Seit); err != nil {
+		if err := rows.Scan(&e.BioHashKey, &e.Wallet, &e.Attempts); err != nil {
 			continue
 		}
 		entries = append(entries, e)

@@ -11,7 +11,7 @@ package keeper
 // Menschen als die Kette, meldet der Knoten seine Menschen noch einmal.
 //
 // Was der Abgleich nicht sieht: Menschen, deren Registrierung ueber einen
-// anderen Knoten lief oder ohne Hash kam (sie stehen nicht in bio_hashes);
+// anderen Knoten lief oder ohne brauchbaren Hash kam (bio_hashes, Nullifier);
 // Fehlende, wenn der Proof-Server dafuer fremde Eintraege zaehlt, etwa aus
 // einer frueheren Kette; und bei mehreren Proof-Servern alle ausser dem
 // ersten, der antwortet. Die Kette weist eine Doppelregistrierung in jedem
@@ -23,6 +23,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 const (
@@ -38,10 +40,6 @@ const (
 	// hoechstens proofAbgleichVerdoppeln-mal (16 Tage).
 	proofAbgleichAbstand    = 24 * time.Hour
 	proofAbgleichVerdoppeln = 4
-	// umzugFesthaltenNach: So alt ist ein Umzug, wenn bio_hashes ihn
-	// uebernimmt. Vorher steht er im Umzugsregister (umzugErledigtHalten),
-	// und ein zurueckgenommener Block kann ihn dort noch streichen.
-	umzugFesthaltenNach int64 = 180 * 86400
 	// proofAbgleichSeite: so viele Zeilen von bio_hashes auf einmal.
 	proofAbgleichSeite = 500
 	// proofAbgleichFrist begrenzt jede Abfrage des Abgleichs.
@@ -51,10 +49,10 @@ const (
 // proofAbgleichLage: was die Schleife der Warteschlange zwischen ihren Runden
 // behaelt. Nur sie liest und schreibt es; ein Neustart beginnt von vorn.
 type proofAbgleichLage struct {
-	zuletzt  time.Time // Ende des letzten Durchgangs
-	bekannt  int       // so viele Menschen kannte der Proof-Server damals
-	versuche int       // Durchgaenge nacheinander, die die Luecke nicht schlossen
-	festBis  int64     // Umzuege bis zu dieser Zeit stehen in bio_hashes
+	zuletzt      time.Time // Ende des letzten Durchgangs
+	bekannt      int       // so viele Menschen kannte der Proof-Server damals
+	versuche     int       // Durchgaenge nacheinander, die die Luecke nicht schlossen
+	nachgetragen bool      // proofNullifierNachtragen ist gelaufen
 }
 
 // pause: so lange ruht der Abgleich nach dem letzten Durchgang.
@@ -62,8 +60,12 @@ func (l *proofAbgleichLage) pause() time.Duration {
 	return proofAbgleichAbstand << min(max(l.versuche-1, 0), proofAbgleichVerdoppeln)
 }
 
-// proofSyncForm: die einzige Form, die /store-bio annimmt.
-var proofSyncForm = regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`)
+// proofSyncForm: Schluessel, die sich melden lassen: der keccak256, den
+// /store-bio annimmt, oder der rohe dezimale Hash (proofSyncSchluessel). Gilt
+// in Go und als Muster in Postgres.
+const proofSyncForm = `^(0x[0-9a-fA-F]{64}|[0-9]{1,78})$`
+
+var proofSyncMeldbar = regexp.MustCompile(proofSyncForm)
 
 // proofSyncSchluessel: der Schluessel in der Form, die /store-bio annimmt.
 // Schickte die App nur den rohen Hash (bio_hash, dezimal), steht der in der
@@ -78,55 +80,39 @@ func proofSyncSchluessel(k string) string {
 	return k
 }
 
-// proofSyncWallet: die Wallet, unter der der Mensch heute gefuehrt wird, der
-// zur Zeit seit unter w stand. Nach einem Umzug ist w kein Mensch mehr, und
-// der Proof-Server wiese die Meldung ab. Umzuege vor seit gehoeren zu jemand
-// anderem, der w frueher hatte. Erledigt ist nach Zeit sortiert.
-func (cs *ChainState) proofSyncWallet(w string, seit int64) string {
-	w = strings.ToLower(w)
-	for _, u := range cs.umzugRegisterJetzt().Erledigt {
-		if u.Alt == w && u.Am >= seit {
-			w, seit = u.Neu, u.Am
-		}
-	}
-	return w
-}
-
-// proofUmzuegeFesthalten schreibt Umzuege, die aelter als umzugFesthaltenNach
-// sind, in bio_hashes fort: Dort stehen danach die neue Wallet und die Zeit
-// des Umzugs. Das Umzugsregister vergisst sie spaeter, und dann gaelte die
-// alte Wallet, die inzwischen einem anderen Menschen gehoeren kann. Eine
-// Zeile, die juenger als der Umzug ist, gehoert schon diesem anderen; darum
-// aendert ein zweiter Lauf nichts. Laeuft nur in der Schleife der
-// Warteschlange.
-func (a *APIServer) proofUmzuegeFesthalten() {
-	if a.state == nil || a.state.db == nil {
+// proofNullifierNachtragen ergaenzt den Nullifier in den Zeilen von bio_hashes,
+// die aelter sind als diese Spalte. Dort sagt nur die Wallet, wer gemeint ist:
+// der Mensch, den die Kette heute unter ihr fuehrt, mit seiner juengsten Zeile.
+// Hat ein Umzug die Wallet je verlassen oder bezogen, ist das nicht sicher, und
+// die Zeile bleibt, wie sie ist. Einmal je Prozess: Neue Zeilen bringen ihren
+// Nullifier mit (SaveBioHash).
+func (a *APIServer) proofNullifierNachtragen() {
+	if a.state == nil || a.state.db == nil || a.proofAbgleich.nachgetragen {
 		return
 	}
-	bis := time.Now().Unix() - umzugFesthaltenNach
+	umgezogen := []string{}
 	for _, u := range a.state.umzugRegisterJetzt().Erledigt {
-		if u.Am <= a.proofAbgleich.festBis {
-			continue
-		}
-		if u.Am > bis {
-			break
-		}
-		ctx, abbruch := context.WithTimeout(context.Background(), proofAbgleichFrist)
-		_, err := a.state.db.ExecContext(ctx,
-			`UPDATE bio_hashes SET wallet_address = $1, created_at = to_timestamp($2::bigint)::timestamp
-			 WHERE lower(wallet_address) = $3 AND created_at <= to_timestamp($2::bigint)::timestamp`, u.Neu, u.Am, u.Alt)
-		abbruch()
-		if err != nil {
-			fmt.Printf("[PROOF-ABGLEICH] Umzug festhalten: %v\n", err)
-			return
-		}
+		umgezogen = append(umgezogen, u.Alt, u.Neu)
 	}
-	a.proofAbgleich.festBis = bis
+	ctx, abbruch := context.WithTimeout(context.Background(), proofAbgleichFrist)
+	defer abbruch()
+	if _, err := a.state.db.ExecContext(ctx,
+		`UPDATE bio_hashes b SET nullifier = n.nullifier FROM nullifiers n
+		 WHERE b.nullifier IS NULL AND lower(n.wallet_address) = lower(b.wallet_address)
+		   AND lower(b.wallet_address) <> ALL($1)
+		   AND NOT EXISTS (SELECT 1 FROM bio_hashes x WHERE lower(x.wallet_address) = lower(b.wallet_address)
+		                   AND (x.nullifier IS NOT NULL OR (x.created_at, x.hash) > (b.created_at, b.hash)))`,
+		pq.Array(umgezogen)); err != nil {
+		fmt.Printf("[PROOF-ABGLEICH] Nullifier nachtragen: %v\n", err)
+		return
+	}
+	a.proofAbgleich.nachgetragen = true
 }
 
-// proofServerRunde: was die Schleife der Warteschlange je Runde tut.
+// proofServerRunde: was die Schleife der Warteschlange je Runde tut. Eine Panik
+// in einem Schritt haelt die anderen nicht auf.
 func (a *APIServer) proofServerRunde() {
-	SafeCall("proofUmzuegeFesthalten", a.proofUmzuegeFesthalten)
+	SafeCall("proofNullifierNachtragen", a.proofNullifierNachtragen)
 	SafeCall("proofServerAbgleich", a.proofServerAbgleich)
 	SafeCall("RetryProofServerSyncQueue", func() { RetryProofServerSyncQueue(a.state) })
 }
@@ -173,67 +159,34 @@ func (a *APIServer) proofServerAbgleich() {
 		int(bekannt), menschen, neu, lage.pause())
 }
 
-// proofSyncNachreihen legt fuer jeden Eintrag in bio_hashes, dessen Mensch
-// heute auf der Kette steht, eine faellige Zeile in proof_server_sync_queue an,
-// wenn dort noch keine ist. Eintraege ohne Menschen (etwa aus der Zeit vor
-// einem neuen Genesis) bleiben draussen, ebenso Schluessel, die der
-// Proof-Server nie annimmt. Welche Wallet gemeldet wird, entscheidet erst die
-// Meldung (LoadProofServerSyncQueue).
+// proofSyncNachreihen legt fuer jeden Menschen der Kette, dessen Hash in
+// bio_hashes steht, eine faellige Zeile in proof_server_sync_queue an, wenn
+// dort noch keine ist. Zeilen, deren Nullifier die Kette nicht kennt (etwa aus
+// der Zeit vor einem neuen Genesis), bleiben draussen, ebenso Schluessel, die
+// der Proof-Server nie annimmt (proofSyncForm). Welche Wallet gemeldet wird,
+// entscheidet erst die Meldung (LoadProofServerSyncQueue).
 func (cs *ChainState) proofSyncNachreihen() (neu int, err error) {
 	for ab := ""; ; {
-		seite, err := cs.proofSyncSeite(ab)
+		ctx, abbruch := context.WithTimeout(context.Background(), proofAbgleichFrist)
+		var gelesen, dazu int
+		err := cs.db.QueryRowContext(ctx,
+			`WITH seite AS (
+			   SELECT b.hash, n.wallet_address FROM bio_hashes b JOIN nullifiers n ON n.nullifier = b.nullifier
+			   WHERE b.hash > $1 ORDER BY b.hash LIMIT $2
+			 ), dazu AS (
+			   INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, last_error)
+			   SELECT hash, wallet_address, 'Abgleich' FROM seite WHERE hash ~ $3
+			   ON CONFLICT (bio_hash_key) DO NOTHING RETURNING 1
+			 )
+			 SELECT (SELECT COUNT(*) FROM seite), COALESCE((SELECT MAX(hash) FROM seite), ''), (SELECT COUNT(*) FROM dazu)`,
+			ab, proofAbgleichSeite, proofSyncForm).Scan(&gelesen, &ab, &dazu)
+		abbruch()
 		if err != nil {
-			return neu, err
+			return neu, fmt.Errorf("einreihen: %w", err)
 		}
-		for _, e := range seite {
-			ab = e.BioHashKey
-			if !proofSyncForm.MatchString(proofSyncSchluessel(e.BioHashKey)) {
-				fmt.Printf("[PROOF-ABGLEICH] Ein Eintrag von %s hat keinen gueltigen Schluessel\n", kurzAdresse(e.Wallet))
-				continue
-			}
-			mensch, err := cs.istMenschGelesen(cs.proofSyncWallet(e.Wallet, e.Seit))
-			if err != nil {
-				return neu, fmt.Errorf("Konto lesen: %w", err)
-			}
-			if !mensch {
-				continue
-			}
-			ctx, abbruch := context.WithTimeout(context.Background(), proofAbgleichFrist)
-			res, err := cs.db.ExecContext(ctx,
-				`INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, last_error)
-				 VALUES ($1, $2, 'Abgleich') ON CONFLICT (bio_hash_key) DO NOTHING`, e.BioHashKey, e.Wallet)
-			abbruch()
-			if err != nil {
-				return neu, fmt.Errorf("einreihen: %w", err)
-			}
-			if n, _ := res.RowsAffected(); n > 0 {
-				neu++
-			}
-		}
-		if len(seite) < proofAbgleichSeite {
+		neu += dazu
+		if gelesen < proofAbgleichSeite {
 			return neu, nil
 		}
 	}
-}
-
-// proofSyncSeite: die naechsten Zeilen von bio_hashes nach dem Schluessel ab.
-func (cs *ChainState) proofSyncSeite(ab string) ([]proofServerSyncQueueEntry, error) {
-	ctx, abbruch := context.WithTimeout(context.Background(), proofAbgleichFrist)
-	defer abbruch()
-	rows, err := cs.db.QueryContext(ctx,
-		`SELECT hash, wallet_address, COALESCE(EXTRACT(EPOCH FROM created_at AT TIME ZONE current_setting('TimeZone')), 0)::bigint
-		 FROM bio_hashes WHERE hash > $1 ORDER BY hash LIMIT $2`, ab, proofAbgleichSeite)
-	if err != nil {
-		return nil, fmt.Errorf("bio_hashes lesen: %w", err)
-	}
-	defer rows.Close()
-	var seite []proofServerSyncQueueEntry
-	for rows.Next() {
-		var e proofServerSyncQueueEntry
-		if err := rows.Scan(&e.BioHashKey, &e.Wallet, &e.Seit); err != nil {
-			return nil, fmt.Errorf("bio_hashes lesen: %w", err)
-		}
-		seite = append(seite, e)
-	}
-	return seite, rows.Err()
 }

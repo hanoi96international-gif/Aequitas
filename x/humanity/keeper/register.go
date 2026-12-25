@@ -853,7 +853,7 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 			bioIndexKeinSchluessel(wallet)
 		}
 		if mirrorBioHashKey != "" {
-			if err := a.state.SaveBioHash(mirrorBioHashKey, wallet); err != nil {
+			if err := a.state.SaveBioHash(mirrorBioHashKey, wallet, effectiveNullifier); err != nil {
 				fmt.Printf("[REGISTER] Warning: local bio_hashes sync failed for %s: %v\n", wallet, err)
 			}
 			SafeGoroutine("notifyProofServerWithRetryQueue", func() { notifyProofServerWithRetryQueue(a.state, mirrorBioHashKey, wallet) })
@@ -1072,7 +1072,7 @@ func (a *APIServer) registerOnV7(evmRPC *EVMRPCServer, wallet string, req Regist
 		bioIndexKeinSchluessel(wallet)
 	}
 	if bioHashKey != "" {
-		if err := a.state.SaveBioHash(bioHashKey, wallet); err != nil {
+		if err := a.state.SaveBioHash(bioHashKey, wallet, effectiveNullifier); err != nil {
 			bioIndexFehler(wallet, err)
 		} else {
 			bioIndexErfolg()
@@ -1164,9 +1164,9 @@ func notifyProofServer(bioHashKey, wallet string) (attempted bool, err error) {
 // (PROOF_SERVER_URLS); einer Weiterleitung folgt auch dieser Klient nicht.
 //
 // Ein 409 bio_hash_already_registered ist kein Fehlschlag: Der Proof-Server
-// kennt den Hash und sperrt ihn, nur unter einer anderen Wallet, naemlich der
-// von vor einem Umzug. Die Wiederholung braechte dieselbe Antwort. Ein 409
-// wallet_already_registered ist einer: Diesen Hash kennt er nicht.
+// kennt den Hash und sperrt ihn, nur unter einer anderen Wallet, nach einem
+// Umzug etwa unter der alten. Die Wiederholung braechte dieselbe Antwort. Ein
+// 409 wallet_already_registered ist einer: Diesen Hash kennt er nicht.
 func attemptStoreBio(url string, body []byte, token string) error {
 	req, err := http.NewRequest("POST", url+"/store-bio", bytes.NewReader(body))
 	if err != nil {
@@ -1194,7 +1194,7 @@ func attemptStoreBio(url string, body []byte, token string) error {
 		Error string `json:"error"`
 	}
 	if resp.StatusCode == http.StatusConflict && json.Unmarshal(rumpf, &antwort) == nil && antwort.Error == "bio_hash_already_registered" {
-		fmt.Printf("[STORE-BIO] %s kennt den Hash schon, unter einer frueheren Wallet\n", ohneZugangsdaten(url))
+		fmt.Printf("[STORE-BIO] %s kennt den Hash schon, unter einer anderen Wallet\n", ohneZugangsdaten(url))
 		return nil
 	}
 	return fmt.Errorf("/store-bio returned %d", resp.StatusCode)
@@ -1244,8 +1244,15 @@ func aggregateBroadcastResults(results map[string]error) error {
 // FIX (audit 2026-06-28 recheck 4, P1-5; carried over from audit3 P0-1):
 // this used to be entirely fire-and-forget with no durable record of a
 // failed sync — see proof_server_sync_queue's table comment (state.go) for
-// the operational-divergence risk this closed.
+// the operational-divergence risk this closed. Ein Schluessel, den kein
+// Proof-Server annimmt, wird nicht gemeldet und nicht eingereiht: Jede
+// Wiederholung scheiterte wieder. Diesen Menschen erkennt nur die Kette.
 func notifyProofServerWithRetryQueue(cs *ChainState, bioHashKey, wallet string) {
+	if proofSyncKonfiguriert() && !proofSyncMeldbar.MatchString(bioHashKey) {
+		proofSyncFehlgeschl.Add(1)
+		fmt.Printf("[REGISTER] Warnung: %s hat einen Schluessel mitgebracht, den kein Proof-Server annimmt -- nicht gemeldet\n", kurzAdresse(wallet))
+		return
+	}
 	attempted, err := notifyProofServer(bioHashKey, wallet)
 	if !attempted {
 		// Nicht mehr still (proof_sync_status.go): ohne PROOF_SERVER_URLS
@@ -1270,8 +1277,8 @@ func notifyProofServerWithRetryQueue(cs *ChainState, bioHashKey, wallet string) 
 // entry once. Intended to be called periodically (see NewAPIServer's
 // startup goroutine) so a transient proof-server outage doesn't leave a
 // permanent gap — see proof_server_sync_queue's table comment. Gemeldet wird
-// die Wallet, unter der der Mensch heute gefuehrt wird (proofSyncWallet). Was
-// eine Runde nicht mehr schafft, bleibt faellig und kommt in der naechsten.
+// die Wallet, unter der die Kette den Menschen heute fuehrt. Was eine Runde
+// nicht mehr schafft, bleibt faellig und kommt in der naechsten.
 func RetryProofServerSyncQueue(cs *ChainState) {
 	proofSyncRunde(cs, time.Now().Add(proofSyncRundeHoechstens))
 }
@@ -1281,7 +1288,7 @@ func proofSyncRunde(cs *ChainState, ende time.Time) {
 		if !time.Now().Before(ende) {
 			return
 		}
-		attempted, err := notifyProofServer(entry.BioHashKey, cs.proofSyncWallet(entry.Wallet, entry.Seit))
+		attempted, err := notifyProofServer(entry.BioHashKey, entry.Wallet)
 		if !attempted {
 			// No proof server configured on this node at all — nothing to
 			// retry against; leave the queue alone rather than spin on it.
