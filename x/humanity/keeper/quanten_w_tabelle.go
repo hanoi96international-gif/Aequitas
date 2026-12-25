@@ -142,6 +142,38 @@ ON CONFLICT (art, k) DO UPDATE SET daten = EXCLUDED.daten`, z.art, z.k, neu[z])
 	return nil
 }
 
+// quantenWTabelleIst: Steht in der Tabelle genau soll, jede Zeile mit diesen
+// Daten und keine weitere? (art, k) ist ihr Primaerschluessel; darum genuegen
+// der Vergleich je Zeile und die Zahl, und eine Zeile mehr als erwartet reicht,
+// um eine fremde zu sehen. Mehr liest die Abfrage nicht, solange cs.mu gehalten
+// wird.
+func quantenWTabelleIst(db sqlExecutor, soll map[quantenWZeile]string) error {
+	rows, err := db.Query(`SELECT art, k, daten FROM `+quantenWTabelle+` LIMIT $1`, len(soll)+1)
+	if err != nil {
+		return fmt.Errorf("quanten_w: Tabelle vergleichen: %w", err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var z quantenWZeile
+		var daten string
+		if err := rows.Scan(&z.art, &z.k, &daten); err != nil {
+			return fmt.Errorf("quanten_w: Tabelle vergleichen: %w", err)
+		}
+		if d, da := soll[z]; !da || d != daten {
+			return fmt.Errorf("quanten_w: Zeile %s %s steht so nicht im Speicher -- Tabelle und Speicher auseinander", z.art, kurzHash(z.k))
+		}
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("quanten_w: Tabelle vergleichen: %w", err)
+	}
+	if n != len(soll) {
+		return fmt.Errorf("quanten_w: %d Zeilen in der Tabelle, %d im Speicher -- Tabelle und Speicher auseinander", n, len(soll))
+	}
+	return nil
+}
+
 // quantenWZeileLesen: eine Zeile streng in v -- keine unbekannten Felder,
 // nichts dahinter.
 func quantenWZeileLesen(daten string, v interface{}) error {

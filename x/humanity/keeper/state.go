@@ -1898,6 +1898,12 @@ func (cs *ChainState) resetDBStateForBootstrap() {
 		"escrow_accounts",
 		"validator_register", // Konsens (validator_register.go), kommt mit dem Snapshot
 		"validator_verlauf",  // ebenso
+		// Die Register des Quantengelds: Ihre Saetze und ihr Format stehen in
+		// chain_config. Ohne sie passten die Zeilen nicht mehr, und die Noten
+		// des Snapshots kaemen nicht an (ImportSnapshotFromURL nimmt sie nur
+		// in ein leeres Register).
+		quantenNotenTabelle,
+		quantenWTabelle,
 		"chain_accounts",
 		"chain_config",
 		"v6_balances",

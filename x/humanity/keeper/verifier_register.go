@@ -109,7 +109,8 @@ const (
 	verifierHoechstens = 256
 	// Stimmen je Transaktion: zwei Drittel von verifierHoechstens, aufgerundet.
 	// Das reicht fuer 256 Stimmberechtigte. Mit Gruendern ohne Eintrag koennen
-	// es mehr sein; dann kommt keine Abstimmung mehr zustande (OFFEN Nr. 210).
+	// es mehr sein; wer mehr als 171 Stimmen braucht, bekommt sie dann nicht
+	// zusammen (OFFEN Nr. 210).
 	verifierStimmenHoechstens = 171
 	// Eine Stimme gilt hoechstens 14 Tage vor issued_at: Menschen stimmen
 	// nicht im selben Augenblick ab, aber eine Stimme verjaehrt.

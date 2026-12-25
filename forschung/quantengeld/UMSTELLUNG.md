@@ -136,7 +136,12 @@ den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die 
   In Schritten, alle schlafend bis zum letzten: **QK1a** Wurzel je Eintrag, Tabelle passt zur
   Wurzel (OFFEN Nr. 121); **QK1b** kleine Einträge, Ausgeber im Token, n ≤ 4.096, neue Grenzen,
   Grenze je Mensch (E11, OFFEN Nr. 65); **QK1c** die Grenzen der Dienste auf C1; **QK1d** der
-  Stichtag mit Wächter beim Deploy.
+  Stichtag mit Wächter beim Deploy. **Danach gibt es keinen Rückweg:** Hat das Register umgestellt,
+  liest eine Fassung ohne den Stichtag die Tabelle nicht mehr, der Knoten hält beim Start an. Vor
+  dem Stichtag muss darum jede Fassung, auf die ein Deploy zurückfallen kann, den Stichtag schon
+  kennen; der Wächter prüft das. Vor dem Stichtag vergleicht er außerdem das Register mit einer
+  zweiten Quelle (die StateRoot eines anderen Knotens oder ein Nachspielen der Blöcke): Fehlt im alten Format
+  eine Zeile, lädt der Start still, was da ist, und Tabelle und Speicher sind dann beide falsch.
 - **QK2:** Laufzeit; nach Ablauf geht der Wert an die Ausgeber-Wallet.
 - **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die
   Stichprobe kommt aus einem Zufall, der erst nach der Vorlage feststeht.

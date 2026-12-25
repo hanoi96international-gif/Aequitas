@@ -701,7 +701,10 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 	}
 	dec := json.NewDecoder(strings.NewReader(s))
 	dec.DisallowUnknownFields()
-	var f quantenWRegisterForm
+	var f struct {
+		quantenWRegisterForm
+		Format json.RawMessage `json:"format"` // statt des eingebetteten Felds: fehlt es, oder was steht da?
+	}
 	if err := dec.Decode(&f); err != nil {
 		return nil, fmt.Errorf("quanten_w: Register: %w", err)
 	}
@@ -709,10 +712,11 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		return nil, errors.New("quanten_w: leeres Register muss leer kodiert sein")
 	}
 	switch {
-	case f.Format == quantenWFormatEintrag && quantenWJeEintragAb() != math.MaxInt64:
+	case f.Format == nil: // ein Hash ueber das ganze Register
+	case string(f.Format) == quantenWFormatText && quantenWJeEintragAb() != math.MaxInt64:
 		r.JeEintrag = true
-	case f.Format != 0:
-		return nil, fmt.Errorf("quanten_w: Register im Format %d", f.Format)
+	default:
+		return nil, fmt.Errorf("quanten_w: Register im Format %.20s", f.Format)
 	}
 	// Tote: bis zur Grenze praegen, danach sterben noch die lebenden Noten.
 	if len(f.Noten) > quantenWNotenHoechstens || len(f.Token) > quantenWTokenHoechstens || len(f.Tote) > quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens {
@@ -850,12 +854,14 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 // StateRoot -- einmal beim Setzen gerechnet. zeilen: wie es in der Tabelle
 // steht (quanten_w_tabelle.go; nur mit Datenbank). Mit Wurzel je Eintrag
 // steht beides in baum (quanten_w_wurzel.go), kodiert und zeilen sind leer.
+// geleert: leer, nachdem es umgestellt war (quantenWFormatLeer ist gemerkt).
 type quantenWStand struct {
 	reg     *quantenWRegister
 	wurzel  string
 	kodiert string
 	zeilen  map[quantenWZeile]string
 	baum    *quantenWBaum
+	geleert bool
 }
 
 func neuerQuantenWStand(r *quantenWRegister, kodiert string) *quantenWStand {
@@ -915,6 +921,16 @@ func (cs *ChainState) quantenWLadenIn(ctx context.Context) error {
 	if err := q.QueryRow(`SELECT value FROM chain_config WHERE key = $1`, quantenWKonfigSchluessel).Scan(&alt); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("quanten_w: %s lesen: %w", quantenWKonfigSchluessel, err)
 	}
+	// Die Zeile des Stands und das gemerkte Format gehoeren zusammen
+	// (quanten_w_wurzel.go): Fehlt eines, fehlen Zeilen der Tabelle. Ein
+	// geleertes Register hat keine Zeile, ein unbekanntes Format passt nie.
+	var format string
+	if err := q.QueryRow(`SELECT value FROM chain_config WHERE key = $1`, quantenWFormatSchluessel).Scan(&format); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("quanten_w: %s lesen: %w", quantenWFormatSchluessel, err)
+	}
+	if passt := map[string]bool{"": standWurzel == "", quantenWFormatText: standWurzel != "", quantenWFormatLeer: zeilen == 0}; !passt[format] {
+		return fmt.Errorf("quanten_w: Tabelle mit %d Zeilen passt nicht zum gemerkten Format %q", zeilen, format)
+	}
 	quelle := ausTabelle
 	umziehen := zeilen == 0 && alt != ""
 	if umziehen {
@@ -930,8 +946,8 @@ func (cs *ChainState) quantenWLadenIn(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if !umziehen && b.wurzel() != standWurzel {
-			return fmt.Errorf("quanten_w: Tabelle passt nicht zu ihrer Wurzel (gerechnet %s, gespeichert %s)", kurzHash(b.wurzel()), kurzHash(standWurzel))
+		if !umziehen && b.wurzel != standWurzel {
+			return fmt.Errorf("quanten_w: Tabelle passt nicht zu ihrer Wurzel (gerechnet %s, gespeichert %s)", kurzHash(b.wurzel), kurzHash(standWurzel))
 		}
 		st = quantenWStandMitBaum(r, b)
 	} else {
@@ -942,7 +958,17 @@ func (cs *ChainState) quantenWLadenIn(ctx context.Context) error {
 		if err := quantenWZeilenSchreiben(q, nil, st.tabellenZeilen()); err != nil {
 			return err
 		}
+		neu := ""
+		if r.JeEintrag {
+			neu = quantenWFormatText
+		}
+		if neu != format && !r.leer() {
+			if err := cs.setConfigValueCtx(ctx, quantenWFormatSchluessel, neu); err != nil {
+				return fmt.Errorf("quanten_w: Format merken: %w", err)
+			}
+		}
 	}
+	st.geleert = format == quantenWFormatLeer && r.leer()
 	if alt != "" {
 		if err := cs.setConfigValueCtx(ctx, quantenWKonfigSchluessel, ""); err != nil {
 			return fmt.Errorf("quanten_w: alten Wert in chain_config leeren: %w", err)
@@ -972,7 +998,16 @@ func (cs *ChainState) quantenWSetzenLocked(ctx context.Context, r *quantenWRegis
 	st := neuerQuantenWStand(r, k)
 	if cs.db != nil {
 		st.zeilen = f.zeilen()
-		if err := quantenWZeilenSchreiben(cs.dbExecCtx(ctx), cs.quantenWStandJetzt().tabellenZeilen(), st.zeilen); err != nil {
+		if alt := cs.quantenWStandJetzt(); alt.baum != nil || alt.geleert {
+			// Zurueck ins alte Format geht es nur ueber ein leeres Register.
+			format := ""
+			if st.geleert = r.leer(); st.geleert {
+				format = quantenWFormatLeer
+			}
+			if err := cs.quantenWFormatWechselnLocked(ctx, alt.tabellenZeilen(), st.zeilen, format); err != nil {
+				return err
+			}
+		} else if err := quantenWZeilenSchreiben(cs.dbExecCtx(ctx), alt.zeilen, st.zeilen); err != nil {
 			return fmt.Errorf("quanten_w: Register speichern: %w", err)
 		}
 	}
