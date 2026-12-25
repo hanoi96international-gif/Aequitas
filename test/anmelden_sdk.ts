@@ -168,6 +168,23 @@ describe("Mit Aequitas anmelden (sdk/anmelden)", () => {
     assert.equal(await istMensch(KONTO.address, { knoten: "http://aequitas.digital", abruf: antwort('{"is_human":true}') }), false);
   });
 
+  it("istMensch fragt den Knoten so, wie er es verlangt", async () => {
+    // Wie handleBalance (x/humanity/keeper/api.go): Ohne den Parameter wallet
+    // kommt 400, nicht "kein Mensch".
+    const gefragt: string[] = [];
+    const knoten: typeof fetch = async (url) => {
+      const u = new URL(String(url));
+      gefragt.push(u.origin + u.pathname);
+      const wallet = u.searchParams.get("wallet");
+      if (!wallet) return new Response('{"error":"wallet parameter required"}', { status: 400 });
+      return new Response(JSON.stringify({ is_human: wallet === KONTO.address.toLowerCase() }));
+    };
+    assert.equal(await istMensch(KONTO.address, { abruf: knoten }), true);
+    assert.equal(await istMensch("0x" + "12".repeat(20), { abruf: knoten }), false);
+    assert.equal(await istMensch(KONTO.address, { knoten: "https://knoten.example:8443", abruf: knoten }), true);
+    assert.deepEqual(gefragt, ["https://aequitas.digital/api/balance", "https://aequitas.digital/api/balance", "https://knoten.example:8443/api/balance"]);
+  });
+
   it("Aufgabe: Zufall, Grenzen, nur oeffentliche HTTPS-Seiten", () => {
     const { aufgabe, link: l } = aufgabeErzeugen({ ursprung: "https://forum.example", rueckweg: "/a", jetzt: JETZT });
     assert.match(aufgabe.nonce, /^[0-9a-f]{32}$/);

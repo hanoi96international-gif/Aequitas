@@ -27,7 +27,7 @@ Mensch“ so stark wie sie (`docs/ENTSCHEIDUNG_EINMALIGKEIT.md`).
 | 4 | App | Sie unterschreibt die Nachricht (Abschnitt 2) mit der Wallet und schickt `{nachricht, sig}` per POST an `ursprung + rueckweg`. Es gibt nur HTTPS und keine Weiterleitungen. |
 | 5 | Seite | Sie prüft (Abschnitt 3) und meldet die **Browser-Sitzung** an, zu der die Nonce gehört. Das Handy bekommt nur „ok“ oder einen Fehler. |
 
-Kein neuer Code in der Kette: Die Seite fragt `GET /api/balance?address=…` → `is_human`. Diesen Endpunkt gibt es
+Kein neuer Code in der Kette: Die Seite fragt `GET /api/balance?wallet=…` → `is_human`. Diesen Endpunkt gibt es
 schon, er ist begrenzt (`lesenBegrenzt`), und CORS ist offen.
 
 ## 2. Die Nachricht
