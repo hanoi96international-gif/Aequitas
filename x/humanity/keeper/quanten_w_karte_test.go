@@ -111,17 +111,18 @@ func TestQuantenWKarte_FremdeSchluessel(t *testing.T) {
 	}
 }
 
-// Mit quantenWToteHoechstens beendeten Eintraegen ist das Register voll; ein
+// Mit quantenWGrenzen.tote beendeten Eintraegen ist das Register voll; ein
 // Eintrag, dessen Frist genau endet, bleibt noch, einer davor macht Platz.
 func TestQuantenWToteAufraeumen_Grenze(t *testing.T) {
 	r, jetzt := neuesQuantenWRegister(), int64(1_800_000_000)
-	for i := range quantenWToteHoechstens - 1 {
+	grenze := quantenWGrenzenFuer(r.neuesFormat(jetzt)).tote
+	for i := range grenze - 1 {
 		r.Tote.setze(karteK(i), quantenWTot{Zeit: jetzt - quantenWToteBehalten})
 	}
-	if !quantenWToteAufraeumen(r, jetzt) || r.Tote.zahl() != quantenWToteHoechstens-1 {
+	if !quantenWToteAufraeumen(r, jetzt) || r.Tote.zahl() != grenze-1 {
 		t.Fatalf("%d Eintraege: voll oder zu frueh geloescht", r.Tote.zahl())
 	}
-	voll := karteK(quantenWToteHoechstens)
+	voll := karteK(grenze)
 	r.Tote.setze(voll, quantenWTot{Zeit: jetzt})
 	if quantenWToteAufraeumen(r, jetzt) {
 		t.Fatalf("%d Eintraege: noch Platz", r.Tote.zahl())

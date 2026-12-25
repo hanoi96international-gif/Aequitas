@@ -227,7 +227,7 @@ func TestQuantenWMensch_NichtLesbar_RealDB(t *testing.T) {
 	frage := func(ctx context.Context, wallet string) (string, string, error) {
 		cs.mu.Lock()
 		defer cs.mu.Unlock()
-		m, u, err := cs.quantenWMenschLocked(ctx, wallet, reg, qwT0)
+		m, u, err := cs.quantenWMenschLocked(ctx, wallet, strings.Repeat("c", 64), quantenWPlatzKlein, reg, qwT0)
 		return m, u.regel, err
 	}
 	for _, f := range []struct {
