@@ -30,7 +30,7 @@ type qsv2Netz struct {
 }
 
 func (n *qsv2Netz) oeffnung(ctx context.Context, x int, K string, b int) (string, error) {
-	if tok := n.q.w.cs.quantenWJetzt().Token[K]; tok == nil || tok.token.D == nil || tok.token.C == -1 {
+	if tok := n.q.w.cs.quantenWJetzt().Token[K]; tok == nil || tok.token.D == "" || tok.token.C == -1 {
 		n.vorBindung++
 	}
 	n.oeffnungen++

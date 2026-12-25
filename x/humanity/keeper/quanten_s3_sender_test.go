@@ -159,8 +159,8 @@ func TestQuantenS3Sender_Kette(t *testing.T) {
 	w.annehmen(w.ziehenTx(K, text, r, w.sig(r)), w.z+10+quantenS3ZiehAbstand+5)
 	v := w.vs(w.cs, K)
 	soll, _ := quantenS3TeilmengeAbschnitte(K, ehrlich, v.Zufall[:], v.MeldungZeit, v.MeldungZeit+1, s3N, 3, quantenWNMax)
-	if !reflect.DeepEqual(v.Teil, soll) || len(v.Teil) != 3*(quantenWNMax/3) {
-		t.Fatalf("Teilmenge je Abschnitt: %d Stellen", len(v.Teil))
+	if !reflect.DeepEqual(teilLesen(t, v), soll) || v.TeilN != 3*(quantenWNMax/3) {
+		t.Fatalf("Teilmenge je Abschnitt: %d Stellen", v.TeilN)
 	}
 	if a := quantenS3Ansicht(K, v); a["sender"] != 3 {
 		t.Fatalf("Ansicht: %v", a["sender"])

@@ -69,8 +69,8 @@ func quantenS3AusgabePruefen(v *quantenS3Vormerkung, wallet string, q *QuantenWA
 	if quantenS3Verfallen(v, zeit) {
 		return 0, quantenWBefund("quanten_w_frist", "Vormerkung %s ist verfallen", K[:12])
 	}
-	if wallet != v.Von || q.Inhaber != v.Inhaber || q.Deckung != v.Deckung || wurzel != v.Wurzel || q.N != len(v.Teil) || len(q.Validatoren) != v.Sender {
-		return 0, quantenWBefund("quanten_s3_ausgabe", "Ausgabe passt nicht zur Vormerkung (Ausgeber, Inhaberin, Deckung, Wurzel, n = %d oder %d Validatoren = Sender)", len(v.Teil), v.Sender)
+	if wallet != v.Von || q.Inhaber != v.Inhaber || q.Deckung != v.Deckung || wurzel != v.Wurzel || q.N != v.TeilN || len(q.Validatoren) != v.Sender {
+		return 0, quantenWBefund("quanten_s3_ausgabe", "Ausgabe passt nicht zur Vormerkung (Ausgeber, Inhaberin, Deckung, Wurzel, n = %d oder %d Validatoren = Sender)", v.TeilN, v.Sender)
 	}
 	k := quantenS3KFuer(q.Tol, q.T, len(q.Validatoren), v.Theta, v.Frei)
 	if k == 0 || 2*k > q.N {

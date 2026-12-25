@@ -264,7 +264,7 @@ func (d *quantenWDienst) anteilOeffnungFuerStelle(K string, x, b int) (string, i
 	// Zuerst die Kette: vor der Bindung dieselbe Antwort, ob ein Paket im
 	// Tresor liegt oder nicht.
 	tok := d.cs.quantenWJetzt().Token[K]
-	if tok == nil || tok.token == nil || tok.token.D == nil || tok.token.C == -1 {
+	if tok == nil || tok.token == nil || tok.token.D == "" || tok.token.C == -1 {
 		return "", 0, quantenWFehler("Paket erst nach Bindung und Wahl auf der Kette (Stichprobe v2)")
 	}
 	if !d.reif(quantenSBindungSicht(K, tok.token)) {

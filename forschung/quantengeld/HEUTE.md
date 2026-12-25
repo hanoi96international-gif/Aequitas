@@ -687,7 +687,7 @@ von 10⁹ Tokens darf scheitern. Ein Token kann auf zwei Arten scheitern:
 **Lösung: keine Schätzung, sondern die Zählung der Kette, vor der Ausgabe.**
 - Bei S stehen beide Stichproben bei der Ausgabe fest; ihr Hash steht auf der Kette. An der
   gewählten Stelle b prüft die Kette genau in den Messbasen y der Inhaberin
-  (`quantenSToken.einloesen`: d ⊕ b ⊕ c = y).
+  (`quantenSToken.offenlegenTeil`: d ⊕ b ⊕ c = y).
 - Treffer (y = u) und Fehler (x ≠ t) je Stelle kennt das Werkzeug also schon vor der
   Ausgabe.
 - `quantenSEhrlichBesteht` rechnet das Urteil der Kette (`quantenWUrteil`) für **beide**

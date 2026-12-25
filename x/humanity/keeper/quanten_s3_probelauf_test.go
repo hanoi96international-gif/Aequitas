@@ -67,7 +67,7 @@ func s3Probelauf(t *testing.T, allwissend bool) {
 	w.annehmen(w.meldenTx(w.anna, w.keys[w.anna], K, text), w.z+10)
 	runde, _ := quantenS3ZiehRunde(w.z + 10)
 	w.annehmen(w.ziehenTx(K, text, runde, w.sig(runde)), w.z+10+quantenS3ZiehAbstand+5)
-	w.teil = append([]int(nil), w.vs(w.cs, K).Teil...)
+	w.teil = teilLesen(w.t, w.vs(w.cs, K))
 	if len(w.teil) == 0 || len(w.teil)%s3ASend != 0 {
 		t.Fatalf("Teilmenge: %d", len(w.teil))
 	}

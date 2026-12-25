@@ -987,7 +987,7 @@ func (d *quantenWDienst) anteileS(K string, e *quantenWTresorEintrag, t *quanten
 // bestimmt (als Hash: die Stichprobe kann lang sein).
 func quantenWSAnmeldungSicht(K string, t *quantenSToken) string {
 	a := t.Anmeldung
-	h := sha256.Sum256([]byte(fmt.Sprintf("%d|%d|%s|%d|%v|%s", t.Fehl, a.B, a.Stelle, a.Zeit, a.Probe, quantenWBitsHex(a.X))))
+	h := sha256.Sum256([]byte(fmt.Sprintf("%d|%d|%s|%d|%v|%s", t.Fehl, a.B, a.Stelle, a.Zeit, a.Probe, a.X.hex())))
 	return "s|" + K + "|" + hex.EncodeToString(h[:])
 }
 
@@ -1353,7 +1353,7 @@ func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorE
 	// Stichprobe v2: Bindung und Wahl sichten, sobald sie stehen -- ab dann
 	// laeuft die Finalitaet fuer die Oeffnung (oeffnungFuerStelle), und die
 	// Sichtung bleibt ueber die Takte erhalten (sichtRaeumen).
-	if e.Abschnitt != nil && e.Abschnitt.ProbeArt == 2 && t.D != nil && t.C != -1 {
+	if e.Abschnitt != nil && e.Abschnitt.ProbeArt == 2 && t.D != "" && t.C != -1 {
 		sicht := quantenSBindungSicht(K, t)
 		gesehen[sicht] = true
 		d.reif(sicht)

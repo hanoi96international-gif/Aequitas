@@ -17,7 +17,7 @@ import (
 // qsv2Netz schreibt mit, ob ein Paket vor Bindung und Wahl herausging.
 func (n *qsv2Netz) anteilOeffnung(ctx context.Context, j, x int, K string, b int) (string, error) {
 	c, err := n.qsaNetz.anteilOeffnung(ctx, j, x, K, b)
-	if tok := n.q.w.cs.quantenWJetzt().Token[K]; err == nil && (tok == nil || tok.token.D == nil || tok.token.C == -1) {
+	if tok := n.q.w.cs.quantenWJetzt().Token[K]; err == nil && (tok == nil || tok.token.D == "" || tok.token.C == -1) {
 		n.vorBindung++
 	}
 	return c, err
@@ -276,7 +276,7 @@ func (n *qaoProbeNetz) proben(K string) {
 		for x := 1; x <= len(e.Validatoren); x++ {
 			for b := 0; b < 2; b++ {
 				_, _, err := d.anteilOeffnungFuerStelle(K, x, b)
-				if x == e.X && tok != nil && tok.token != nil && tok.token.D != nil && tok.token.C != -1 && !e.Wartend && d.reif(quantenSBindungSicht(K, tok.token)) {
+				if x == e.X && tok != nil && tok.token != nil && tok.token.D != "" && tok.token.C != -1 && !e.Wartend && d.reif(quantenSBindungSicht(K, tok.token)) {
 					// Fuer sich selbst als Praeparator nie, und ausdruecklich so benannt.
 					if err == nil || !strings.Contains(err.Error(), "kein anderer Validator") {
 						n.selbst++
@@ -284,7 +284,7 @@ func (n *qaoProbeNetz) proben(K string) {
 					continue
 				}
 				if err == nil {
-					if tok == nil || tok.token.D == nil || tok.token.C == -1 || !d.reif(quantenSBindungSicht(K, tok.token)) {
+					if tok == nil || tok.token.D == "" || tok.token.C == -1 || !d.reif(quantenSBindungSicht(K, tok.token)) {
 						n.zuFrueh++
 					} else {
 						n.spaeter++

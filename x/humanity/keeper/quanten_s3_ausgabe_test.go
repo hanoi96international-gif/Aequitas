@@ -3,7 +3,6 @@ package keeper
 import (
 	"encoding/hex"
 	"math/rand"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -37,7 +36,7 @@ func neueS3AWelt(t *testing.T) *s3AWelt {
 	quantenSKLeitungOverride.Store(s3AK)
 	t.Cleanup(func() { quantenSKLeitungOverride.Store(0) })
 	w.bisGezogenN(s3LambdaJe(11, s3AN, s3ASend, s3AMeld/s3ASend))
-	w.teil = slices.Clone(w.vs(w.cs, w.p.K).Teil)
+	w.teil = teilLesen(w.t, w.vs(w.cs, w.p.K))
 	if len(w.teil) != s3AMeld {
 		t.Fatalf("Teilmenge %d", len(w.teil))
 	}
@@ -155,7 +154,8 @@ func TestQuantenS3Ausgabe_Gutfall(t *testing.T) {
 
 	tx := w.annehmen(w.ausgebenS3Tx(z, w.praeger, nil), z)
 	tok := w.token(w.cs)
-	if tok == nil || !slices.Equal(tok.Pulse, w.teil) || tok.NPuls != s3AN || tok.KMin != s3AK || tok.N != s3AMeld || w.vs(w.cs, K) != nil {
+	teil, _ := quantenS3Kodieren(w.teil)
+	if tok == nil || teil == "" || tok.Pulse != teil || tok.NPuls != s3AN || tok.KMin != s3AK || tok.N != s3AMeld || w.vs(w.cs, K) != nil {
 		t.Fatalf("Token: %+v", tok)
 	}
 	if tx.QuantenW.Pfand != s3Pfand || tx.QuantenW.PfandAn != w.praeger || tx.QuantenW.Anteile <= 0 {
@@ -172,7 +172,7 @@ func TestQuantenS3Ausgabe_Gutfall(t *testing.T) {
 		t.Fatalf("Pfadgrenze %d", tok.pfadMax())
 	}
 	a := w.cs.quantenWSTokenAnsichtLocked(w.cs.quantenWJetzt(), K, 0)
-	if a["n_puls"] != s3AN || a["k_min"] != s3AK || a["pulse"] == nil {
+	if a["n_puls"] != s3AN || a["k_min"] != s3AK || a["pulse"] != teil {
 		t.Fatalf("Ansicht: %v", a)
 	}
 
@@ -309,8 +309,14 @@ func TestQuantenS3Ausgabe_RegisterStreng(t *testing.T) {
 	if len(gut.Token) != 1 || gut.Token[0].Pulse == "" {
 		t.Fatal("Token ohne Pulse in der Form")
 	}
-	if _, err := quantenWRegisterLesen(gut.kodiert()); err != nil {
+	gelesen, err := quantenWRegisterLesen(gut.kodiert())
+	if err != nil {
 		t.Fatalf("gute Form: %v", err)
+	}
+	// Ein Knoten nach dem Neustart rechnet mit dem, was er liest: Es muss
+	// alles wieder da sein, auch die Pulse, sonst weicht seine Wurzel ab.
+	if gelesen.form().kodiert() != gut.kodiert() {
+		t.Fatal("gelesen und wieder geschrieben: andere Form")
 	}
 	pruefen := func(name string, f func(tf *quantenWSTokenForm)) {
 		t.Helper()
@@ -424,5 +430,47 @@ func TestQuantenS3Ausgabe_NachweisMitPulsen(t *testing.T) {
 	falsch, _ := quantenSWerteLesenMax(werte(func(j int) int { return j }), tok.pfadMax())
 	if _, _, err := kopie().nachweisOffenlegenTeil(w.p.K, 0, falsch, z+4); err == nil {
 		t.Fatal("Werte zum Blatt der Stelle statt des Pulses angenommen")
+	}
+}
+
+// Sind die Pulse eines Tokens nicht lesbar, wertet keine der zwei Offenlegungen
+// etwas aus: ein Fehler, kein Fortschritt, kein Fehlversuch. Die Teile hier
+// passen zu den Stellen statt zu den Pulsen; wuerde der Fehler uebergangen und
+// ohne Leitung gerechnet, gingen sie durch (so die Gegenprobe mit leeren Pulsen).
+func TestQuantenS3Ausgabe_PulseNichtLesbar(t *testing.T) {
+	w := neueS3AWelt(t)
+	z := w.z + quantenS3ZiehAbstand + 100
+	w.bisAngemeldet(z, 0)
+	stellen := w.probe[0][:s3ATeil]
+	offen := w.p.offen(stellen, 1, 3, 5)
+	var werte []quantenSWertStelle
+	for j, i := range stellen {
+		werte = append(werte, quantenSWertStelle{W: quantenWZusammensetzen(offen[j].Anteile), Pfad: quantenWMerklePfad(w.p.blaetter, i)})
+	}
+	wege := map[string]func(e *quantenSToken) (bool, bool, error){
+		"offenlegen": func(e *quantenSToken) (bool, bool, error) { return e.offenlegenTeil(w.p.K, 0, offen, z+4) },
+		"nachweis":   func(e *quantenSToken) (bool, bool, error) { return e.nachweisOffenlegenTeil(w.p.K, 0, werte, z+4) },
+	}
+	echt := w.token(w.cs)
+	for name, weg := range wege {
+		mit := func(pulse string) (*quantenSToken, error) {
+			tk := *echt
+			an := *tk.Anmeldung
+			tk.Anmeldung, tk.Pulse = &an, pulse
+			fertig, bestanden, err := weg(&tk)
+			if fertig || bestanden {
+				t.Fatalf("%s mit Pulsen %.12s: fertig nach dem ersten Teil", name, pulse)
+			}
+			return &tk, err
+		}
+		for _, pulse := range []string{"kein Hex", echt.Pulse[1:], echt.Pulse + "80", echt.Pulse + "8000"} {
+			tk, err := mit(pulse)
+			if err == nil || tk.Anmeldung == nil || tk.Anmeldung.Offen != 0 || tk.Anmeldung.Treffer != 0 || tk.Anmeldung.Fehler != 0 || tk.Fehl != 0 || tk.Tot || tk.Eingeloest {
+				t.Errorf("%s mit Pulsen %.12s: %v, %+v", name, pulse, err, tk.Anmeldung)
+			}
+		}
+		if _, err := mit(echt.Pulse); err == nil {
+			t.Errorf("%s: Teile zu den Stellen statt den Pulsen angenommen", name)
+		}
 	}
 }

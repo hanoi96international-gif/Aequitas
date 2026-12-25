@@ -10,7 +10,7 @@ package keeper
 //  2. Eine EHRLICHE Vorlage faellt durch, und der Wert ist verloren. Bei S
 //     stehen beide Stichproben bei der Ausgabe fest (ihr Hash steht auf der
 //     Kette), und an der gewaehlten Stelle b prueft die Kette genau in den
-//     Messbasen y der Inhaberin (quantenSToken.einloesen: d ^ b ^ c = y).
+//     Messbasen y der Inhaberin (quantenSToken.offenlegenTeil: d ^ b ^ c = y).
 //     Treffer (y = u) und Fehler (x != t) je Stelle kennt das Werkzeug also
 //     schon vor der Ausgabe. Es rechnet das Urteil der Kette (quantenWUrteil)
 //     fuer BEIDE Stellen nach und gibt nur aus, wenn die ehrliche Vorlage an

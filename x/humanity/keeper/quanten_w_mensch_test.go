@@ -182,8 +182,10 @@ func TestQuantenWMensch_NichtLesbarUndUneindeutig(t *testing.T) {
 // MISSBRAUCH: In einer gescheiterten Transaktion ist nichts lesbar. Konto des
 // Ausgebers, Konto des Betreibers und Nullifier stehen nacheinander nur in der
 // Datenbank: Jedes Mal kommt ein Fehler ohne Mensch und ohne Befund, sonst wiese
-// der Knoten beim Nachspielen einen gueltigen Block ab oder merkte sich das Konto
-// statt des Nullifiers. Danach, wieder lesbar, kommt der Nullifier.
+// der Knoten eine gueltige Transaktion bei der Annahme ab oder merkte sich das
+// Konto statt des Nullifiers. Danach, wieder lesbar, kommt der Nullifier. Beim
+// Nachspielen rollt auch dieser Fehler den Block zurueck; das prueft der Test
+// nicht.
 func TestQuantenWMensch_NichtLesbar_RealDB(t *testing.T) {
 	wurzelJeEintragAb(t, 1)
 	truncateDistTestTables(t)

@@ -108,6 +108,28 @@ func qsToken(t *testing.T, v qsVektor) *quantenSToken {
 	return e
 }
 
+// qsEinloesen geht den Weg der Kette in einem Zug: anmelden, dann alle Teile
+// offenlegen. Ein abgewiesener Teil laesst die Anmeldung auf der Kette offen;
+// hier faellt sie weg, damit der naechste Versuch anmelden kann.
+func qsEinloesen(e *quantenSToken, K string, b int, x, probe []int, offen []quantenWOffenStelle) (treffer, fehler int, err error) {
+	if err := e.anmelden(K, b, "0x00000000000000000000000000000000000000cc", x, probe, nil, 0); err != nil {
+		return 0, 0, err
+	}
+	a := e.Anmeldung
+	defer func() { e.Anmeldung = nil }()
+	for ab := 0; ; {
+		bis := min(ab+quantenWOffenTeil, len(offen))
+		fertig, bestanden, err := e.offenlegenTeil(K, ab, offen[ab:bis], 0)
+		if err == nil && fertig && !bestanden {
+			err = quantenWFehler("Pruefung nicht bestanden")
+		}
+		if err != nil || fertig {
+			return a.Treffer, a.Fehler, err
+		}
+		ab = bis
+	}
+}
+
 func TestQuantenS_GleichWieSpezifikation(t *testing.T) {
 	v, offen := qsLaden(t)
 	for b := 0; b < 2; b++ {
@@ -128,15 +150,15 @@ func TestQuantenS_GleichWieSpezifikation(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Mit einem Fehler: abgewiesen (wie die Spezifikation), nichts verbraucht.
-	tr, fe, err := e.einloesen(v.K, v.B, v.XFehler, v.Proben[v.B], offen)
+	tr, fe, err := qsEinloesen(e, v.K, v.B, v.XFehler, v.Proben[v.B], offen)
 	if (err == nil) != v.UrteilFehler || e.Eingeloest {
 		t.Fatalf("x mit Fehler: %d/%d %v", tr, fe, err)
 	}
-	tr, fe, err = e.einloesen(v.K, v.B, v.X, v.Proben[v.B], offen)
+	tr, fe, err = qsEinloesen(e, v.K, v.B, v.X, v.Proben[v.B], offen)
 	if (err == nil) != v.Urteil || tr != v.Treffer || fe != v.Fehler || !e.Eingeloest {
 		t.Fatalf("Einloesen: %d Treffer, %d Fehler, %v; Spezifikation %d/%d %v", tr, fe, err, v.Treffer, v.Fehler, v.Urteil)
 	}
-	if _, _, err := e.einloesen(v.K, v.B, v.X, v.Proben[v.B], offen); err == nil {
+	if _, _, err := qsEinloesen(e, v.K, v.B, v.X, v.Proben[v.B], offen); err == nil {
 		t.Fatal("zweimal eingeloest")
 	}
 }
@@ -145,11 +167,17 @@ func TestQuantenS_Missbrauch(t *testing.T) {
 	v, offen := qsLaden(t)
 	inh := "0x00000000000000000000000000000000000000aa"
 	e := qsToken(t, v)
-	if _, _, err := e.einloesen(v.K, v.B, v.X, v.Proben[v.B], offen); err == nil {
+	if _, _, err := qsEinloesen(e, v.K, v.B, v.X, v.Proben[v.B], offen); err == nil {
 		t.Fatal("Einloesen ohne Bindung")
 	}
 	if e.waehlen(inh, v.C) == nil {
 		t.Fatal("Wahl vor der Bindung")
+	}
+	// waehlen laesst keine Wahl ohne Bindung zu; anmelden verlaesst sich nicht darauf.
+	ohne := qsToken(t, v)
+	ohne.C = v.C
+	if err := ohne.anmelden(v.K, v.B, "0x00000000000000000000000000000000000000cc", v.X, v.Proben[v.B], nil, 0); err == nil {
+		t.Fatal("Anmelden mit Wahl, aber ohne Bindung")
 	}
 	if e.binden("0x00000000000000000000000000000000000000bb", v.D) == nil || e.binden(inh, v.D[1:]) == nil ||
 		e.binden(inh, append([]int{2}, v.D[1:]...)) == nil {
@@ -161,7 +189,7 @@ func TestQuantenS_Missbrauch(t *testing.T) {
 	if e.waehlen(inh, 2) == nil || e.waehlen("0x00000000000000000000000000000000000000bb", 0) == nil {
 		t.Fatal("Wahl: Form oder fremd")
 	}
-	if _, _, err := e.einloesen(v.K, v.B, v.X, v.Proben[v.B], offen); err == nil {
+	if _, _, err := qsEinloesen(e, v.K, v.B, v.X, v.Proben[v.B], offen); err == nil {
 		t.Fatal("Einloesen vor der Wahl")
 	}
 	if err := e.waehlen(inh, v.C); err != nil || e.waehlen(inh, 1-v.C) == nil {
@@ -173,17 +201,17 @@ func TestQuantenS_Missbrauch(t *testing.T) {
 	falsch[0] = quantenWOffenStelle{Anteile: append([]quantenWAnteil(nil), offen[0].Anteile...), Pfad: offen[0].Pfad}
 	falsch[0].Anteile[0] = quantenWAnteil{X: falsch[0].Anteile[0].X, Y: new(big.Int).Add(falsch[0].Anteile[0].Y, big.NewInt(1))}
 	for name, f := range map[string]func() error{
-		"fremde Stichprobe": func() error { _, _, err := e.einloesen(v.K, v.B, v.X, v.Proben[andere], offen); return err },
+		"fremde Stichprobe": func() error { _, _, err := qsEinloesen(e, v.K, v.B, v.X, v.Proben[andere], offen); return err },
 		"fremde Stichprobe, gueltig offengelegt": func() error {
-			_, _, err := e.einloesen(v.K, v.B, v.X, v.Proben[andere], qsOffen(t, v.OffenAndere))
+			_, _, err := qsEinloesen(e, v.K, v.B, v.X, v.Proben[andere], qsOffen(t, v.OffenAndere))
 			return err
 		},
-		"andere Stelle":   func() error { _, _, err := e.einloesen(v.K, andere, v.X, v.Proben[v.B], offen); return err },
-		"Stelle doppelt":  func() error { _, _, err := e.einloesen(v.K, v.B, v.X, dopp, offen); return err },
-		"falscher Anteil": func() error { _, _, err := e.einloesen(v.K, v.B, v.X, v.Proben[v.B], falsch); return err },
-		"Stelle fehlt":    func() error { _, _, err := e.einloesen(v.K, v.B, v.X, v.Proben[v.B], offen[1:]); return err },
-		"x kurz":          func() error { _, _, err := e.einloesen(v.K, v.B, v.X[1:], v.Proben[v.B], offen); return err },
-		"Stelle 2":        func() error { _, _, err := e.einloesen(v.K, 2, v.X, v.Proben[v.B], offen); return err },
+		"andere Stelle":   func() error { _, _, err := qsEinloesen(e, v.K, andere, v.X, v.Proben[v.B], offen); return err },
+		"Stelle doppelt":  func() error { _, _, err := qsEinloesen(e, v.K, v.B, v.X, dopp, offen); return err },
+		"falscher Anteil": func() error { _, _, err := qsEinloesen(e, v.K, v.B, v.X, v.Proben[v.B], falsch); return err },
+		"Stelle fehlt":    func() error { _, _, err := qsEinloesen(e, v.K, v.B, v.X, v.Proben[v.B], offen[1:]); return err },
+		"x kurz":          func() error { _, _, err := qsEinloesen(e, v.K, v.B, v.X[1:], v.Proben[v.B], offen); return err },
+		"Stelle 2":        func() error { _, _, err := qsEinloesen(e, v.K, 2, v.X, v.Proben[v.B], offen); return err },
 	} {
 		if f() == nil {
 			t.Errorf("%s: eingeloest", name)
@@ -250,7 +278,7 @@ func TestQuantenS_InTeilen(t *testing.T) {
 	ehrlich := func(e *quantenSToken) []int {
 		x := make([]int, p.n)
 		for i := range x {
-			if e.D[i] == p.basen[i] {
+			if e.D.an(i) == p.basen[i] {
 				x[i] = p.bits[i]
 			} else {
 				x[i] = r.Intn(2)
