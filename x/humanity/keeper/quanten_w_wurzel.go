@@ -62,8 +62,9 @@ const (
 	quantenWWurzelTeilNeu = "|quantenw2:"
 
 	// quantenWFormatSchluessel (chain_config): das Format der Tabelle. Nicht
-	// da oder "" heisst: altes Format, oder noch nie eine Zeile. Nur fuer
-	// diesen Knoten, steht in keinem Snapshot.
+	// da oder "" heisst: altes Format, mit Zeilen oder ohne (noch nie eine,
+	// oder nach dem Leeren im alten Format neu begonnen und wieder leer).
+	// Nur fuer diesen Knoten, steht in keinem Snapshot.
 	quantenWFormatSchluessel = "quanten_w_format"
 	quantenWFormatText       = "1"    // mit Wurzel je Eintrag (quantenWFormatEintrag als Text)
 	quantenWFormatLeer       = "leer" // umgestellt und danach geleert: keine Zeile

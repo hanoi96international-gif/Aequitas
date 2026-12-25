@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 25.12.2026, 03:00 UTC.
+**Zuerst lesen.** Stand: 25.12.2026, 03:25 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -152,7 +152,7 @@ Was daraus folgt:
 - **Zuletzt gemergt** (24. und 25.12.; frühere in den Zeilen): #868 (`deb701f3`, Nr. 206), Kern #867 (`d4189f52`, Nr. 208), Kern #866 (`5e0a046d`, QK1a mit Nr. 121, schlafend), #865 (`ed72be4e`, Nr. 205), #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202).
 - **Offene PRs** (Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen `=== PRÜFTEXT ANFANG ===` und
   `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten; die Prüfsitzungen heißen „Prüfung …#NUMMER…“):
-  - **Nr. 207** (dieser, Kern, schlafend): #869, Reste aus der Prüfung von #866, Bedingung für QK1d. Geprüft (6503500413, „Mergen: ja“), alle Befunde und Hinweise behoben. Es fehlen Nachprüfung, CI, Merge.
+  - **Nr. 207** (dieser, Kern, schlafend): #869, Reste aus der Prüfung von #866, Bedingung für QK1d. Zweimal geprüft (beide Male „Mergen: ja“), alle Befunde und Hinweise behoben. Es fehlen die letzte Nachprüfung (nur ein Test und ein Kommentar), CI, Merge.
 - **Gebaut ohne PR,** kommt einzeln als PR, in dieser Folge, der Umbau (QK1) im Wechsel mit den Fehlern: Nr. 59 mit 60,
   Nr. 181, Nr. 182 mit 183, Nr. 49 mit 54, Nr. 46, Nr. 47, Nr. 200, Nr. 48 mit 198, Nr. 185 in fünf Teilen, Nr. 191, Nr. 66,
   Nr. 40 mit 41, Nr. 35, Nr. 115, Nr. 109, QK1b Teil 1, 2, 3a bis 3d und 4. Gesichert im privaten Repo `aequitas-proof-server`,

@@ -270,18 +270,29 @@ func TestQuantenWWurzel_TabelleBeschaedigt_RealDB(t *testing.T) {
 		}
 	}
 	leer := neuesQuantenWRegister()
-	for i, s := range []struct {
+	schritte := []struct {
 		r      *quantenWRegister
 		format string
-	}{{leer, "leer"}, {leer, "leer"}, {mit(gepraegt, false), ""}, {mit(offen, true), "1"}, {leer, "leer"}, {mit(offen, true), "1"}, {leer, "leer"}} {
-		if err := qwtSetzen(t, cs, ctx, s.r); err != nil {
-			t.Fatalf("Schritt %d: %v", i, err)
+	}{{leer, "leer"}, {leer, "leer"}, {mit(gepraegt, false), ""}, {mit(offen, true), "1"}, {leer, "leer"}, {mit(offen, true), "1"}, {leer, "leer"}}
+	for _, neustart := range []bool{true, false} {
+		if err := qwtSetzen(t, cs, ctx, mit(tot, true)); err != nil {
+			t.Fatal(err)
 		}
-		wurzel := cs.quantenWWurzel()
-		if err := qwtLaden(cs); err != nil || cs.quantenWWurzel() != wurzel {
-			t.Fatalf("Schritt %d: nach dem Laden Wurzel %s statt %s (%v)", i, cs.quantenWWurzel(), wurzel, err)
+		for i, s := range schritte {
+			wann := fmt.Sprintf("Schritt %d, Neustart dazwischen %v", i, neustart)
+			if err := qwtSetzen(t, cs, ctx, s.r.kopie()); err != nil {
+				t.Fatalf("%s: %v", wann, err)
+			}
+			gemerkt(wann, s.format)
+			stand := cs.quantenWReg.Load()
+			if err := qwtLaden(cs); err != nil || cs.quantenWWurzel() != stand.wurzel {
+				t.Fatalf("%s: nach dem Laden Wurzel %s statt %s (%v)", wann, cs.quantenWWurzel(), stand.wurzel, err)
+			}
+			gemerkt(wann+", geladen", s.format)
+			if !neustart {
+				cs.quantenWReg.Store(stand)
+			}
 		}
-		gemerkt(fmt.Sprintf("Schritt %d", i), s.format)
 	}
 	geleert := func(wann string) {
 		t.Helper()
@@ -294,7 +305,11 @@ func TestQuantenWWurzel_TabelleBeschaedigt_RealDB(t *testing.T) {
 			pruefe(wann+", danach "+name, setzen(r), map[string]string{"fremde Zeile": fremd})
 		}
 	}
-	geleert("Geleert")
+	geleert("Geleert, ohne Neustart")
+	if err := qwtLaden(cs); err != nil {
+		t.Fatal(err)
+	}
+	geleert("Geleert, nach einem Neustart")
 
 	// Ein Resync ersetzt die Tabelle samt gemerktem Format, auch durch ein
 	// Register im alten Format oder durch ein leeres.
