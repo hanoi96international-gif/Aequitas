@@ -256,7 +256,9 @@ func (a *APIServer) handleWirtschaftKonto(w http.ResponseWriter, r *http.Request
 }
 
 // unternehmenKaltHoechstens: so viele Guthaben von Unternehmen, deren Konto
-// nicht im Speicher steht, liest eine Anfrage an die Liste.
+// nicht im Speicher steht, liest eine Anfrage an die Liste. Gibt es mehr, sind
+// es immer dieselben: die ersten nach Adresse. Die uebrigen haben null. Mehr
+// kalte Unternehmen brauchen Seiten, keine hoehere Grenze.
 const unternehmenKaltHoechstens = 5000
 
 // handleUnternehmenListe: das oeffentliche Register. Guthaben kalter Konten

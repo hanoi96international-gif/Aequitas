@@ -1,6 +1,12 @@
 package keeper
 
-import "strings"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+)
 
 // Audit 14.11.2026, B5: Lesefehler der Datenbank gilt nicht mehr als "Konto
 // gibt es nicht".
@@ -45,4 +51,31 @@ func (cs *ChainState) kontoUnlesbar(addr string) bool {
 	}
 	_, da := cs.unlesbareKonten.Load(kontoSchluessel(addr))
 	return da
+}
+
+// errKontoNichtLesbar: Ein Konto steht nicht im Speicher, und seine Zeile war
+// nicht zu lesen (Lesefehler oder Frist). Ob es das Konto gibt, ist dann
+// unbekannt. Eine Annahme lehnt ab und raet zu wiederholen
+// (kontoNichtLesbarAntwort), statt "kein Mensch" zu sagen.
+var errKontoNichtLesbar = errors.New("account not readable")
+
+// kontenLadenLocked laedt die Konten einer Annahme (ensureAccountLoadedCtx) und
+// meldet errKontoNichtLesbar beim ersten, das danach weder im Speicher steht
+// noch als "ohne Zeile" gelesen ist. Der Aufrufer haelt cs.mu.Lock().
+func (cs *ChainState) kontenLadenLocked(ctx context.Context, addrs ...string) error {
+	for _, addr := range addrs {
+		addr = kontoSchluessel(addr)
+		cs.ensureAccountLoadedCtx(ctx, addr)
+		if _, da := cs.accounts.Get(addr); !da && cs.kontoUnlesbar(addr) {
+			return fmt.Errorf("%w: %s", errKontoNichtLesbar, kurzAdresse(addr))
+		}
+	}
+	return nil
+}
+
+// kontoNichtLesbarAntwort: 503 mit dem Rat zu wiederholen. Die Einzelheiten
+// (Treiber, Tabelle, Host) gehen ins Log, nicht an den Aufrufer.
+func kontoNichtLesbarAntwort(w http.ResponseWriter, was, addr string, err error) {
+	fmt.Printf("[API] %s: account not readable for %q: %.1000q\n", was, kurzAdresse(addr), err.Error())
+	jsonError(w, "account data temporarily unavailable, please retry shortly", http.StatusServiceUnavailable)
 }

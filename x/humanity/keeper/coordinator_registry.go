@@ -246,7 +246,10 @@ func (cs *ChainState) RegisterCoordinatorKey(publicKey, humanWallet, url, humanS
 	if !kanonischeSignatur(humanSig) {
 		return fmt.Errorf("human_signature is not in canonical form (0x + 130 hex, v 27/28, low s)")
 	}
-	istMensch, staffelOffen := cs.coordinatorMenschStand(humanWallet)
+	istMensch, staffelOffen, err := cs.coordinatorMenschStand(humanWallet)
+	if err != nil {
+		return err
+	}
 	if !istMensch {
 		return fmt.Errorf("human_wallet %s is not a registered human", humanWallet)
 	}
@@ -413,6 +416,10 @@ func (a *APIServer) handleRegisterCoordinatorKey(w http.ResponseWriter, r *http.
 	if err := a.state.RegisterCoordinatorKey(pub, human, url, req.HumanSignature, req.KeySignature, tauglich); err != nil {
 		if errors.Is(err, errCoordinatorFremderMensch) {
 			jsonError(w, err.Error(), http.StatusConflict)
+			return
+		}
+		if errors.Is(err, errKontoNichtLesbar) {
+			kontoNichtLesbarAntwort(w, "register-coordinator-key", human, err)
 			return
 		}
 		jsonStateError(w, "register-coordinator-key", pub, err)

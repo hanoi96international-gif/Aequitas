@@ -688,7 +688,11 @@ func (a *APIServer) handleProofOfLife(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tx := lebensnachweisTransaktion(wallet, req.IssuedAt, req.PublicKey, req.Signature, bindung)
-	if err := bescheinigungPruefenFuer(lebensnachweisNachricht, wallet, req.IssuedAt, tx.Bescheinigung, a.state.coordinatorMenschStand, a.state.coordinatorZugelassen); err != nil {
+	if err := a.state.bescheinigungAnnehmen(lebensnachweisNachricht, wallet, req.IssuedAt, tx.Bescheinigung); err != nil {
+		if errors.Is(err, errKontoNichtLesbar) {
+			kontoNichtLesbarAntwort(w, "proof of life", tx.Bescheinigung.Mensch, err)
+			return
+		}
 		if annahmeFehlerIntern(err) {
 			fmt.Printf("[API] proof of life failed for %s: %v\n", kurzAdresse(wallet), err)
 			jsonError(w, "internal error, please retry shortly", http.StatusInternalServerError)
@@ -700,9 +704,12 @@ func (a *APIServer) handleProofOfLife(w http.ResponseWriter, r *http.Request) {
 	var istMensch bool
 	var am int64
 	var f lebensnachweisFristen
-	a.state.readAccount(wallet, func(acc *AccountState) {
+	if err := a.state.readAccountGemeldet(wallet, func(acc *AccountState) {
 		istMensch, am, f = acc.IsHuman, acc.LebensnachweisAm, lebensnachweisFristenVon(acc)
-	})
+	}); err != nil {
+		kontoNichtLesbarAntwort(w, "proof of life", wallet, err)
+		return
+	}
 	if !istMensch {
 		jsonError(w, "not a registered human", http.StatusConflict)
 		return
@@ -737,7 +744,12 @@ func (a *APIServer) handleProofOfLife(w http.ResponseWriter, r *http.Request) {
 	if err := a.state.runAtomicWithOutbox([]string{wallet}, false, func(ctx context.Context) (Transaction, error) {
 		// Unter der Sperre noch einmal genau die Pruefung jedes
 		// Nachspielenden: was hier angewandt wird, wendet jeder an. Zwei
-		// gleichzeitige Anfragen kommen nicht beide durch.
+		// gleichzeitige Anfragen kommen nicht beide durch. Vorher beide
+		// Konten laden: Ein nicht lesbares hielte das Urteil fuer keinen
+		// Menschen.
+		if err := a.state.kontenLadenLocked(ctx, wallet, tx.Bescheinigung.Mensch); err != nil {
+			return Transaction{}, err
+		}
 		u, err := a.state.lebensnachweisUrteilLocked(ctx, &tx, now)
 		if err != nil {
 			return Transaction{}, err
@@ -759,6 +771,8 @@ func (a *APIServer) handleProofOfLife(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "wallet": wallet, "schon_nachgewiesen": true})
 		case errors.As(err, &abgelehnt):
 			jsonError(w, "proof of life rejected: "+abgelehnt.text, http.StatusConflict)
+		case errors.Is(err, errKontoNichtLesbar):
+			kontoNichtLesbarAntwort(w, "proof of life", wallet, err)
 		default:
 			fmt.Printf("[API] proof of life failed for %s: %v\n", kurzAdresse(wallet), err)
 			jsonError(w, "internal error, please retry shortly", http.StatusInternalServerError)

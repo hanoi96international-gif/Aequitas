@@ -328,3 +328,51 @@ func TestLebensnachweis_SpalteLadenZaehlen_RealDB(t *testing.T) {
 		t.Fatalf("SQL zaehlt %d, Auswahl %v (%d pausiert)", n, empf, pausiert)
 	}
 }
+
+// Ist das Konto der Wallet oder des Coordinators kalt und nicht zu lesen, heisst
+// es "wiederholen" (503), nicht "not a registered human" -- auch, wenn es erst
+// im atomaren Teil nicht mehr zu lesen ist. Danach gelingt derselbe Nachweis.
+func TestLebensnachweis_KontoNichtLesbar_RealDB(t *testing.T) {
+	f := neuerLnDBFall(t)
+	issued := nowUnix()
+	body := f.koerper(f.wallet, issued, lebensnachweisNachricht(f.wallet, issued))
+	reiche := func() (int, string) {
+		w := f.reiche(body)
+		return w.Code, w.Body.String()
+	}
+	laden := func(addrs ...string) error {
+		f.cs.mu.Lock()
+		defer f.cs.mu.Unlock()
+		return f.cs.kontenLadenLocked(context.Background(), addrs...)
+	}
+	for name, addr := range map[string]string{"Wallet": f.wallet, "Coordinator": f.bindung.Mensch} {
+		// Kalt ist nur dieses eine Konto.
+		if err := laden(f.wallet, f.bindung.Mensch); err != nil {
+			t.Fatal(err)
+		}
+		kaltMachen(t, f.cs, addr)
+		lesbar := kontenUnlesbar(t, f.cs)
+		code, antwort := reiche()
+		lesbar()
+		if !wiederholen503(code, antwort) {
+			t.Errorf("%s nicht lesbar: %d %s, erwartet 503", name, code, antwort)
+		}
+		code, antwort = vorAtomaremTeil(t, f.cs, reiche, func() { lesbar = kontenUnlesbar(t, f.cs) })
+		lesbar()
+		if !wiederholen503(code, antwort) {
+			t.Errorf("%s erst im atomaren Teil nicht lesbar: %d %s, erwartet 503", name, code, antwort)
+		}
+	}
+	if err := laden(distTestAddr(1999)); err != nil {
+		t.Errorf("ein Konto ohne Zeile ist kein Lesefehler: %v", err)
+	}
+	if am, txs := f.amInDB(f.wallet), f.imAusgang(); am != 0 || len(txs) != 0 {
+		t.Fatalf("abgelehnt, aber nachgewiesen am %d, %d im Ausgang", am, len(txs))
+	}
+	if code, antwort := reiche(); code != http.StatusOK {
+		t.Fatalf("mit lesbaren kalten Konten: %d %s, erwartet 200", code, antwort)
+	}
+	if am, txs := f.amInDB(f.wallet), f.imAusgang(); am != issued || len(txs) != 1 {
+		t.Fatalf("nachgewiesen am %d (erwartet %d), %d im Ausgang", am, issued, len(txs))
+	}
+}

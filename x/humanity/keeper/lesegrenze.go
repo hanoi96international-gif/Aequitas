@@ -104,8 +104,12 @@ func (cs *ChainState) kontoNurLesenCtx(ctx context.Context, addr string) (*Accou
 }
 
 // demurrageStatusVon: wie GetDemurrageStatus, nur lesend (ohne den
-// 14-Tage-Hinweis als gezeigt zu vermerken) -- fuer kalte Konten.
+// 14-Tage-Hinweis als gezeigt zu vermerken) -- fuer kalte Konten. acc ist nil
+// ohne Konto.
 func demurrageStatusVon(acc *AccountState, jetzt int64) DemurrageStatus {
+	if acc == nil || acc.LastActivityAt == 0 {
+		return DemurrageStatus{Active: false, DaysUntilStart: float64(demurrageGracePeriodSeconds) / 86400}
+	}
 	secondsUntilStart := demurrageGracePeriodSeconds - (jetzt - acc.LastActivityAt)
 	if secondsUntilStart <= 0 {
 		return DemurrageStatus{Active: true}

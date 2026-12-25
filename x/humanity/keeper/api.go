@@ -2726,14 +2726,16 @@ func (a *APIServer) handleBalance(w http.ResponseWriter, r *http.Request) {
 	// from whenever it last interacted with the contract directly, not its
 	// real current native balance.
 	// Audit B7: nur 0x + 40 Hex -- sonst keine Datenbankabfrage.
-	if _, ok := lesbareAdresse(wallet); !ok {
+	wallet, ok := lesbareAdresse(wallet)
+	if !ok {
 		jsonError(w, "wallet must be 0x followed by 40 hex characters", http.StatusBadRequest)
 		return
 	}
-	balance := a.state.GetBalance(wallet)
-	tusdBalance := a.state.GetTUsdBalance(wallet)
-	isHuman := a.state.IsHuman(wallet)
-	demurrage := a.state.GetDemurrageStatus(wallet)
+	an, err := a.state.balanceAnsicht(r.Context(), wallet)
+	if err != nil {
+		kontoNichtLesbarAntwort(w, "balance", wallet, err)
+		return
+	}
 
 	// LP position: AEQ deposited into the liquidity pool is no longer part of
 	// the wallet's spendable "balance" — it lives as LP shares. Without
@@ -2742,40 +2744,82 @@ func (a *APIServer) handleBalance(w http.ResponseWriter, r *http.Request) {
 	// the LP shares AND their current withdrawable AEQ/tUSD value (the pool's
 	// reserves times this wallet's ownership fraction) so the frontend can show
 	// "0 AEQ liquid + X AEQ worth of liquidity".
-	lpShares, totalLPShares := a.state.GetLPShares(wallet)
-	reserveAEQ, reserveTUSD := a.state.GetPoolReserves()
-	var lpValueAEQ, lpValueTUSD float64
-	if totalLPShares > 0 && lpShares > 0 {
-		ownership := lpShares / totalLPShares
-		lpValueAEQ = ownership * reserveAEQ
-		lpValueTUSD = ownership * reserveTUSD
-	}
-
 	antwort := map[string]interface{}{
 		"wallet":                     wallet,
-		"balance":                    balance,
-		"tusd_balance":               tusdBalance,
-		"is_human":                   isHuman,
-		"lp_shares":                  lpShares,
-		"lp_value_aeq":               lpValueAEQ,
-		"lp_value_tusd":              lpValueTUSD,
-		"total_value_aeq":            balance + lpValueAEQ,
-		"demurrage_active":           demurrage.Active,
-		"demurrage_days_until_start": demurrage.DaysUntilStart,
-		"show_14_day_notice":         demurrage.ShowFourteenDayNotice,
-		"show_7_day_notice":          demurrage.ShowSevenDayNotice,
+		"balance":                    an.guthaben,
+		"tusd_balance":               an.tusd,
+		"is_human":                   an.mensch,
+		"lp_shares":                  an.lpAnteile,
+		"lp_value_aeq":               an.lpWertAEQ,
+		"lp_value_tusd":              an.lpWertTUSD,
+		"total_value_aeq":            an.guthaben + an.lpWertAEQ,
+		"demurrage_active":           an.liegegeld.Active,
+		"demurrage_days_until_start": an.liegegeld.DaysUntilStart,
+		"show_14_day_notice":         an.liegegeld.ShowFourteenDayNotice,
+		"show_7_day_notice":          an.liegegeld.ShowSevenDayNotice,
 	}
 	// WP 2: offener Staffelrest, falls vorhanden (grant_staffel.go).
-	if st := a.state.StaffelStandVon(wallet); st != nil {
-		antwort["staffel"] = st
+	if an.staffel != nil {
+		antwort["staffel"] = an.staffel
 	}
 	// Lebensnachweis (lebensnachweis.go): nur fuer Menschen. Der
 	// Coordinator liest aktiv und faellig_ab und weist ab, was nicht bool
 	// bzw. ganze Zahl ist.
-	if ln := a.state.LebensnachweisStandVon(wallet, time.Now().Unix()); ln != nil {
-		antwort["lebensnachweis"] = ln
+	if an.lebensnachweis != nil {
+		antwort["lebensnachweis"] = an.lebensnachweis
 	}
 	json.NewEncoder(w).Encode(antwort)
+}
+
+// balanceAnsicht: was /api/balance ueber ein Konto zeigt; ohne Konto lauter
+// Nullwerte.
+type balanceAnsicht struct {
+	guthaben, tusd, lpAnteile float64
+	lpWertAEQ, lpWertTUSD     float64 // Anteil am Pool
+	mensch                    bool
+	liegegeld                 DemurrageStatus
+	staffel, lebensnachweis   map[string]interface{}
+}
+
+// balanceAnsicht liest das Konto einmal und bildet alle Felder daraus. Ein
+// kaltes Konto liest es vor der Sperre, mit Frist und mit dem Kontext der
+// Anfrage, und setzt es nicht ein. War es nicht zu lesen, kommt ein Fehler
+// statt lauter Nullen: Guthaben 0 und "kein Mensch" waeren eine falsche
+// Auskunft.
+func (cs *ChainState) balanceAnsicht(ctx context.Context, wallet string) (balanceAnsicht, error) {
+	var an balanceAnsicht
+	vorab, err := cs.kontoVorLesen(ctx, wallet)
+	if err != nil {
+		return an, err
+	}
+	jetzt := time.Now().Unix()
+	pause := cs.lebensnachweisPauseAnzeige(jetzt)
+	func() {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		var acc *AccountState
+		if acc, err = cs.ansichtsKontoLocked(wallet, vorab); err != nil || acc == nil {
+			return
+		}
+		an.guthaben, an.tusd, an.lpAnteile = effectiveBalance(acc).Float(), acc.TUsdBalance.Float(), acc.LPShares.Float()
+		if p := cs.pool; p != nil && p.TotalLPShares > 0 && an.lpAnteile > 0 {
+			anteil := an.lpAnteile / p.TotalLPShares.Float()
+			an.lpWertAEQ, an.lpWertTUSD = anteil*p.ReserveAEQ.Float(), anteil*p.ReserveTUSD.Float()
+		}
+		an.mensch = acc.IsHuman
+		an.staffel, an.lebensnachweis = StaffelStand(acc), LebensnachweisStand(acc, jetzt, pause)
+	}()
+	if err != nil {
+		return balanceAnsicht{}, err
+	}
+	if vorab.gelesen {
+		an.liegegeld = demurrageStatusVon(vorab.acc, jetzt)
+	} else {
+		// Steht im Speicher: GetDemurrageStatus vermerkt dort auch, dass der
+		// 14-Tage-Hinweis gezeigt ist, und fragt die Datenbank nicht.
+		an.liegegeld = cs.GetDemurrageStatus(wallet)
+	}
+	return an, nil
 }
 
 // handleCheckRegistration lets the app ask "did MY specific proof commitment

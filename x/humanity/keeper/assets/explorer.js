@@ -7056,8 +7056,7 @@ async function connectSwapWallet() {
     setSwapDirection('aeq_to_tusd');
     // FIX 4: load guardian status for registered humans connecting via Exchange tab
     try {
-      const balResp = await fetch('/api/balance?wallet=' + accounts[0]);
-      const balData = await balResp.json();
+      const balData = await kontostandHolen(accounts[0]);
       if (balData.is_human) loadGuardianStatus();
     } catch(_) {}
   } catch (e) {
@@ -7065,11 +7064,19 @@ async function connectSwapWallet() {
   }
 }
 
+// /api/balance einer Wallet. Jede Antwort ausser 2xx (503: das Konto war gerade
+// nicht zu lesen; 429) ist ein Fehler, kein Guthaben 0 und kein "nicht
+// registriert".
+async function kontostandHolen(wallet) {
+  const r = await fetch('/api/balance?wallet=' + wallet);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
 async function refreshSwapBalances() {
   if (!swapWaddr) return;
   try {
-    const br = await fetch('/api/balance?wallet=' + swapWaddr);
-    const bd = await br.json();
+    const bd = await kontostandHolen(swapWaddr);
     myAEQBalance = bd.balance || 0;
     myTUSDBalance = bd.tusd_balance || 0;
     document.getElementById('swap-bal-aeq').textContent = fmt(bd.balance) + ' AEQ';
@@ -7739,8 +7746,7 @@ async function connectWallet() {
     if (swapDBtn) swapDBtn.style.display = 'block';
     if (swapWcBtn) swapWcBtn.style.display = 'none';
     try {
-      const br = await fetch('/api/balance?wallet=' + waddr);
-      const bd = await br.json();
+      const bd = await kontostandHolen(waddr);
       if (bd.is_human) {
         addLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
         document.getElementById('btn-reg').disabled = true;
@@ -7869,8 +7875,7 @@ async function connectWalletConnect() {
     if (swapWcBtn) swapWcBtn.style.display = 'none';
 
     try {
-      const br = await fetch('/api/balance?wallet=' + waddr);
-      const bd = await br.json();
+      const bd = await kontostandHolen(waddr);
       if (bd.is_human) {
         walletLog('Already registered! Balance: ' + sanitize(String(bd.balance || 0)) + ' AEQ', 'ok');
         document.getElementById('btn-reg').disabled = true;
@@ -8154,7 +8159,7 @@ function handleAccountsChanged(a) {
   if (typeof refreshSwapBalances === 'function') refreshSwapBalances().catch(function() {});
   if (typeof loadLPPosition === 'function') loadLPPosition().catch(function() {});
 
-  fetch('/api/balance?wallet=' + waddr).then(function(r) { return r.json(); }).then(function(bd) {
+  kontostandHolen(waddr).then(function(bd) {
     if (bd.is_human) {
       document.getElementById('btn-reg').disabled = true;
       document.getElementById('btn-reg').textContent = 'ALREADY REGISTERED';
@@ -8255,8 +8260,7 @@ async function applyRestoredWallet(addr) {
   loadLPPosition();
   // Check registration status silently — no popup
   try {
-    const br = await fetch('/api/balance?wallet=' + addr);
-    const bd = await br.json();
+    const bd = await kontostandHolen(addr);
     if (bd.is_human) {
       const bReg = document.getElementById('btn-reg');
       if (bReg) { bReg.disabled = true; bReg.textContent = 'ALREADY REGISTERED ✓'; }
