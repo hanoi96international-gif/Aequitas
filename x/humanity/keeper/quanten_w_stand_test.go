@@ -32,8 +32,13 @@ func TestQuantenWStand_EingeloestUndTotGezaehlt(t *testing.T) {
 	qwuAktiv(t)
 	ein := neueQsWelt(t, 128, 80)
 	ein.bereit(qwT0)
-	if a := standRechnen(t, ein.cs, time.Unix(qwT0, 0)); a.TokenS != 1 || a.Beendet != 0 || len(a.Zuletzt) != 0 {
+	if a := standRechnen(t, ein.cs, time.Unix(qwT0, 0)); a.TokenS != 1 || a.NotenW != 0 || a.Beendet != 0 || len(a.Zuletzt) != 0 {
 		t.Fatalf("lebender Token: %+v", a)
+	}
+	note := neueQwWelt(t, 200)
+	note.annehmen(note.praegenTx(qwT0, 10_000_000), qwT0+1)
+	if a := standRechnen(t, note.cs, time.Unix(qwT0, 0)); a.NotenW != 1 || a.TokenS != 0 || a.Beendet != 0 {
+		t.Fatalf("lebende Note: %+v", a)
 	}
 	ein.einloesen(qwT0 + 50)
 	a := standRechnen(t, ein.cs, time.Unix(qwT0+100, 0))

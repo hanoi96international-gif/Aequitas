@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/rand"
 	"net/http"
 	"net/http/httptest"
@@ -318,6 +319,31 @@ func TestQuantenWSKette_AusgebenMissbrauch(t *testing.T) {
 	if u := w.bescheid(w.cs, w.praegenTx(z, 10_000_000), z+2); u.regel != "quanten_w_doppelt" {
 		t.Fatalf("K als W-Note: %+v", u)
 	}
+	// Umgekehrt genauso: kein Token mit dem K einer Note.
+	reg := w.cs.quantenWJetzt().kopie()
+	eintrag := reg.Token.hole(w.p.K)
+	reg.Token.loesche(w.p.K)
+	reg.Noten.setze(w.p.K, &quantenWEintrag{})
+	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "quanten_w_doppelt" {
+		t.Fatalf("Token mit dem K einer Note: %+v", u)
+	}
+	// Voll: Mit einem freien Platz geht es, ohne nicht.
+	reg = w.cs.quantenWJetzt().kopie()
+	reg.Noten.loesche(w.p.K)
+	for i := 0; reg.Token.zahl() < quantenWTokenHoechstens-1; i++ {
+		reg.Token.setze(fmt.Sprintf("%064x", i), eintrag)
+	}
+	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "" {
+		t.Fatalf("letzter freier Platz: %+v", u)
+	}
+	reg = reg.kopie()
+	reg.Token.setze(strings.Repeat("e", 64), eintrag)
+	w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	if u := w.bescheid(w.cs, w.ausgebenTx(z, 10_000_000), z+2); u.regel != "quanten_w_voll" {
+		t.Fatalf("voll: %+v", u)
+	}
 }
 
 func TestQuantenWSKette_AblaufMissbrauch(t *testing.T) {
@@ -474,6 +500,23 @@ func TestQuantenWSKette_RegisterLesen(t *testing.T) {
 		b, _ := json.Marshal(m)
 		if _, err := quantenWRegisterLesen(string(b)); err == nil {
 			t.Errorf("%s: gelesen", name)
+		}
+	}
+	// Eine Note neben dem Token ist lesbar, solange sie ein eigenes K hat.
+	nw := neueQwWelt(t, 200)
+	nw.annehmen(nw.praegenTx(z, 10_000_000), z+1)
+	for _, fall := range []struct {
+		k  string
+		ok bool
+	}{{nw.p.K, true}, {w.p.K, false}} {
+		var m, mitNote map[string]interface{}
+		json.Unmarshal([]byte(k), &m)
+		json.Unmarshal([]byte(nw.cs.quantenWJetzt().kodiert()), &mitNote)
+		mitNote["noten"].([]interface{})[0].(map[string]interface{})["k"] = fall.k
+		m["noten"] = mitNote["noten"]
+		b, _ := json.Marshal(m)
+		if _, err := quantenWRegisterLesen(string(b)); (err == nil) != fall.ok {
+			t.Errorf("Note mit K %s neben dem Token %s: %v", fall.k[:12], w.p.K[:12], err)
 		}
 	}
 	// GET zeigt Token und offene Anmeldung.

@@ -255,6 +255,21 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 			t.Errorf("%s: bestaetigt", name)
 		}
 	}
+	// K ist auf der Kette schon vergeben: an eine Note, einen Token oder tot.
+	vorher := q.w.cs.quantenWReg.Load()
+	for name, vergeben := range map[string]func(r *quantenWRegister){
+		"K einer Note":   func(r *quantenWRegister) { r.Noten.setze(gut.K, &quantenWEintrag{}) },
+		"K eines Tokens": func(r *quantenWRegister) { r.Token.setze(gut.K, &quantenWSEintrag{}) },
+		"K tot":          func(r *quantenWRegister) { r.Tote.setze(gut.K, q.zeit) },
+	} {
+		reg := d.cs.quantenWJetzt().kopie()
+		vergeben(reg)
+		d.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+		if _, _, err := d.bestaetigen(gut); err == nil || !strings.Contains(err.Error(), "schon gepraegt") {
+			t.Errorf("%s: %v", name, err)
+		}
+		d.cs.quantenWReg.Store(vorher)
+	}
 	if len(d.eintraege) != 0 {
 		t.Fatal("abgewiesene Bestaetigung abgelegt")
 	}
