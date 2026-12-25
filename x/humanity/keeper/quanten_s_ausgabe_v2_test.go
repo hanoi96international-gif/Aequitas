@@ -38,12 +38,17 @@ func (n *qsv2Netz) oeffnung(ctx context.Context, x int, K string, b int) (string
 		n.q.final.Store(n.q.hoehe.Load())
 	}
 	if x == n.salzFalsch {
-		if e, _ := n.q.d[x-1].eintragVon(K); e != nil && e.Abschnitt != nil && len(e.Abschnitt.Salze) == 2 {
-			e.Abschnitt.Salze[b] = strings.Repeat("00", 32)
-		}
+		tresorAendern(n.q.d[x-1], K, func(e *quantenWTresorEintrag) {
+			if e.Abschnitt != nil && len(e.Abschnitt.Salze) == 2 {
+				e.Abschnitt.Salze[b] = strings.Repeat("00", 32)
+			}
+		})
 	}
 	if x == n.wertFalsch {
-		if e, _ := n.q.d[x-1].eintragVon(K); e != nil && e.Abschnitt != nil && len(e.Abschnitt.Koeff) > 0 {
+		tresorAendern(n.q.d[x-1], K, func(e *quantenWTresorEintrag) {
+			if e.Abschnitt == nil {
+				return
+			}
 			for i := range e.Abschnitt.Koeff {
 				w, _ := e.Abschnitt.wert(i)
 				if quantenSStellenBit(w) == b {
@@ -52,7 +57,7 @@ func (n *qsv2Netz) oeffnung(ctx context.Context, x int, K string, b int) (string
 					break
 				}
 			}
-		}
+		})
 	}
 	return n.qsaNetz.oeffnung(ctx, x, K, b)
 }

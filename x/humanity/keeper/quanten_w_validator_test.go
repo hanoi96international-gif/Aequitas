@@ -325,9 +325,9 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 		t.Fatalf("anderer Praeger abgewiesen: %v", err)
 	}
 	// Tresor voll.
-	d.eintraege = map[string]*quantenWTresorEintrag{}
+	d.eintraege = map[string]*quantenWTresorKopf{}
 	for i := 0; i < quantenWTresorHoechstens; i++ {
-		d.eintraege[fmt.Sprintf("%064x", i)] = &quantenWTresorEintrag{}
+		d.eintraege[fmt.Sprintf("%064x", i)] = &quantenWTresorKopf{}
 	}
 	if _, _, err := d.bestaetigen(gut); err == nil {
 		t.Fatal("Tresor ueber der Grenze")
@@ -423,7 +423,7 @@ func TestQuantenWDienst_GesamtgrenzeOffene(t *testing.T) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		for i := von; i < bis; i++ {
-			d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorEintrag{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
+			d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorKopf{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
 		}
 	}
 	fremde(0, quantenWOffeneHoechstens-1)
@@ -501,7 +501,7 @@ func TestQuantenWDienst_Tresor(t *testing.T) {
 	if _, _, err := d.bestaetigen(gut); err != nil {
 		t.Fatal(err)
 	}
-	roh, _ := ablage.alle()
+	roh := tresorZeilen(ablage)
 	for _, b := range roh {
 		for _, geheim := range []string{gut.Anteile[0], gut.Anteile[1], d.eintraege[gut.K].Geheim} {
 			if strings.Contains(string(b), geheim) || strings.Contains(hex.EncodeToString(b), geheim) {
@@ -731,7 +731,7 @@ func TestQuantenWDienst_NummerTresorStichtag(t *testing.T) {
 	voll := q.d[1]
 	for i := 0; i < quantenWTresorHoechstens; i++ {
 		k := fmt.Sprintf("%064x", i+1)
-		voll.eintraege[k] = &quantenWTresorEintrag{K: k, Praeger: "x", Zeit: q.zeit}
+		voll.eintraege[k] = &quantenWTresorKopf{K: k, Praeger: "x", Zeit: q.zeit}
 	}
 	if _, _, err := voll.bestaetigen(q.anfrageBestaetigen(2)); err == nil || !strings.Contains(err.Error(), "Tresor voll") {
 		t.Fatalf("voller Tresor nimmt noch an: %v", err)
@@ -966,7 +966,7 @@ func TestQuantenWDienst_TeilNichtDoppelt(t *testing.T) {
 func TestQuantenWDienst_DarfEinreichenKaputterEintrag(t *testing.T) {
 	d := &quantenWDienst{faellig: map[string]int64{}, eingesprungen: map[string]bool{}}
 	K := strings.Repeat("ab", 32)
-	for _, e := range []*quantenWTresorEintrag{
+	for _, e := range []*quantenWTresorKopf{
 		{X: 1},
 		{X: 0, Validatoren: []string{"a", "b"}},
 		{X: 3, Validatoren: []string{"a", "b"}},

@@ -475,7 +475,11 @@ func (d *quantenWDienst) abschnittPraeparieren(q QuantenSAbschnittAnfrage) (Quan
 		return QuantenSAbschnittAntwort{}, err
 	}
 	auftragHash := sha256.Sum256([]byte(quantenSAbschnittAuftragNachricht(q)))
-	if vorher, da := d.eintragVon(q.K); da {
+	vorher, _, err := d.laden(q.K)
+	if err != nil {
+		return QuantenSAbschnittAntwort{}, err
+	}
+	if vorher != nil {
 		if vorher.Abschnitt == nil || vorher.Abschnitt.AuftragHash != hex.EncodeToString(auftragHash[:]) {
 			return QuantenSAbschnittAntwort{}, quantenWFehler("schon ein anderer Auftrag fuer dieses K")
 		}
@@ -567,13 +571,13 @@ func (d *quantenWDienst) abschnittAblegen(e *quantenWTresorEintrag, roh []byte) 
 	if err := d.ablage.setzen(e.K, roh); err != nil {
 		return err
 	}
-	d.eintraege[e.K] = e
+	d.eintraege[e.K] = quantenWKopfVon(e, roh)
 	return nil
 }
 
 // abschnittVollenden: den wartenden Eintrag durch den vollstaendigen ersetzen,
-// nur wenn ihn inzwischen niemand geaendert hat.
-func (d *quantenWDienst) abschnittVollenden(alt, neu *quantenWTresorEintrag, roh []byte) error {
+// nur wenn ihn inzwischen niemand geaendert hat (alt ist noch sein Kopf).
+func (d *quantenWDienst) abschnittVollenden(alt *quantenWTresorKopf, neu *quantenWTresorEintrag, roh []byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.eintraege[alt.K] != alt {
@@ -582,7 +586,7 @@ func (d *quantenWDienst) abschnittVollenden(alt, neu *quantenWTresorEintrag, roh
 	if err := d.ablage.setzen(alt.K, roh); err != nil {
 		return err
 	}
-	d.eintraege[alt.K] = neu
+	d.eintraege[alt.K] = quantenWKopfVon(neu, roh)
 	return nil
 }
 
@@ -766,18 +770,14 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 	if b != 0 && b != 1 {
 		return "", quantenWFehler("Stelle 0 oder 1")
 	}
-	e, da := d.eintragVon(K)
-	if !da || e.Abschnitt == nil {
+	kopf := d.eintrag(K)
+	if kopf == nil || !kopf.Abschnitt {
 		return "", quantenWFehler("kein Abschnitt zu diesem K")
 	}
-	st := e.Abschnitt
 	// Stichprobe v2: erst, wenn Bindung d und Wahl c auf der Kette stehen --
 	// vorher weiss die Stelle nichts, was sie der Inhaberin verraten koennte
 	// (Befund 5i, DEZENTRAL.md 16).
-	if st.ProbeArt == 2 {
-		if len(st.Salze) != 2 {
-			return "", errors.New("Tresor: Salze der Stichprobe v2")
-		}
+	if kopf.ProbeArt == 2 {
 		tok := d.cs.quantenWJetzt().Token.hole(K)
 		if tok == nil || tok.token == nil || tok.token.D == "" || tok.token.C == -1 {
 			return "", quantenWFehler("Oeffnung erst nach Bindung und Wahl auf der Kette (Stichprobe v2)")
@@ -785,7 +785,7 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 		// Fuer den Nachweis nach dem Ende (quanten_s_nachweis.go): Bindung und
 		// Wahl stehen -- jeder praeparierende Validator kommt hier vorbei,
 		// bevor eine Stelle anmelden kann.
-		d.endeMerken(K, e, tok.token)
+		d.endeMerken(K, kopf, tok.token)
 		// Nichts vor der Finalitaet (wie die Anteile, quanten_w_validator.go):
 		// faellt der Block der Bindung noch aus der Kette, haette eine
 		// bestochene Stelle die Stichprobe gesehen, und die Inhaberin baende
@@ -793,6 +793,18 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 		if !d.reif(quantenSBindungSicht(K, tok.token)) {
 			return "", quantenWFehler("Oeffnung erst, wenn Bindung und Wahl final sind (Stichprobe v2)")
 		}
+	}
+	e, _, err := d.laden(K)
+	if err != nil {
+		return "", err
+	}
+	// Die Art der Stichprobe muss die sein, zu der oben geprueft wurde.
+	if e == nil || e.Abschnitt == nil || e.Abschnitt.ProbeArt != kopf.ProbeArt {
+		return "", quantenWFehler("kein Abschnitt zu diesem K")
+	}
+	st := e.Abschnitt
+	if st.ProbeArt == 2 && len(st.Salze) != 2 {
+		return "", errors.New("Tresor: Salze der Stichprobe v2")
 	}
 	pub, err := quantenSSchluesselPruefen(st.StellenSchluessel[b], st.Stellen[b])
 	if err != nil {
@@ -836,12 +848,19 @@ func (d *quantenWDienst) abschnittFuerInhaberin(K string) (QuantenSPaketAbschnit
 	if tok := d.cs.quantenWJetzt().Token.hole(K); tok == nil || tok.token == nil {
 		return QuantenSPaketAbschnitt{}, quantenWFehler("erst, wenn der Token auf der Kette steht")
 	}
-	e, da := d.eintragVon(K)
-	if !da || e.Abschnitt == nil {
+	kopf := d.eintrag(K)
+	if kopf == nil || !kopf.Abschnitt {
 		return QuantenSPaketAbschnitt{}, quantenWFehler("kein Abschnitt zu diesem K")
 	}
-	if e.Abschnitt.ProbeArt != 2 {
+	if kopf.ProbeArt != 2 {
 		return QuantenSPaketAbschnitt{}, quantenWFehler("nur bei Stichprobe v2")
+	}
+	e, _, err := d.laden(K)
+	if err != nil {
+		return QuantenSPaketAbschnitt{}, err
+	}
+	if e == nil || e.Abschnitt == nil {
+		return QuantenSPaketAbschnitt{}, quantenWFehler("kein Abschnitt zu diesem K")
 	}
 	a, err := d.abschnittAntwort(e)
 	if err != nil {
@@ -939,8 +958,11 @@ func (d *quantenWDienst) bestaetigenAbschnitt(q QuantenWBestaetigenAnfrage) (str
 	if !istHash64(q.K) || q.Art != "s" || len(q.Anteile) != 0 {
 		return "", "", quantenWFehler("Abschnitt: K, Art oder Anteile")
 	}
-	e, da := d.eintragVon(q.K)
-	if !da || e.Abschnitt == nil {
+	e, kopf, err := d.laden(q.K)
+	if err != nil {
+		return "", "", err
+	}
+	if e == nil || e.Abschnitt == nil {
 		return "", "", quantenWFehler("Abschnitt: kein Abschnitt zu diesem K")
 	}
 	v := len(e.Validatoren)
@@ -1038,7 +1060,7 @@ func (d *quantenWDienst) bestaetigenAbschnitt(q QuantenWBestaetigenAnfrage) (str
 	if err != nil {
 		return "", "", err
 	}
-	if err := d.abschnittVollenden(e, &neu, roh); err != nil {
+	if err := d.abschnittVollenden(kopf, &neu, roh); err != nil {
 		return "", "", err
 	}
 	return d.bestaetigungSUnterschreiben(q, wurzel, proben)
@@ -1068,14 +1090,8 @@ func (a *APIServer) handleQuantenSAbschnitt(w http.ResponseWriter, r *http.Reque
 		jsonError(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
-	out, err := d.abschnittPraeparieren(q)
-	if err != nil {
-		if errors.Is(err, errQuantenW) {
-			jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
-			return
-		}
-		fmt.Printf("[quanten_s] Abschnitt gescheitert: %v\n", err)
-		jsonError(w, "internal error", http.StatusInternalServerError)
+	var out QuantenSAbschnittAntwort
+	if !d.mitPlatz(w, r, "Abschnitt", func() (err error) { out, err = d.abschnittPraeparieren(q); return }) {
 		return
 	}
 	json.NewEncoder(w).Encode(out)
@@ -1118,14 +1134,8 @@ func (a *APIServer) handleQuantenSFuerInhaberin(w http.ResponseWriter, r *http.R
 		jsonError(w, "k", http.StatusBadRequest)
 		return
 	}
-	out, err := d.abschnittFuerInhaberin(K)
-	if err != nil {
-		if errors.Is(err, errQuantenW) {
-			jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
-			return
-		}
-		fmt.Printf("[quanten_s] Abschnitt fuer die Inhaberin gescheitert: %v\n", err)
-		jsonError(w, "internal error", http.StatusInternalServerError)
+	var out QuantenSPaketAbschnitt
+	if !d.mitPlatz(w, r, "Abschnitt fuer die Inhaberin", func() (err error) { out, err = d.abschnittFuerInhaberin(K); return }) {
 		return
 	}
 	json.NewEncoder(w).Encode(out)
@@ -1148,9 +1158,8 @@ func (a *APIServer) handleQuantenSOeffnung(w http.ResponseWriter, r *http.Reques
 		jsonError(w, "k, b", http.StatusBadRequest)
 		return
 	}
-	c, err := d.oeffnungFuerStelle(K, b)
-	if err != nil {
-		jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
+	var c string
+	if !d.mitPlatz(w, r, "Oeffnung", func() (err error) { c, err = d.oeffnungFuerStelle(K, b); return }) {
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{"k": K, "b": b, "validator": d.adresse, "oeffnung": c})

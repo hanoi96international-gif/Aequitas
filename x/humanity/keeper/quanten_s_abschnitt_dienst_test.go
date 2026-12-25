@@ -208,7 +208,7 @@ func TestQuantenSAbschnittDienst_Gutfall(t *testing.T) {
 	}
 	// Jeder Tresor haelt jetzt Anteile ALLER Stellen und ist nicht mehr wartend.
 	for x, d := range a.d {
-		e, _ := d.eintragVon(a.K)
+		e := tresorGanz(t, d, a.K)
 		if e == nil || e.Wartend || len(e.Anteile) != a.n {
 			t.Fatalf("Validator %d: Tresor unvollstaendig", x+1)
 		}
@@ -299,7 +299,7 @@ func TestQuantenSAbschnittDienst_AuftragMissbrauch(t *testing.T) {
 	if _, err := a.d[2].abschnittPraeparieren(a.auftragAbschnitt(3)); err == nil {
 		t.Fatal("ohne Messung angenommen")
 	}
-	if e, _ := a.d[2].eintragVon(a.K); e != nil {
+	if e := tresorGanz(t, a.d[2], a.K); e != nil {
 		t.Fatal("Eintrag ohne Messung abgelegt")
 	}
 	// Ein Ausgeber ohne Deckung.
@@ -396,7 +396,7 @@ func TestQuantenSAbschnittDienst_BestaetigenMissbrauch(t *testing.T) {
 		if _, _, err := a.d[1].bestaetigen(r); err == nil {
 			t.Fatalf("%s angenommen", name)
 		}
-		if e, _ := a.d[1].eintragVon(a.K); e == nil || !e.Wartend {
+		if e := tresorGanz(t, a.d[1], a.K); e == nil || !e.Wartend {
 			t.Fatalf("%s: wartender Eintrag veraendert", name)
 		}
 	}
@@ -494,7 +494,7 @@ func TestQuantenSAbschnittDienst_Gesamtgrenze(t *testing.T) {
 	}
 	d.mu.Lock()
 	for i := 0; i < quantenWOffeneHoechstens-1; i++ {
-		d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorEintrag{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
+		d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorKopf{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
 	}
 	d.mu.Unlock()
 	a.K = strings.Repeat("9", 64)

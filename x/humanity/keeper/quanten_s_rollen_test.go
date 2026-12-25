@@ -810,7 +810,7 @@ func TestQuantenSFuerInhaberin_Dienst(t *testing.T) {
 		t.Fatal("Unterschrift eines anderen Validators angenommen")
 	}
 	// Auf der Kette, aber dieser Validator hat keinen Abschnitt dazu.
-	e, _ := d2.eintragVon(p.K)
+	kopf := d2.eintrag(p.K)
 	d2.mu.Lock()
 	delete(d2.eintraege, p.K)
 	d2.mu.Unlock()
@@ -818,22 +818,22 @@ func TestQuantenSFuerInhaberin_Dienst(t *testing.T) {
 		t.Fatalf("ohne Eintrag: %v", err)
 	}
 	d2.mu.Lock()
-	d2.eintraege[p.K] = e
+	d2.eintraege[p.K] = kopf
 	d2.mu.Unlock()
 	// Ein Eintrag ohne Abschnitt (Token aus dem Weg mit einem Auftrag): nichts
 	// heraus, kein Absturz.
-	ab0 := e.Abschnitt
-	e.Abschnitt = nil
+	var ab0 *quantenSAbschnittStand
+	tresorAendern(d2, p.K, func(e *quantenWTresorEintrag) { ab0, e.Abschnitt = e.Abschnitt, nil })
 	if _, err := d2.abschnittFuerInhaberin(p.K); err == nil || !strings.Contains(err.Error(), "kein Abschnitt") {
 		t.Fatalf("Eintrag ohne Abschnitt: %v", err)
 	}
-	e.Abschnitt = ab0
+	tresorAendern(d2, p.K, func(e *quantenWTresorEintrag) { e.Abschnitt = ab0 })
 	// Ein Abschnitt im bisherigen Weg (ohne v2) gibt nichts heraus.
-	e.Abschnitt.ProbeArt = 0
+	tresorAendern(d2, p.K, func(e *quantenWTresorEintrag) { e.Abschnitt.ProbeArt = 0 })
 	if _, err := d2.abschnittFuerInhaberin(p.K); err == nil || !strings.Contains(err.Error(), "nur bei Stichprobe v2") {
 		t.Fatalf("v1: %v", err)
 	}
-	e.Abschnitt.ProbeArt = 2
+	tresorAendern(d2, p.K, func(e *quantenWTresorEintrag) { e.Abschnitt.ProbeArt = 2 })
 
 	// HTTP: Methode, K, Begrenzung, strenges JSON.
 	alt := w2.q.w.cs.quantenWDienstZeiger.Swap(d2)
