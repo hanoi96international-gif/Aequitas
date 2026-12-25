@@ -61,10 +61,13 @@ on:
         options: [aus, phase, bit, beide]
         default: aus
       wiesner:
-        description: "Variante W: messen = Fehlerrate je Wartezeit (wiesner_hardware.py); fern = dasselbe, gepraegt ohne Vertrauen (W3, Validatoren messen verschraenkte Haelften); kette = Note von Anfang bis Ende mit der Kettenseite (W4, wiesner_kette.py; erste Wartezeit, bezahlen = Teleportation); s-token = Variante S ohne Speicher (s_kette.py, 1680 Qubits sofort gemessen, zwei Annahmestellen); steane = B6, dieselbe Note ungeschuetzt und je Stelle im Steane-Code (wiesner_hardware.note_steane, 2 Stellen, 14 Qubits). Nur rauschen/ibm."
+        description: "Variante W: messen = Fehlerrate je Wartezeit (wiesner_hardware.py); fern = dasselbe, gepraegt ohne Vertrauen (W3, Validatoren messen verschraenkte Haelften); kette = Note von Anfang bis Ende mit der Kettenseite (W4, wiesner_kette.py; erste Wartezeit, bezahlen = Teleportation); s-token = Variante S ohne Speicher (s_kette.py, 1680 Qubits sofort gemessen, zwei Annahmestellen); steane = B6, dieselbe Note ungeschuetzt und je Stelle im Steane-Code (wiesner_hardware.note_steane, 2 Stellen, 14 Qubits); sammellauf = Variante S, viele Token in einem Auftrag: Rechenzeit und Fehlerrate je Groesse (sammellauf.py, nur mit saetze; die anderen Felder gelten nicht). Nur rauschen/ibm."
         type: choice
-        options: [aus, messen, fern, kette, s-token, steane]
+        options: [aus, messen, fern, kette, s-token, steane, sammellauf]
         default: aus
+      saetze:
+        description: "nur sammellauf: Saetze je Auftrag, mit Komma getrennt, hoechstens 4 Auftraege (je Satz 100 Stellen). Bei ibm zusammen hoechstens 120 s Rechenzeit."
+        default: "10,100,1000"
 
 permissions:
   contents: read
@@ -98,19 +101,28 @@ jobs:
           BEZAHLEN: ${{ inputs.bezahlen }}
           SCHUTZ: ${{ inputs.schutz }}
           WIESNER: ${{ inputs.wiesner }}
+          SAETZE: ${{ inputs.saetze }}
         run: |
           set -euo pipefail
           extra=()
-          case "$WIESNER" in aus|false) ;; messen|true) extra+=(--wiesner) ;; fern) extra+=(--wiesner --fern) ;; kette) extra+=(--wiesner --kette) ;; s-token) extra+=(--s-token) ;; steane) extra+=(--wiesner --steane) ;; *) echo "wiesner: $WIESNER unbekannt"; exit 1 ;; esac
+          case "$WIESNER" in aus|false) ;; messen|true) extra+=(--wiesner) ;; fern) extra+=(--wiesner --fern) ;; kette) extra+=(--wiesner --kette) ;; s-token) extra+=(--s-token) ;; steane) extra+=(--wiesner --steane) ;; sammellauf) ;; *) echo "wiesner: $WIESNER unbekannt"; exit 1 ;; esac
           if [ "$DYNAMISCH" = "true" ]; then extra+=(--dynamisch); fi
           if [ -n "$WARTEN" ]; then extra+=(--warten-reihe "$WARTEN"); fi
           if [ "$BEZAHLEN" = "true" ]; then extra+=(--bezahlen); fi
           case "$SCHUTZ" in aus) ;; phase|bit|beide) extra+=(--geschuetzt "$SCHUTZ") ;; *) echo "schutz: $SCHUTZ unbekannt"; exit 1 ;; esac
+          if [ "$WIESNER" = "sammellauf" ]; then
+            python3 -I forschung/quantengeld/sammellauf.py --selbsttest
+            python3 -I forschung/quantengeld/sammellauf.py --rauschen "$MODELL" --saetze "$SAETZE" --json ergebnis.json
+            exit 0
+          fi
           python3 -I forschung/quantengeld/hardware_ibm.py --rauschen "$MODELL" --laeufe "$LAEUFE" --schuesse "$SCHUESSE" "${extra[@]}" --json ergebnis.json
+      # Auch wenn der Lauf scheitert oder zu lange dauert: Was gemessen ist, bleibt.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
         with:
           name: quantengeld-rauschen
           path: ergebnis.json
+          if-no-files-found: ${{ inputs.wiesner == 'sammellauf' && 'error' || 'warn' }}
 
   ibm:
     if: inputs.modus == 'ibm'
@@ -128,6 +140,7 @@ jobs:
       - run: python3 -I forschung/quantengeld/hardware.py --selbsttest
       - run: python3 -I forschung/quantengeld/hardware_ibm.py --selbsttest
       - name: Lauf auf echter Hardware
+        timeout-minutes: 105 # vor dem Ende des Jobs, damit das Ergebnis noch hochgeladen wird
         env:
           IBM_QUANTUM_TOKEN: ${{ secrets.IBM_QUANTUM_TOKEN }}
           IBM_QUANTUM_INSTANCE: ${{ vars.IBM_QUANTUM_INSTANCE }}
@@ -140,20 +153,29 @@ jobs:
           BEZAHLEN: ${{ inputs.bezahlen }}
           SCHUTZ: ${{ inputs.schutz }}
           WIESNER: ${{ inputs.wiesner }}
+          SAETZE: ${{ inputs.saetze }}
         run: |
           set -euo pipefail
           extra=()
-          case "$WIESNER" in aus|false) ;; messen|true) extra+=(--wiesner) ;; fern) extra+=(--wiesner --fern) ;; kette) extra+=(--wiesner --kette) ;; s-token) extra+=(--s-token) ;; steane) extra+=(--wiesner --steane) ;; *) echo "wiesner: $WIESNER unbekannt"; exit 1 ;; esac
+          case "$WIESNER" in aus|false) ;; messen|true) extra+=(--wiesner) ;; fern) extra+=(--wiesner --fern) ;; kette) extra+=(--wiesner --kette) ;; s-token) extra+=(--s-token) ;; steane) extra+=(--wiesner --steane) ;; sammellauf) ;; *) echo "wiesner: $WIESNER unbekannt"; exit 1 ;; esac
           if [ "$UNTERDRUECKUNG" = "true" ]; then extra+=(--unterdrueckung); fi
           if [ "$DYNAMISCH" = "true" ]; then extra+=(--dynamisch); fi
           if [ -n "$WARTEN" ]; then extra+=(--warten-reihe "$WARTEN"); fi
           if [ "$BEZAHLEN" = "true" ]; then extra+=(--bezahlen); fi
           case "$SCHUTZ" in aus) ;; phase|bit|beide) extra+=(--geschuetzt "$SCHUTZ") ;; *) echo "schutz: $SCHUTZ unbekannt"; exit 1 ;; esac
+          if [ "$WIESNER" = "sammellauf" ]; then
+            python3 -I forschung/quantengeld/sammellauf.py --selbsttest
+            python3 -I forschung/quantengeld/sammellauf.py --ibm --saetze "$SAETZE" --json ergebnis.json
+            exit 0
+          fi
           python3 -I forschung/quantengeld/hardware_ibm.py --ibm --laeufe "$LAEUFE" --schuesse "$SCHUESSE" "${extra[@]}" --json ergebnis.json
+      # Auch wenn der Lauf scheitert oder zu lange dauert: Was gemessen ist, bleibt.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
         with:
           name: quantengeld-ibm
           path: ergebnis.json
+          if-no-files-found: ${{ inputs.wiesner == 'sammellauf' && 'error' || 'warn' }}
 
   quantinuum:
     if: startsWith(inputs.modus, 'quantinuum')

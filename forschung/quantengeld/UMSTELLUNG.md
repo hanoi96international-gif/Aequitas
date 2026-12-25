@@ -110,7 +110,8 @@ Grenze der Physik.
 6. **Sammelläufe:** Ein IBM-Lauf mit vielen Parametersätzen (je Abschnitt einer, je ein Schuss)
    misst viele Token zugleich. Rechnung, vor jeder Zusage zu messen: 133 Qubits × 10.000
    Parametersätze sind 1,33 Mio. Stellen, bei n = 1.104 also etwa 1.200 Token je Lauf. Wie viel
-   Rechenzeit so ein Lauf kostet, ist nicht gemessen; das ist die erste Messung.
+   Rechenzeit so ein Lauf kostet, ist nicht gemessen; das ist die erste Messung. Das Werkzeug
+   dafür ist `sammellauf.py` (OFFEN Nr. 112; `quantengeld-hardware.yml`, `wiesner` = `sammellauf`).
 7. **Mehr Konten und Anbieter:** Präparatorinnen mit eigenem Konto (Weg B, F2), IQM (F10), AQT.
 
 **Was 1000 Registrierungen brauchen:** je Registrierung ein Token mit 1000 AEQ. Mit 1. bis 4.

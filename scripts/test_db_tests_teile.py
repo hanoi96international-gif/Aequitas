@@ -3,6 +3,8 @@
 db-tests): laesst die echten Schritte mit Attrappen fuer go und psql laufen und
 prueft, dass jeder Test des Pakets auf genau einem Rechner laeuft und dass der
 Job db-tests rot wird, wenn ein Teil fehlt, rot ist oder uebersprungen wurde.
+Ebenso, dass die Tests zum Quantengeld im neuen Format der Wurzel laufen
+(quanten-neues-format) und db-tests ohne diesen Job rot ist.
 Was die Attrappen nicht zeigen, steht als Vergleich mit ci.yml da: Kein Schritt
 und kein Job darf die Pruefung abschalten koennen.
 
@@ -36,15 +38,19 @@ if "-list" in a:
 muster = a[a.index("-run") + 1]
 ausser = a[a.index("-skip") + 1] if "-skip" in a else None
 # Genau dieser Aufruf: -short etwa liesse Tests weg.
-assert a == ["test", "./x/humanity/keeper/", "-run", muster] + (["-skip", ausser] if ausser else []) + ["-count=1", "-v", "-timeout", "10m"], a
+neu = os.environ.get("AEQUITAS_TEST_WURZEL_JE_EINTRAG") == "1"
+assert a == ["test", "./x/humanity/keeper/", "-run", muster] + (["-skip", ausser] if ausser else []) + ["-count=1", "-v", "-timeout", "20m" if neu else "10m"], a
 assert os.environ["AEQUITAS_TPS_BENCH"] == "1"
 datenbank, zweite = os.environ["DATABASE_URL"], os.environ["AEQUITAS_DB_B"]
-assert datenbank != zweite and "aeq_ci_" in datenbank and "aeq_ci_" in zweite
-skip = set(os.environ["SKIP"].split())
+name = "aequitas_ci" if neu else "aeq_ci_"
+assert datenbank != zweite and name in datenbank and name in zweite
+skip, teil_skip = set(os.environ["SKIP"].split()), os.environ.get("TEIL_SKIP")
 for n in namen:
     if re.search(muster, n) and not (ausser and re.search(ausser, n)):
         print("=== RUN   " + n)
         print(("--- SKIP: " if n in skip else "--- PASS: ") + n + " (0.00s)")
+        if n == teil_skip:
+            print("    --- SKIP: " + n + "/teil (0.00s)")
 rot = os.environ.get("ROT", "")
 if rot in namen and re.search(muster, rot) and not (ausser and re.search(ausser, rot)):
     print("FAIL"); sys.exit(1)
@@ -198,16 +204,54 @@ def main():
                 fehler(f"Teil {teil} ist gruen, obwohl go test in {gruppe} rot ist")
         print(f"ok: ein roter Lauf macht seinen Teil rot, in jeder der {len(gruppen)} Gruppen")
 
+        # Das neue Format der Wurzel: Jeder Test, der Quanten, KontoAnsicht oder
+        # KeinEntzug im Namen hat oder in einer Datei *quanten*_test.go steht,
+        # laeuft dort genau einmal.
+        soll = {n for n in namen if re.search("^Test.*(Quanten|KontoAnsicht|KeinEntzug)", n)}
+        for datei in glob.glob(PAKET + "/*quanten*_test.go"):
+            soll |= set(re.findall(r"^func (Test\w*)\(", open(datei, encoding="utf-8").read(), re.M))
+        neu, lief = ci["quanten-neues-format"], collections.Counter()
+        fest = {k: v for k, v in neu["env"].items() if "${{" not in v}
+        lauf = schritt(neu, "Tests im neuen Format")["run"]
+        for m in neu["strategy"]["matrix"]["include"]:
+            wahl = dict(fest, MUSTER=m["muster"], AUSSER=m["ausser"], SKIP="")
+            wo = os.path.join(ordner, "neu-" + m["teil"])
+            os.mkdir(wo)
+            r = laufen(lauf, wo, **wahl)
+            if r.returncode:
+                fehler(f"neues Format, {m['teil']}: Ausgang {r.returncode}\n{r.stdout[-2000:]}")
+            hier = re.findall(r"^=== RUN +(\S+)$", open(wo + "/aus.txt").read(), re.M)
+            lief.update(hier)
+            # MISSBRAUCH: ein roter, ein uebersprungener oder gar kein Test.
+            for was, mehr in (("rot", {"ROT": hier[0]}), ("uebersprungen", {"SKIP": hier[0]}),
+                              ("in einem Teiltest uebersprungen", {"TEIL_SKIP": hier[0]}), ("leer", {"MUSTER": "^GibtEsNicht$"})):
+                if laufen(lauf, wo, **dict(wahl, **mehr)).returncode == 0:
+                    fehler(f"neues Format, {m['teil']}: gruen, obwohl ein Test {was} ist")
+        if soll - set(lief) or max(lief.values()) > 1:
+            fehler(f"neues Format: es fehlen {sorted(soll - set(lief))[:5]}, doppelt {[n for n, z in lief.items() if z > 1][:5]}")
+        print(f"ok: {len(lief)} Tests im neuen Format der Wurzel, rot bei Fehler, Ueberspringen und leerer Auswahl")
+
         # MISSBRAUCH: GitHub wertet einen uebersprungenen Job als bestanden.
-        if ende.get("if") != "always()" or ende.get("needs") != "db-tests-teil":
-            fehler("db-tests muss mit always() nach db-tests-teil laufen")
+        if ende.get("if") != "always()" or ende.get("needs") != ["db-tests-teil", "quanten-neues-format"]:
+            fehler("db-tests muss mit always() nach db-tests-teil und quanten-neues-format laufen")
         erster = ende["steps"][0]
         # MISSBRAUCH: ein Schritt oder Job, der nicht laeuft, rot sein darf, in
         # einer anderen Shell laeuft oder anderen Code prueft. Deshalb steht
         # hier, was da sein darf, nicht, was fehlen muss.
         gleich("der Job db-tests-teil", set(teil_job), {"runs-on", "timeout-minutes", "strategy", "services", "env", "steps"})
         gleich("der Job db-tests", set(ende), {"needs", "if", "runs-on", "timeout-minutes", "steps"})
-        gleich("runs-on", (teil_job["runs-on"], ende["runs-on"]), ("ubuntu-latest", "ubuntu-latest"))
+        gleich("der Job quanten-neues-format", set(neu), {"runs-on", "timeout-minutes", "strategy", "services", "env", "steps"})
+        gleich("runs-on", {j["runs-on"] for j in (teil_job, neu, ende)}, {"ubuntu-latest"})
+        gleich("services im neuen Format", neu["services"], teil_job["services"])
+        gleich("strategy im neuen Format", (set(neu["strategy"]), neu["strategy"]["fail-fast"], set(neu["strategy"]["matrix"])),
+               ({"fail-fast", "matrix"}, False, {"include"}))
+        gleich("env am Job quanten-neues-format", neu["env"], {
+            "DATABASE_URL": "postgres://postgres:postgres@localhost:5432/aequitas_ci?sslmode=disable",
+            "AEQUITAS_DB_B": "postgres://postgres:postgres@localhost:5432/aequitas_ci_b?sslmode=disable",
+            "AEQUITAS_TPS_BENCH": "1", "AEQUITAS_TEST_WURZEL_JE_EINTRAG": "1",
+            "MUSTER": "${{ matrix.muster }}", "AUSSER": "${{ matrix.ausser }}"})
+        gleich("die Schritte von quanten-neues-format", [kurz(s) for s in neu["steps"]], [
+            ("actions/checkout", None), ("actions/setup-go", {"go-version-file": "go.mod"}), ("Tests im neuen Format", None)])
         gleich("services", teil_job["services"], {"postgres": {
             "image": "postgres:16-alpine", "env": {"POSTGRES_PASSWORD": "postgres", "POSTGRES_DB": "aequitas_ci"}, "ports": ["5432:5432"],
             "options": '--health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10'}})
@@ -223,7 +267,7 @@ def main():
             ("actions/upload-artifact", {"name": "db-tests-${{ matrix.teil }}", "path": "alle_*.txt\nout_*.txt\n",
                                          "if-no-files-found": "error", "overwrite": True, "retention-days": 30})])
         gleich("die Schritte von db-tests", [kurz(s) for s in ende["steps"]], [
-            ("Alle Teile sind gruen", {"ERGEBNIS": "${{ needs.db-tests-teil.result }}"}), ("actions/checkout", None),
+            ("Alle Teile sind gruen", {"ERGEBNIS": "${{ needs.db-tests-teil.result }}", "NEUES_FORMAT": "${{ needs.quanten-neues-format.result }}"}), ("actions/checkout", None),
             ("actions/download-artifact", {"pattern": "db-tests-*", "path": "teile", "merge-multiple": True}),
             ("Jeder Test lief", None)])
         # Jede Action steht mit derselben Fassung da wie in den anderen Jobs.
@@ -240,8 +284,9 @@ def main():
         alle = {d: yaml.safe_load(open(d, encoding="utf-8"))["jobs"] for d in glob.glob(os.path.join(WURZEL, ".github/workflows/*.y*ml"))}
         gleich("noch ein Job heisst db-tests", list(gleichnamige(alle)), [])
         for ergebnis, soll in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
-            if laufen(erster["run"], ordner, ERGEBNIS=ergebnis).returncode != soll:
-                fehler(f"Teile {ergebnis!r}: erwartet {soll}")
+            for alt, form in ((ergebnis, "success"), ("success", ergebnis)):
+                if laufen(erster["run"], ordner, ERGEBNIS=alt, NEUES_FORMAT=form).returncode != soll:
+                    fehler(f"Teile {alt!r}, neues Format {form!r}: erwartet {soll}")
         print("ok: nur gruene Teile machen db-tests gruen")
     finally:
         shutil.rmtree(ordner)

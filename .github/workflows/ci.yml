@@ -140,6 +140,7 @@ jobs:
       - run: python3 -I forschung/quantengeld/s_weg_b.py --selbsttest
       - run: python3 -I forschung/quantengeld/s_pfaender.py --selbsttest
       - run: python3 -I forschung/quantengeld/ibm_rest_probe.py --selbsttest
+      - run: python3 -I forschung/quantengeld/sammellauf.py --selbsttest-rechnung
       - run: python3 -I forschung/quantengeld/s_weg_b.py --vektor | cmp - x/humanity/keeper/testdata/quanten_s_los_vektor.json
       - run: python3 -I forschung/quantengeld/s_kette.py --vektor | cmp - x/humanity/keeper/testdata/quanten_s_vektor.json
       - run: python3 -I forschung/quantengeld/s_kette.py --vektor-abschnitte | cmp - x/humanity/keeper/testdata/quanten_s_abschnitt_vektor.json
@@ -481,11 +482,73 @@ jobs:
           # So lange laesst GitHub einen einzelnen Job neu starten.
           retention-days: 30
 
+  # Die Tests zum Quantengeld im neuen Format der Wurzel (je Eintrag, ab dem
+  # Stichtag von QK1, OFFEN Nr. 227). Alle anderen Jobs pruefen das alte, das bis
+  # dahin gilt. Mit Datenbank, auch die Tests, die keine brauchen; die mit vier
+  # Knoten laufen fuer sich, weil sie lang sind. db-tests ist nur gruen, wenn
+  # dieser Job es ist (scripts/test_db_tests_teile.py prueft beides).
+  quanten-neues-format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - teil: einzeln
+            muster: 'Quanten|KontoAnsicht|KeinEntzug|^TestQs'
+            ausser: '^TestVierKnoten'
+          - teil: vier-knoten
+            muster: '^TestVierKnoten.*Quanten'
+            ausser: '^$'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aequitas_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: "postgres://postgres:postgres@localhost:5432/aequitas_ci?sslmode=disable"
+      AEQUITAS_DB_B: "postgres://postgres:postgres@localhost:5432/aequitas_ci_b?sslmode=disable"
+      AEQUITAS_TPS_BENCH: "1"
+      AEQUITAS_TEST_WURZEL_JE_EINTRAG: "1"
+      MUSTER: ${{ matrix.muster }}
+      AUSSER: ${{ matrix.ausser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Tests im neuen Format
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -c 'CREATE DATABASE aequitas_ci_b;'
+          rc=0
+          go test ./x/humanity/keeper/ -run "$MUSTER" -skip "$AUSSER" -count=1 -v -timeout 20m > aus.txt 2>&1 || rc=$?
+          grep -E '^ *--- (FAIL|SKIP)|^panic:|^(ok|FAIL)' aus.txt || true
+          if [ "$rc" -ne 0 ]; then
+            grep -E '^ *--- FAIL' aus.txt | sed 's/^ *//' | while read -r z; do echo "::error title=quanten-neues-format::${z}"; done || true
+            grep -E -A25 '^ *--- FAIL|^panic:' aus.txt | head -300 || true
+            grep -E '^ +[A-Za-z0-9_]+_test\.go:[0-9]+: ' aus.txt | tail -60 | cut -c1-400 || true
+            exit "$rc"
+          fi
+          # Mit Datenbank ueberspringt sich keiner dieser Tests, auch kein Teiltest.
+          if ! grep -qE '^--- PASS' aus.txt || grep -qE '^ *--- SKIP|\(cached\)' aus.txt; then
+            echo "::error title=quanten-neues-format::Kein Test lief, einer uebersprang sich, oder das Ergebnis kam aus dem Cache"
+            exit 1
+          fi
+
   # Pflichtpruefung fuer main (docs/github/MAIN_SCHUTZ.md). always(): GitHub
   # wertet eine UEBERSPRUNGENE Pflichtpruefung als bestanden; ohne always()
   # liesse ein roter Teil diesen Job weg und den Merge zu.
   db-tests:
-    needs: db-tests-teil
+    needs: [db-tests-teil, quanten-neues-format]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -493,10 +556,12 @@ jobs:
       - name: Alle Teile sind gruen
         env:
           ERGEBNIS: ${{ needs.db-tests-teil.result }}
+          NEUES_FORMAT: ${{ needs.quanten-neues-format.result }}
         run: |
           [ "$ERGEBNIS" = success ] || { echo "::error title=db-tests::Ein Teil ist nicht gruen: $ERGEBNIS"; exit 1; }
+          [ "$NEUES_FORMAT" = success ] || { echo "::error title=db-tests::quanten-neues-format ist nicht gruen: $NEUES_FORMAT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: db-tests-*
           path: teile
