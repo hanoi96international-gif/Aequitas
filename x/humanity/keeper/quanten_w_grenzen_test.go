@@ -206,7 +206,7 @@ func TestQuantenWGrenzen_Tote(t *testing.T) {
 }
 
 // Zu viele offene Bestellungen halten das Bestellen an: 32 vor dem Stichtag,
-// 512 danach.
+// 512 danach. Ein Register mit mehr ist nicht lesbar.
 func TestQuantenWGrenzen_Bestellungen(t *testing.T) {
 	for name, f := range map[string]struct {
 		ab   int64
@@ -217,13 +217,21 @@ func TestQuantenWGrenzen_Bestellungen(t *testing.T) {
 			w := neueBWelt(t)
 			w.annehmen(w.bestellenTx(w.praeger, w.keys[w.praeger], w.p.K, 5, w.p.t, w.z), w.z)
 			b := *w.best(w.cs)
-			w.fwSetzen(func(r *quantenWRegister) {
-				for i := len(r.Best); i < f.voll; i++ {
+			fuellen := func(r *quantenWRegister, bis int) {
+				for i := len(r.Best); i < bis; i++ {
 					x := b
 					x.Ausgeber = fmt.Sprintf("0x%040x", i+1)
 					r.Best[grenzenK(i)] = &x
 				}
-			})
+			}
+			w.fwSetzen(func(r *quantenWRegister) { fuellen(r, f.voll) })
+			reg := w.cs.quantenWJetzt().kopie()
+			if err := quantenWLesbar(reg); err != nil {
+				t.Errorf("%d Bestellungen nicht lesbar: %v", f.voll, err)
+			}
+			if fuellen(reg, f.voll+1); quantenWLesbar(reg) == nil {
+				t.Errorf("%d Bestellungen gelesen", f.voll+1)
+			}
 			w.alsPraeger(true)
 			w.p = qwPraegen(w.p.n, 3, 5, 9700)
 			tx := w.bestellenTx(w.praeger, w.keys[w.praeger], w.p.K, 5, w.p.t, w.z)
