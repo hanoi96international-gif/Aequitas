@@ -306,7 +306,7 @@ type quantenWSTokenForm struct {
 	ProbeArt  int                     `json:"probe_art,omitempty"` // 2 = Stichprobe v2; fehlt = wie bisher
 	// Weg C (quanten_s3_ausgabe.go): ueber eine Leitung ausgegeben. Alle drei
 	// fehlen bei bisherigen Token (Register und StateRoot bleiben gleich).
-	Pulse string `json:"pulse,omitempty"` // quantenS3Kodieren: Stelle i = Puls Pulse[i]
+	Pulse string `json:"pulse,omitempty"` // quantenS3Kodieren der Liste der Pulse: Stelle i = ihr Eintrag i
 	NPuls int    `json:"n_puls,omitempty"`
 	KMin  int    `json:"k_min,omitempty"`
 	// Mensch hinter dem Ausgeber (quanten_w_mensch.go); fehlt vor dem Stichtag.

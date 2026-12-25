@@ -432,3 +432,45 @@ func TestQuantenS3Ausgabe_NachweisMitPulsen(t *testing.T) {
 		t.Fatal("Werte zum Blatt der Stelle statt des Pulses angenommen")
 	}
 }
+
+// Sind die Pulse eines Tokens nicht lesbar, wertet keine der zwei Offenlegungen
+// etwas aus: ein Fehler, kein Fortschritt, kein Fehlversuch. Die Teile hier
+// passen zu den Stellen statt zu den Pulsen; wuerde der Fehler uebergangen und
+// ohne Leitung gerechnet, gingen sie durch (so die Gegenprobe mit leeren Pulsen).
+func TestQuantenS3Ausgabe_PulseNichtLesbar(t *testing.T) {
+	w := neueS3AWelt(t)
+	z := w.z + quantenS3ZiehAbstand + 100
+	w.bisAngemeldet(z, 0)
+	stellen := w.probe[0][:s3ATeil]
+	offen := w.p.offen(stellen, 1, 3, 5)
+	var werte []quantenSWertStelle
+	for j, i := range stellen {
+		werte = append(werte, quantenSWertStelle{W: quantenWZusammensetzen(offen[j].Anteile), Pfad: quantenWMerklePfad(w.p.blaetter, i)})
+	}
+	wege := map[string]func(e *quantenSToken) (bool, bool, error){
+		"offenlegen": func(e *quantenSToken) (bool, bool, error) { return e.offenlegenTeil(w.p.K, 0, offen, z+4) },
+		"nachweis":   func(e *quantenSToken) (bool, bool, error) { return e.nachweisOffenlegenTeil(w.p.K, 0, werte, z+4) },
+	}
+	echt := w.token(w.cs)
+	for name, weg := range wege {
+		mit := func(pulse string) (*quantenSToken, error) {
+			tk := *echt
+			an := *tk.Anmeldung
+			tk.Anmeldung, tk.Pulse = &an, pulse
+			fertig, bestanden, err := weg(&tk)
+			if fertig || bestanden {
+				t.Fatalf("%s mit Pulsen %.12s: fertig nach dem ersten Teil", name, pulse)
+			}
+			return &tk, err
+		}
+		for _, pulse := range []string{"kein Hex", echt.Pulse[1:], echt.Pulse + "80", echt.Pulse + "8000"} {
+			tk, err := mit(pulse)
+			if err == nil || tk.Anmeldung == nil || tk.Anmeldung.Offen != 0 || tk.Anmeldung.Treffer != 0 || tk.Anmeldung.Fehler != 0 || tk.Fehl != 0 || tk.Tot || tk.Eingeloest {
+				t.Errorf("%s mit Pulsen %.12s: %v, %+v", name, pulse, err, tk.Anmeldung)
+			}
+		}
+		if _, err := mit(echt.Pulse); err == nil {
+			t.Errorf("%s: Teile zu den Stellen statt den Pulsen angenommen", name)
+		}
+	}
+}
