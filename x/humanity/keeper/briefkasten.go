@@ -22,7 +22,8 @@ package keeper
 // briefJeAbsender Briefe und briefBytesJeAbsender im Kasten; je Empfaenger
 // briefJeEmpfaenger, davon je Absender briefJePaar; im ganzen Kasten
 // briefBytesGesamt. Nach briefBehalten
-// verfaellt ein Brief. Je Absender-IP briefJeIP Anfragen im Fenster.
+// verfaellt ein Brief. Je Absender-IP briefJeIP Anfragen im Fenster. Alle
+// Abfragen einer Anfrage zusammen hoechstens kontoAnsichtFrist.
 // Unterschriebene Zeiten hoechstens briefZeitSpiel von der Uhr des Knotens.
 //
 // FAIL-CLOSED: Ohne Datenbank oder bei einem Lesefehler nimmt der Kasten
@@ -33,6 +34,7 @@ package keeper
 // legt bei mehreren Knoten ab; der Empfaenger holt bei mehreren ab.
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -106,7 +108,7 @@ func briefUnterschrift(nachricht, sig, wer string, zeit, jetzt int64) error {
 }
 
 // briefMensch: ist wer JETZT ein registrierter Mensch? Fehler = nicht lesbar.
-func (cs *ChainState) briefMensch(wer string) (bool, error) {
+func (cs *ChainState) briefMensch(ctx context.Context, wer string) (bool, error) {
 	bekannt, mensch := func() (bool, bool) {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
@@ -117,7 +119,7 @@ func (cs *ChainState) briefMensch(wer string) (bool, error) {
 		return mensch, nil
 	}
 	var h bool
-	switch err := cs.db.QueryRow(`SELECT is_human FROM chain_accounts WHERE lower(address) = $1`, wer).Scan(&h); {
+	switch err := cs.db.QueryRowContext(ctx, `SELECT is_human FROM chain_accounts WHERE lower(address) = $1`, wer).Scan(&h); {
 	case errors.Is(err, sql.ErrNoRows):
 		return false, nil
 	case err != nil:
@@ -127,6 +129,10 @@ func (cs *ChainState) briefMensch(wer string) (bool, error) {
 }
 
 // briefAblegen: alle Pruefungen und das Ablegen. jetzt = Uhr des Knotens.
+//
+// Endet die Frist waehrend des Einfuegens, ist offen, ob der Brief liegt. Mit
+// derselben Unterschrift laesst es sich gefahrlos wiederholen: Liegt er schon,
+// kommt 409. Mit neuer Zeit unterschrieben kaeme er doppelt.
 func (cs *ChainState) briefAblegen(von, an, inhaltHex string, zeit int64, sig string, jetzt int64) (int64, error) {
 	if !kanonischeAdresse(von) || !kanonischeAdresse(an) || istSystemAdresse(an) {
 		return 0, briefFalsch(http.StatusBadRequest, "von und an: kanonische Adressen")
@@ -143,7 +149,9 @@ func (cs *ChainState) briefAblegen(von, an, inhaltHex string, zeit int64, sig st
 	if cs.db == nil {
 		return 0, errors.New("briefkasten: keine Datenbank")
 	}
-	mensch, err := cs.briefMensch(von)
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	mensch, err := cs.briefMensch(ctx, von)
 	if err != nil {
 		return 0, err
 	}
@@ -156,12 +164,12 @@ func (cs *ChainState) briefAblegen(von, an, inhaltHex string, zeit int64, sig st
 
 	briefMu.Lock()
 	defer briefMu.Unlock()
-	if _, err := cs.db.Exec(`DELETE FROM briefkasten WHERE abgelegt < $1`, jetzt-briefBehalten); err != nil {
+	if _, err := cs.db.ExecContext(ctx, `DELETE FROM briefkasten WHERE abgelegt < $1`, jetzt-briefBehalten); err != nil {
 		return 0, err
 	}
 	var nVon, nAn, nPaar int
 	var bytesVon, bytesGesamt int64
-	if err := cs.db.QueryRow(`SELECT
+	if err := cs.db.QueryRowContext(ctx, `SELECT
 		(SELECT count(*) FROM briefkasten WHERE von = $1),
 		(SELECT COALESCE(sum(groesse), 0) FROM briefkasten WHERE von = $1),
 		(SELECT count(*) FROM briefkasten WHERE an = $2),
@@ -180,7 +188,7 @@ func (cs *ChainState) briefAblegen(von, an, inhaltHex string, zeit int64, sig st
 		return 0, briefFalsch(http.StatusServiceUnavailable, "Briefkasten des Knotens voll")
 	}
 	var id int64
-	err = cs.db.QueryRow(`INSERT INTO briefkasten (schluessel, von, an, inhalt, groesse, zeit, abgelegt)
+	err = cs.db.QueryRowContext(ctx, `INSERT INTO briefkasten (schluessel, von, an, inhalt, groesse, zeit, abgelegt)
 		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (schluessel) DO NOTHING RETURNING id`,
 		hex.EncodeToString(schluessel[:]), von, an, inhalt, len(inhalt), zeit, jetzt).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -207,7 +215,9 @@ func (cs *ChainState) briefAbholen(an string, nach, zeit int64, sig string, jetz
 	if cs.db == nil {
 		return nil, false, errors.New("briefkasten: keine Datenbank")
 	}
-	rows, err := cs.db.Query(`SELECT id, von, inhalt, zeit FROM briefkasten
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	rows, err := cs.db.QueryContext(ctx, `SELECT id, von, inhalt, zeit FROM briefkasten
 		WHERE an = $1 AND id > $2 AND abgelegt >= $3 ORDER BY id LIMIT $4`, an, nach, jetzt-briefBehalten, briefAbholenHoechstens+1)
 	if err != nil {
 		return nil, false, err
@@ -246,7 +256,9 @@ func (cs *ChainState) briefQuittieren(an string, bis, zeit int64, sig string, je
 	if cs.db == nil {
 		return 0, errors.New("briefkasten: keine Datenbank")
 	}
-	res, err := cs.db.Exec(`DELETE FROM briefkasten WHERE an = $1 AND id <= $2`, an, bis)
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	res, err := cs.db.ExecContext(ctx, `DELETE FROM briefkasten WHERE an = $1 AND id <= $2`, an, bis)
 	if err != nil {
 		return 0, err
 	}

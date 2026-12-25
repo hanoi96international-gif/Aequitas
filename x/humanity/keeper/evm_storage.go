@@ -78,8 +78,12 @@ func (cs *ChainState) SaveContract(address string, bytecode []byte, deployer str
 	return err
 }
 
+// LoadContract liest den Code eines Vertrags, hoechstens kontoAnsichtFrist lang;
+// ohne Zeile nil.
 func (cs *ChainState) LoadContract(address string) ([]byte, error) {
-	return cs.loadContractCtx(context.Background(), address)
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	return cs.loadContractCtx(ctx, address)
 }
 
 func (cs *ChainState) loadContractCtx(ctx context.Context, address string) ([]byte, error) {
@@ -97,26 +101,86 @@ func (cs *ChainState) loadContractCtx(ctx context.Context, address string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	bytecodeHex = strings.TrimPrefix(strings.TrimPrefix(bytecodeHex, `\x`), "0x")
-	return hex.DecodeString(bytecodeHex)
+	return codeAusHex(bytecodeHex)
 }
 
-func (cs *ChainState) GetAllContracts() []string {
+func codeAusHex(s string) ([]byte, error) {
+	return hex.DecodeString(strings.TrimPrefix(strings.TrimPrefix(s, `\x`), "0x"))
+}
+
+// errVertraegeNichtLesbar: wie errKontenNichtLesbar, fuer Code und Speicher der
+// Vertraege.
+var errVertraegeNichtLesbar = errors.New("contract data temporarily unavailable, please retry shortly")
+
+// vertraegeLesefehler: errVertraegeNichtLesbar mit seiner Ursache. Der Text
+// nennt nur den festen Satz; an der Ursache erkennt das Nachspielen eine
+// Stoerung der eigenen Datenbank (eigeneDBStoerung).
+type vertraegeLesefehler struct{ ursache error }
+
+func (e vertraegeLesefehler) Error() string { return errVertraegeNichtLesbar.Error() }
+func (e vertraegeLesefehler) Unwrap() []error {
+	return []error{errVertraegeNichtLesbar, e.ursache}
+}
+
+// vertraegeLaden setzt Code und Speicher aller Vertraege in sdb ein, mit nur
+// (klein geschrieben) allein die dieses Vertrags; ctx begrenzt alle Abfragen
+// zusammen. Ist etwas davon nicht zu lesen, meldet es
+// errVertraegeNichtLesbar: Ein Vertrag ohne seinen Speicher antwortete sonst
+// mit falschen Werten, und ein ausgefuehrter Aufruf schriebe sie fest.
+func (cs *ChainState) vertraegeLaden(ctx context.Context, sdb *state.StateDB, nur string) error {
 	if cs.db == nil {
 		return nil
 	}
-	rows, err := cs.db.Query(`SELECT address FROM evm_contracts`)
-	if err != nil {
+	err := func() error {
+		var adressen []string
+		if err := paareLesen(ctx, cs.db, func(adresse, codeHex string) error {
+			code, err := codeAusHex(codeHex)
+			if err != nil {
+				return fmt.Errorf("Code von %s: %w", adresse, err)
+			}
+			if len(code) > 0 {
+				setzeCode(sdb, common.HexToAddress(adresse), code)
+				adressen = append(adressen, adresse)
+			}
+			return nil
+		}, `SELECT address, bytecode FROM evm_contracts WHERE $1 = '' OR lower(address) = $1`, nur); err != nil {
+			return err
+		}
+		for _, adresse := range adressen {
+			if err := paareLesen(ctx, cs.db, func(slot, wert string) error {
+				sdb.SetState(common.HexToAddress(adresse), common.HexToHash(slot), common.HexToHash(wert))
+				return nil
+			}, `SELECT slot, value FROM evm_storage WHERE address = $1`, adresse); err != nil {
+				return fmt.Errorf("Speicher von %s: %w", adresse, err)
+			}
+		}
 		return nil
+	}()
+	if err != nil {
+		fmt.Printf("[EVM] ⚠ Vertraege nicht lesbar: %v\n", err)
+		return vertraegeLesefehler{err}
+	}
+	return nil
+}
+
+// paareLesen ruft je mit jeder Zeile zweier Textspalten; ein Lesefehler, auch
+// mitten im Ergebnis, ist ein Fehler.
+func paareLesen(ctx context.Context, db *sql.DB, je func(a, b string) error, abfrage string, args ...any) error {
+	rows, err := db.QueryContext(ctx, abfrage, args...)
+	if err != nil {
+		return err
 	}
 	defer rows.Close()
-	var addrs []string
 	for rows.Next() {
-		var addr string
-		rows.Scan(&addr)
-		addrs = append(addrs, addr)
+		var a, b string
+		if err := rows.Scan(&a, &b); err != nil {
+			return err
+		}
+		if err := je(a, b); err != nil {
+			return err
+		}
 	}
-	return addrs
+	return rows.Err()
 }
 
 // ─── NONCE STORAGE ────────────────────────────────────────────────────────────
@@ -1201,27 +1265,8 @@ func NewPersistentStateDB(cs *ChainState) (*state.StateDB, error) {
 		setzeGuthaben(sdb, addr, evmBalanceWei(acc.Address, acc.Balance.Float()))
 	}
 
-	for _, addrStr := range cs.GetAllContracts() {
-		addr := common.HexToAddress(addrStr)
-		code, err := cs.LoadContract(addrStr)
-		if err != nil || len(code) == 0 {
-			continue
-		}
-		setzeCode(sdb, addr, code)
-		fmt.Printf("[EVM] Loaded contract: %s (%d bytes)\n", addrStr, len(code))
-
-		if cs.db != nil {
-			rows, err := cs.db.Query(
-				`SELECT slot, value FROM evm_storage WHERE address = $1`, addrStr)
-			if err == nil {
-				for rows.Next() {
-					var slot, value string
-					rows.Scan(&slot, &value)
-					sdb.SetState(addr, common.HexToHash(slot), common.HexToHash(value))
-				}
-				rows.Close()
-			}
-		}
+	if err := cs.vertraegeLaden(context.Background(), sdb, ""); err != nil {
+		return nil, err
 	}
 
 	// Nach dem Commit ist eine StateDB nicht mehr lesbar (go-ethereum
@@ -2446,65 +2491,60 @@ func (cs *ChainState) InitSwapNoncesTable() {
 // im gemeinsamen Zustand. Die lokale Tabelle kennt nur, was DIESER Knoten
 // angenommen hat; nimmt im naechsten Term ein anderer an (verteilte
 // Annahme), naennte er sonst eine laengst verbrauchte Nonce.
-func (cs *ChainState) GetSwapNonce(wallet string) int64 {
+//
+// Fehler: Einer der beiden Staende war nicht lesbar. Eine 0 waere dann falsch,
+// der Auftrag mit ihr scheiterte erst bei der Annahme.
+func (cs *ChainState) GetSwapNonce(wallet string) (int64, error) {
 	wallet = strings.ToLower(wallet)
-	gemeinsam := cs.gemeinsameAuftragsNonce(wallet)
-	if cs.db == nil {
-		return gemeinsam
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	gemeinsam, err := cs.gemeinsameAuftragsNonce(ctx, wallet)
+	if err != nil || cs.db == nil {
+		return gemeinsam, err
 	}
 	var nonce int64
-	cs.db.QueryRow(`SELECT next_nonce FROM swap_nonces WHERE wallet_address = $1`, wallet).Scan(&nonce)
-	if gemeinsam > nonce {
-		return gemeinsam
+	err = cs.db.QueryRowContext(ctx, `SELECT next_nonce FROM swap_nonces WHERE wallet_address = $1`, wallet).Scan(&nonce)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
 	}
-	return nonce
+	return max(nonce, gemeinsam), nil
 }
 
 // gemeinsameAuftragsNonce: NaechsteAuftragsNonce aus dem gemeinsamen Zustand.
-func (cs *ChainState) gemeinsameAuftragsNonce(wallet string) int64 {
+// Ein Konto, das nicht im Speicher steht, liest readAccountGemeldet ohne
+// Sperre und mit Frist, denn /api/nonce fragt jeder fuer jede Adresse.
+func (cs *ChainState) gemeinsameAuftragsNonce(ctx context.Context, wallet string) (int64, error) {
 	var n int64
-	var ok bool
-	func() {
-		cs.mu.RLock()
-		defer cs.mu.RUnlock()
-		var acc *AccountState
-		acc, ok = cs.accounts.Get(wallet)
-		if ok {
-			n = acc.NaechsteAuftragsNonce
-		}
-	}()
-	if !ok && cs.db != nil {
-		// Kaltes Konto: laden (verlangt die Schreibsperre). defer: Nach einer
-		// Panik ist das Konto entweder ganz geladen oder gar nicht
-		// (ensureAccountLoaded setzt es als Letztes in cs.accounts).
-		func() {
-			cs.mu.Lock()
-			defer cs.mu.Unlock()
-			cs.ensureAccountLoaded(wallet)
-			if acc, ok := cs.accounts.Get(wallet); ok {
-				n = acc.NaechsteAuftragsNonce
-			}
-		}()
-	}
-	return n
+	err := cs.readAccountGemeldetCtx(ctx, wallet, func(acc *AccountState) { n = acc.NaechsteAuftragsNonce })
+	return n, err
 }
 
 // RestoreSwapNonce decrements the nonce back to its pre-swap value when a
 // swap fails after the nonce was already consumed. Safe to call: if the nonce
 // has already advanced past nonce+1 (extremely unlikely concurrent case) the
-// UPDATE finds no rows and the decrement is skipped — user must re-sign.
+// UPDATE finds no rows and the decrement is skipped — user must re-sign. The
+// same holds if the UPDATE fails or takes longer than kontoAnsichtFrist.
 func (cs *ChainState) RestoreSwapNonce(wallet string, nonce int64) {
 	if cs.db == nil {
 		return
 	}
 	wallet = strings.ToLower(wallet)
-	cs.db.Exec(`UPDATE swap_nonces SET next_nonce = $2 WHERE wallet_address = $1 AND next_nonce = $2 + 1`,
-		wallet, nonce)
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	if _, err := cs.db.ExecContext(ctx, `UPDATE swap_nonces SET next_nonce = $2 WHERE wallet_address = $1 AND next_nonce = $2 + 1`,
+		wallet, nonce); err != nil {
+		fmt.Printf("[SWAP] Nonce %d von %s nicht zurueckgegeben: %v\n", nonce, kurzAdresse(wallet), err)
+	}
 }
 
 // ConsumeSwapNonce atomically verifies that nonce matches the expected value
 // and increments it. Returns an error if the nonce doesn't match (replay or
 // wrong value). Must be called only after the signature has been verified.
+//
+// Alle Abfragen zusammen dauern hoechstens kontoAnsichtFrist. Endet die Frist
+// waehrend des Verbrauchens, ist offen, ob die Nonce verbraucht ist: Zurueck
+// kommt ein Fehler, der Auftrag laeuft nicht, und GetSwapNonce nennt danach die
+// naechste gueltige. Schlimmstenfalls bleibt eine Nonce ungenutzt.
 func (cs *ChainState) ConsumeSwapNonce(wallet string, nonce int64) error {
 	if cs.db == nil {
 		return nil // no DB — skip in development
@@ -2512,12 +2552,19 @@ func (cs *ChainState) ConsumeSwapNonce(wallet string, nonce int64) error {
 	wallet = strings.ToLower(wallet)
 	// Lokale Tabelle zuerst auf den gemeinsamen Stand nachziehen (siehe
 	// GetSwapNonce) -- nie zurueck, nur vor.
-	if g := cs.gemeinsameAuftragsNonce(wallet); g > 0 {
-		cs.db.Exec(`INSERT INTO swap_nonces (wallet_address, next_nonce) VALUES ($1, $2)
-			ON CONFLICT (wallet_address) DO UPDATE SET next_nonce = GREATEST(swap_nonces.next_nonce, $2)`, wallet, g)
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	g, err := cs.gemeinsameAuftragsNonce(ctx, wallet)
+	if err != nil {
+		return fmt.Errorf("nonce db error: %w", err)
+	}
+	if g > 0 {
+		if _, err := cs.db.ExecContext(ctx, `INSERT INTO swap_nonces (wallet_address, next_nonce) VALUES ($1, $2)
+			ON CONFLICT (wallet_address) DO UPDATE SET next_nonce = GREATEST(swap_nonces.next_nonce, $2)`, wallet, g); err != nil {
+			return fmt.Errorf("nonce db error: %w", err)
+		}
 	}
 	var result interface{ RowsAffected() (int64, error) }
-	var err error
 	if nonce == 0 {
 		// First-ever swap for this wallet, OR a retry after RestoreSwapNonce
 		// put next_nonce back to 0 (the first attempt consumed the nonce but
@@ -2530,13 +2577,13 @@ func (cs *ChainState) ConsumeSwapNonce(wallet string, nonce int64) error {
 		// row's next_nonce had correctly been restored to 0). The WHERE
 		// clause makes this behave like the nonce!=0 branch below: it only
 		// succeeds if the row is actually sitting at 0 right now.
-		result, err = cs.db.Exec(
+		result, err = cs.db.ExecContext(ctx,
 			`INSERT INTO swap_nonces (wallet_address, next_nonce) VALUES ($1, 1)
 			 ON CONFLICT (wallet_address) DO UPDATE SET next_nonce = 1
 			 WHERE swap_nonces.next_nonce = 0`, wallet)
 	} else {
 		// Subsequent swap — increment only if current value matches.
-		result, err = cs.db.Exec(
+		result, err = cs.db.ExecContext(ctx,
 			`UPDATE swap_nonces SET next_nonce = next_nonce + 1
 			 WHERE wallet_address = $1 AND next_nonce = $2`, wallet, nonce)
 	}

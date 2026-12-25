@@ -1,7 +1,9 @@
 package keeper
 
 import (
+	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -179,6 +181,12 @@ func blockContext(ts uint64) vm.BlockContext {
 
 // ─── FRESH STATE DB ───────────────────────────────────────────────────────────
 
+// aufrufAdressenHoechstens: so viele Adressen darf ein Vertragsaufruf nennen
+// (Absender, Ziel und jedes Wort der Eingabe, das wie eine Adresse aussieht,
+// auch eine kleine Zahl). Die Vertraege der Kette brauchen eine Handvoll; die
+// Eingabe eines eth_call bestimmt der Aufrufer.
+const aufrufAdressenHoechstens = 1000
+
 // newStateDB creates a fresh in-memory StateDB loaded from PostgreSQL.
 // Called before every Deploy or Call to ensure consistent state.
 //
@@ -189,11 +197,12 @@ func blockContext(ts uint64) vm.BlockContext {
 // humans) on the hottest path in this codebase, and the earlier /rpc rate
 // limit (evm_rpc.go) only bounds how OFTEN this runs, not the O(N) cost of
 // each run. onlyAddrs, when non-empty, restricts loading to exactly those
-// addresses (via ChainState.GetAccountsForAddresses, which also correctly
-// pages in a cold/evicted account — GetAllAccounts has no such fallback, so
-// this is strictly more correct for the addresses it's given, not just
-// faster). Passing no addresses preserves the original eager-load-
-// everything behavior — used by DeployContract, a rare, one-time,
+// addresses (via ChainState.GetAccountsForAddresses, which also reads a
+// cold/evicted account from the database, without the write lock —
+// GetAllAccounts has no such fallback, so this is strictly more correct for
+// the addresses it's given, not just faster). More than
+// aufrufAdressenHoechstens addresses are an error. Passing no addresses
+// preserves the original eager-load-everything behavior — used by DeployContract, a rare, one-time,
 // already-completed-for-this-chain's-two-contracts operation where the
 // full-load cost has never mattered and isn't worth touching.
 func (e *EVMEngine) newStateDB(onlyAddrs ...common.Address) (*state.StateDB, state.Database, error) {
@@ -201,6 +210,9 @@ func (e *EVMEngine) newStateDB(onlyAddrs ...common.Address) (*state.StateDB, sta
 	if err != nil {
 		return nil, nil, err
 	}
+	// Eine Frist fuer alle Abfragen zusammen: Der Weg ist oeffentlich (eth_call).
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
 
 	// Load account balances — either everyone (onlyAddrs empty, e.g. DeployContract)
 	// or just the requested addresses (a normal CallContract invocation).
@@ -213,11 +225,16 @@ func (e *EVMEngine) newStateDB(onlyAddrs ...common.Address) (*state.StateDB, sta
 	if len(onlyAddrs) == 0 {
 		accountsToLoad = e.chainState.GetAllAccounts()
 	} else {
+		if len(onlyAddrs) > aufrufAdressenHoechstens {
+			return nil, nil, fmt.Errorf("too many address arguments (%d, at most %d)", len(onlyAddrs), aufrufAdressenHoechstens)
+		}
 		addrStrs := make([]string, len(onlyAddrs))
 		for i, a := range onlyAddrs {
 			addrStrs[i] = strings.ToLower(a.Hex())
 		}
-		accountsToLoad = e.chainState.GetAccountsForAddresses(addrStrs)
+		if accountsToLoad, err = e.chainState.GetAccountsForAddresses(ctx, addrStrs); err != nil {
+			return nil, nil, err
+		}
 	}
 	for _, acc := range accountsToLoad {
 		addr := common.HexToAddress(acc.Address)
@@ -228,39 +245,13 @@ func (e *EVMEngine) newStateDB(onlyAddrs ...common.Address) (*state.StateDB, sta
 		setzeGuthaben(sdb, addr, evmBalanceWei(acc.Address, acc.Balance.Float()))
 	}
 
-	// Load all contract bytecodes and storage. Performance audit 2026-07-06:
-	// GetAllContracts() only ever returns 2 rows today (V7_CONTRACT_ADDR +
-	// BIO_VERIFIER_ADDR — see evm_v6mirror.go), so the per-contract storage
-	// query below is cheap in practice. But it IS an unconditional per-contract
-	// DB round trip inside this loop, the same N-scaling shape the accounts
-	// loop above used to have before G5 fixed it to load only the accounts a
-	// call actually touches. If a 3rd contract is ever deployed, revisit
-	// whether this still needs bounding the same way.
-	for _, addrStr := range e.chainState.GetAllContracts() {
-		addr := common.HexToAddress(addrStr)
-
-		code, err := e.chainState.LoadContract(addrStr)
-		if err != nil || len(code) == 0 {
-			continue
-		}
-		setzeCode(sdb, addr, code)
-
-		// Load storage slots
-		if e.chainState.db != nil {
-			rows, err := e.chainState.db.Query(
-				`SELECT slot, value FROM evm_storage WHERE address = $1`, addrStr)
-			if err == nil {
-				for rows.Next() {
-					var slot, val string
-					if err := rows.Scan(&slot, &val); err != nil {
-						fmt.Printf("[WARN] EVM storage scan error for %s: %v\n", addr.Hex(), err)
-						continue
-					}
-					sdb.SetState(addr, common.HexToHash(slot), common.HexToHash(val))
-				}
-				rows.Close()
-			}
-		}
+	// Performance audit 2026-07-06: evm_contracts only ever holds 2 rows today
+	// (V7_CONTRACT_ADDR + BIO_VERIFIER_ADDR — see evm_v6mirror.go), so the
+	// storage query per contract is cheap in practice. If a 3rd contract is
+	// ever deployed, revisit whether this needs bounding to the contracts a
+	// call actually touches, like the accounts above.
+	if err := e.chainState.vertraegeLaden(ctx, sdb, ""); err != nil {
+		return nil, nil, err
 	}
 
 	// Don't commit — keep state in dirty/pending form so EVM can read it directly
@@ -274,7 +265,13 @@ func (e *EVMEngine) newStateDB(onlyAddrs ...common.Address) (*state.StateDB, sta
 // through GetAllAccounts, which has no lock-free sibling today because
 // nothing needs one; adding it just for symmetry here would be unused,
 // untested surface.
-func (e *EVMEngine) newStateDBLocked(onlyAddrs ...common.Address) (*state.StateDB, state.Database, error) {
+//
+// Von den Vertraegen laedt es nur vertrag. Beim Nachspielen ist das der
+// BioVerifier: Er hat keinen Speicher und ruft nur eingebaute Vertraege
+// (Precompiles) auf. Der Speicher des Registervertrags waechst mit der Zahl der
+// Konten; ihn unter cs.mu mitzuladen kostete Zeit, und dauerte es laenger als
+// die Frist, fiele ein gueltiger Block.
+func (e *EVMEngine) newStateDBLocked(vertrag common.Address, onlyAddrs ...common.Address) (*state.StateDB, state.Database, error) {
 	if len(onlyAddrs) == 0 {
 		return nil, nil, fmt.Errorf("newStateDBLocked: at least one address required")
 	}
@@ -292,30 +289,12 @@ func (e *EVMEngine) newStateDBLocked(onlyAddrs ...common.Address) (*state.StateD
 		setzeGuthaben(sdb, addr, evmBalanceWei(acc.Address, acc.Balance.Float()))
 	}
 
-	// Contract code/storage loading is plain DB I/O — GetAllContracts/
-	// LoadContract never touch cs.mu, so no locked sibling is needed here.
-	for _, addrStr := range e.chainState.GetAllContracts() {
-		addr := common.HexToAddress(addrStr)
-		code, err := e.chainState.LoadContract(addrStr)
-		if err != nil || len(code) == 0 {
-			continue
-		}
-		setzeCode(sdb, addr, code)
-		if e.chainState.db != nil {
-			rows, err := e.chainState.db.Query(
-				`SELECT slot, value FROM evm_storage WHERE address = $1`, addrStr)
-			if err == nil {
-				for rows.Next() {
-					var slot, val string
-					if err := rows.Scan(&slot, &val); err != nil {
-						fmt.Printf("[WARN] EVM storage scan error for %s: %v\n", addr.Hex(), err)
-						continue
-					}
-					sdb.SetState(addr, common.HexToHash(slot), common.HexToHash(val))
-				}
-				rows.Close()
-			}
-		}
+	// Contract code/storage loading is plain DB I/O and never touches cs.mu, so
+	// no locked sibling is needed here.
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	if err := e.chainState.vertraegeLaden(ctx, sdb, adresseKlein(vertrag)); err != nil {
+		return nil, nil, err
 	}
 	return sdb, db, nil
 }
@@ -576,7 +555,8 @@ func addressLikeWordsInCalldata(data []byte) []common.Address {
 // aren't safe to reason about re-entrantly here, so this only supports the
 // read-only (persist=false) path CallContract's own callers already use for
 // every already-locked case — a persist=true request is rejected outright
-// rather than silently skipping persistence.
+// rather than silently skipping persistence. Of the contracts, only to is
+// loaded: a call from to into another contract would find no code there.
 func (e *EVMEngine) CallContractLocked(from, to common.Address, data []byte, value *big.Int) (ret []byte, err error) {
 	if value != nil && value.Sign() > 0 {
 		return nil, fmt.Errorf("contract calls with msg.value > 0 are not supported on this chain (no native value-transfer mechanism in the EVM layer); use a plain transfer or the V7 transfer() selector instead")
@@ -590,7 +570,7 @@ func (e *EVMEngine) CallContractLocked(from, to common.Address, data []byte, val
 	}()
 
 	onlyAddrs := append([]common.Address{from, to}, addressLikeWordsInCalldata(data)...)
-	sdb, _, err := e.newStateDBLocked(onlyAddrs...)
+	sdb, _, err := e.newStateDBLocked(to, onlyAddrs...)
 	if err != nil {
 		return nil, fmt.Errorf("stateDB: %w", err)
 	}
@@ -1143,13 +1123,15 @@ func (e *EVMEngine) dumpAndPersistStorage(root common.Hash, db state.Database, a
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
 
-func (e *EVMEngine) GetCode(addr common.Address) []byte {
-	code, _ := e.chainState.LoadContract(strings.ToLower(addr.Hex()))
-	return code
-}
-
-func (e *EVMEngine) SetCode(addr common.Address, code []byte) {
-	// No-op: code is always loaded fresh from DB
+// aufrufFehlerText: der Text zu einem gescheiterten Vertragsaufruf. Waren
+// Konten oder Vertraege nicht zu lesen, hat kein Vertrag abgelehnt.
+func aufrufFehlerText(err error) string {
+	for _, e := range []error{errKontenNichtLesbar, errVertraegeNichtLesbar} {
+		if errors.Is(err, e) {
+			return e.Error()
+		}
+	}
+	return "execution reverted: " + err.Error()
 }
 
 // FIX (audit 2026-06-29): syncBalancesFromDB was supposedly already removed
@@ -1164,10 +1146,6 @@ func (e *EVMEngine) SetCode(addr common.Address, code []byte) {
 // that calling it re-introduces exactly the Go-state-authority violation
 // P0-3 was about. Confirmed zero remaining callers of either function
 // before deleting both here and in state.go.
-
-func (e *EVMEngine) LoadContractStorage(addr common.Address) {
-	// No-op: storage loaded in newStateDB()
-}
 
 // decodeRevertReason extracts the human-readable message from EVM revert bytes.
 // Solidity require(cond, "message") encodes as: Error(string) selector (0x08c379a0)

@@ -307,7 +307,6 @@ func TestFehlertext_AndereWege_RealDB(t *testing.T) {
 		t.Setenv("RELAYER_PRIVATE_KEY", hex.EncodeToString(crypto.FromECDSA(relayer.key)))
 		t.Setenv("REQUIRE_PROVE_PROVENANCE", "false") // das Tor davor, hier nicht gemeint
 		srv := NewEVMRPCServer(&BlockDAG{state: cs}, cs)
-		srv.evm.SetCode(common.HexToAddress(V7_CONTRACT_ADDR), []byte{0x00})
 		b := &APIServer{state: cs, blockchain: a.blockchain, evmRPC: srv}
 		registrieren := func(nullifier int64) (string, string) {
 			k := neuerTestSchluessel(t)

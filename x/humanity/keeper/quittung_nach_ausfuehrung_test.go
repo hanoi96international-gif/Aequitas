@@ -14,8 +14,8 @@ import (
 // dazwischen hinterliess dauerhaft "erfolgreich" fuer einen Aufruf, der nie
 // lief; eine gleichzeitige Abfrage sah den Erfolg vor der Ausfuehrung.
 //
-// Geprueft wird die Reihenfolge im Quelltext: zwischen dem Laden des Vertrags
-// und s.evm.CallContract steht weder eine "0x1"-Quittung noch ein
+// Geprueft wird die Reihenfolge im Quelltext: zwischen dem Beginn des Zweigs
+// fuer Vertragsaufrufe und s.evm.CallContract steht weder eine "0x1"-Quittung noch ein
 // Erfolgsmerker; die "0x1"-Quittung des Aufrufs folgt erst nach
 // PersistContractStorage.
 func TestQuittung_ErfolgErstNachDerAusfuehrung(t *testing.T) {
@@ -24,7 +24,7 @@ func TestQuittung_ErfolgErstNachDerAusfuehrung(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var laden, aufruf, sichern token.Pos
+	var zweig, aufruf, sichern token.Pos
 	var erfolgsQuittungen, erfolgsMerker []token.Pos
 	for _, d := range f.Decls {
 		fd, ok := d.(*ast.FuncDecl)
@@ -33,10 +33,12 @@ func TestQuittung_ErfolgErstNachDerAusfuehrung(t *testing.T) {
 		}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
+			case *ast.IfStmt:
+				if types.ExprString(x.Cond) == "tx.To() != nil && len(tx.Data()) > 0 && s.evm != nil" {
+					zweig = x.Body.Pos()
+				}
 			case *ast.CallExpr:
 				switch types.ExprString(x.Fun) {
-				case "s.state.LoadContract":
-					laden = x.Pos()
 				case "s.evm.CallContract":
 					aufruf = x.Pos()
 				case "s.evm.PersistContractStorage":
@@ -62,11 +64,11 @@ func TestQuittung_ErfolgErstNachDerAusfuehrung(t *testing.T) {
 			return true
 		})
 	}
-	if laden == token.NoPos || aufruf == token.NoPos || sichern == token.NoPos || laden > aufruf || aufruf > sichern {
-		t.Fatalf("Aufrufweg nicht gefunden (LoadContract %v, CallContract %v, PersistContractStorage %v)", laden, aufruf, sichern)
+	if zweig == token.NoPos || aufruf == token.NoPos || sichern == token.NoPos || zweig > aufruf || aufruf > sichern {
+		t.Fatalf("Aufrufweg nicht gefunden (Zweig %v, CallContract %v, PersistContractStorage %v)", zweig, aufruf, sichern)
 	}
 	for _, p := range append(erfolgsQuittungen, erfolgsMerker...) {
-		if p > laden && p < aufruf {
+		if p > zweig && p < aufruf {
 			t.Errorf("Erfolg vor der Ausfuehrung vermerkt (%s)", fset.Position(p))
 		}
 	}

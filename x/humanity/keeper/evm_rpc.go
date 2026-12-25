@@ -990,21 +990,12 @@ func (s *EVMRPCServer) getCode(params []json.RawMessage) (interface{}, *RPCError
 	}
 	addrLow := strings.ToLower(addr)
 
-	// Try EVM StateDB first
-	if s.evm != nil {
-		code := s.evm.GetCode(common.HexToAddress(addr))
-		if len(code) > 0 {
-			return "0x" + hex.EncodeToString(code), nil
-		}
-	}
-
-	// Fallback: load from PostgreSQL
 	bytecode, err := s.state.LoadContract(addrLow)
-	if err == nil && len(bytecode) > 0 {
-		return "0x" + hex.EncodeToString(bytecode), nil
+	if err != nil {
+		fmt.Printf("[RPC] eth_getCode %q: %v\n", kurzAdresse(addrLow), err)
+		return nil, &RPCError{Code: -32000, Message: errVertraegeNichtLesbar.Error()}
 	}
-
-	return "0x", nil
+	return "0x" + hex.EncodeToString(bytecode), nil
 }
 
 func (s *EVMRPCServer) ethCall(params []json.RawMessage) (interface{}, *RPCError) {
@@ -1099,17 +1090,10 @@ func (s *EVMRPCServer) ethCall(params []json.RawMessage) (interface{}, *RPCError
 		return "0x" + hex.EncodeToString(result), nil
 	}
 
-	// Always reload contract from DB before call to ensure fresh state
-	bytecode, err := s.state.LoadContract(toStr)
-	if err == nil && len(bytecode) > 0 {
-		s.evm.SetCode(to, bytecode)
-		s.evm.LoadContractStorage(to)
-	}
-
 	result, callErr := s.evm.CallContract(from, to, data, big.NewInt(0), false)
 	if callErr != nil {
 		fmt.Printf("[RPC] eth_call error: %v\n", callErr)
-		return nil, &RPCError{Code: -32603, Message: "execution reverted: " + callErr.Error()}
+		return nil, &RPCError{Code: -32603, Message: aufrufFehlerText(callErr)}
 	}
 
 	return "0x" + hex.EncodeToString(result), nil
@@ -1746,14 +1730,6 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 	}
 	if tx.To() != nil && len(tx.Data()) > 0 && s.evm != nil {
 		toAddr := *tx.To()
-		toStr := adresseKlein(toAddr)
-
-		// Reload contract from DB
-		bytecode, dbErr := s.state.LoadContract(toStr)
-		if dbErr == nil && len(bytecode) > 0 {
-			s.evm.SetCode(toAddr, bytecode)
-			s.evm.LoadContractStorage(toAddr)
-		}
 
 		// Erfolgsquittung erst NACH der Ausfuehrung (Audit 2026-10-21).
 		// Vorher stand hier eine vorweggenommene "0x1"-Quittung (BRUTAL-P2-05)
@@ -1778,7 +1754,7 @@ func (s *EVMRPCServer) sendRawTransaction(params []json.RawMessage, pre *precomp
 			fmt.Printf("[RPC] ✗ Contract call failed: %v\n", callErr)
 			s.ausgangFesthalten(txHash, false, func(sh *txMetaShard) { sh.errMsg[txHash] = callErr.Error() })
 			s.state.SaveTxReceipt(txHash, senderAddr, toAddrForReceipt, "0x0", "")
-			return nil, &RPCError{Code: -32603, Message: "execution reverted: " + callErr.Error()}
+			return nil, &RPCError{Code: -32603, Message: aufrufFehlerText(callErr)}
 		}
 
 		fmt.Printf("[RPC] ✓ Contract call result: %x\n", result)

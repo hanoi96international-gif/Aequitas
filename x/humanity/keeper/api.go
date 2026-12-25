@@ -3228,12 +3228,16 @@ func (a *APIServer) handleVendorWalletConnectJS(w http.ResponseWriter, r *http.R
 // GET /api/nonce?wallet=0x...
 func (a *APIServer) handleNonce(w http.ResponseWriter, r *http.Request) {
 	writeJSONCORS(w)
-	wallet := strings.ToLower(r.URL.Query().Get("wallet"))
-	if wallet == "" {
-		http.Error(w, `{"error":"wallet required"}`, 400)
+	wallet, ok := lesbareAdresse(r.URL.Query().Get("wallet"))
+	if !ok {
+		jsonError(w, "wallet required", http.StatusBadRequest)
 		return
 	}
-	nonce := a.state.GetSwapNonce(wallet)
+	nonce, err := a.state.GetSwapNonce(wallet)
+	if err != nil {
+		kontoNichtLesbarAntwort(w, "nonce", wallet, err)
+		return
+	}
 	json.NewEncoder(w).Encode(map[string]interface{}{"wallet": wallet, "nonce": nonce})
 }
 

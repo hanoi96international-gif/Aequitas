@@ -7224,6 +7224,14 @@ async function signMessage(message, wallet) {
   });
 }
 
+// Naechste Auftrags-Nonce der Wallet. Ist sie nicht zu bekommen (503, 429),
+// gibt es nichts zu unterschreiben.
+async function nonceHolen(wallet) {
+  const r = await fetch('/api/nonce?wallet=' + wallet);
+  if (!r.ok) throw new Error('could not read the next order number (HTTP ' + r.status + '), please retry');
+  return (await r.json()).nonce;
+}
+
 async function doSwap() {
   const wallet = swapWaddr, direction = swapDirection;
   if (!wallet) return;
@@ -7235,8 +7243,7 @@ async function doSwap() {
 
   document.getElementById('swap-btn-go').disabled = true;
   try {
-    const nonceResp = await fetch('/api/nonce?wallet=' + wallet);
-    const { nonce } = await nonceResp.json();
+    const nonce = await nonceHolen(wallet);
     const timestamp = Math.floor(Date.now() / 1000);
     // Slippage protection: 1% below the last on-screen estimate. Form 2
     // signs this floor, so it is fixed BEFORE signing.
@@ -7321,8 +7328,7 @@ async function doAddLiquidity() {
 
   document.getElementById('swap-btn-addliq').disabled = true;
   try {
-    const nonceRespL = await fetch('/api/nonce?wallet=' + wallet);
-    const { nonce: nonce_l } = await nonceRespL.json();
+    const nonce_l = await nonceHolen(wallet);
     const timestamp = Math.floor(Date.now() / 1000);
     const message = liquiditaetNachrichtV2(wallet, amountAEQ, amountTUSD, nonce_l, timestamp);
     swapLog('Sign the message in MetaMask to confirm this deposit...', 'info');
@@ -7429,8 +7435,7 @@ async function doRemoveLiquidity() {
 
   document.getElementById('swap-btn-removeliq').disabled = true;
   try {
-    const nonceRespR = await fetch('/api/nonce?wallet=' + wallet);
-    const { nonce: nonce_r } = await nonceRespR.json();
+    const nonce_r = await nonceHolen(wallet);
     const timestamp = Math.floor(Date.now() / 1000);
     const message = liquiditaetAbNachrichtV2(wallet, sharesToBurn, nonce_r, timestamp);
     swapLog('Sign the message in MetaMask to confirm this withdrawal...', 'info');
@@ -7755,14 +7760,22 @@ function checkProofParams() {
       console.warn('Invalid proof ID format');
       return;
     }
-    fetch('/api/prove/get/' + proofId).then(r => r.json()).then(pd => {
+    fetch('/api/prove/get/' + proofId).then(r => {
+      if (!r.ok) throw Object.assign(new Error('proof not available (HTTP ' + r.status + ')'), { status: r.status });
+      return r.json();
+    }).then(pd => {
       proofData = pd;
       showRegistration(null);
       document.getElementById('pbox').style.display = 'block';
       document.getElementById('pval').textContent = 'Proof ID: ' + proofId + ' — Connect wallet to register';
       document.querySelectorAll('.tab')[0].click();
       setTimeout(() => connectWallet(), 600);
-    }).catch(e => console.error(e));
+    }).catch(e => {
+      console.error(e);
+      document.getElementById('pbox').style.display = 'block';
+      document.getElementById('pval').textContent = 'Proof ID: ' + proofId +
+        (e.status === 404 ? ' — not found or expired, please start the registration again' : ' — could not be loaded, please reload the page');
+    });
   } else if (proof) {
     if (proof.length > 10000) {
       console.warn('Proof param too large');

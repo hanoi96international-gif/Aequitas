@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math/big"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/lib/pq"
@@ -420,5 +421,136 @@ func TestNachspielen_CommitOhneWirkungGibtNullifierFrei_RealDB(t *testing.T) {
 	}
 	if cs.IsHuman(wallet) {
 		t.Fatal("Wallet ist ein Mensch, obwohl der Block abgewiesen ist")
+	}
+}
+
+// Missbrauch der Replay-Mauer durch eine Stoerung: Kann der Knoten beim
+// Nachspielen einer Registrierung den Vertrag nicht lesen, der den Beweis
+// prueft, sagt das nichts ueber den Block. Er gilt nicht (keine Pruefung
+// entfaellt), zaehlt aber nur als Stoerung der eigenen Datenbank und wird
+// angenommen, sobald der Vertrag wieder lesbar ist. Ein falscher Beweis und
+// ein kaputter Vertragscode zaehlen sofort.
+func TestNachspielen_VertragNichtLesbarIstKeinUrteil_RealDB(t *testing.T) {
+	zurueck := _setVertragForTest(&vertragKonfig{version: vertragVersionV7})
+	defer zurueck()
+	v8DBLeeren(t)
+	cs := testKnoten(t, "unused-vertrag-nicht-lesbar-test.json")
+	evm, err := NewEVMEngine(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	EnsureContractsDeployed(evm, cs, "0x00000000000000000000000000000000000d0e01")
+	sql := func(t *testing.T, befehl string, args ...any) {
+		t.Helper()
+		if _, err := cs.db.Exec(befehl, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bio := strings.ToLower(BIO_VERIFIER_ADDR)
+	wallet := distTestAddr(324)
+	tx := Transaction{Type: "register_human", Wallet: wallet}
+	tx.Nullifier = bioBeweisFuerTx(t, &tx)
+	falsch := tx
+	falsch.ProofA = []string{tx.ProofA[0], tx.ProofA[0]}
+
+	for _, fall := range []struct {
+		name     string
+		tx       Transaction
+		stoeren  func(t *testing.T) func()
+		stoerung int64 // zaehlt als Stoerung der eigenen Datenbank
+	}{
+		{"Tabelle nicht lesbar", tx, func(t *testing.T) func() {
+			sql(t, `ALTER TABLE evm_contracts RENAME TO evm_contracts_weg`)
+			return func() { sql(t, `ALTER TABLE evm_contracts_weg RENAME TO evm_contracts`) }
+		}, 1},
+		{"Speicher nicht lesbar", tx, func(t *testing.T) func() {
+			sql(t, `ALTER TABLE evm_storage RENAME TO evm_storage_weg`)
+			return func() { sql(t, `ALTER TABLE evm_storage_weg RENAME TO evm_storage`) }
+		}, 1},
+		{"Frist abgelaufen", tx, func(t *testing.T) func() {
+			sperre, err := cs.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := sperre.Exec(`LOCK TABLE evm_contracts IN ACCESS EXCLUSIVE MODE`); err != nil {
+				t.Fatal(err)
+			}
+			return func() { sperre.Rollback() }
+		}, 1},
+		{"Vertragscode kaputt", tx, func(t *testing.T) func() {
+			var code string
+			if err := cs.db.QueryRow(`SELECT bytecode FROM evm_contracts WHERE lower(address) = $1`, bio).Scan(&code); err != nil {
+				t.Fatal(err)
+			}
+			sql(t, `UPDATE evm_contracts SET bytecode = 'kaputt' WHERE lower(address) = $1`, bio)
+			return func() { sql(t, `UPDATE evm_contracts SET bytecode = $2 WHERE lower(address) = $1`, bio, code) }
+		}, 0},
+		{"Beweis falsch", falsch, func(*testing.T) func() { return func() {} }, 0},
+	} {
+		t.Run(fall.name, func(t *testing.T) {
+			dag := nachspielDAG(cs)
+			dag.evm = evm
+			block := &Block{Height: 1, Hash: "vertrag-nicht-lesbar", Transactions: []Transaction{fall.tx}}
+			beheben := fall.stoeren(t)
+			ok := dag.replayTransactions(block, false)
+			beheben()
+			if ok || cs.IsHuman(wallet) || nullifierBelegt(t, cs, tx.Nullifier) {
+				t.Fatal("Registrierung ohne gepruefte Beweise nachgespielt")
+			}
+			sperreFrei(t, cs)
+			dag.replayMauer.mu.Lock()
+			folgen := dag.replayMauer.folgen[block.Hash]
+			dag.replayMauer.mu.Unlock()
+			if eigene := dag.replayMauer.eigeneStoerungen.Load(); eigene != fall.stoerung || folgen != int(1-fall.stoerung) {
+				t.Fatalf("Mauer zaehlt %d eigene Stoerungen und %d Abweisungen gegen den Block, erwartet %d und %d",
+					eigene, folgen, fall.stoerung, 1-fall.stoerung)
+			}
+		})
+	}
+
+	dag := nachspielDAG(cs)
+	dag.evm = evm
+	if !dag.replayTransactions(&Block{Height: 1, Hash: "vertrag-lesbar", Transactions: []Transaction{tx}}, false) || !cs.IsHuman(wallet) {
+		t.Fatal("derselbe Block gilt nicht, obwohl der Vertrag wieder lesbar ist")
+	}
+}
+
+// Ein Block mit einer gueltigen und einer falschen Registrierung gilt nicht.
+// Die gueltige hat ihren Nullifier da schon beansprucht; er ist danach wieder
+// frei, im Speicher wie in der Datenbank. Sonst wiese dieser Knoten jeden
+// spaeteren Block mit derselben Registrierung ab, den die anderen annehmen.
+func TestNachspielen_AbgewiesenerBlockGibtDenNullifierFrei_RealDB(t *testing.T) {
+	zurueck := _setVertragForTest(&vertragKonfig{version: vertragVersionV7})
+	defer zurueck()
+	v8DBLeeren(t)
+	cs := testKnoten(t, "unused-nullifier-frei-test.json")
+	evm, err := NewEVMEngine(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	EnsureContractsDeployed(evm, cs, "0x00000000000000000000000000000000000d0e01")
+	gut := Transaction{Type: "register_human", Wallet: distTestAddr(325)}
+	gut.Nullifier = bioBeweisFuerTx(t, &gut)
+	falsch := Transaction{Type: "register_human", Wallet: distTestAddr(326)}
+	bioBeweisFuerTx(t, &falsch)
+	falsch.Nullifier = "4711" // ein anderer als im Beweis: Er passt nicht mehr
+	falsch.PubSignals[1] = falsch.Nullifier
+
+	dag := nachspielDAG(cs)
+	dag.evm = evm
+	if dag.replayTransactions(&Block{Height: 1, Hash: "gut-und-falsch", Transactions: []Transaction{gut, falsch}}, false) {
+		t.Fatal("Block mit falschem Beweis angenommen")
+	}
+	for _, tx := range []Transaction{gut, falsch} {
+		if cs.IsHuman(tx.Wallet) || nullifierBelegt(t, cs, tx.Nullifier) {
+			t.Fatalf("nach dem abgewiesenen Block bleibt etwas von %s stehen", tx.Wallet)
+		}
+	}
+	sperreFrei(t, cs)
+	if !dag.replayTransactions(&Block{Height: 1, Hash: "nur-gut", Transactions: []Transaction{gut}}, false) || !cs.IsHuman(gut.Wallet) {
+		t.Fatal("die gueltige Registrierung gilt in einem spaeteren Block nicht mehr")
+	}
+	if !nullifierBelegt(t, cs, gut.Nullifier) {
+		t.Fatal("der Nullifier ist nach der Registrierung frei")
 	}
 }
