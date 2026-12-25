@@ -282,6 +282,7 @@ func (cs *ChainState) satzSetzenLocked(ctx context.Context, a *SatzAnkuendigung,
 			return fmt.Errorf("satz_ankuendigung: Plan speichern: %w", err)
 		}
 	}
+	registerProbe(satzKonfigSchluessel, neu.kodiert)
 	cs.satzPlan = neu
 	return nil
 }

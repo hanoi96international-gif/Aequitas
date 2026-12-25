@@ -541,6 +541,7 @@ func (cs *ChainState) quantenSatzSpeichernLocked(ctx context.Context, neu *quant
 			return fmt.Errorf("Quantengeld-Saetze speichern: %w", err)
 		}
 	}
+	registerProbe(quantenGeldKonfigSchluessel, neu.kodiert)
 	cs.quantenGeld.Store(neu)
 	return nil
 }
@@ -559,6 +560,7 @@ func (cs *ChainState) quantenNoteSpeichernLocked(ctx context.Context, neu *quant
 			return fmt.Errorf("Quantengeld-Note %s: %d Zeilen geschrieben (%v), erwartet 1", kurzHash(e.K), n, err)
 		}
 	}
+	registerProbe(quantenGeldKonfigSchluessel, neu.kodiert)
 	cs.quantenGeld.Store(neu)
 	return nil
 }
@@ -575,6 +577,7 @@ func (cs *ChainState) quantenNoteEntfernenLocked(ctx context.Context, neu *quant
 			return fmt.Errorf("Quantengeld-Note %s: %d Zeilen geloescht (%v), erwartet 1", kurzHash(k), n, err)
 		}
 	}
+	registerProbe(quantenGeldKonfigSchluessel, neu.kodiert)
 	cs.quantenGeld.Store(neu)
 	return nil
 }

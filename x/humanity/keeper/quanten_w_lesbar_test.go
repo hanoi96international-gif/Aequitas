@@ -2,6 +2,8 @@ package keeper
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -136,5 +138,80 @@ func TestQuantenWLesbar_ZeitenUngueltig(t *testing.T) {
 		if _, err := quantenWRegisterLesen(roh); err == nil || !strings.Contains(err.Error(), "offene Anfrage") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// Ein Los bleibt ohne toten Eintrag stehen, solange ein Nachweis dazu besteht
+// (quantenWToteAufraeumen), und die Ausgabe zaehlt die Lose nicht. Sind alle
+// Plaetze der Pfaender mit solchen Nachweisen belegt, geht eine Ausgabe nach
+// den Regeln durch -- ihr Los kommt dazu, und das Register bleibt lesbar.
+func TestQuantenWLesbar_LoseNebenNachweisen(t *testing.T) {
+	v, _ := neueFwWelt(t, true)
+	muster := v.cs.quantenWJetzt()
+	n, pfand, los := muster.Nachweis[v.p.K], muster.IPfand[v.p.K], muster.Lose[v.p.K]
+	if n == nil || pfand.Ende == 0 || len(los) == 0 {
+		t.Fatalf("Vorbedingung: Nachweis %v, Pfand %+v, Los %v", n, pfand, los)
+	}
+	w := neueBWelt(t)
+	w.fwSetzen(func(r *quantenWRegister) {
+		for i := 0; i < quantenSIPfandHoechstens; i++ {
+			k := fmt.Sprintf("%064x", i+1)
+			form := n.Token
+			form.K = k
+			r.Nachweis[k] = &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende}
+			r.IPfand[k] = pfand
+			r.Lose[k] = los
+		}
+	})
+	gelost := slices.Clone(w.bestelltUndGelost())
+	w.annehmen(w.ausgabeMit(gelost, w.z+900), w.z+900)
+	for _, cs := range []*ChainState{w.cs, w.nach} {
+		reg := cs.quantenWJetzt()
+		if len(reg.Lose) != quantenSIPfandHoechstens+1 || !slices.Equal(reg.Lose[w.p.K], gelost) {
+			t.Fatalf("%d Lose", len(reg.Lose))
+		}
+		if err := quantenWLesbar(reg); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Jede Grenze zugleich voll: lebende Token, tote Eintraege und Nachweise ohne
+// toten Eintrag, jeder mit Los. So viele Lose muss das Lesen zulassen.
+func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
+	v, _ := neueFwWelt(t, true)
+	muster := v.cs.quantenWJetzt()
+	n, pfand := muster.Nachweis[v.p.K], muster.IPfand[v.p.K]
+	leb, err := quantenWSTokenLesen(n.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := neuesQuantenWRegister()
+	nr := 0
+	k := func() string { nr++; return fmt.Sprintf("%064x", nr) }
+	for i := 0; i < quantenWTokenHoechstens; i++ {
+		x := k()
+		reg.Token[x], reg.Lose[x] = leb, muster.Lose[v.p.K]
+	}
+	for i := 0; i < quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens; i++ {
+		x := k()
+		reg.Tote[x], reg.Lose[x] = qwT0, muster.Lose[v.p.K]
+	}
+	for i := 0; i < quantenSIPfandHoechstens; i++ {
+		x := k()
+		form := n.Token
+		form.K = x
+		reg.Nachweis[x], reg.IPfand[x], reg.Lose[x] = &quantenSNachweis{Token: form, An: n.An, Ende: n.Ende}, pfand, muster.Lose[v.p.K]
+	}
+	// Kettenregel: Die Grenze der Pfaender gilt bei der Bindung. Sie waechst
+	// nicht mit, wenn das Lesen mehr Lose zulaesst.
+	if quantenSIPfandHoechstens != 1072 {
+		t.Fatalf("Grenze der Pfaender %d", quantenSIPfandHoechstens)
+	}
+	if len(reg.Lose) != quantenSLoseHoechstens {
+		t.Fatalf("%d Lose, Grenze %d", len(reg.Lose), quantenSLoseHoechstens)
+	}
+	if err := quantenWLesbar(reg); err != nil {
+		t.Fatal(err)
 	}
 }

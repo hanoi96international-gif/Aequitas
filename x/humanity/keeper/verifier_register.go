@@ -69,7 +69,7 @@ package keeper
 // # ZUSTAND
 //
 // Das Register steht in chain_config (verifierKonfigSchluessel), kanonisch als
-// JSON, hoechstens verifierHoechstens Menschen; im Rueckroll-Snapshot, im
+// JSON, hoechstens verifierLesbarHoechstens Menschen; im Rueckroll-Snapshot, im
 // Snapshot-Export und in der StateRoot -- dort nur, wenn es Eintraege gibt
 // (sonst byte-gleich). Gruender stehen im Code, nicht im Zustand; ein
 // Eintrag fuer einen Gruender (nach seinem Austritt) geht vor.
@@ -101,8 +101,11 @@ const (
 	verifierArtAustritt = "austritt"
 	verifierArtEntzug   = "entzug"
 
-	// Hoechstens so viele Menschen im Register (Gruender zaehlen mit). Jede
-	// Abstimmung zaehlt die Pruefer -- ohne Grenze wuechse das ohne Ende.
+	// So viele Eintraege nimmt das Register auf: Bei so vielen gibt es keine
+	// Aufnahme eines neuen Menschen mehr. Jede Abstimmung zaehlt die Pruefer
+	// -- ohne Grenze wuechse das ohne Ende. Ein Gruender ohne Eintrag zaehlt
+	// nicht mit; tritt er aus, kommt sein Eintrag noch dazu
+	// (verifierLesbarHoechstens).
 	verifierHoechstens = 256
 	// Stimmen je Transaktion: zwei Drittel von verifierHoechstens, aufgerundet.
 	verifierStimmenHoechstens = 171
@@ -314,6 +317,11 @@ func (r *verifierRegister) mitSetzen(e verifierEintrag) *verifierRegister {
 	return neu
 }
 
+// verifierLesbarHoechstens: so viele Eintraege kann das Register haben. Die
+// Grenze verifierHoechstens gilt nur bei der Aufnahme; Austritt und Entzug
+// eines Gruenders legen seinen Eintrag erst an, auch wenn es voll ist.
+func verifierLesbarHoechstens() int { return verifierHoechstens + len(verifierGruender) }
+
 // verifierRegisterLesen: der Wert aus chain_config oder einem Snapshot.
 // Streng: was keine Kette erzeugt haben kann, wird abgewiesen.
 func verifierRegisterLesen(s string) (*verifierRegister, error) {
@@ -326,8 +334,8 @@ func verifierRegisterLesen(s string) (*verifierRegister, error) {
 	if err := dec.Decode(&r); err != nil {
 		return nil, fmt.Errorf("Pruefer-Register nicht lesbar: %w", err)
 	}
-	if len(r.Eintraege) > verifierHoechstens {
-		return nil, fmt.Errorf("Pruefer-Register: %d Eintraege, hoechstens %d", len(r.Eintraege), verifierHoechstens)
+	if len(r.Eintraege) > verifierLesbarHoechstens() {
+		return nil, fmt.Errorf("Pruefer-Register: %d Eintraege, hoechstens %d", len(r.Eintraege), verifierLesbarHoechstens())
 	}
 	for i, e := range r.Eintraege {
 		if !kanonischeAdresse(e.Mensch) || e.Seit <= 0 || e.Bis < 0 || (e.Bis != 0 && e.Bis < e.Seit) || e.Zuletzt <= 0 ||
@@ -598,6 +606,7 @@ func (cs *ChainState) verifierUrteilLocked(ctx context.Context, tx *Transaction,
 // verifierSetzenLocked: das neue Register nach einer gueltigen Aenderung.
 func (cs *ChainState) verifierSetzenLocked(ctx context.Context, e verifierEintrag) error {
 	neu := cs.verifierRegisterJetzt().mitSetzen(e)
+	registerProbe(verifierKonfigSchluessel, neu.kodiert)
 	if cs.db != nil {
 		if err := cs.setConfigValueCtx(ctx, verifierKonfigSchluessel, neu.kodiert()); err != nil {
 			return fmt.Errorf("verifier_zulassung: Register speichern: %w", err)

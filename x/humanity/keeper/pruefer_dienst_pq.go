@@ -279,6 +279,7 @@ func mldsaPruefen(pubHex, sigHex, msg string) bool {
 
 func (cs *ChainState) prueferDienstPQSetzenLocked(ctx context.Context, e prueferDienstPQ) error {
 	neu := cs.verifierRegisterJetzt().mitDienstPQ(e)
+	registerProbe(verifierKonfigSchluessel, neu.kodiert)
 	if cs.db != nil {
 		if err := cs.setConfigValueCtx(ctx, verifierKonfigSchluessel, neu.kodiert()); err != nil {
 			return fmt.Errorf("pruefer_dienst_pq: Register speichern: %w", err)

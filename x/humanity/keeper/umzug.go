@@ -355,9 +355,11 @@ type umzugRegister struct {
 	Codes    []umzugCode     `json:"codes,omitempty"`
 	Offen    []umzugOffen    `json:"offen,omitempty"`
 	Erledigt []umzugErledigt `json:"erledigt,omitempty"`
-	// Widerrufe: hoechstens umzugWiderrufeJeJahr je Nullifier, nach
-	// (Am, Nullifier). Eine Grenze fuer alle zusammen hat die Annahme nicht,
-	// das Lesen darum auch nicht (es begrenzt nur die Groesse des Registers).
+	// Widerrufe: hoechstens umzugWiderrufeJeJahr je Nullifier in 365 Tagen,
+	// nach (Am, Nullifier). Behalten werden sie etwas laenger
+	// (umzugErledigtHalten), darum koennen kurz mehr je Nullifier dastehen.
+	// Eine Grenze fuer alle zusammen hat die Annahme nicht, das Lesen darum
+	// auch nicht (es begrenzt nur die Groesse des Registers).
 	Widerrufe []umzugWiderrufen `json:"widerrufe,omitempty"`
 	// PQ-Zusagen (pq_zusage.go), nach Wallet sortiert.
 	PQ []pqZusage `json:"pq,omitempty"`
@@ -622,6 +624,7 @@ func (cs *ChainState) umzugRegisterLaden(ctx context.Context) error {
 // umzugRegisterSetzenLocked: in derselben Datenbank-Transaktion wie der Rest
 // des Blocks; der Zeiger geht mit blockRollbackSnapshot zurueck.
 func (cs *ChainState) umzugRegisterSetzenLocked(ctx context.Context, r *umzugRegister) error {
+	registerProbe(umzugKonfigSchluessel, r.kodiert)
 	if cs.db != nil {
 		if err := cs.setConfigValueCtx(ctx, umzugKonfigSchluessel, r.kodiert()); err != nil {
 			return fmt.Errorf("Umzugs-Register speichern: %w", err)

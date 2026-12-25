@@ -48,13 +48,13 @@ const (
 	quantenWArtIPfand = "ipfand"
 
 	// So viele Pfaender der Inhaberinnen hoechstens: so viele, wie Token
-	// leben und tot gemerkt sein koennen (quantenSLoseHoechstens). Wer die
+	// leben und tot gemerkt sein koennen. Geprueft bei der Bindung. Wer die
 	// Grenze fuellen will, fuellt damit auch die Toten -- und das haelt die
 	// Ausgabe ohnehin an (quantenWToteAufraeumen). Faellige Pfaender kann
 	// jeder zurueckgeben, bevor der tote Eintrag aufgeraeumt wird. Eine
 	// kleine Grenze (frueher 256) liesse sich mit 256 Token zu je 1 AEQ in
 	// 7 Tagen fuellen und sperrte jede Bindung (Sicherheitspruefung #672).
-	quantenSIPfandHoechstens = quantenSLoseHoechstens
+	quantenSIPfandHoechstens = quantenWTokenHoechstens + quantenWToteHoechstens + quantenWNotenHoechstens + quantenWTokenHoechstens
 )
 
 // quantenSIPfand: das Pfand der Inhaberin (P3) zu einem Token K. Gezahlt hat

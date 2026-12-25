@@ -196,6 +196,7 @@ func (cs *ChainState) offlineLaden(ctx context.Context) error {
 // offlineSetzenLocked: in der laufenden Datenbank-Transaktion schreiben.
 func (cs *ChainState) offlineSetzenLocked(ctx context.Context, r *offlineRegister) error {
 	k := r.kodiert()
+	registerProbe(offlineKonfigSchluessel, r.kodiert)
 	if cs.db != nil {
 		if err := cs.setConfigValueCtx(ctx, offlineKonfigSchluessel, k); err != nil {
 			return fmt.Errorf("Offline-Register speichern: %w", err)

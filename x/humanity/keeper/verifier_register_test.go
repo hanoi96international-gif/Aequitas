@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -462,5 +463,46 @@ func TestVerifierRegister_EhemaligeFallenWeg(t *testing.T) {
 	}
 	if _, da := reg.eintrag(f.m(0)); !da || reg.mitglied(f.m(0), za+60*86400) {
 		t.Fatal("der ausgetretene Gruender bleibt eingetragen und draussen")
+	}
+}
+
+// Das volle Register nimmt niemanden mehr auf. Austritt und Entzug eines
+// Gruenders gehen trotzdem durch und legen seinen Eintrag erst an -- auch
+// dieses Register muss der Knoten nach einem Neustart lesen koennen.
+func TestVerifierRegister_VollUndGruenderGehen(t *testing.T) {
+	f := neuerVrFall(t)
+	verifierGruender = []string{f.m(0), f.m(1)}
+	z := vrAb + 1000
+	voll := &verifierRegister{}
+	for i := 0; i < verifierHoechstens; i++ {
+		// Beendet, noch nicht veraltet: zaehlt als Eintrag, stimmt nicht mit.
+		voll = voll.mitSetzen(verifierEintrag{Mensch: fmt.Sprintf("0x%040x", 0xabc000+i), Seit: 1, Bis: z - 1, Zuletzt: z - 1})
+	}
+	f.cs.verifierReg.Store(voll)
+	lesbar := func(n int) string {
+		t.Helper()
+		k := f.cs.verifierRegisterJetzt().kodiert()
+		r, err := verifierRegisterLesen(k)
+		if err != nil || r.kodiert() != k || len(r.Eintraege) != n {
+			t.Fatalf("Register mit %d Eintraegen: %v", n, err)
+		}
+		return k
+	}
+	lesbar(verifierHoechstens)
+	if neu := f.anwenden(f.tx(verifierArtAufnahme, f.m(2), z, 0, 1), z); neu["verifier_voll"] != 1 {
+		t.Fatalf("Aufnahme in das volle Register: %v", neu)
+	}
+	if neu := f.anwenden(f.tx(verifierArtEntzug, f.m(1), z, 0), z); len(neu) != 0 {
+		t.Fatalf("Entzug des zweiten Gruenders: %v", neu)
+	}
+	lesbar(verifierHoechstens + 1)
+	if neu := f.anwenden(f.tx(verifierArtAustritt, f.m(0), z, 0), z); len(neu) != 0 {
+		t.Fatalf("Austritt des ersten Gruenders: %v", neu)
+	}
+	lesbar(verifierHoechstens + 2)
+	// Mehr kann es nicht werden: Ein Eintrag darueber wird abgewiesen.
+	mehr := f.cs.verifierRegisterJetzt().mitSetzen(verifierEintrag{Mensch: f.m(3), Seit: 1, Zuletzt: z})
+	if _, err := verifierRegisterLesen(mehr.kodiert()); err == nil || !strings.Contains(err.Error(), "hoechstens") {
+		t.Fatalf("Register mit %d Eintraegen gelesen: %v", len(mehr.Eintraege), err)
 	}
 }
