@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 25.12.2026, 14:50 UTC.
+**Zuerst lesen.** Stand: 25.12.2026, 14:35 UTC.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die
@@ -168,7 +168,7 @@ Was daraus folgt:
   (Index) und `download-r2.pytorch.org` (die Räder von `torch`) gesperrt (Stand 23.12.): pytest des Vergleichsdienstes läuft
   lokal mit einem Platzhalter für `torch`, echt nur in der CI.
 - **Zuletzt gemergt** (24. und 25.12.; frühere in den Zeilen): Kern #876 (`9f1cbfcb`, QK1b Stufe 3a), App #249 (`ec0b35c1`, Nr. 223 und 224), App #248 (`b8a0600c`, QA3b Teil 1 mit Nr. 221), Kern #875 (`9f2edb0f`, QK1b Stufe 2), Kern #874 (`2edbb225`, QK1b Stufe 1, schlafend), App #246 (`3b9f26ae`, QA3a Teil 2), App #245 (`3f94bacb`, QA3a Teil 1), #873 (`ac736d32`, Nr. 214, kein Kern), Kern #872 (`432bd38a`, Nr. 181), App #244 (`6d5ff2ff`, Nr. 218), Kern #870 (`55c51160`, Nr. 59 mit 60), Kern #869 (`49db0523`, Nr. 207), #868 (`deb701f3`, Nr. 206), Kern #867 (`d4189f52`, Nr. 208), Kern #866 (`5e0a046d`, QK1a mit Nr. 121, schlafend), #865 (`ed72be4e`, Nr. 205), #864 (`fe7a6891`, Nr. 201), Kern #863 (`5e718dd4`, Nr. 175, 34 und 202).
-- **Übergabe, Stand 25.12., 14:50 UTC. Hier weitermachen.** Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
+- **Übergabe, Stand 25.12., 14:35 UTC. Hier weitermachen.** Prüftexte stehen in der letzten Antwort der Prüfsitzung zwischen
   `=== PRÜFTEXT ANFANG ===` und `=== PRÜFTEXT ENDE ===`; unverändert mit Herkunft posten.
   1. **QA3b, Teil 2a** (App [#250](https://github.com/hanoi96international-gif/Aequitas-App/pull/250)): die ganze Zahlung mit einer Bestätigung als Zustand im Gerät (`lib/quantenSZahlung.ts`). Geprüft (`session_013pzrha96gpRPzktFqKemp2`): „Mergen: nein“, vier Befunde M, drei N, vier Hinweise. Alle sind behoben, je mit einem Test, der den Fall zeigt, und gepusht (Kopf `0a87ddfb`); alle Tests, `tsc`, Lint und die Skript-Tests sind lokal grün. Es fehlen: die Gegenproben dazu (57, laufen), der PR-Text, die Nachprüfung in derselben Prüfsitzung (die Korrekturen sind der Commit nach `79a24525`) und die CI. Dann mergen.
   2. **QK1b, Stufe 3b** (Kern): Noten und Token in Karten, die eine Kopie teilt. Liegt fertig auf dem Stand nach #876, `go build`, `go vet` und `gofmt` sind grün. Es fehlen: alle Tests (auch mit Datenbank und vier Knoten, in beiden Formaten), Gegenproben, PR, Prüfung. Danach die Stufen 3c bis 5b (Zeile QK1), je ein PR.
