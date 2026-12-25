@@ -116,17 +116,17 @@ func TestQuantenWKarte_FremdeSchluessel(t *testing.T) {
 func TestQuantenWToteAufraeumen_Grenze(t *testing.T) {
 	r, jetzt := neuesQuantenWRegister(), int64(1_800_000_000)
 	for i := range quantenWToteHoechstens - 1 {
-		r.Tote.setze(karteK(i), jetzt-quantenWToteBehalten)
+		r.Tote.setze(karteK(i), quantenWTot{Zeit: jetzt - quantenWToteBehalten})
 	}
 	if !quantenWToteAufraeumen(r, jetzt) || r.Tote.zahl() != quantenWToteHoechstens-1 {
 		t.Fatalf("%d Eintraege: voll oder zu frueh geloescht", r.Tote.zahl())
 	}
 	voll := karteK(quantenWToteHoechstens)
-	r.Tote.setze(voll, jetzt)
+	r.Tote.setze(voll, quantenWTot{Zeit: jetzt})
 	if quantenWToteAufraeumen(r, jetzt) {
 		t.Fatalf("%d Eintraege: noch Platz", r.Tote.zahl())
 	}
-	if !quantenWToteAufraeumen(r, jetzt+1) || r.Tote.zahl() != 1 || r.Tote.hole(voll) != jetzt {
+	if !quantenWToteAufraeumen(r, jetzt+1) || r.Tote.zahl() != 1 || r.Tote.hole(voll).Zeit != jetzt {
 		t.Fatalf("nach der Frist: %d Eintraege", r.Tote.zahl())
 	}
 }

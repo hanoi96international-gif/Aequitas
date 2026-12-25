@@ -246,8 +246,7 @@ func TestQuantenSPfand_Gebunden(t *testing.T) {
 	ende := int64(5_000_000)
 	r := neuesQuantenWRegister()
 	r.Lose.setze(K, los)
-	r.Tote.setze(K, 1)
-	r.Enden.setze(K, quantenWEnde{Ende: ende, Urteil: quantenWUrteilEingeloest})
+	r.Tote.setze(K, quantenWTot{Zeit: 1, Ende: ende, Urteil: quantenWUrteilEingeloest})
 	if !quantenSPraepGebunden(r, anna, ende+quantenSNachweisFrist) {
 		t.Error("am letzten Tag der Frist frei")
 	}
@@ -257,7 +256,7 @@ func TestQuantenSPfand_Gebunden(t *testing.T) {
 	if quantenSPraepGebunden(r, "0x00000000000000000000000000000000000000ff", ende) {
 		t.Error("fremdes Konto gebunden")
 	}
-	r.Enden.loesche(K)
+	r.Tote.setze(K, quantenWTot{Zeit: 1})
 	if !quantenSPraepGebunden(r, anna, math.MaxInt64-1) {
 		t.Error("toter Eintrag ohne Ende frei (fail-closed verletzt)")
 	}
@@ -285,8 +284,7 @@ func TestQuantenSPfand_GebundenKette(t *testing.T) {
 	ende := z + quantenSPraepHaltezeit
 	for _, cs := range []*ChainState{w.cs, w.nach} {
 		reg := cs.quantenWJetzt().kopie()
-		reg.Tote.setze(K, z+5)
-		reg.Enden.setze(K, quantenWEnde{Ende: ende, Urteil: quantenWUrteilEingeloest})
+		reg.Tote.setze(K, quantenWTot{Zeit: z + 5, Ende: ende, Urteil: quantenWUrteilEingeloest})
 		reg.Lose.setze(K, []string{"0x" + strings.Repeat("b2", 20), w.anna, "0x" + strings.Repeat("c3", 20), "0x" + strings.Repeat("d4", 20)})
 		cs.mu.Lock()
 		if err := cs.quantenWSetzenLocked(context.Background(), reg); err != nil {
@@ -458,7 +456,7 @@ func TestQuantenSPfand_GebundenLaufend(t *testing.T) {
 	r := neuesQuantenWRegister()
 	r.Lose.setze(K, []string{anna})
 	r.Token.setze(K, &quantenWSEintrag{})
-	r.Enden.setze(K, quantenWEnde{Ende: 1, Urteil: quantenWUrteilEingeloest}) // kann so nie entstehen
+	r.Tote.setze(K, quantenWTot{Zeit: 1, Ende: 1, Urteil: quantenWUrteilEingeloest}) // kann so nie entstehen
 	if !quantenSPraepGebunden(r, anna, 1_000_000_000) {
 		t.Error("laufender Token bindet nicht")
 	}

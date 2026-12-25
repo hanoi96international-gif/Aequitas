@@ -260,7 +260,7 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 	for name, vergeben := range map[string]func(r *quantenWRegister){
 		"K einer Note":   func(r *quantenWRegister) { r.Noten.setze(gut.K, &quantenWEintrag{}) },
 		"K eines Tokens": func(r *quantenWRegister) { r.Token.setze(gut.K, &quantenWSEintrag{}) },
-		"K tot":          func(r *quantenWRegister) { r.Tote.setze(gut.K, q.zeit) },
+		"K tot":          func(r *quantenWRegister) { r.Tote.setze(gut.K, quantenWTot{Zeit: q.zeit}) },
 	} {
 		reg := d.cs.quantenWJetzt().kopie()
 		vergeben(reg)
@@ -345,7 +345,7 @@ func qwStirbt(t *testing.T, cs *ChainState, K string, zeit int64) {
 	}
 	reg.Noten.loesche(K)
 	reg.Token.loesche(K)
-	reg.Tote.setze(K, zeit)
+	reg.Tote.setze(K, quantenWTot{Zeit: zeit})
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	if err := cs.quantenWSetzenLocked(context.Background(), reg); err != nil {

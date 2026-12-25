@@ -189,7 +189,7 @@ func TestQuantenWSKette_Gutfall(t *testing.T) {
 		t.Fatalf("Einloesen: %+v", g)
 	}
 	reg := w.cs.quantenWJetzt()
-	if reg.Token.zahl() != 0 || reg.Tote.hole(w.p.K) != z {
+	if reg.Token.zahl() != 0 || reg.Tote.hole(w.p.K).Zeit != z {
 		t.Fatal("eingeloester Token nicht weg oder nicht gemerkt")
 	}
 	if w.summe(w.cs)+w.stand(w.cs, w.stelle[0]) != summe0 {

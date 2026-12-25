@@ -60,8 +60,11 @@ const (
 	quantenWUrteilTot        = "tot"
 )
 
-// quantenWEnde: Urteil und Zeit des Endes eines Tokens oder einer Note.
-type quantenWEnde struct {
+// quantenWTot: ein beendeter Token oder eine beendete Note. Zeit ist die
+// Praege- bzw. Ausgabezeit. Ende und Urteil gibt es ab dem Stichtag, immer
+// beide; davor 0 und "".
+type quantenWTot struct {
+	Zeit   int64
 	Ende   int64
 	Urteil string
 }
@@ -71,12 +74,11 @@ type quantenWEnde struct {
 // hoechstens quantenWToteBehalten zurueckliegt, ohne Urteil.
 func (r *quantenWRegister) toteMerken(k string, zeit, blockZeit int64, urteil string) {
 	if quantenWUrteilAktiv(blockZeit) {
-		r.Tote.setze(k, zeit)
-		r.Enden.setze(k, quantenWEnde{Ende: blockZeit, Urteil: urteil})
+		r.Tote.setze(k, quantenWTot{Zeit: zeit, Ende: blockZeit, Urteil: urteil})
 		return
 	}
 	if zeit >= blockZeit-quantenWToteBehalten {
-		r.Tote.setze(k, zeit)
+		r.Tote.setze(k, quantenWTot{Zeit: zeit})
 	}
 }
 

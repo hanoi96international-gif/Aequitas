@@ -198,7 +198,7 @@ func TestQuantenWLesbar_LoseHoechstens(t *testing.T) {
 	}
 	for i := 0; i < quantenWToteHoechstens+quantenWNotenHoechstens+quantenWTokenHoechstens; i++ {
 		x := k()
-		reg.Tote.setze(x, qwT0)
+		reg.Tote.setze(x, quantenWTot{Zeit: qwT0})
 		reg.Lose.setze(x, muster.Lose.hole(v.p.K))
 	}
 	for i := 0; i < quantenSIPfandHoechstens; i++ {
