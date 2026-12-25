@@ -1762,7 +1762,8 @@ last_attempt_at TIMESTAMP DEFAULT NOW()
 	// P2-4 fix: exponential-backoff columns. next_retry_at is the unix
 	// timestamp after which the entry is eligible for retry (NULL = due now,
 	// for rows created before this migration). dead=TRUE means the entry
-	// has hit retryQueueMaxAttempts and requires manual intervention.
+	// has hit retryQueueMaxAttempts; der Knoten versucht ihn trotzdem weiter
+	// (LoadProofServerSyncQueue).
 	cs.spalteOderWarnung("proof_server_sync_queue", "next_retry_at", `BIGINT`)
 	cs.spalteOderWarnung("proof_server_sync_queue", "dead", `BOOLEAN NOT NULL DEFAULT FALSE`)
 

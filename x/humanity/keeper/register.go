@@ -1118,9 +1118,9 @@ func computeBioHashKeyFromBioHash(bioHash string) (string, error) {
 // (every /prove and /store-bio call independently re-checks this chain's
 // own is_human status first) but would waste that instance's proof-
 // generation compute and defeat the point of running its cache at all.
-// /store-bio's ON CONFLICT DO NOTHING makes re-notifying an already-synced
-// instance a safe no-op, so a retry-queue re-broadcast to every URL (not
-// just the ones that failed last time) is fine.
+// /store-bio answers 200 when it already holds exactly this pair, so a
+// retry-queue re-broadcast to every URL (not just the ones that failed last
+// time) is fine.
 //
 // Requires at least one proof-server URL and CHAIN_SERVICE_TOKEN configured
 // on the chain node; if either is missing the call is skipped
@@ -1142,7 +1142,7 @@ func notifyProofServer(bioHashKey, wallet string) (attempted bool, err error) {
 	if token == "" {
 		return false, nil
 	}
-	body, _ := json.Marshal(map[string]string{"bioHashKey": bioHashKey, "wallet": wallet})
+	body, _ := json.Marshal(map[string]string{"bioHashKey": proofSyncSchluessel(bioHashKey), "wallet": wallet})
 
 	results := make(map[string]error, len(urls))
 	for _, url := range urls {
@@ -1154,8 +1154,11 @@ func notifyProofServer(bioHashKey, wallet string) (attempted bool, err error) {
 // attemptStoreBio does the actual /store-bio network call for one instance.
 // Split out from notifyProofServer so the broadcast/aggregation decision
 // (aggregateBroadcastResults) can be unit-tested without any real network
-// I/O -- this function itself still goes through httpSyncClient's full
-// pinningDialer SSRF protections unchanged.
+// I/O. Der Klient ist proofProxyClient, wie bei jedem anderen Aufruf des
+// Proof-Servers: Der steht mit Absicht nur im internen Netz, und
+// httpSyncClient weist private Adressen ab. So kam bis zum 25.12.2026 keine
+// Meldung an (Nr. 228). Das Ziel setzt nur der Betreiber
+// (PROOF_SERVER_URLS); einer Weiterleitung folgt auch dieser Klient nicht.
 func attemptStoreBio(url string, body []byte, token string) error {
 	req, err := http.NewRequest("POST", url+"/store-bio", bytes.NewReader(body))
 	if err != nil {
@@ -1163,10 +1166,7 @@ func attemptStoreBio(url string, body []byte, token string) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-chain-token", token)
-	// FIX 2: use httpSyncClient (pinningDialer + redirect blocking) instead of
-	// a bare http.Client, preventing SSRF via PROOF_SERVER_URL redirect chains
-	// or DNS-rebinding to internal/cloud-metadata addresses.
-	resp, err := httpSyncClient.Do(req)
+	resp, err := proofProxyClient(proofSyncFrist).Do(req)
 	if err != nil {
 		return fmt.Errorf("/store-bio call failed: %w", err)
 	}
@@ -1239,10 +1239,11 @@ func notifyProofServerWithRetryQueue(cs *ChainState, bioHashKey, wallet string) 
 // RetryProofServerSyncQueue attempts every pending proof_server_sync_queue
 // entry once. Intended to be called periodically (see NewAPIServer's
 // startup goroutine) so a transient proof-server outage doesn't leave a
-// permanent gap — see proof_server_sync_queue's table comment.
+// permanent gap — see proof_server_sync_queue's table comment. Gemeldet wird
+// die Wallet, unter der der Mensch heute gefuehrt wird (proofSyncWallet).
 func RetryProofServerSyncQueue(cs *ChainState) {
 	for _, entry := range cs.LoadProofServerSyncQueue() {
-		attempted, err := notifyProofServer(entry.BioHashKey, entry.Wallet)
+		attempted, err := notifyProofServer(entry.BioHashKey, cs.proofSyncWallet(entry.Wallet, entry.Seit))
 		if !attempted {
 			// No proof server configured on this node at all — nothing to
 			// retry against; leave the queue alone rather than spin on it.

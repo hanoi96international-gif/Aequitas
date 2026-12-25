@@ -85,6 +85,15 @@ jobs:
                   print(f"{k} = {str(v)[:80]}")
           ' 2>/dev/null || echo "(nicht lesbar)"
           echo
+          echo "=== Meldungen an den Proof-Server, die noch ausstehen ==="
+          # Nur Versuche, Alter und Grund; Schluessel und Wallet bleiben draussen,
+          # Hex-Folgen im Grund werden unkenntlich.
+          docker exec aequitas-postgres psql -U postgres -d aequitas -t -A -F ' | ' -c "
+            SELECT attempts, dead, date_trunc('minute', NOW() - created_at), left(regexp_replace(last_error, '[[:cntrl:]]', ' ', 'g'), 200)
+            FROM proof_server_sync_queue ORDER BY created_at LIMIT 20" 2>&1 \
+            | sed -E 's/0x[0-9a-fA-F]{8,}/0x…/g; s/[0-9a-fA-F]{32,}/#/g; s/[0-9]{20,}/#/g' | cut -c1-300
+          echo "(Ende)"
+          echo
           echo "=== Vergleichsdienst: /health (Auszug) ==="
           docker exec aequitas-matching python -c "import json,urllib.request,os; p=os.environ.get('PORT','8098'); d=json.load(urllib.request.urlopen('http://127.0.0.1:'+p+'/health', timeout=10)); print(json.dumps({k:d.get(k) for k in ('gallery_real','gallery_test','real_data_unlocked','consent_version_current','consents_outdated','sketch_seed_configured')}, sort_keys=True)); print('alter:', json.dumps({k:(d.get('alter') or {}).get(k) for k in ('modus','pruefgrenze','modell_bereit')}))" 2>/dev/null || echo "(nicht lesbar)"
           echo

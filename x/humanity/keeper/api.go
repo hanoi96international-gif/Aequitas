@@ -42,7 +42,10 @@ type APIServer struct {
 	startTime         time.Time
 	proofServerStatus map[string]interface{}
 	proofStatusMu     sync.RWMutex
-	state             *ChainState
+	// proofAbgleichAb: vorher ruht proofServerAbgleich. Nur dessen Schleife
+	// liest und schreibt es.
+	proofAbgleichAb time.Time
+	state           *ChainState
 	// Shared EVM RPC server — one instance so all registration calls share
 	// the same nonce map and mutex, preventing parallel registrations from
 	// reading the same DB nonce and writing the same follower value.
@@ -89,6 +92,7 @@ func NewAPIServer(bc *BlockDAG, p2p *P2PNode, state *ChainState) *APIServer {
 			// FIX (P0-3, beta-launch audit 2026-07-05): recover per-iteration —
 			// see panic_recovery.go and registerAndDiscover-ticker's comment in
 			// sync_blocks.go for why per-iteration, not just once for the loop.
+			SafeCall("proofServerAbgleich", s.proofServerAbgleich)
 			SafeCall("RetryProofServerSyncQueue", func() { RetryProofServerSyncQueue(state) })
 		}
 	})
@@ -460,8 +464,7 @@ func addProofServerAuth(req *http.Request) {
 // bare http.Client.
 //
 // FIX (audit recheck3, P2 — "Chain-Proof-Proxy validiert PROOF_SERVER_URL
-// nicht gegen SSRF-Klasse"): notifyProofServer (register.go) already used
-// httpSyncClient for exactly this reason, but every proof-proxy handler
+// nicht gegen SSRF-Klasse"): every proof-proxy handler
 // below (syncProofServerStatus, handleSepoliaHumans, handleProveProxy,
 // handleProveGetProxy, handleProofCheckProxy) built a bare *http.Client
 // with no IP validation and no redirect blocking. PROOF_SERVER_URL is an
@@ -720,15 +723,25 @@ func (a *APIServer) healthBauen() map[string]interface{} {
 		}
 		notes = append(notes, "proof_server_sync_queue or evm_mirror_sync_queue could not be read — their counts below are not valid (see readable)")
 	}
-	if proofQueue.tot > 0 || evmQueue.tot > 0 {
+	if proofQueue.tot > 0 {
 		if status == "healthy" {
 			status = "warn"
 		}
 		notes = append(notes, fmt.Sprintf(
-			"%d proof-server sync and %d EVM-mirror sync entries hit the %d-attempt dead-letter limit — "+
+			"%d registered human(s) could not be reported to the proof server in at least %d attempts — "+
+				"the node keeps retrying every 4 hours; the reason is in last_error of proof_server_sync_queue",
+			proofQueue.tot, retryQueueMaxAttempts,
+		))
+	}
+	if evmQueue.tot > 0 {
+		if status == "healthy" {
+			status = "warn"
+		}
+		notes = append(notes, fmt.Sprintf(
+			"%d EVM-mirror sync entries hit the %d-attempt dead-letter limit — "+
 				"retry has permanently stopped; fix the underlying issue and run: "+
-				"UPDATE proof_server_sync_queue SET dead=FALSE; UPDATE evm_mirror_sync_queue SET dead=FALSE",
-			proofQueue.tot, evmQueue.tot, retryQueueMaxAttempts,
+				"UPDATE evm_mirror_sync_queue SET dead=FALSE",
+			evmQueue.tot, retryQueueMaxAttempts,
 		))
 	}
 	if len(destructiveFlagsSet) > 0 {
