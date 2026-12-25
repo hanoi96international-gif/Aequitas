@@ -7761,7 +7761,7 @@ function checkProofParams() {
       return;
     }
     fetch('/api/prove/get/' + proofId).then(r => {
-      if (!r.ok) throw new Error('proof not available (HTTP ' + r.status + ')');
+      if (!r.ok) throw Object.assign(new Error('proof not available (HTTP ' + r.status + ')'), { status: r.status });
       return r.json();
     }).then(pd => {
       proofData = pd;
@@ -7773,7 +7773,8 @@ function checkProofParams() {
     }).catch(e => {
       console.error(e);
       document.getElementById('pbox').style.display = 'block';
-      document.getElementById('pval').textContent = 'Proof ID: ' + proofId + ' — could not be loaded, please reload the page';
+      document.getElementById('pval').textContent = 'Proof ID: ' + proofId +
+        (e.status === 404 ? ' — not found or expired, please start the registration again' : ' — could not be loaded, please reload the page');
     });
   } else if (proof) {
     if (proof.length > 10000) {

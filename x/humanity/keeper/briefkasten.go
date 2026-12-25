@@ -129,6 +129,10 @@ func (cs *ChainState) briefMensch(ctx context.Context, wer string) (bool, error)
 }
 
 // briefAblegen: alle Pruefungen und das Ablegen. jetzt = Uhr des Knotens.
+//
+// Endet die Frist waehrend des Einfuegens, ist offen, ob der Brief liegt. Mit
+// derselben Unterschrift laesst es sich gefahrlos wiederholen: Liegt er schon,
+// kommt 409. Mit neuer Zeit unterschrieben kaeme er doppelt.
 func (cs *ChainState) briefAblegen(von, an, inhaltHex string, zeit int64, sig string, jetzt int64) (int64, error) {
 	if !kanonischeAdresse(von) || !kanonischeAdresse(an) || istSystemAdresse(an) {
 		return 0, briefFalsch(http.StatusBadRequest, "von und an: kanonische Adressen")

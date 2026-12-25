@@ -309,7 +309,7 @@ describe("Website: Wechsel der Wallet", () => {
       s.js(`location.search = "?proofId=abc"; checkProofParams()`);
       await s.ruhe();
       assert.deepEqual([s.js("proofData"), s.stand().gesperrt], [null, true], String(status));
-      assert.match(s.el("pval").textContent, /could not be loaded/);
+      assert.match(s.el("pval").textContent, status === 404 ? /not found or expired/ : /could not be loaded, please reload/);
     }
   });
 

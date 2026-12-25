@@ -2,14 +2,18 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"math"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -69,7 +73,7 @@ func TestOeffentlicheLesewege_OhneSchreibsperre_RealDB(t *testing.T) {
 	gross := func(a string) string { return "0x" + strings.ToUpper(a[2:]) }
 
 	nebenLeser(t, cs, "ein Vertragsaufruf", func() {
-		got, err := cs.GetAccountsForAddresses([]string{gross(warm), warm, gross(kalt), ohne, gross(kalt)})
+		got, err := cs.GetAccountsForAddresses(t.Context(), []string{gross(warm), warm, gross(kalt), ohne, gross(kalt)})
 		if err != nil || len(got) != 2 {
 			t.Errorf("%d Konten (%v), erwartet das warme und das kalte", len(got), err)
 			return
@@ -116,11 +120,42 @@ func TestOeffentlicheLesewege_FristUndFehler_RealDB(t *testing.T) {
 	inhalt := bkInhalt(8, 1)
 	sig := bkAblegenSig(t, von, kalt, inhalt, bkJetzt)
 
+	weiter := distTestAddr(0x6115)
+	cs.accounts.Set(weiter, &AccountState{Address: weiter, NaechsteAuftragsNonce: 5})
+	fragen := func(wallet string, nonce int64) {
+		if err := cs.ConsumeSwapNonce(wallet, nonce); err == nil {
+			t.Errorf("Nonce %d verbraucht, ohne dass swap_nonces erreichbar war", nonce)
+		}
+	}
 	pruefen := func(t *testing.T) {
 		var wg sync.WaitGroup
 		for _, f := range []func(){
+			func() { // das Konto steht im Speicher, Code und Speicher des Vertrags nicht
+				if _, _, err := evm.newStateDB(common.HexToAddress(warm)); !errors.Is(err, errVertraegeNichtLesbar) {
+					t.Errorf("Vertragsaufruf ohne lesbaren Vertrag: %v", err)
+				}
+			},
+			func() { // beim Nachspielen, unter der Sperre des Aufrufers
+				if _, _, err := evm.newStateDBLocked(common.HexToAddress(warm), common.HexToAddress(warm)); !errors.Is(err, errVertraegeNichtLesbar) {
+					t.Errorf("Vertragsaufruf unter der Sperre ohne lesbaren Vertrag: %v", err)
+				}
+			},
 			func() {
-				if _, err := cs.GetAccountsForAddresses([]string{kalt}); !errors.Is(err, errKontenNichtLesbar) {
+				if code, rpcErr := (&EVMRPCServer{state: cs}).getCode([]json.RawMessage{json.RawMessage(`"` + warm + `"`)}); rpcErr == nil {
+					t.Errorf("eth_getCode nennt %v", code)
+				}
+			},
+			func() { fragen(warm, 0) },
+			func() { fragen(warm, 4) },
+			func() { fragen(weiter, 5) }, // zieht zuerst die eigene Tabelle nach
+			func() { cs.RestoreSwapNonce(warm, 0) },
+			func() { // Bindung und Verlauf haengen: es entscheidet die Annahme
+				if err := cs.bindungVorpruefen(warm, distTestAddr(0x6112), time.Now().Unix()); err != nil {
+					t.Errorf("Vorpruefung der Bindung entscheidet, ohne den Verlauf zu kennen: %v", err)
+				}
+			},
+			func() {
+				if _, err := cs.GetAccountsForAddresses(t.Context(), []string{kalt}); !errors.Is(err, errKontenNichtLesbar) {
 					t.Errorf("Vertragsaufruf: %v", err)
 				}
 			},
@@ -168,7 +203,7 @@ func TestOeffentlicheLesewege_FristUndFehler_RealDB(t *testing.T) {
 		"ein Abbruch":          `SELECT * FROM chain_accounts_weg WHERE address <> '` + zweite + `' OR 1 / (length(address) - 42) > 0`,
 	} {
 		weg := abfrageStatt(t, cs, "chain_accounts", sicht)
-		if got, err := cs.GetAccountsForAddresses([]string{kalt, zweite}); !errors.Is(err, errKontenNichtLesbar) {
+		if got, err := cs.GetAccountsForAddresses(t.Context(), []string{kalt, zweite}); !errors.Is(err, errKontenNichtLesbar) {
 			t.Errorf("%s: %d Konten, Fehler %v", was, len(got), err)
 		}
 		weg()
@@ -211,6 +246,203 @@ func TestBriefkasten_Frist_RealDB(t *testing.T) {
 			}()
 		}
 		wg.Wait()
+	})
+}
+
+// Haengt erst das Einfuegen des Briefs, endet auch das nach der Frist, nicht
+// nur durch statement_timeout auf dem Server.
+func TestBriefkasten_FristBeimEinfuegen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	a := bkNeu(t)
+	addHuman(cs, a.addr, 0)
+	an := distTestAddr(0x6122)
+	inhalt := bkInhalt(8, 1)
+	sig := bkAblegenSig(t, a, an, inhalt, bkJetzt)
+	if _, err := cs.briefAblegen(a.addr, an, inhalt, bkJetzt, sig, bkJetzt); err != nil {
+		t.Fatal(err)
+	}
+	cs.db.SetMaxOpenConns(1)
+	if _, err := cs.db.Exec(`SET statement_timeout = 0`); err != nil {
+		t.Fatal(err)
+	}
+	// Eine fremde, offene Transaktion entfernt denselben Brief: Das Einfuegen
+	// wartet auf ihr Ende.
+	fremd, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fremd.Close()
+	tx, err := fremd.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM briefkasten WHERE an = $1`, an); err != nil {
+		t.Fatal(err)
+	}
+	fertigInnerhalb(t, "das Einfuegen", kontoAnsichtFrist+3*time.Second, func() {
+		if _, err := cs.briefAblegen(a.addr, an, inhalt, bkJetzt, sig, bkJetzt); bkCode(err) != http.StatusServiceUnavailable {
+			t.Errorf("%v, erwartet ein Lesefehler", err)
+		}
+	})
+}
+
+// Ist der Speicher eines Vertrags nicht oder nur halb zu lesen, antwortet kein
+// Aufruf mit einem leeren Wert, und keiner sagt, der Vertrag habe abgelehnt.
+func TestVertragsaufruf_VertragNichtLesbar_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	srv := NewEVMRPCServer(&BlockDAG{state: cs}, cs)
+	ziel := distTestAddr(0x6141)
+	// PUSH1 0 SLOAD PUSH1 0 MSTORE PUSH1 32 PUSH1 0 RETURN: gibt Platz 0 zurueck.
+	if err := cs.SaveContract(ziel, common.FromHex("60005460005260206000f3"), "test"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.db.Exec(`DELETE FROM evm_contracts; DELETE FROM evm_storage`) })
+	if _, err := cs.db.Exec(`INSERT INTO evm_storage (address, slot, value) VALUES ($1, $2, $3), ($1, $4, $3)`,
+		ziel, common.Hash{}.Hex(), common.BigToHash(big.NewInt(1)).Hex(), common.BigToHash(big.NewInt(9)).Hex()); err != nil {
+		t.Fatal(err)
+	}
+	aufruf := func() (interface{}, *RPCError) {
+		return srv.ethCall([]json.RawMessage{json.RawMessage(`{"to":"` + ziel + `","data":"0x01020304"}`)})
+	}
+	eins := common.BigToHash(big.NewInt(1)).Hex()
+	if got, rpcErr := aufruf(); rpcErr != nil || got != eins {
+		t.Fatalf("lesbar: %v, %v", got, rpcErr)
+	}
+	for was, f := range map[string][2]string{
+		"eine unlesbare Zeile im Speicher":   {"evm_storage", `SELECT address, slot, CASE WHEN slot <> '` + common.Hash{}.Hex() + `' THEN value END AS value FROM evm_storage_weg`},
+		"ein Abbruch nach der ersten Zeile":  {"evm_storage", `SELECT address, slot, value FROM evm_storage_weg WHERE slot = '` + common.Hash{}.Hex() + `' OR 1 / (length(slot) - 66) > 0`},
+		"eine unlesbare Zeile der Vertraege": {"evm_contracts", `SELECT address, NULL::text AS bytecode FROM evm_contracts_weg`},
+		"unlesbarer Code":                    {"evm_contracts", `SELECT address, 'zz'::text AS bytecode FROM evm_contracts_weg`},
+	} {
+		weg := abfrageStatt(t, cs, f[0], f[1])
+		if got, rpcErr := aufruf(); rpcErr == nil || rpcErr.Message != errVertraegeNichtLesbar.Error() {
+			t.Errorf("%s: %v, %v", was, got, rpcErr)
+		}
+		if _, _, err := srv.evm.newStateDBLocked(common.HexToAddress(ziel), common.Address{}); !errors.Is(err, errVertraegeNichtLesbar) {
+			t.Errorf("%s, unter der Sperre: %v", was, err)
+		}
+		weg()
+	}
+	if got, rpcErr := aufruf(); rpcErr != nil || got != eins {
+		t.Fatalf("wieder lesbar: %v, %v", got, rpcErr)
+	}
+	// Unter der Sperre (Nachspielen) zaehlt nur der gerufene Vertrag: Ein
+	// anderer, der nicht zu lesen ist, haelt keinen Block auf.
+	defer abfrageStatt(t, cs, "evm_storage", `SELECT address, slot, NULL::text AS value FROM evm_storage_weg`)()
+	leer := distTestAddr(0x6142)
+	if err := cs.SaveContract(leer, common.FromHex("602a60005260206000f3"), "test"); err != nil {
+		t.Fatal(err)
+	}
+	ret, err := srv.evm.CallContractLocked(common.Address{}, common.HexToAddress(leer), nil, big.NewInt(0))
+	if err != nil || new(big.Int).SetBytes(ret).Int64() != 42 {
+		t.Errorf("Vertrag ohne Speicher unter der Sperre: %x, %v", ret, err)
+	}
+	if _, err := srv.evm.CallContractLocked(common.Address{}, common.HexToAddress(ziel), nil, big.NewInt(0)); !errors.Is(err, errVertraegeNichtLesbar) {
+		t.Errorf("Vertrag mit unlesbarem Speicher unter der Sperre: %v", err)
+	}
+}
+
+// Missbrauch: Hat ein anderer Knoten die Nonce schon verbraucht und laesst
+// sich die eigene Tabelle nicht nachziehen, gilt die alte Nonce nicht noch
+// einmal.
+func TestConsumeSwapNonce_NachziehenScheitert_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	w := distTestAddr(0x6151)
+	seedNichtMensch(t, cs, w, 10)
+	cs.mu.Lock()
+	acc, _ := cs.accounts.Get(w)
+	acc.NaechsteAuftragsNonce = 5
+	cs.mu.Unlock()
+	if _, err := cs.db.Exec(`INSERT INTO swap_nonces (wallet_address, next_nonce) VALUES ($1, 3)
+		ON CONFLICT (wallet_address) DO UPDATE SET next_nonce = 3`, w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cs.db.Exec(`CREATE OR REPLACE FUNCTION nachziehen_scheitert() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'gestoert'; END $$;
+		CREATE TRIGGER nachziehen_scheitert BEFORE INSERT ON swap_nonces FOR EACH ROW EXECUTE FUNCTION nachziehen_scheitert()`); err != nil {
+		t.Fatal(err)
+	}
+	heil := sync.OnceFunc(func() {
+		if _, err := cs.db.Exec(`DROP TRIGGER nachziehen_scheitert ON swap_nonces`); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(heil)
+	if err := cs.ConsumeSwapNonce(w, 3); err == nil {
+		t.Error("Nonce 3 ein zweites Mal verbraucht")
+	}
+	heil()
+	if err := cs.ConsumeSwapNonce(w, 3); err == nil {
+		t.Error("Nonce 3 nach dem Nachziehen verbraucht")
+	}
+	if err := cs.ConsumeSwapNonce(w, 5); err != nil {
+		t.Errorf("Nonce 5: %v", err)
+	}
+}
+
+// Fuer ein kaltes Konto gilt derselbe Verfall wie fuer eines im Speicher.
+func TestGetAccountsForAddresses_VerfallKalterKonten_RealDB(t *testing.T) {
+	// Wie TestMain: die Regel vor der Umlaufsicherung.
+	wirtschaftAktivOverride.Store(math.MaxInt64)
+	cs := newConcurrentTransferTestState(t)
+	w := distTestAddr(0x6161)
+	seedConcurrentTestAccount(t, cs, w, 50_000, time.Now().Unix()-3*demurrageGracePeriodSeconds)
+	stand := func() float64 {
+		t.Helper()
+		got, err := cs.GetAccountsForAddresses(t.Context(), []string{w})
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%d Konten, %v", len(got), err)
+		}
+		return got[0].Balance.Float()
+	}
+	warm := stand()
+	if warm <= 0 || warm > 49_000 {
+		t.Fatalf("im Speicher %v AEQ: der Test braucht einen Verfall", warm)
+	}
+	kaltMachen(t, cs, w)
+	if kalt := stand(); math.Abs(kalt-warm) > 0.01 {
+		t.Errorf("kalt %v AEQ, im Speicher %v", kalt, warm)
+	}
+}
+
+// Die Ansicht des Kontos nimmt die Schreibsperre nur, um den 14-Tage-Hinweis
+// einmal zu vermerken; auch bei gleichzeitigen Anfragen erscheint er einmal.
+func TestDemurrageStatus_SperreNurFuerDenHinweis(t *testing.T) {
+	cs := newTestState()
+	const tag = 86400
+	bald, spaeter := distTestAddr(0x6171), distTestAddr(0x6172)
+	cs.accounts.Set(bald, &AccountState{Address: bald, LastActivityAt: nowUnix() - demurrageGracePeriodSeconds + 3*tag})
+	nebenLeser(t, cs, "der Hinweis der letzten Woche", func() {
+		if st := cs.GetDemurrageStatus(bald); !st.ShowSevenDayNotice || st.ShowFourteenDayNotice {
+			t.Errorf("drei Tage vorher: %+v", st)
+		}
+	})
+	// Viele Runden: Der Fehler faellt nur auf, wenn zwei Anfragen den Hinweis
+	// lesen, bevor eine ihn vermerkt.
+	for runde := range 500 {
+		cs.accounts.Set(spaeter, &AccountState{Address: spaeter, LastActivityAt: nowUnix() - demurrageGracePeriodSeconds + 10*tag})
+		var hinweise atomic.Int64
+		var wg sync.WaitGroup
+		los := make(chan struct{})
+		for range 16 {
+			wg.Go(func() {
+				<-los
+				if cs.GetDemurrageStatus(spaeter).ShowFourteenDayNotice {
+					hinweise.Add(1)
+				}
+			})
+		}
+		close(los)
+		wg.Wait()
+		if n := hinweise.Load(); n != 1 {
+			t.Fatalf("Runde %d: der Hinweis erschien %d-mal", runde, n)
+		}
+	}
+	nebenLeser(t, cs, "der schon gezeigte Hinweis", func() {
+		if st := cs.GetDemurrageStatus(spaeter); st.ShowFourteenDayNotice || st.DaysUntilStart < 9 {
+			t.Errorf("zehn Tage vorher, schon gezeigt: %+v", st)
+		}
 	})
 }
 

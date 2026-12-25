@@ -84,7 +84,7 @@ func TestGetAccountsForAddresses_ReturnsRequestedAccountsOnly(t *testing.T) {
 	addHuman(cs, "0xbbbb000000000000000000000000000000bbbb", 200)
 	addHuman(cs, "0xcccc000000000000000000000000000000cccc", 300)
 
-	got, err := cs.GetAccountsForAddresses([]string{
+	got, err := cs.GetAccountsForAddresses(t.Context(), []string{
 		"0xaaaa000000000000000000000000000000aaaa",
 		"0xcccc000000000000000000000000000000cccc",
 	})
@@ -111,7 +111,7 @@ func TestGetAccountsForAddresses_ReturnsRequestedAccountsOnly(t *testing.T) {
 
 func TestGetAccountsForAddresses_UnknownAddressOmittedNotErrored(t *testing.T) {
 	cs := newTestState()
-	got, err := cs.GetAccountsForAddresses([]string{"0xdead000000000000000000000000000000dead"})
+	got, err := cs.GetAccountsForAddresses(t.Context(), []string{"0xdead000000000000000000000000000000dead"})
 	if err != nil || len(got) != 0 {
 		t.Fatalf("expected an unknown address to be silently omitted, got %d results (%v)", len(got), err)
 	}
@@ -120,7 +120,7 @@ func TestGetAccountsForAddresses_UnknownAddressOmittedNotErrored(t *testing.T) {
 func TestGetAccountsForAddresses_DeduplicatesRepeatedAddress(t *testing.T) {
 	cs := newTestState()
 	addHuman(cs, "0xaaaa000000000000000000000000000000aaaa", 100)
-	got, err := cs.GetAccountsForAddresses([]string{
+	got, err := cs.GetAccountsForAddresses(t.Context(), []string{
 		"0xaaaa000000000000000000000000000000aaaa",
 		"0xAAAA000000000000000000000000000000AAAA", // same address, different case
 	})

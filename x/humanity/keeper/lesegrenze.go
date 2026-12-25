@@ -137,9 +137,8 @@ func (cs *ChainState) kontenNurLesenCtx(ctx context.Context, addrs []string) ([]
 	return out, rows.Err()
 }
 
-// demurrageStatusVon: wie GetDemurrageStatus, nur lesend (ohne den
-// 14-Tage-Hinweis als gezeigt zu vermerken) -- fuer kalte Konten. acc ist nil
-// ohne Konto.
+// demurrageStatusVon rechnet die Antwort von GetDemurrageStatus aus, ohne den
+// 14-Tage-Hinweis als gezeigt zu vermerken. acc ist nil ohne Konto.
 func demurrageStatusVon(acc *AccountState, jetzt int64) DemurrageStatus {
 	if acc == nil || acc.LastActivityAt == 0 {
 		return DemurrageStatus{Active: false, DaysUntilStart: float64(demurrageGracePeriodSeconds) / 86400}

@@ -4048,6 +4048,12 @@ func (cs *ChainState) readAccount(address string, fn func(*AccountState)) {
 // duerfen (die Untergrenze der Nonce, die Wiederholung der Registrierung, die
 // Nonce, mit der die App eine PQ-Ueberweisung unterschreibt).
 func (cs *ChainState) readAccountGemeldet(address string, fn func(*AccountState)) error {
+	return cs.readAccountGemeldetCtx(context.Background(), address, fn)
+}
+
+// readAccountGemeldetCtx ist readAccountGemeldet fuer Aufrufer, die mehrere
+// Abfragen unter eine Frist stellen.
+func (cs *ChainState) readAccountGemeldetCtx(ctx context.Context, address string, fn func(*AccountState)) error {
 	address = strings.ToLower(address)
 	// fn laeuft unter der Lesesperre -- paniert es, gibt defer sie frei.
 	if func() bool {
@@ -4065,7 +4071,7 @@ func (cs *ChainState) readAccountGemeldet(address string, fn func(*AccountState)
 	// Nicht im Speicher: ohne Sperre aus der Datenbank lesen und nicht
 	// anlegen (Audit B7, lesegrenze.go) -- vorher die exklusive Sperre und
 	// ein Datenbankzugriff je Anfrage, beliebig oft von aussen.
-	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	ctx, abbruch := context.WithTimeout(ctx, kontoAnsichtFrist)
 	defer abbruch()
 	acc, err := cs.kontoNurLesenCtx(ctx, address)
 	if err != nil {
@@ -5169,13 +5175,6 @@ type DemurrageStatus struct {
 	ShowSevenDayNotice    bool    `json:"show_seven_day_notice"`    // true on every check within the last 7 days before decay starts
 }
 
-// GetDemurrageStatus reports where address stands relative to the
-// demurrage grace period, and — like settleDemurrageLockedCtx — has a side
-// effect: the first time this is called once the account has entered the
-// 14-day warning window, it flips Demurrage14DayWarningShown so the
-// one-time notice isn't repeated on every subsequent login within that
-// same window. The 7-day notice has no such one-time flag; per Daniel's
-// spec, that one is meant to repeat on every login during its window.
 // kontoImSpeicher: steht das Konto im Speicher? Kurze Lesesperre.
 func (cs *ChainState) kontoImSpeicher(address string) bool {
 	cs.mu.RLock()
@@ -5184,37 +5183,43 @@ func (cs *ChainState) kontoImSpeicher(address string) bool {
 	return ok
 }
 
+// GetDemurrageStatus reports where address stands relative to the
+// demurrage grace period, and — like settleDemurrageLockedCtx — has a side
+// effect: the first time this is called once the account has entered the
+// 14-day warning window, it flips Demurrage14DayWarningShown so the
+// one-time notice isn't repeated on every subsequent login within that
+// same window. The 7-day notice has no such one-time flag; per Daniel's
+// spec, that one is meant to repeat on every login during its window.
+//
+// Der Weg ist oeffentlich (/api/balance): Die Schreibsperre nimmt er nur, um
+// den 14-Tage-Hinweis eines Kontos im Speicher einmal zu vermerken. Fuer ein
+// Konto, das nicht im Speicher steht (Audit B7, ohne Sperre gelesen,
+// lesegrenze.go), vermerkt er ihn nicht; er erscheint dann hoechstens einmal
+// mehr.
 func (cs *ChainState) GetDemurrageStatus(address string) DemurrageStatus {
 	address = strings.ToLower(address)
-	// Audit B7: ein Konto, das nicht im Speicher steht, ohne Sperre lesen
-	// (lesegrenze.go). Fuer kalte Konten wird der 14-Tage-Hinweis hier nicht
-	// als gezeigt vermerkt -- er erscheint dann hoechstens einmal mehr.
-	if !cs.kontoImSpeicher(address) {
+	var status DemurrageStatus
+	warm := func() bool {
+		cs.mu.RLock()
+		defer cs.mu.RUnlock()
+		acc, ok := cs.accounts.Get(address)
+		if ok {
+			status = demurrageStatusVon(acc, nowUnix())
+		}
+		return ok
+	}()
+	if !warm {
 		acc, _ := cs.kontoNurLesen(address)
 		return demurrageStatusVon(acc, nowUnix())
 	}
+	if !status.ShowFourteenDayNotice {
+		return status
+	}
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
-
-	acc, ok := cs.accounts.Get(address)
-	if !ok || acc.LastActivityAt == 0 {
-		return DemurrageStatus{Active: false, DaysUntilStart: float64(demurrageGracePeriodSeconds) / 86400}
-	}
-
-	idleSeconds := nowUnix() - acc.LastActivityAt
-	secondsUntilStart := demurrageGracePeriodSeconds - idleSeconds
-	if secondsUntilStart <= 0 {
-		return DemurrageStatus{Active: true}
-	}
-
-	daysUntilStart := float64(secondsUntilStart) / 86400
-	status := DemurrageStatus{Active: false, DaysUntilStart: daysUntilStart}
-
-	if daysUntilStart <= 7 {
-		status.ShowSevenDayNotice = true
-	} else if daysUntilStart <= 14 {
-		if !acc.Demurrage14DayWarningShown {
-			status.ShowFourteenDayNotice = true
+	if acc, ok := cs.accounts.Get(address); ok {
+		status = demurrageStatusVon(acc, nowUnix())
+		if status.ShowFourteenDayNotice {
 			// P1-5: set in-memory flag SYNCHRONOUSLY to prevent duplicate notices on parallel requests.
 			// DB write is async to avoid blocking the GET path.
 			acc.Demurrage14DayWarningShown = true
@@ -8226,7 +8231,7 @@ func (cs *ChainState) GetAllAccounts() []*AccountState {
 // hoechstens kontoAnsichtFrist lang, und legt nichts in den Speicher
 // (kontenNurLesenCtx). Ist er nicht zu lesen, meldet er errKontenNichtLesbar,
 // statt die Konten als leer auszugeben.
-func (cs *ChainState) GetAccountsForAddresses(addrs []string) ([]*AccountState, error) {
+func (cs *ChainState) GetAccountsForAddresses(ctx context.Context, addrs []string) ([]*AccountState, error) {
 	result := make([]*AccountState, 0, len(addrs))
 	anzeigen := func(acc *AccountState) {
 		displayCopy := *acc
@@ -8252,7 +8257,7 @@ func (cs *ChainState) GetAccountsForAddresses(addrs []string) ([]*AccountState, 
 		}
 		return out
 	}()
-	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	ctx, abbruch := context.WithTimeout(ctx, kontoAnsichtFrist)
 	defer abbruch()
 	gelesen, err := cs.kontenNurLesenCtx(ctx, kalt)
 	if err != nil {
