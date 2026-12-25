@@ -514,3 +514,43 @@ func TestNachspielen_VertragNichtLesbarIstKeinUrteil_RealDB(t *testing.T) {
 		t.Fatal("derselbe Block gilt nicht, obwohl der Vertrag wieder lesbar ist")
 	}
 }
+
+// Ein Block mit einer gueltigen und einer falschen Registrierung gilt nicht.
+// Die gueltige hat ihren Nullifier da schon beansprucht; er ist danach wieder
+// frei, im Speicher wie in der Datenbank. Sonst wiese dieser Knoten jeden
+// spaeteren Block mit derselben Registrierung ab, den die anderen annehmen.
+func TestNachspielen_AbgewiesenerBlockGibtDenNullifierFrei_RealDB(t *testing.T) {
+	zurueck := _setVertragForTest(&vertragKonfig{version: vertragVersionV7})
+	defer zurueck()
+	v8DBLeeren(t)
+	cs := testKnoten(t, "unused-nullifier-frei-test.json")
+	evm, err := NewEVMEngine(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	EnsureContractsDeployed(evm, cs, "0x00000000000000000000000000000000000d0e01")
+	gut := Transaction{Type: "register_human", Wallet: distTestAddr(325)}
+	gut.Nullifier = bioBeweisFuerTx(t, &gut)
+	falsch := Transaction{Type: "register_human", Wallet: distTestAddr(326)}
+	bioBeweisFuerTx(t, &falsch)
+	falsch.Nullifier = "4711" // ein anderer als im Beweis: Er passt nicht mehr
+	falsch.PubSignals[1] = falsch.Nullifier
+
+	dag := nachspielDAG(cs)
+	dag.evm = evm
+	if dag.replayTransactions(&Block{Height: 1, Hash: "gut-und-falsch", Transactions: []Transaction{gut, falsch}}, false) {
+		t.Fatal("Block mit falschem Beweis angenommen")
+	}
+	for _, tx := range []Transaction{gut, falsch} {
+		if cs.IsHuman(tx.Wallet) || nullifierBelegt(t, cs, tx.Nullifier) {
+			t.Fatalf("nach dem abgewiesenen Block bleibt etwas von %s stehen", tx.Wallet)
+		}
+	}
+	sperreFrei(t, cs)
+	if !dag.replayTransactions(&Block{Height: 1, Hash: "nur-gut", Transactions: []Transaction{gut}}, false) || !cs.IsHuman(gut.Wallet) {
+		t.Fatal("die gueltige Registrierung gilt in einem spaeteren Block nicht mehr")
+	}
+	if !nullifierBelegt(t, cs, gut.Nullifier) {
+		t.Fatal("der Nullifier ist nach der Registrierung frei")
+	}
+}
