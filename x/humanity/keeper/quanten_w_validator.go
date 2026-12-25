@@ -9,7 +9,7 @@ package keeper
 //   - TRESOR: seine Anteile (je Stelle ein Shamir-Anteil an x = seine Nummer),
 //     die Merkle-Blaetter (fuer die Pfade) und das Geheimnis seiner Hash-Kette.
 //     Verschluesselt abgelegt (AES-256-GCM, Schluessel aus dem Signierschluessel
-//     des Knotens, K als Zusatzdaten), hoechstens quantenWTresorHoechstens Noten.
+//     des Knotens, K als Zusatzdaten), begrenzt (quanten_w_dienst_grenzen.go).
 //     Im Speicher bleibt je Eintrag nur sein Kopf (quanten_w_tresor.go).
 //   - BESTAETIGEN (POST /api/quanten-w/validator/bestaetigen, vom Praeger):
 //     prueft Form, Groessen, Toleranz/k_note, seine Nummer, das Zeitfenster
@@ -84,12 +84,15 @@ import (
 )
 
 const (
+	// Die Grenzen des Tresors vor dem Stichtag der Wurzel je Eintrag; danach
+	// quantenWDienstGrenzenFuer.
 	quantenWTresorHoechstens = 64
 	// Noch nicht gepraegte Bestaetigungen: hoechstens so viele insgesamt
 	// (sonst belegt ein Fremder den Tresor -- Sicherheitspruefung W2d).
 	quantenWOffeneHoechstens = 32
 	// Je Praeger hoechstens so viele Eintraege, die einen Platz belegen:
-	// noch nicht gepraegt, oder als Note bzw. Token lebend (belegtLocked).
+	// noch nicht gepraegt, oder als Note bzw. Token lebend (belegtLocked). Ab
+	// dem Stichtag gilt die Zahl nur noch fuer die noch nicht gepraegten.
 	// Zaehlte die Grenze nur die noch nicht gepraegten, belegte ein Mensch
 	// mit 16 AEQ Deckung nach und nach alle Plaetze einer Art im Register
 	// (quantenWNotenHoechstens, quantenWTokenHoechstens) und sperrte jede
@@ -436,8 +439,9 @@ func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, 
 }
 
 // quantenWSichtHoechstens: gemerkte Sichtungen -- je Note hoechstens eine
-// Anfrage und eine Antwort. Voll = nichts Neues wird reif (fail-closed).
-const quantenWSichtHoechstens = 4 * quantenWTresorHoechstens
+// Anfrage und eine Antwort. Voll = nichts Neues wird reif (fail-closed). Vier je
+// Eintrag, den der Tresor je halten kann (quantenWDienstGrenzenFuer).
+var quantenWSichtHoechstens = 4 * quantenWDienstGrenzenFuer(true).tresor
 
 // reif: ist der Stand unter diesem Schluessel final? Die erste Frage merkt
 // die DAG-Hoehe; reif ist er, sobald der finalisierte Checkpoint sie
@@ -708,6 +712,9 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 		if !ok {
 			return "", "", quantenWFehler("S: zwei Stichproben-Bindungen")
 		}
+		if err := d.stellenErlaubt(q.N); err != nil {
+			return "", "", err
+		}
 		if _, err := neuerQuantenSToken(q.N, d.adresse, [32]byte{}, 1, proben, q.T, len(q.Validatoren), q.Tol); err != nil {
 			return "", "", err
 		}
@@ -795,15 +802,8 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	if _, da := d.eintraege[q.K]; da {
 		return "", "", quantenWFehler("schon bestaetigt")
 	}
-	if len(d.eintraege) >= quantenWTresorHoechstens {
-		return "", "", quantenWFehler("Tresor voll")
-	}
-	offen, jePraeger := d.belegtLocked(reg, q.Praeger)
-	if offen >= quantenWOffeneHoechstens {
-		return "", "", quantenWFehler("zu viele noch nicht gepraegte Bestaetigungen")
-	}
-	if jePraeger >= quantenWJePraegerHoechstens {
-		return "", "", quantenWFehler("zu viele Plaetze dieses Praegers (offen oder lebend)")
+	if err := d.platzLocked(reg, q.Praeger, q.Art, q.N); err != nil {
+		return "", "", err
 	}
 	roh, err := d.versiegeln(e)
 	if err != nil {
@@ -851,29 +851,6 @@ func (d *quantenWDienst) bestaetigungUnterschreiben(q QuantenWBestaetigenAnfrage
 	}
 	s[64] += 27
 	return hex.EncodeToString(a[:]), "0x" + hex.EncodeToString(s), nil
-}
-
-// belegtLocked: offen = Eintraege im Tresor, deren Note bzw. Token nicht
-// lebt (fuer die Gesamtgrenze quantenWOffeneHoechstens, wie bisher; dazu
-// zaehlen auch tote, bis takt sie vergisst). jePraeger = Eintraege des
-// Praegers praeger, deren Note bzw. Token lebt oder nicht tot ist (reg.Tote),
-// also lebend oder noch nicht gepraegt (fuer quantenWJePraegerHoechstens).
-// Nur ein toter Eintrag belegt keinen Platz im Register mehr und zaehlt je
-// Praeger nicht. Caller haelt d.mu.
-func (d *quantenWDienst) belegtLocked(reg *quantenWRegister, praeger string) (offen, jePraeger int) {
-	for k, x := range d.eintraege {
-		lebt := reg.Noten.hole(k) != nil || reg.Token.hole(k) != nil
-		if !lebt {
-			offen++
-		}
-		if x.Praeger != praeger {
-			continue
-		}
-		if _, tot := reg.Tote.lies(k); lebt || !tot {
-			jePraeger++
-		}
-	}
-	return offen, jePraeger
 }
 
 // quantenWGleicherAuftrag: dieselbe Note, derselbe Praeger, dieselben

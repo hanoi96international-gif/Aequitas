@@ -33,6 +33,7 @@ type quantenWStandAntwort struct {
 	Aktiv       bool                `json:"aktiv"`
 	NotenW      int                 `json:"noten_w"`
 	TokenS      int                 `json:"token_s"`
+	TokenMax    int                 `json:"token_max"`
 	Beendet     int                 `json:"beendet"`
 	Eingeloest  int                 `json:"eingeloest"`
 	Tot         int                 `json:"tot"`
@@ -65,6 +66,7 @@ func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostand
 		Aktiv:     quantenWAktiv(jetzt.Unix()),
 		NotenW:    reg.Noten.zahl(),
 		TokenS:    reg.Token.zahl(),
+		TokenMax:  quantenWGrenzenFuer(reg.neuesFormat(jetzt.Unix())).token,
 		Beendet:   reg.Tote.zahl(),
 		TopfMikro: topf,
 		Zuletzt:   []quantenWStandEnde{},

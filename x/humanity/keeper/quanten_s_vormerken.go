@@ -139,6 +139,9 @@ func (d *quantenWDienst) vormerkungPruefen(q *QuantenSVormerkung) (string, error
 	if q.N < 2 || q.N > quantenWNMax {
 		return "", quantenWFehler("n")
 	}
+	if err := d.stellenErlaubt(q.N); err != nil {
+		return "", err
+	}
 	von, bis, ok := quantenSAbschnitt(q.N, v, q.X)
 	if !ok {
 		return "", quantenWFehler("Abschnitte")

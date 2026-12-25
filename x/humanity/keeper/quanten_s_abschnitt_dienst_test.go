@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/big"
 	"math/rand"
 	"os"
@@ -440,8 +441,10 @@ func TestQuantenSAbschnittDienst_GrenzeJeAusgeber(t *testing.T) {
 // Missbrauch (OFFEN Nr. 65, Weg A): Ein Ausgeber belegt mit ausgegebenen
 // Token nach und nach die Plaetze im Register. Die Grenze je Ausgeber zaehlt
 // darum auch seine lebenden Token, vor der Messung und beim Ablegen; erst der
-// Tod eines Tokens gibt seinen Platz frei.
+// Tod eines Tokens gibt seinen Platz frei. Das sind die Zahlen vor dem Stichtag;
+// danach zaehlen lebende und offene getrennt (TestQuantenWDienstGrenzen_JePraeger).
 func TestQuantenSAbschnittDienst_GrenzeJeAusgeberZaehltLebende(t *testing.T) {
+	wurzelJeEintragAb(t, math.MaxInt64)
 	a := neueQsaWelt(t, 140)
 	w, d := a.w, a.d[0]
 	a.ausgebenAbschnitte(t)
@@ -469,7 +472,7 @@ func TestQuantenSAbschnittDienst_GrenzeJeAusgeberZaehltLebende(t *testing.T) {
 		t.Fatalf("Ablegen ueber der Grenze: %v", err)
 	}
 	// Ein anderer Ausgeber ist frei.
-	if err := d.abschnittGrenzen(w.bert); err != nil {
+	if err := d.abschnittGrenzen(w.bert, a.n); err != nil {
 		t.Fatalf("anderer Ausgeber abgewiesen: %v", err)
 	}
 	// Der Token stirbt: sein Platz ist frei.
@@ -483,7 +486,7 @@ func TestQuantenSAbschnittDienst_GrenzeJeAusgeberZaehltLebende(t *testing.T) {
 	}
 }
 
-// Die Gesamtgrenze quantenWOffeneHoechstens gilt auch fuer Abschnitte, gleich
+// Die Gesamtgrenze der offenen Auftraege gilt auch fuer Abschnitte, gleich
 // von welchem Ausgeber, vor der Messung; ein lebender Token zaehlt dort nicht.
 func TestQuantenSAbschnittDienst_Gesamtgrenze(t *testing.T) {
 	a := neueQsaWelt(t, 140)
@@ -493,7 +496,7 @@ func TestQuantenSAbschnittDienst_Gesamtgrenze(t *testing.T) {
 		t.Fatal("Token nicht ausgegeben")
 	}
 	d.mu.Lock()
-	for i := 0; i < quantenWOffeneHoechstens-1; i++ {
+	for i := 0; i < dienstGrenzen(d).offen-1; i++ {
 		d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorKopf{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
 	}
 	d.mu.Unlock()
