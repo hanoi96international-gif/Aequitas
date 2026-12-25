@@ -239,30 +239,43 @@ func TestQuantenSFaelschung_AnmeldenMissbrauch(t *testing.T) {
 
 // Bindung: eine offene Anmeldung haelt beide Pfaender ueber die Frist
 // hinaus; verfaellt sie, ist das Pfand der Inhaberin frei (und der Eintrag
-// weg). Das Los der Gelosten bleibt ueber das Aufraeumen der Toten stehen, so
-// die Regel vor dem Stichtag der Wurzel je Eintrag. Danach gehen Nachweis und
-// Los mit dem toten Eintrag (TestQuantenWGrenzen_NachweisGehtMitDemToten).
+// weg). Das Los der Gelosten bleibt dafuer stehen: vor dem Stichtag der Wurzel
+// je Eintrag ueber das Aufraeumen der Toten hinweg, danach mit dem toten
+// Eintrag. Der wird frueher nicht aufgeraeumt
+// (TestQuantenWGrenzen_NachweisGehtMitDemToten).
 func TestQuantenSFaelschung_BindetPfaender(t *testing.T) {
-	wurzelJeEintragAb(t, math.MaxInt64)
+	for name, ab := range map[string]int64{"vor dem Stichtag": math.MaxInt64, "danach": 1} {
+		t.Run(name, func(t *testing.T) {
+			wurzelJeEintragAb(t, ab)
+			faelschungBindetPfaender(t, ab == 1)
+		})
+	}
+}
+
+func faelschungBindetPfaender(t *testing.T, jeEintrag bool) {
 	w, _ := neueFwWelt(t, true)
 	ende := w.fwEnde()
 	letzt := ende + quantenSNachweisFrist
 	w.annehmen(w.fwAnmeldenTx(w.stelle[1], 1, w.p.bits, w.anna), letzt)
+	offen := letzt + quantenWFristOffen
+	aufraeumen := ende + quantenWToteBehalten + 1
+	if jeEintrag {
+		aufraeumen = offen
+	}
 	w.fwSetzen(func(r *quantenWRegister) {
-		quantenWToteAufraeumen(r, ende+quantenWToteBehalten+1)
+		quantenWToteAufraeumen(r, aufraeumen)
 		e := r.Praep[quantenSPraepK(w.val[0])]
 		e.Abgemeldet = ende - quantenSPraepHaltezeit
 		e.Gemeldet = e.Abgemeldet - 10
 		r.Praep[quantenSPraepK(w.val[0])] = e
 	})
 	reg := w.cs.quantenWJetzt()
-	if _, tot := reg.Tote.lies(w.p.K); tot || len(reg.Lose.hole(w.p.K)) == 0 {
-		t.Fatal("Vorbedingung: Tote weg, Los da")
+	if _, tot := reg.Tote.lies(w.p.K); tot != jeEintrag || len(reg.Lose.hole(w.p.K)) == 0 {
+		t.Fatalf("Vorbedingung: toter Eintrag da: %v, Los: %v", tot, reg.Lose.hole(w.p.K))
 	}
 	if _, err := quantenWRegisterLesen(reg.kodiert()); err != nil {
 		t.Fatalf("Los fuer den Nachweis nicht lesbar: %v", err)
 	}
-	offen := letzt + quantenWFristOffen
 	if r := w.praepRegel(ipZurueckTx(w.p.K), offen); r != "quanten_s_pfand_gebunden" {
 		t.Fatalf("Pfand der Inhaberin bei offener Anmeldung: %q", r)
 	}
@@ -278,8 +291,8 @@ func TestQuantenSFaelschung_BindetPfaender(t *testing.T) {
 		t.Fatalf("nach dem Verfall: %+v", tx.QuantenW.gerechnet())
 	}
 	reg = w.cs.quantenWJetzt()
-	if reg.Nachweis.hole(w.p.K) != nil || reg.Lose.hole(w.p.K) != nil {
-		t.Fatal("Nachweis oder Los nach der Rueckgabe geblieben")
+	if los := reg.Lose.hole(w.p.K) != nil; reg.Nachweis.hole(w.p.K) != nil || los != jeEintrag {
+		t.Fatalf("nach der Rueckgabe: Nachweis %v, Los da: %v", reg.Nachweis.hole(w.p.K), los)
 	}
 	w.annehmen(pfZurueckTx(w.val[0]), offen+2)
 }

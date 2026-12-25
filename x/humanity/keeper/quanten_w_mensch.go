@@ -30,8 +30,11 @@ import (
 // niemanden; sie enden mit ihrer Einloesung.
 //
 // BESTELLEN UND VORMERKEN nehmen ein Pfand und weisen darum schon dort ab, wenn
-// kein Platz ist. Offene Bestellungen und Vormerkungen belegen selbst keinen
-// Platz. Belegt der Mensch den Platz danach anders oder zieht er vor der Ausgabe
+// kein Platz ist oder zu viele beendete Eintraege im Fenster sind. Offene
+// Bestellungen und Vormerkungen zaehlen nicht zu den Eintraegen des Menschen; im
+// Register halten sie ihren Platz frei (platzFrei). Ein Mensch haelt so fuer kurze
+// Zeit etwas mehr Plaetze, als er Eintraege haben darf: je Wallet eine Bestellung,
+// bis ihre Frist endet. Belegt er seinen letzten Eintrag anders oder zieht er vor der Ausgabe
 // auf eine neue Wallet um (hinter der alten steht dann kein Mensch mehr),
 // scheitert die Ausgabe, und die Frist der Bestellung oder Vormerkung laeuft wie
 // sonst ab, mit ihren Folgen fuer das Pfand. Ausloesen kann beides nur er selbst.
@@ -79,7 +82,8 @@ func (cs *ChainState) quantenWIstMenschLocked(ctx context.Context, konto string)
 }
 
 // quantenWMenschLocked: der Mensch hinter dem Ausgeber wallet, wenn das
-// Register und er fuer K noch einen Platz haben. "" ohne Befund: vor dem
+// Register und er fuer K noch einen Platz haben und die beendeten Eintraege im
+// Fenster die Ausgabe nicht aufhalten. "" ohne Befund: vor dem
 // Stichtag. Fehler = Zustand nicht lesbar. Caller haelt cs.mu.
 //
 // Gezaehlt wird, was nach dem Aufraeumen bleibt. Aufgeraeumt wird sonst erst
@@ -91,6 +95,9 @@ func (cs *ChainState) quantenWMenschLocked(ctx context.Context, wallet, K string
 	}
 	reg = reg.kopie()
 	quantenWToteAufraeumen(reg, zeit)
+	if u := reg.fensterFrei(K, zeit); u.regel != "" {
+		return "", u, nil
+	}
 	if u := reg.platzFrei(platz, K, zeit); u.regel != "" {
 		return "", u, nil
 	}

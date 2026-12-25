@@ -1400,7 +1400,8 @@ func (cs *ChainState) quantenWPraegenBescheidLocked(ctx context.Context, tx *Tra
 		return u, err
 	}
 	neu := reg.kopie()
-	if !quantenWToteAufraeumen(neu, blockZeit) {
+	// Ab dem Stichtag hat das schon quantenWMenschLocked entschieden (fensterFrei).
+	if frei := quantenWToteAufraeumen(neu, blockZeit); !frei && !reg.neuesFormat(blockZeit) {
 		return quantenWBefund("quanten_w_voll", "zu viele tote Noten im Praegefenster"), nil
 	}
 	neu.Noten.setze(q.K, &quantenWEintrag{note: neueQuantenWNote(q.N, q.T, wurzel, q.Validatoren, anker, q.Tol, kn), Anteile: anteile, Zeit: zeit, Mensch: mensch})
@@ -1441,7 +1442,9 @@ func (cs *ChainState) quantenWValidatorenLocked(ctx context.Context, validatoren
 }
 
 // quantenWToteAufraeumen: Tote, deren Bestaetigungen nicht mehr gelten
-// koennen, vergessen; voll = kein neues Praegen oder Ausgeben (fail-closed).
+// koennen, vergessen. false = so viele bleiben, dass es keine neue Ausgabe gibt
+// (fail-closed); ab dem Stichtag entscheidet das fensterFrei, denn Bestelltes und
+// Vorgemerktes darf dann noch ausgegeben werden.
 //
 // Ein Nachweis (P4) belegt einen Platz. Ab dem Stichtag der Wurzel je Eintrag
 // geht er mit dem toten Eintrag: Seine Frist (quantenSNachweisFrist) ist dann

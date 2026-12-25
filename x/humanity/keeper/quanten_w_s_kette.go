@@ -671,7 +671,8 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 		return u, err
 	}
 	neu := reg.kopie()
-	if !quantenWToteAufraeumen(neu, blockZeit) {
+	// Ab dem Stichtag hat das schon quantenWMenschLocked entschieden (fensterFrei).
+	if frei := quantenWToteAufraeumen(neu, blockZeit); !frei && !reg.neuesFormat(blockZeit) {
 		return quantenWBefund("quanten_w_voll", "zu viele tote Noten und Token im Ausgabefenster"), nil
 	}
 	neu.Token.setze(q.K, &quantenWSEintrag{token: tok, Anteile: anteile, Zeit: zeit, Stellen: stellen, Mensch: mensch})

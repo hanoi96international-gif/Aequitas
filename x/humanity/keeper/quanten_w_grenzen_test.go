@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -202,6 +203,135 @@ func TestQuantenWGrenzen_Tote(t *testing.T) {
 	w.fwSetzen(func(r *quantenWRegister) { r.Tote.loesche(grenzenK(0)) })
 	if r := w.regel(w.menschToken(1), w.z); r != "" {
 		t.Errorf("wieder Platz: %q", r)
+	}
+}
+
+// toteVoll: so viele beendete Eintraege, dass es keine neue Ausgabe gibt.
+func (w *qsWelt) toteVoll() {
+	w.t.Helper()
+	w.fwSetzen(func(r *quantenWRegister) {
+		r.JeEintrag = true
+		for i := range quantenWToteJeEintrag {
+			r.Tote.setze(grenzenK(i), quantenWTot{Zeit: qwT0, Ende: qwT0, Urteil: quantenWUrteilTot})
+		}
+	})
+}
+
+// B1 der Pruefung von #886: Sind zu viele beendete Eintraege im Fenster, nimmt
+// weder eine Bestellung noch eine Vormerkung ein Pfand. Wer es schon gezahlt hat,
+// bekommt seinen Token trotzdem; alle anderen warten.
+func TestQuantenWGrenzen_ToteUndPfand(t *testing.T) {
+	wurzelJeEintragAb(t, 1)
+	t.Run("bestellen", func(t *testing.T) {
+		w := neueBWelt(t)
+		w.toteVoll()
+		tx := w.bestellenTx(w.praeger, w.keys[w.praeger], w.p.K, 5, w.p.t, w.z)
+		if r := w.regel(tx, w.z); r != "quanten_w_voll" {
+			t.Errorf("Bestellung bei vollem Fenster: %q", r)
+		}
+		if r := w.regel(tx, w.z+quantenWToteBehalten+1); r != "quanten_w_zeit" {
+			t.Errorf("Vorbedingung: spaeter waere nur die Unterschrift zu alt, nicht %q", r)
+		}
+		w.fwSetzen(func(r *quantenWRegister) { r.Tote.loesche(grenzenK(0)) })
+		if r := w.regel(tx, w.z); r != "" {
+			t.Errorf("Bestellung mit Platz im Fenster: %q", r)
+		}
+	})
+	t.Run("vormerken", func(t *testing.T) {
+		w := neueS3Welt(t)
+		w.toteVoll()
+		tx := w.vormerkenTx(w.praeger, w.keys[w.praeger], strings.Repeat("7e", 32), w.anna, s3N, s3Deckung, w.z)
+		if r := w.regel(tx, w.z); r != "quanten_w_voll" {
+			t.Errorf("Vormerkung bei vollem Fenster: %q", r)
+		}
+		w.fwSetzen(func(r *quantenWRegister) { r.Tote.loesche(grenzenK(0)) })
+		if r := w.regel(tx, w.z); r != "" {
+			t.Errorf("Vormerkung mit Platz im Fenster: %q", r)
+		}
+	})
+	t.Run("schon bestellt", func(t *testing.T) {
+		w := neueBWelt(t)
+		besteller, bestellt, val, valKeys := w.praeger, w.p, w.val, w.valKeys
+		gelost := w.bestelltUndGelost()
+		w.toteVoll()
+		w.alsPraeger(true)
+		if r := w.regel(w.menschToken(1), w.z+900); r != "quanten_w_voll" {
+			t.Errorf("ohne Bestellung: %q", r)
+		}
+		w.praeger, w.p = besteller, bestellt
+		vorher := w.stand(w.cs, besteller)
+		w.annehmen(w.ausgabeMit(gelost, w.z+900), w.z+900)
+		reg := w.cs.quantenWJetzt()
+		if reg.Token.hole(w.p.K) == nil || len(reg.Best) != 0 || reg.Tote.zahl() != quantenWToteJeEintrag {
+			t.Fatalf("Token %v, %d Bestellungen, %d beendete", reg.Token.hole(w.p.K), len(reg.Best), reg.Tote.zahl())
+		}
+		if pfand := w.stand(w.cs, besteller) - vorher + bwDeckung; pfand != quantenSBestellPfandFuer(bwDeckung) {
+			t.Errorf("Pfand zurueck: %d", pfand)
+		}
+		w.val, w.valKeys = val, valKeys
+		if r := w.regel(w.menschToken(2), w.z+900); r != "quanten_w_voll" {
+			t.Errorf("danach ohne Bestellung: %q", r)
+		}
+	})
+	t.Run("schon vorgemerkt", func(t *testing.T) {
+		w := neueS3AWelt(t)
+		zeit := w.z + 10 + quantenS3ZiehAbstand + 10
+		w.toteVoll()
+		tx := w.ausgebenS3Tx(zeit, w.praeger, nil)
+		w.annehmen(tx, zeit)
+		if reg := w.cs.quantenWJetzt(); reg.Token.hole(tx.QuantenW.K) == nil || len(reg.S3) != 0 {
+			t.Fatal("kein Token zur Vormerkung")
+		}
+	})
+}
+
+// Die Ausnahme fuer Bestelltes und Vorgemerktes endet, bevor das Register nicht
+// mehr lesbar waere, und gilt nur bis zum Ende der Frist und nur fuer das eigene K.
+func TestQuantenWGrenzen_FensterFrei(t *testing.T) {
+	wurzelJeEintragAb(t, 1)
+	leb, _, _ := grenzenMuster(t)
+	const best, vorg, fremd = 90001, 90002, 90003
+	g := quantenWGrenzenFuer(true)
+	reg := func(tote, token int) *quantenWRegister {
+		r := neuesQuantenWRegister()
+		r.JeEintrag = true
+		r.Best[grenzenK(best)] = &quantenSBestellung{Zeit: qwT0}
+		r.S3[grenzenK(vorg)] = &quantenS3Vormerkung{Zeit: qwT0}
+		for i := range tote {
+			r.Tote.setze(grenzenK(i), quantenWTot{Zeit: qwT0})
+		}
+		for i := range token {
+			r.Token.setze(grenzenK(20000+i), leb)
+		}
+		return r
+	}
+	if g.danach != quantenSBestellJeEintrag+quantenS3VormerkungenHoechstens || quantenWGrenzenFuer(false).danach != 0 {
+		t.Errorf("Zahl der Ausnahmen: %d", g.danach)
+	}
+	platz, voll := reg(g.tote-1, 0), reg(g.tote, 0)
+	knapp, amEnde := reg(g.toteMax()-3, 2), reg(g.toteMax()-2, 2)
+	for _, f := range []struct {
+		name string
+		r    *quantenWRegister
+		k    int
+		zeit int64
+		frei bool
+	}{
+		{"Platz", platz, fremd, qwT0, true},
+		{"voll", voll, fremd, qwT0, false},
+		{"voll, bestellt", voll, best, qwT0, true},
+		{"voll, vorgemerkt", voll, vorg, qwT0, true},
+		{"Bestellung kurz vor dem Ende", voll, best, qwT0 + quantenSBestellFrist - 1, true},
+		{"Bestellung verfallen", voll, best, qwT0 + quantenSBestellFrist, false},
+		{"Vormerkung am letzten Tag", voll, vorg, qwT0 + quantenS3Frist, true},
+		{"Vormerkung verfallen", voll, vorg, qwT0 + quantenS3Frist + 1, false},
+		{"einer passt noch", knapp, best, qwT0, true},
+		{"keiner passt mehr", amEnde, best, qwT0, false},
+		{"keiner passt mehr, vorgemerkt", amEnde, vorg, qwT0, false},
+	} {
+		if u := f.r.fensterFrei(grenzenK(f.k), f.zeit); (u.regel == "") != f.frei {
+			t.Errorf("%s: %q", f.name, u.regel)
+		}
 	}
 }
 
@@ -468,6 +598,9 @@ func TestQuantenWGrenzen_ZeilenUndUmstellen(t *testing.T) {
 	alt, neu := quantenWGrenzenFuer(false), quantenWGrenzenFuer(true)
 	for _, g := range []quantenWGrenzen{alt, neu} {
 		tote := g.tote + quantenWNotenHoechstens + g.token
+		if g == neu { // Bestelltes und Vorgemerktes kommt auch danach noch
+			tote += quantenSBestellJeEintrag + quantenS3VormerkungenHoechstens
+		}
 		pfaender := g.token + tote
 		lose := g.token + tote + pfaender // je Token, je totem K, je Nachweis
 		if soll := quantenWNotenHoechstens + g.token + tote + quantenSPraepHoechstens + g.best + lose + 2*pfaender + quantenS3VormerkungenHoechstens + 1; g.zeilen() != soll {
@@ -483,7 +616,8 @@ func TestQuantenWGrenzen_ZeilenUndUmstellen(t *testing.T) {
 // Knoten annimmt (50 MB). Gerechnet mit dem groessten Eintrag je Art, so wie er
 // im Snapshot steht: als Text in einem Text. Ein Los hat nur ein Token, der
 // bestellt war, und dann hoechstens quantenSLosVMax Salze; ein kleiner Token mit
-// Los ist darum nie groesser als einer mit quantenWVMax Salzen ohne.
+// Los ist darum nie groesser als einer mit quantenWVMax Salzen ohne. Grosse Token
+// von vor dem Stichtag sind nicht dabei (quanten_w_grenzen.go).
 func TestQuantenWGrenzen_SnapshotPasst(t *testing.T) {
 	groesse := func(v any) int {
 		t.Helper()
@@ -542,10 +676,24 @@ func TestQuantenWGrenzen_SnapshotPasst(t *testing.T) {
 	ipfand := groesse(quantenSIPfandForm{K: K, Betrag: 1 << 50, Konto: adr, N: nullifier, Ende: 1 << 40})
 	tot := groesse(quantenWTotForm{K: K, Zeit: 1 << 40, Ende: 1 << 40, Urteil: quantenWUrteilEingeloest, Mensch: nullifier})
 	best := groesse(quantenSBestellungForm{K: K, Ausgeber: adr, V: 16, T: 16, Zeit: 1 << 40, Deckung: 1 << 50, Pfand: 1 << 50, Abbild: liste(quantenSPraepHoechstens), Runde: 1 << 40, Zufall: K, Los: liste(quantenSLosVMax)})
-	t.Logf("Byte je Eintrag: Token klein %d, gross %d, Los %d, Pfand %d, beendet %d, Bestellung %d", klein, gross, los, ipfand, tot, best)
+	// Eine W-Note mit offener Anfrage ueber alle Stellen.
+	bitsW := make([]int, quantenWNMax)
+	hashes := func(n int) []string { return slices.Repeat([]string{K}, n) }
+	note := groesse(quantenWNoteForm{K: K, N: quantenWNMax, T: 16, Wurzel: K, Validatoren: liste(quantenWVMax), Tol: 100000, KNote: quantenWNMax,
+		Z: hashes(quantenWVMax), ZIndex: slices.Repeat([]int{quantenWZufallL}, quantenWVMax), Anteile: 1 << 60, Zeit: 1 << 40, Benutzt: bits(quantenWNMax),
+		Fehl: 2, Gesperrt: true, Zaehl: quantenWZufallL, Mensch: nullifier,
+		Anfrage: &quantenWAnfrage{Von: adr, K: quantenWNMax, Zeit: 1 << 40, Pfand: 1 << 50, EinloesenAn: adr, Stellen: alleBis(quantenWNMax), Basen: bitsW,
+			Gezogen: 1 << 40, Antwort: bitsW, AntwortZeit: 1 << 40, Offen: quantenWNMax, Treffer: quantenWNMax, Fehler: quantenWNMax}})
+	vorgemerkt := groesse(quantenS3VormerkungForm{K: K, Von: adr, N: nullifier, Inhaber: adr, Leitung: strings.Repeat("a", 32), Theta: 1 << 30, Frei: 1 << 30,
+		Gamma: 1 << 30, NPuls: quantenS3PulsMax, Sender: quantenWVMax, Wurzel: K, Deckung: 1 << 50, Pfand: 1 << 50, Zeit: 1 << 40, Meldung: K,
+		Gemeldet: quantenS3MeldungMax, MeldungZeit: 1 << 40, Runde: 1 << 40, Zufall: K, Teil: pulseText})
+	praep := groesse(quantenSPraepForm{K: K, Konto: adr, Pub: strings.Repeat("ab", 65), Gemeldet: 1 << 40, Abgemeldet: 1 << 40, Pfand: 1 << 50, N: nullifier})
+	t.Logf("Byte je Eintrag: Token klein %d, gross %d, Los %d, Pfand %d, beendet %d, Bestellung %d, Note %d, Vormerkung %d, Praeparator %d",
+		klein, gross, los, ipfand, tot, best, note, vorgemerkt, praep)
 
 	g := quantenWGrenzenFuer(true)
-	summe := quantenWPlaetzeKlein*klein + quantenWPlaetzeGross*gross + g.toteMax()*(tot+los) + g.ipfand()*ipfand + g.best*best
+	summe := quantenWPlaetzeKlein*klein + quantenWPlaetzeGross*gross + g.toteMax()*(tot+los) + g.ipfand()*ipfand + g.best*best +
+		quantenWNotenHoechstens*note + quantenS3VormerkungenHoechstens*vorgemerkt + quantenSPraepHoechstens*praep
 	t.Logf("volles Register: %.1f MB", float64(summe)/(1<<20))
 	if summe > 50<<20/4*3 {
 		t.Errorf("volles Register: %d Byte, mehr als drei Viertel des Snapshots", summe)

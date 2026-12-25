@@ -13,7 +13,10 @@ import "fmt"
 // EINEN PLATZ belegt ein Token von der Ausgabe bis zu seinem Ende und danach,
 // solange es einen Nachweis zu ihm geben kann: Der Nachweis traegt dieselben
 // Daten. Eine offene Bestellung haelt ihren Platz frei, ebenso eine Vormerkung
-// ueber eine Leitung. Wer ein Pfand gezahlt hat, findet so Platz.
+// ueber eine Leitung. Bestellen und Vormerken nehmen ein Pfand; darum weisen sie
+// ab, wenn die Ausgabe jetzt nicht ginge, und fuer das Bestellte und Vorgemerkte
+// haelt danach auch ein volles Fenster der beendeten Eintraege die Ausgabe nicht
+// auf (fensterFrei).
 //
 //   - KLEIN ist ein Token mit hoechstens quantenSStellenHoechstens Stellen, mit
 //     einer Anmeldung bis etwa 8 KB.
@@ -21,12 +24,15 @@ import "fmt"
 //     vor dem Stichtag, bis etwa 60 KB. W-Noten haben ihre eigene Zahl
 //     (quantenWNotenHoechstens) und zaehlen je Mensch zu den grossen.
 //
-// Eintraege von vor dem Stichtag belegen Plaetze wie neue.
+// Eintraege von vor dem Stichtag belegen Plaetze wie neue. Grosse kann es davon
+// mehr geben als quantenWPlaetzeGross (plaetzeGueltig). Mit ihnen allen passte
+// ein sonst volles Register nicht mehr in den Snapshot; ihre Zahl gehoert darum
+// geprueft, bevor der Stichtag gesetzt wird.
 const (
 	quantenWPlaetzeKlein = 2048
 	quantenWPlaetzeGross = 32
-	// Beendete Noten und Token im Fenster (quantenWToteBehalten); darueber
-	// keine neue Ausgabe.
+	// Beendete Noten und Token im Fenster (quantenWToteBehalten); sind es so
+	// viele, gibt es keine neue Ausgabe ausser fuer Bestelltes und Vorgemerktes.
 	quantenWToteJeEintrag    = 4096
 	quantenSBestellJeEintrag = 512
 )
@@ -36,17 +42,21 @@ type quantenWGrenzen struct {
 	token int // lebend
 	tote  int // bis dahin gibt es neue; die lebenden enden danach noch
 	best  int
+	// danach: So viele Bestellte und Vorgemerkte koennen noch dazukommen, wenn
+	// tote erreicht ist (fensterFrei). Vor dem Stichtag keine.
+	danach int
 }
 
 func quantenWGrenzenFuer(jeEintrag bool) quantenWGrenzen {
 	if jeEintrag {
-		return quantenWGrenzen{token: quantenWPlaetzeKlein + quantenWPlaetzeGross, tote: quantenWToteJeEintrag, best: quantenSBestellJeEintrag}
+		return quantenWGrenzen{token: quantenWPlaetzeKlein + quantenWPlaetzeGross, tote: quantenWToteJeEintrag, best: quantenSBestellJeEintrag,
+			danach: quantenSBestellJeEintrag + quantenS3VormerkungenHoechstens}
 	}
 	return quantenWGrenzen{token: quantenWTokenHoechstens, tote: quantenWToteHoechstens, best: quantenSBestellHoechstens}
 }
 
 // toteMax: Tote bis zur Grenze plus die, die danach noch enden.
-func (g quantenWGrenzen) toteMax() int { return g.tote + quantenWNotenHoechstens + g.token }
+func (g quantenWGrenzen) toteMax() int { return g.tote + quantenWNotenHoechstens + g.token + g.danach }
 
 // ipfand: Pfaender der Inhaberinnen, so viele wie Token leben und tot gemerkt
 // sein koennen. Geprueft bei der Bindung. Wer die Grenze fuellen will, fuellt
@@ -125,6 +135,21 @@ func (r *quantenWRegister) platzFrei(platz quantenWPlatz, K string, zeit int64) 
 		return quantenWBefund("quanten_w_voll", "Register voll (%d Plaetze belegt, bestellt oder vorgemerkt)", voll)
 	}
 	return quantenWBescheid{}
+}
+
+// fensterFrei: Haelt die Zahl der beendeten Eintraege eine Ausgabe von K auf?
+// Gilt ab dem Stichtag, nach quantenWToteAufraeumen. Fuer ein bestelltes oder
+// vorgemerktes K liegt schon ein Pfand: Es darf auch ueber die Grenze, solange
+// alles, was lebt, danach noch als beendet Platz hat (toteMax). So bleibt das
+// Register lesbar, wie auch immer die Buchzeiten der Bestellungen liegen.
+func (r *quantenWRegister) fensterFrei(K string, zeit int64) quantenWBescheid {
+	g, tote := quantenWGrenzenFuer(true), r.Tote.zahl()
+	b, v := r.Best[K], r.S3[K]
+	gebunden := (b != nil && !quantenSBestellungVerfallen(b, zeit)) || (v != nil && !quantenS3Verfallen(v, zeit))
+	if tote < g.tote || (gebunden && tote+r.Noten.zahl()+r.Token.zahl() < g.toteMax()) {
+		return quantenWBescheid{}
+	}
+	return quantenWBefund("quanten_w_voll", "zu viele tote Noten und Token im Ausgabefenster (%d)", tote)
 }
 
 // plaetzeGueltig: die Plaetze eines gelesenen Registers mit Wurzel je Eintrag

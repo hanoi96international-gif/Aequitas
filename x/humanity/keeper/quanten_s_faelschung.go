@@ -10,7 +10,10 @@ package keeper
 //     eingeloest, legt die Kette einen Nachweis-Eintrag an: die Form des
 //     Tokens beim Ende (Wurzel, Proben, Bindung, Wahl, Stellen; ohne
 //     Anmeldung, Fehlversuche 0), welche Stelle eingeloest hat und die Zeit
-//     des Endes. Er bleibt, bis das Pfand der Inhaberin zurueck ist.
+//     des Endes. Er bleibt, bis das Pfand der Inhaberin zurueck ist. Ab dem
+//     Stichtag der Wurzel je Eintrag geht er schon vorher, mit dem toten
+//     Eintrag (quantenWToteAufraeumen): Seine Frist ist dann vorbei, und eine
+//     offene Anmeldung haelt beide.
 //   - quanten_w_s_faelschung_anmelden: nur die ANDERE Stelle B, von ihr
 //     unterschrieben, mit einer Vorlage, die die Inhaberin fuer B
 //     unterschrieben hat, und B's Stichprobe (passt zur Bindung der Ausgabe).
@@ -34,11 +37,12 @@ package keeper
 // Frist damit verkuerzen oder ganz schliessen (Befund B1 in docs/OFFEN.md).
 //
 // BINDUNG: eine offene, nicht verfallene Anmeldung haelt das Pfand der
-// Inhaberin fest. Das Los bleibt dafuer stehen, auch wenn der tote Eintrag
-// aufgeraeumt wird; ein Pfand der Gelosten (P2, eigener Stichtag) bleibt
-// gebunden, verfaellt aber nie.
+// Inhaberin fest. Das Los steht so lange wie der Nachweis: Vor dem Stichtag der
+// Wurzel je Eintrag bleibt es dafuer, auch wenn der tote Eintrag aufgeraeumt
+// wird; danach gehen Nachweis, Los und toter Eintrag zusammen. Ein Pfand der
+// Gelosten (P2, eigener Stichtag) bleibt gebunden, verfaellt aber nie.
 //
-// GRENZE: ein Eintrag nur zusammen mit einem Pfand der Inhaberin
+// GRENZE: ein Eintrag entsteht nur zusammen mit einem Pfand der Inhaberin
 // (quantenWGrenzen.ipfand). Gespeichert als Form (Bits als Hex).
 
 import (
