@@ -40,7 +40,8 @@ package keeper
 // Hoechstens verifierSammlungenHoechstens offene Abstimmungen (je Pruefer
 // hoechstens verifierSammlungenJePruefer) und verifierAntraegeHoechstens
 // Antraege. Stimmen gibt es je Abstimmung
-// hoechstens eine je Pruefer -- und Pruefer sind hoechstens verifierHoechstens.
+// hoechstens eine je Pruefer -- und Pruefer kann es hoechstens
+// verifierLesbarHoechstens geben (Gruender ohne Eintrag zaehlen dort mit).
 // Eine Abstimmung eroeffnen kann nur ein Pruefer (gueltige Stimme), einen
 // Antrag stellen nur ein registrierter Mensch, einmal. Alles verfaellt nach
 // verifierStimmeHoechstensAlt. Koerper hoechstens 8 bzw. 4 KiB, und jede
