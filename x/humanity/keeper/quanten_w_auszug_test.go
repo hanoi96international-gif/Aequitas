@@ -213,3 +213,27 @@ func TestQuantenWAuszug_GebundenWieGezaehlt(t *testing.T) {
 		}
 	}
 }
+
+// Laufen die Summen ueber, bleibt die Summe am groessten Wert stehen, in einem
+// Fach und ueber alle Faecher; sie wird nie negativ.
+func TestQuantenWAuszug_SummeGesaettigt(t *testing.T) {
+	for _, viele := range []int{1, 60} { // 60 Schluessel liegen in vielen Faechern
+		for _, art := range []string{"Noten", "Token"} {
+			reg := neuesQuantenWRegister()
+			for i := range viele {
+				if art == "Noten" {
+					reg.Noten.setze(karteK(i), &quantenWEintrag{Anteile: math.MaxInt64 / 2, Mensch: "a"})
+				} else {
+					reg.Token.setze(karteK(i), &quantenWSEintrag{Anteile: math.MaxInt64 / 2, Mensch: "a"})
+				}
+			}
+			soll := int64(math.MaxInt64)
+			if viele == 1 {
+				soll = math.MaxInt64 / 2
+			}
+			if got := reg.summeAnteile(); got != soll {
+				t.Errorf("%d %s: Summe %d, erwartet %d", viele, art, got, soll)
+			}
+		}
+	}
+}
