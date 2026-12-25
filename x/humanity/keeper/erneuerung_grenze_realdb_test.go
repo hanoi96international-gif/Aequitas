@@ -118,3 +118,67 @@ func TestErneuerung_RegisterNichtLesbar_RealDB(t *testing.T) {
 		t.Fatalf("%d Erneuerungen im Ausgang (vorher %d), obwohl das Register nicht lesbar war", n, vorAusgang)
 	}
 }
+
+// Ein kalter Mensch (Zeile in der Datenbank, nicht im Speicher) mit offenem
+// Rest kann seine Lebendigkeit erneuern. Die Pruefungen bleiben dieselben:
+// vor Tag 7, ohne Rest, ohne Zeile und kein Mensch werden abgewiesen. Ist die
+// Zeile nicht zu lesen, heisst es "wiederholen" (503), nicht "kein Rest".
+func TestErneuerung_KaltesKonto_RealDB(t *testing.T) {
+	f := neuerErneuerungsFall(t, 10)
+	reiche := func(wallet string) (int, string) {
+		issued := nowUnix()
+		body, _ := json.Marshal(map[string]interface{}{"wallet": wallet, "issued_at": issued,
+			"public_key": hex.EncodeToString(f.pub), "signature": f.unterschreibe(f.priv, wallet, issued)})
+		w := httptest.NewRecorder()
+		(&APIServer{state: f.cs}).handleLivenessRenewal(w, httptest.NewRequest(http.MethodPost, "/api/liveness-renewal", bytes.NewReader(body)))
+		return w.Code, w.Body.String()
+	}
+	zeile := func(wallet string, spalte string, wert interface{}) {
+		if _, err := f.cs.db.Exec(`UPDATE chain_accounts SET `+spalte+` = $2 WHERE lower(address) = $1`, wallet, wert); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bis := f.jetzt - 10*86400 + grantStaffelTage*86400
+	kaltMachen(t, f.cs, f.wallet)
+
+	if _, err := f.cs.db.Exec(`ALTER TABLE chain_accounts RENAME COLUMN faucet_claimed TO faucet_claimed_weg`); err != nil {
+		t.Fatal(err)
+	}
+	code, antwort := reiche(f.wallet)
+	if _, err := f.cs.db.Exec(`ALTER TABLE chain_accounts RENAME COLUMN faucet_claimed_weg TO faucet_claimed`); err != nil {
+		t.Fatal(err)
+	}
+	if code != http.StatusServiceUnavailable || !strings.Contains(antwort, "retry") || strings.Contains(antwort, "faucet") {
+		t.Fatalf("Zeile nicht lesbar: %d %s, erwartet 503 ohne Einzelheiten", code, antwort)
+	}
+
+	for _, fall := range []struct {
+		name, spalte string
+		falsch, gut  interface{}
+		text         string
+	}{
+		{"vor Tag 7", "grant_staged_until", bis + 4*86400, bis, "day 7"},
+		{"ohne Rest", "grant_staged_rest", 0.0, 800.0, "no staged grant"},
+		{"kein Mensch", "is_human", false, true, "no staged grant"},
+	} {
+		zeile(f.wallet, fall.spalte, fall.falsch)
+		if code, antwort := reiche(f.wallet); code != http.StatusConflict || !strings.Contains(antwort, fall.text) {
+			t.Errorf("%s: %d %s, erwartet 409 %q", fall.name, code, antwort, fall.text)
+		}
+		zeile(f.wallet, fall.spalte, fall.gut)
+	}
+	if code, antwort := reiche(distTestAddr(1901)); code != http.StatusConflict || !strings.Contains(antwort, "no staged grant") {
+		t.Errorf("ohne Zeile: %d %s, erwartet 409", code, antwort)
+	}
+	if imSpeicher(f.cs, f.wallet) || imSpeicher(f.cs, distTestAddr(1901)) || f.cs.kontoUnlesbar(f.wallet) {
+		t.Fatal("eine abgelehnte Erneuerung hat den Zustand geaendert")
+	}
+
+	if code, antwort := reiche(f.wallet); code != http.StatusOK {
+		t.Fatalf("kalter Mensch mit offenem Rest: %d %s, erwartet 200", code, antwort)
+	}
+	var erneuert int64
+	if err := f.cs.db.QueryRow(`SELECT liveness_renewed_at FROM chain_accounts WHERE lower(address) = $1`, f.wallet).Scan(&erneuert); err != nil || erneuert == 0 {
+		t.Fatalf("liveness_renewed_at %d (%v), erwartet gesetzt", erneuert, err)
+	}
+}

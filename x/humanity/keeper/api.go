@@ -1490,7 +1490,7 @@ func (a *APIServer) buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/wirtschaft/konto", a.lesenBegrenzt("/api/wirtschaft/konto", a.handleWirtschaftKonto))
 	mux.HandleFunc("/api/wirtschaft/runde", a.lesenBegrenzt("/api/wirtschaft/runde", a.handleWirtschaftRunde))
 	mux.HandleFunc("/api/verlauf", a.lesenBegrenzt("/api/verlauf", a.handleKontoVerlauf))
-	mux.HandleFunc("/api/unternehmen", a.handleUnternehmenListe)
+	mux.HandleFunc("/api/unternehmen", a.lesenBegrenzt("/api/unternehmen", a.handleUnternehmenListe))
 	// Wie Swap und Ueberweisung durch die Weiterleitung: sie nehmen an
 	// (annahme_tor.go) und gehoeren zum Zustaendigen des Unternehmens.
 	mux.HandleFunc("/api/unternehmen/eroeffnen", a.zumLeiter(a.handleUnternehmenEroeffnen))

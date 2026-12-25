@@ -640,17 +640,30 @@ func (a *APIServer) handleLivenessRenewal(w http.ResponseWriter, r *http.Request
 		jsonError(w, "invalid renewal attestation: "+err.Error(), http.StatusForbidden)
 		return
 	}
+	// Ein kaltes Konto (Zeile in der Datenbank, nicht im Speicher) wird vor
+	// der Sperre gelesen und nicht eingesetzt; das tut erst der atomare Teil
+	// unten. Ist die Zeile nicht zu lesen, wird abgelehnt, mit dem Rat zu
+	// wiederholen -- nicht mit "kein Rest".
+	vorab, err := a.state.kontoVorLesen(r.Context(), wallet)
 	var offen bool
 	var ab int64
-	func() {
-		a.state.mu.RLock()
-		defer a.state.mu.RUnlock()
-		acc, ok := a.state.accounts.Get(wallet)
-		offen = ok && acc.IsHuman && acc.GrantStagedRest > 0
-		if offen {
-			ab = erneuerungFruehestens(acc)
-		}
-	}()
+	if err == nil {
+		func() {
+			a.state.mu.RLock()
+			defer a.state.mu.RUnlock()
+			var acc *AccountState
+			acc, err = a.state.ansichtsKontoLocked(wallet, vorab)
+			offen = acc != nil && acc.IsHuman && acc.GrantStagedRest > 0
+			if offen {
+				ab = erneuerungFruehestens(acc)
+			}
+		}()
+	}
+	if err != nil {
+		fmt.Printf("[API] liveness renewal: account not readable for %q: %v\n", kurzAdresse(wallet), err)
+		jsonError(w, "account data temporarily unavailable, please retry shortly", http.StatusServiceUnavailable)
+		return
+	}
 	if !offen {
 		jsonError(w, "no staged grant on this wallet", http.StatusConflict)
 		return
@@ -870,14 +883,11 @@ func annahmeFehlerIntern(err error) bool {
 	return errors.Is(err, errZulassungNichtLesbar) || isInternalError(err)
 }
 
-// StaffelStandVon liest den Staffelstand eines Kontos unter der Lesesperre.
+// StaffelStandVon liest den Staffelstand eines Kontos (auch eines kalten).
 func (cs *ChainState) StaffelStandVon(address string) map[string]interface{} {
-	address = strings.ToLower(strings.TrimSpace(address))
-	cs.mu.RLock()
-	defer cs.mu.RUnlock()
-	acc, ok := cs.accounts.Get(address)
-	if !ok {
-		return nil
-	}
-	return StaffelStand(acc)
+	var st map[string]interface{}
+	cs.readAccount(strings.TrimSpace(address), func(acc *AccountState) {
+		st = StaffelStand(acc)
+	})
+	return st
 }

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -832,5 +834,132 @@ func TestKontoNurLesen_OkNurMitZeile_RealDB(t *testing.T) {
 	}
 	if imSpeicher(cs, da) || imSpeicher(cs, ohne) || cs.kontoUnlesbar(da) {
 		t.Fatal("ein Lesen hat den Zustand geaendert")
+	}
+}
+
+// Das Register /api/unternehmen zeigt das Guthaben eines kalten Unternehmens
+// aus seiner Zeile, ohne Zeile 0, und setzt kein Konto ein. Ist die Zeile
+// nicht zu lesen, steht dort null, nicht 0; die uebrigen bleiben richtig, und
+// die Liste kommt trotzdem.
+func TestUnternehmenListe_KalteKontenNurGelesen_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	wirtschaftAn(t)
+	schnellpfadLeeren(t, cs) // beim Start Geladenes verwerfen
+	t.Cleanup(func() { schnellpfadLeeren(t, cs) })
+	gruenderin := distTestAddr(0x5140)
+	warm, kaltA, kaltB := distTestAddr(0x5141), distTestAddr(0x5142), distTestAddr(0x5143)
+	seedConcurrentTestAccount(t, cs, gruenderin, 3000, time.Now().Unix())
+	for i, firma := range []string{warm, kaltA, kaltB} {
+		eroeffne(t, cs, context.Background(), firma, gruenderin)
+		seedNichtMensch(t, cs, firma, 100*float64(i+1))
+	}
+	kaltMachen(t, cs, kaltA)
+	kaltMachen(t, cs, kaltB)
+	standImSpeicher(t, cs, warm, 101) // im Speicher gilt 101, die Zeile sagt 100
+
+	a := &APIServer{state: cs}
+	lies := func(ctx context.Context) (map[string]interface{}, string) {
+		rec := httptest.NewRecorder()
+		a.handleUnternehmenListe(rec, httptest.NewRequest(http.MethodGet, "/api/unternehmen", nil).WithContext(ctx))
+		var antwort struct {
+			Anzahl      int
+			Unternehmen []map[string]interface{}
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &antwort); rec.Code != http.StatusOK || err != nil || antwort.Anzahl != 3 {
+			return nil, fmt.Sprintf("Antwort %d (%v): %s", rec.Code, err, rec.Body.String())
+		}
+		out := map[string]interface{}{}
+		for _, u := range antwort.Unternehmen {
+			out[u["adresse"].(string)] = u["guthaben"]
+		}
+		return out, ""
+	}
+	guthaben := func(ctx context.Context) map[string]interface{} {
+		t.Helper()
+		out, fehler := lies(ctx)
+		if fehler != "" {
+			t.Fatal(fehler)
+		}
+		if imSpeicher(cs, kaltA) || imSpeicher(cs, kaltB) || cs.kontoUnlesbar(kaltA) || cs.kontoUnlesbar(kaltB) {
+			t.Fatal("die Liste hat den Zustand geaendert")
+		}
+		return out
+	}
+	soll := map[string]interface{}{warm: 101.0, kaltA: 200.0, kaltB: 300.0}
+	if g := guthaben(context.Background()); !reflect.DeepEqual(g, soll) {
+		t.Fatalf("Guthaben %v, erwartet %v", g, soll)
+	}
+	soll[kaltA], soll[kaltB] = nil, nil
+	if g := guthaben(abgebrochen()); !reflect.DeepEqual(g, soll) {
+		t.Fatalf("mit Lesefehler: Guthaben %v, erwartet %v", g, soll)
+	}
+	t.Run("voller Pool", func(t *testing.T) {
+		ansichtBeiVollemPool(t, cs, func() int {
+			if g, _ := lies(context.Background()); reflect.DeepEqual(g, soll) {
+				return http.StatusServiceUnavailable // die Liste kam, alles Kalte ist null
+			}
+			return http.StatusOK
+		})
+	})
+	if _, err := cs.db.Exec(`DELETE FROM chain_accounts WHERE lower(address) = $1`, kaltA); err != nil {
+		t.Fatal(err)
+	}
+	soll[kaltA], soll[kaltB] = 0.0, 300.0
+	if g := guthaben(context.Background()); !reflect.DeepEqual(g, soll) {
+		t.Fatalf("ohne Zeile: Guthaben %v, erwartet %v", g, soll)
+	}
+
+	// Die Grenze zaehlt nur kalte Konten; was darueber liegt, ist nicht
+	// gelesen, nicht 0.
+	v, err := cs.kontostaendeVorLesen(context.Background(), []string{warm, kaltB, kaltA}, 1)
+	if err != nil || !reflect.DeepEqual(v, map[string]kontostandVorab{kaltB: {addr: kaltB, stand: NewDecimal(300), gelesen: true}}) {
+		t.Fatalf("mit Grenze 1: %+v (%v), erwartet nur %s", v, err, kaltB)
+	}
+	// Alle im Speicher: keine Abfrage.
+	if v, err := cs.kontostaendeVorLesen(abgebrochen(), []string{warm, gruenderin}, 5); err != nil || len(v) != 0 {
+		t.Fatalf("alle im Speicher: %+v (%v)", v, err)
+	}
+}
+
+// Die Liste liest bei kalten Konten aus der Datenbank: Sie hat dieselbe
+// Grenze je Absender wie die anderen Ansichten (lesenBegrenzt).
+func TestUnternehmenListe_GrenzeJeAbsender(t *testing.T) {
+	const absender = "192.0.2.59"
+	schluessel := "lesen:/api/unternehmen:" + absender
+	ipBurst.Delete(schluessel)
+	t.Cleanup(func() { ipBurst.Delete(schluessel) })
+	for i := 0; i < lesenJeAbsender; i++ {
+		if !burstErlaubt(schluessel, lesenJeAbsender, burstFenster) {
+			t.Fatalf("Anfrage %d abgelehnt", i)
+		}
+	}
+	mux := (&APIServer{state: newTestState(), blockchain: &BlockDAG{}}).buildMux()
+	req := httptest.NewRequest(http.MethodGet, "/api/unternehmen", nil)
+	req.RemoteAddr = absender + ":1234"
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("Antwort %d, erwartet 429", rec.Code)
+	}
+}
+
+// StaffelStandVon (/api/balance, /api/staffel/einspruch) zeigt fuer ein
+// kaltes Konto denselben Staffelstand wie fuer eines im Speicher und setzt es
+// nicht ein; ohne Zeile nil.
+func TestStaffelStandVon_KaltesKontoNurGelesen_RealDB(t *testing.T) {
+	f := neuerErneuerungsFall(t, 10)
+	warm := f.cs.StaffelStandVon(f.wallet)
+	if warm == nil || warm["rest_aeq"] != 800.0 {
+		t.Fatalf("im Speicher: %v, erwartet 800 AEQ Rest", warm)
+	}
+	kaltMachen(t, f.cs, f.wallet)
+	if kalt := f.cs.StaffelStandVon(" " + strings.ToUpper(f.wallet) + " "); !reflect.DeepEqual(kalt, warm) {
+		t.Fatalf("kalt %v, im Speicher %v", kalt, warm)
+	}
+	if st := f.cs.StaffelStandVon(distTestAddr(1901)); st != nil {
+		t.Fatalf("ohne Zeile: %v", st)
+	}
+	if imSpeicher(f.cs, f.wallet) || imSpeicher(f.cs, distTestAddr(1901)) {
+		t.Fatal("die Ansicht hat ein Konto in cs.accounts eingesetzt")
 	}
 }
