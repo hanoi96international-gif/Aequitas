@@ -406,7 +406,19 @@ func TestStaffelEinspruch_KontoNichtLesbar_RealDB(t *testing.T) {
 		(&APIServer{state: f.cs}).handleStaffelEinspruch(w, httptest.NewRequest(http.MethodPost, "/api/staffel/einspruch", bytes.NewReader(body)))
 		return w.Code, w.Body.String()
 	}
+	alle := []string{f.wallet}
+	for _, b := range betreiber {
+		alle = append(alle, b.bindung.Mensch)
+	}
 	for name, addr := range map[string]string{"Wallet": f.wallet, "Coordinator": betreiber[staffelEinspruchQuorum-1].bindung.Mensch} {
+		// Kalt ist nur dieses eine Konto.
+		func() {
+			f.cs.mu.Lock()
+			defer f.cs.mu.Unlock()
+			if err := f.cs.kontenLadenLocked(context.Background(), alle...); err != nil {
+				t.Fatal(err)
+			}
+		}()
 		kaltMachen(t, f.cs, addr)
 		lesbar := kontenUnlesbar(t, f.cs)
 		code, antwort := einspruch()
@@ -414,6 +426,9 @@ func TestStaffelEinspruch_KontoNichtLesbar_RealDB(t *testing.T) {
 		if !wiederholen503(code, antwort) {
 			t.Errorf("%s nicht lesbar: %d %s, erwartet 503", name, code, antwort)
 		}
+	}
+	for _, addr := range alle {
+		kaltMachen(t, f.cs, addr)
 	}
 	if code, antwort := einspruch(); code != http.StatusOK || !strings.Contains(antwort, `"einspruch_am"`) {
 		t.Fatalf("mit lesbaren kalten Konten: %d %s", code, antwort)

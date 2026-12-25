@@ -2781,11 +2781,12 @@ type balanceAnsicht struct {
 	staffel, lebensnachweis   map[string]interface{}
 }
 
-// balanceAnsicht liest das Konto einmal und bildet alle Felder daraus. Ein
-// kaltes Konto liest es vor der Sperre, mit Frist und mit dem Kontext der
-// Anfrage, und setzt es nicht ein. War es nicht zu lesen, kommt ein Fehler
-// statt lauter Nullen: Guthaben 0 und "kein Mensch" waeren eine falsche
-// Auskunft.
+// balanceAnsicht liest ein kaltes Konto einmal, vor der Sperre, mit Frist und
+// mit dem Kontext der Anfrage, setzt es nicht ein und bildet alle Felder
+// daraus. Steht das Konto unter der Sperre im Speicher, gilt fuer alle Felder
+// der Speicher, auch wenn es beim Vorlesen noch kalt war. War es nicht zu
+// lesen, kommt ein Fehler statt lauter Nullen: Guthaben 0 und "kein Mensch"
+// waeren eine falsche Auskunft.
 func (cs *ChainState) balanceAnsicht(ctx context.Context, wallet string) (balanceAnsicht, error) {
 	var an balanceAnsicht
 	vorab, err := cs.kontoVorLesen(ctx, wallet)
@@ -2794,11 +2795,18 @@ func (cs *ChainState) balanceAnsicht(ctx context.Context, wallet string) (balanc
 	}
 	jetzt := time.Now().Unix()
 	pause := cs.lebensnachweisPauseAnzeige(jetzt)
+	imSpeicher := false
 	func() {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
 		var acc *AccountState
-		if acc, err = cs.ansichtsKontoLocked(wallet, vorab); err != nil || acc == nil {
+		if acc, err = cs.ansichtsKontoLocked(wallet, vorab); err != nil {
+			return
+		}
+		if _, imSpeicher = cs.accounts.Get(wallet); !imSpeicher {
+			an.liegegeld = demurrageStatusVon(acc, jetzt)
+		}
+		if acc == nil {
 			return
 		}
 		an.guthaben, an.tusd, an.lpAnteile = effectiveBalance(acc).Float(), acc.TUsdBalance.Float(), acc.LPShares.Float()
@@ -2812,11 +2820,9 @@ func (cs *ChainState) balanceAnsicht(ctx context.Context, wallet string) (balanc
 	if err != nil {
 		return balanceAnsicht{}, err
 	}
-	if vorab.gelesen {
-		an.liegegeld = demurrageStatusVon(vorab.acc, jetzt)
-	} else {
-		// Steht im Speicher: GetDemurrageStatus vermerkt dort auch, dass der
-		// 14-Tage-Hinweis gezeigt ist, und fragt die Datenbank nicht.
+	if imSpeicher {
+		// GetDemurrageStatus vermerkt dort auch, dass der 14-Tage-Hinweis
+		// gezeigt ist, und fragt die Datenbank nicht.
 		an.liegegeld = cs.GetDemurrageStatus(wallet)
 	}
 	return an, nil

@@ -6707,6 +6707,8 @@ let currentPoolAEQ = 0;
 let currentPoolTUSD = 0;
 let myAEQBalance = 0;
 let myTUSDBalance = 0;
+let balancesKnown = false; // die beiden Guthaben gehoeren zu shownWallet und sind gelesen
+let shownWallet = null;    // fuer diese Wallet zeigt der Swap-Tab Guthaben und LP-Anteil
 var priceHistory = [];
 var chartIntervalMs = 900000; // default candle timeframe: 15m (DexScreener-style)
 var chartRefitPending = true;  // snap view to recent candles on next draw (tf change / first load)
@@ -6901,10 +6903,7 @@ function setSwapDirection(dir) {
     if (toIcon) toIcon.textContent = '🔶'; if (toSym) toSym.textContent = 'AEQ';
   }
   // Sync balance labels in the from/to panels
-  const fromBal = document.getElementById('swap-from-bal');
-  const toBal = document.getElementById('swap-to-bal');
-  if (fromBal) fromBal.textContent = dir === 'aeq_to_tusd' ? (fmt(myAEQBalance) + ' AEQ') : (fmt(myTUSDBalance) + ' tUSD');
-  if (toBal) toBal.textContent = dir === 'aeq_to_tusd' ? (fmt(myTUSDBalance) + ' tUSD') : (fmt(myAEQBalance) + ' AEQ');
+  showPanelBalances();
   updateFeeEstimate();
 }
 
@@ -7073,19 +7072,49 @@ async function kontostandHolen(wallet) {
   return r.json();
 }
 
+// Guthaben neben "from" und "to". Sind sie nicht gelesen, steht dort "—", nicht 0.
+function showPanelBalances() {
+  const aeq = balancesKnown ? fmt(myAEQBalance) + ' AEQ' : '—';
+  const tusd = balancesKnown ? fmt(myTUSDBalance) + ' tUSD' : '—';
+  const fromBal = document.getElementById('swap-from-bal');
+  const toBal = document.getElementById('swap-to-bal');
+  if (fromBal) fromBal.textContent = swapDirection === 'aeq_to_tusd' ? aeq : tusd;
+  if (toBal) toBal.textContent = swapDirection === 'aeq_to_tusd' ? tusd : aeq;
+}
+
+// Eine andere Wallet: Guthaben, LP-Anteil und Hinweis der vorigen verschwinden
+// sofort. Scheitert danach das Lesen, steht neben der neuen Adresse "—", nicht
+// das Guthaben der alten.
+function forgetPreviousWallet(wallet) {
+  if (wallet === shownWallet) return;
+  shownWallet = wallet;
+  balancesKnown = false;
+  myAEQBalance = myTUSDBalance = 0;
+  myLPShares = myFullWithdrawableAEQ = myFullWithdrawableTUSD = 0;
+  for (const id of ['swap-bal-aeq', 'swap-bal-tusd']) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = '—';
+  }
+  for (const id of ['demurrage-notice', 'lp-position-box']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+  showPanelBalances();
+}
+
 async function refreshSwapBalances() {
-  if (!swapWaddr) return;
+  const wallet = swapWaddr;
+  if (!wallet) return;
+  forgetPreviousWallet(wallet);
   try {
-    const bd = await kontostandHolen(swapWaddr);
+    const bd = await kontostandHolen(wallet);
+    if (wallet !== swapWaddr) return; // inzwischen gewechselt
     myAEQBalance = bd.balance || 0;
     myTUSDBalance = bd.tusd_balance || 0;
+    balancesKnown = true;
     document.getElementById('swap-bal-aeq').textContent = fmt(bd.balance) + ' AEQ';
     document.getElementById('swap-bal-tusd').textContent = fmt(bd.tusd_balance) + ' tUSD';
-    // Update DEX from/to panel balance labels
-    const fromBal = document.getElementById('swap-from-bal');
-    const toBal = document.getElementById('swap-to-bal');
-    if (fromBal) fromBal.textContent = swapDirection === 'aeq_to_tusd' ? (fmt(myAEQBalance) + ' AEQ') : (fmt(myTUSDBalance) + ' tUSD');
-    if (toBal) toBal.textContent = swapDirection === 'aeq_to_tusd' ? (fmt(myTUSDBalance) + ' tUSD') : (fmt(myAEQBalance) + ' AEQ');
+    showPanelBalances();
     showDemurrageNotice(bd);
   } catch (e) {}
 }
@@ -7296,9 +7325,12 @@ let myFullWithdrawableAEQ = 0;
 let myFullWithdrawableTUSD = 0;
 
 async function loadLPPosition() {
-  if (!swapWaddr) return;
+  const wallet = swapWaddr;
+  if (!wallet) return;
+  forgetPreviousWallet(wallet);
   try {
-    const d = await (await fetch('/api/lp-position?wallet=' + swapWaddr)).json();
+    const d = await (await fetch('/api/lp-position?wallet=' + wallet)).json();
+    if (wallet !== swapWaddr) return; // inzwischen gewechselt
     myLPShares = d.shares || 0;
     myFullWithdrawableAEQ = d.withdrawable_aeq || 0;
     myFullWithdrawableTUSD = d.withdrawable_tusd || 0;
@@ -7723,6 +7755,7 @@ async function connectWallet() {
     const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
     waddr = accounts[0];
     swapWaddr = waddr;
+    forgetPreviousWallet(waddr);
     localStorage.setItem('aeq_wallet', waddr);
     document.getElementById('wbox').style.display = 'block';
     document.getElementById('wadr').textContent = waddr;
@@ -8190,6 +8223,7 @@ function disconnectWallet() {
   const wasWalletConnect = localStorage.getItem('aeq_wallet_provider') === 'walletconnect';
   waddr = '';
   swapWaddr = '';
+  forgetPreviousWallet('');
   localStorage.removeItem('aeq_wallet');
   localStorage.removeItem('aeq_wallet_provider');
   // Reset register tab

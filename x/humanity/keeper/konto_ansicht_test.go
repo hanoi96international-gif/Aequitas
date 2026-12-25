@@ -19,9 +19,9 @@ import (
 )
 
 // Ansichten (oeffentliche Abfragen: /api/wirtschaft/konto, /api/unternehmen,
-// /api/balance und die Ansichten von Quanten-W) setzen kein Konto in cs.accounts ein. Ein kaltes Konto --
-// eine Zeile in chain_accounts, aber nicht im Speicher -- lesen sie vor ihrer
-// Sperre mit kontostandVorLesen (das abgefragte Konto von /api/wirtschaft/konto
+// /api/balance und die Ansichten von Quanten-W) setzen kein Konto in
+// cs.accounts ein. Ein kaltes Konto -- eine Zeile in chain_accounts, aber
+// nicht im Speicher -- lesen sie vor ihrer Sperre mit kontostandVorLesen (das abgefragte Konto von /api/wirtschaft/konto
 // ganz, mit kontoVorLesen), ohne cs.mu, und nehmen es unter cs.mu.RLock mit
 // kontostandAnsichtLocked (ansichtsKontoLocked). Eingesetzt wird nur unter
 // cs.mu.Lock() (ensureAccountLoadedCtx). Setzte eine Ansicht ohne diese
@@ -1094,6 +1094,103 @@ func TestBalance_KaltesKontoEinmalGelesen_RealDB(t *testing.T) {
 	})
 	if imSpeicher(f.cs, f.wallet) || imSpeicher(f.cs, ohne) || f.cs.kontoUnlesbar(f.wallet) {
 		t.Fatal("die Ansicht hat den Zustand geaendert")
+	}
+}
+
+// Kommt das Konto in den Speicher, waehrend die Ansicht seine Zeile liest,
+// gilt fuer alle Felder der Speicher, auch fuer das Liegegeld.
+func TestBalance_KontoKommtDazwischen_RealDB(t *testing.T) {
+	f := neuerErneuerungsFall(t, 10)
+	kaltMachen(t, f.cs, f.wallet)
+	// Die Ansicht wartet auf die einzige Verbindung des Pools.
+	vorher := f.cs.db.Stats()
+	f.cs.db.SetMaxOpenConns(1)
+	t.Cleanup(func() { f.cs.db.SetMaxOpenConns(vorher.MaxOpenConnections) })
+	conn, err := f.cs.db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	freigeben := sync.OnceFunc(func() { conn.Close() })
+	t.Cleanup(freigeben)
+	wartend := f.cs.db.Stats().WaitCount
+	type ergebnis struct {
+		an  balanceAnsicht
+		err error
+	}
+	fertig := make(chan ergebnis, 1)
+	go func() {
+		an, err := f.cs.balanceAnsicht(context.Background(), f.wallet)
+		fertig <- ergebnis{an, err}
+	}()
+	for bis := time.Now().Add(3 * time.Second); f.cs.db.Stats().WaitCount == wartend; time.Sleep(time.Millisecond) {
+		if time.Now().After(bis) {
+			t.Fatal("die Ansicht liest die Zeile nicht")
+		}
+	}
+	func() {
+		f.cs.mu.Lock()
+		defer f.cs.mu.Unlock()
+		f.cs.accounts.Set(f.wallet, &AccountState{Address: f.wallet, IsHuman: true, Balance: NewDecimal(777), LastActivityAt: nowUnix() - 85*86400})
+	}()
+	freigeben()
+	e := <-fertig
+	if tage := e.an.liegegeld.DaysUntilStart; e.err != nil || e.an.guthaben != 777 || !e.an.mensch || tage < 4.9 || tage > 5 || !e.an.liegegeld.ShowSevenDayNotice {
+		t.Fatalf("%+v (%v), erwartet 777 und 5 Tage aus dem Speicher", e.an, e.err)
+	}
+}
+
+// demurrageStatusVon sagt fuer ein kaltes Konto dasselbe wie GetDemurrageStatus
+// fuer dasselbe Konto im Speicher, auch ohne letzte Aktivitaet und ohne Konto.
+func TestDemurrageStatusVon_WieImSpeicher(t *testing.T) {
+	cs, jetzt := newTestState(), nowUnix()
+	tag := int64(86400)
+	for name, acc := range map[string]*AccountState{
+		"ohne Konto":              nil,
+		"ohne letzte Aktivitaet":  {},
+		"gerade aktiv":            {LastActivityAt: jetzt},
+		"14-Tage-Hinweis":         {LastActivityAt: jetzt - 80*tag},
+		"14-Tage-Hinweis gezeigt": {LastActivityAt: jetzt - 80*tag, Demurrage14DayWarningShown: true},
+		"7-Tage-Hinweis":          {LastActivityAt: jetzt - 85*tag},
+		"laeuft":                  {LastActivityAt: jetzt - 91*tag},
+	} {
+		kalt := demurrageStatusVon(acc, jetzt)
+		addr := distTestAddr(1980)
+		cs.accounts.Delete(addr)
+		if acc != nil {
+			acc.Address, acc.Balance = addr, NewDecimal(1)
+			cs.accounts.Set(addr, acc)
+		}
+		warm := cs.GetDemurrageStatus(addr)
+		if d := kalt.DaysUntilStart - warm.DaysUntilStart; d < 0 || d > 0.001 {
+			t.Errorf("%s: %v und %v Tage", name, kalt.DaysUntilStart, warm.DaysUntilStart)
+		}
+		kalt.DaysUntilStart, warm.DaysUntilStart = 0, 0
+		if kalt != warm {
+			t.Errorf("%s: kalt %+v, im Speicher %+v", name, kalt, warm)
+		}
+	}
+	if tage := demurrageStatusVon(&AccountState{}, jetzt).DaysUntilStart; tage != 90 {
+		t.Errorf("ohne letzte Aktivitaet: %v Tage, erwartet 90", tage)
+	}
+}
+
+// Der Swap-Tab zeigt nach einem Wechsel der Wallet nichts von der vorigen,
+// auch wenn das Lesen scheitert oder ihre Antwort erst danach kommt.
+func TestExplorer_WalletwechselVergisstGuthaben(t *testing.T) {
+	src, err := os.ReadFile("assets/explorer.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(src)
+	for _, f := range []struct{ fn, holen string }{
+		{"async function refreshSwapBalances() {", "const bd = await kontostandHolen(wallet);"},
+		{"async function loadLPPosition() {", "const d = await (await fetch('/api/lp-position?wallet=' + wallet)).json();"},
+	} {
+		soll := f.fn + "\n  const wallet = swapWaddr;\n  if (!wallet) return;\n  forgetPreviousWallet(wallet);\n  try {\n    " +
+			f.holen + "\n    if (wallet !== swapWaddr) return;"
+		if !strings.Contains(js, soll) {
+			t.Errorf("%s vergisst die vorige Wallet nicht vor dem Lesen oder nimmt eine spaete Antwort", f.fn)
+		}
 	}
 }
 
