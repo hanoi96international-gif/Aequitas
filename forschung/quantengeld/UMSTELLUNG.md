@@ -62,7 +62,7 @@ Physik geschützt“ oder „Quanten-Bargeld“, solange die Stufe das nicht tr�
 | offene Bestellungen | 32, eine je Ausgeber, 2 Tage gültig | `quantenSBestellHoechstens`, `quanten_s_bestellung.go` |
 | Messen beim Validator | Standard 8 Abschnitte am Tag (höchstens 64) | `QS_JE_TAG`, `deploy/validator/quanten-einrichten.sh` |
 | Token je App | 1 | `neuMit` (aus `neu` und `neuWegB`) in `lib/quantenSInhaberin.ts` (App) |
-| Rechenzeit | 10 Minuten je IBM-Konto in 28 Tagen, geschätzt ~10 s je Auftrag (nicht gemessen) | `UEBERGANG.md`, `DEZENTRAL.md` |
+| Rechenzeit | 10 Minuten je IBM-Konto in 28 Tagen, gemessen 25.12.2026: ein Auftrag mindestens 3 s, 90 Token im Sammellauf 5 s | `UEBERGANG.md`, OFFEN Nr. 112 |
 
 ### 3.2 Warum gerade 16
 
@@ -111,15 +111,16 @@ Grenze der Physik.
    über die Signieradresse seines Validators ausgibt. Die Zahl wächst mit den Grenzen des Registers.
 5. **Laufzeit** (Abschnitt 2): Verlorene Token geben ihren Platz frei.
 6. **Sammelläufe:** Ein IBM-Lauf mit vielen Parametersätzen (je Abschnitt einer, je ein Schuss)
-   misst viele Token zugleich. Rechnung, vor jeder Zusage zu messen: 133 Qubits × 10.000
-   Parametersätze sind 1,33 Mio. Stellen, bei n = 1.104 also etwa 1.200 Token je Lauf. Wie viel
-   Rechenzeit so ein Lauf kostet, ist nicht gemessen; das ist die erste Messung. Das Werkzeug
-   dafür ist `sammellauf.py` (OFFEN Nr. 112; `quantengeld-hardware.yml`, `wiesner` = `sammellauf`).
+   misst viele Token zugleich. Rechnung: 133 Qubits × 10.000 Parametersätze sind 1,33 Mio.
+   Stellen, bei n = 1.104 also etwa 1.200 Token je Lauf. **Gemessen 25.12.2026** auf
+   `ibm_kingston` (`sammellauf.py`, OFFEN Nr. 112): 100 Qubits × 1.000 Sätze, 5 Schüsse je Satz,
+   sind 90 Token in 5 s Rechenzeit, Fehlerrate mit Mehrheit 0,18 %; ein kleiner Auftrag kostet
+   mindestens 3 s. Der Lauf mit 10.000 Sätzen ist nicht gemessen.
 7. **Mehr Konten und Anbieter:** Präparatorinnen mit eigenem Konto (Weg B, F2), IQM (F10), AQT.
 
 **Was 1000 Registrierungen brauchen:** je Registrierung ein Token mit 1000 AEQ. Mit 1. bis 4.
-passt das in die Kette. Mit Sammelläufen reicht nach der Rechnung oben ein Lauf für rund 1000
-Registrierungen. Ob das stimmt, zeigt die Messung in 6.
+passt das in die Kette. Gemessen sind 90 Token je Lauf in 5 s, also etwa elf Läufe und eine Minute
+Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein einziger, größerer Lauf.
 
 ## 4. Schritte
 
