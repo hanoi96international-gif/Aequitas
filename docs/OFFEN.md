@@ -122,6 +122,9 @@ Am 11.12. abends (Wortlaut aus der Betreiberliste, Abschnitt F, an den Betreiber
 > gescheiterten Registrierung mit MetaMask: „MetaMask und andere wallets müssen ebenso ohne Probleme
 > funktionieren ohne Ausnahme“ (Nr. 218)
 
+> 25.12., mittags: „Wichtig ist für mich das die App richtig funktioniert und Quantengeld komplett
+> implementiert wird“, „Danach weiter alles der Reihe nach abarbeiten“
+
 Was daraus folgt:
 
 - **Ziel ist Quantengeld** (Abschnitt 5). **Die Fehlerbeseitigung ist darauf ausgelegt**
@@ -131,7 +134,8 @@ Was daraus folgt:
   dem Entfernen des Codes behoben.
 - **Vorrang seit dem 25.12.: Bezahlen mit Quantengeld in der App, ohne Handarbeit** (QA3, Abschnitt 5;
   Abschnitt 3 beginnt damit). Mit dem Knopf „Bezahlen“ fällt das klassische Senden in App und
-  Website weg.
+  Website weg. **Seit dem 25.12., mittags, geht der ganze Rest des Quantengelds vor** (App, dann die
+  Schritte QK und QA in Abschnitt 5), erst danach die übrigen Fehler der Reihe nach.
 - **Feature-Stopp im Kern** (AGENTS.md) bis zur externen, menschlichen Prüfung
   (`docs/ANALYSE_UEBERBLICK_2026-12-02.md`). **Ausnahme: der ganze Umbau auf Quantengeld**
   (F12), auch der Tresor für alle (F5), ohne „ein Kern-PR pro Tag“ und ohne Abkühlzeit. Jeder
@@ -178,7 +182,7 @@ Was daraus folgt:
   innen (Lauf [51552628065](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51552628065), nur lesen), danach
   `aufraeumen` (Lauf [51552874659](https://github.com/hanoi96international-gif/Aequitas/actions/runs/51552874659)). Erst dann
   lässt der Betreiber den alten Server neu installieren.
-- **Als Nächstes:** zuerst QA3 (Bezahlen mit Quantengeld in der App; in Arbeit QA3a, dann QA3b) und der Rest von Nr. 218 (kleiner PR). Der Entwurf für QA3b steht in der Zeile QA3. Daneben Nr. 192 zu Ende bringen (E31, E32, dann nachmessen; der Betreiber wartet darauf), danach die Folge oben, im Kern zuerst Nr. 182 mit 183. Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
+- **Als Nächstes:** zuerst QA3 (Bezahlen mit Quantengeld in der App; in Arbeit QA3a, dann QA3b) und der Rest von Nr. 218 (kleiner PR). Der Entwurf für QA3b steht in der Zeile QA3. Daneben Nr. 192 zu Ende bringen (E31, E32, dann nachmessen; der Betreiber wartet darauf), danach im Kern QK1b (gebaut) und der weitere Umbau; die übrigen Fehler der Folge oben kommen nach dem Quantengeld, außer ein Schritt des Umbaus baut auf ihnen auf (die gebauten Stufen liegen übereinander, siehe README der Sicherung). Nr. 155 Teil 3 (`torch`) wartet auf die Hosts von PyTorch.
 - **Wartet:** QK4 auf die Messung Nr. 112. Abschnitt 8 der Datenschutzerklärung (Anbieter und Ort des Servers, auch in biometric)
   auf den Standort des Rechenzentrums; den nennt der Betreiber (Nr. 180).
 
@@ -212,8 +216,11 @@ unter „Wartet“, worauf er wartet; sobald das da ist, kommt er vor allem Spä
 
 **Vorrang** (Betreiber, 25.12.: „Quantengeld muss endlich richtig in die App eingebaut werden“):
 Vor allem anderen kommt **QA3** (Abschnitt 5), Schritt für Schritt, und davor nur noch der Abschluss
-von **218** (fremde Wallets, ohne Ausnahme). Die Fehler unten laufen daneben weiter; was der Kern für
-schnelles Bezahlen braucht (QK1b bis QK3), kommt vor den übrigen Kern-Punkten.
+von **218** (fremde Wallets, ohne Ausnahme). Danach der Rest des Umbaus (Schritt 2: im Kern QK1b bis
+QK3 für schnelles Bezahlen, dann die übrigen QK und QA). Betreiber, 25.12., mittags: „Wichtig ist für
+mich das die App richtig funktioniert und Quantengeld komplett implementiert wird“, „Danach weiter
+alles der Reihe nach abarbeiten“. Der Wechsel zwischen Umbau und tragendem Kern ruht so lange. Die
+Sitzung zieht nur vor, was die App oder das Quantengeld stört oder worauf ein Schritt des Umbaus aufbaut.
 
 0. **Dieses Dokument** (Doku-PR #807, übernimmt #806) und AGENTS.md in App, biometric und
    proof-server (**119**: App #193, biometric #144, proof-server #40; sie übernehmen #192, #143
