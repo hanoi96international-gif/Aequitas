@@ -68,29 +68,34 @@ for signal in TERM:143 INT:130 HUP:129; do
   [ "$e" = "${signal#*:}" ] || { echo "FEHLER: ${signal%:*} beim Starten: Ausgang $e"; cat "$D/aus"; fehler=1; }
   weg "das Skript wird beim Starten mit ${signal%:*} beendet" "sleep ${K}.4"
 done
-# Noch frueher: Das Signal kommt, waehrend das Skript auf mktemp wartet, vor
-# oder nach dessen Ausgabe.
-for wann in 'kill -"$SIGNAL" "$PPID"; PATH=/usr/bin:/bin mktemp "$@"' 'PATH=/usr/bin:/bin mktemp "$@"; exec >&-; sleep 0.2; kill -"$SIGNAL" "$PPID"'; do
-  printf '#!/bin/sh\n%s\nsleep 0.2\n' "$wann" > "$D/bin/mktemp"
-  chmod +x "$D/bin/mktemp"; rm -f "$D/bin/timeout"
+# Noch frueher: Das Signal kommt, waehrend das Skript seinen Ordner anlegt, vor
+# oder nach mkdir. Es bleibt weder ein Befehl noch der Ordner.
+rm "$D/bin/timeout"; mkdir "$D/tmp"
+for wann in 'kill -"$SIGNAL" "$PPID"; PATH=/usr/bin:/bin mkdir "$@"' 'PATH=/usr/bin:/bin mkdir "$@"; kill -"$SIGNAL" "$PPID"'; do
+  printf '#!/bin/sh\n%s\nsleep 0.2\n' "$wann" > "$D/bin/mkdir"
+  chmod +x "$D/bin/mkdir"
   for signal in TERM:143 INT:130 HUP:129; do
-    e=0; SIGNAL=${signal%:*} PATH="$D/bin:$PATH" timeout 20 bash scripts/gleichzeitig.sh "sleep ${K}.5" > "$D/aus" 2>&1 || e=$?
-    [ "$e" = "${signal#*:}" ] || { echo "FEHLER: ${signal%:*} waehrend mktemp: Ausgang $e"; cat "$D/aus"; fehler=1; }
-    weg "das Skript wird waehrend mktemp mit ${signal%:*} beendet" "sleep ${K}.5"
+    e=0; SIGNAL=${signal%:*} TMPDIR="$D/tmp" PATH="$D/bin:$PATH" timeout 20 bash scripts/gleichzeitig.sh "sleep ${K}.5" > "$D/aus" 2>&1 || e=$?
+    [ "$e" = "${signal#*:}" ] || { echo "FEHLER: ${signal%:*} waehrend mkdir: Ausgang $e"; cat "$D/aus"; fehler=1; }
+    [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: ${signal%:*} waehrend mkdir: der Ordner bleibt"; rm -r "$D/tmp"; mkdir "$D/tmp"; fehler=1; }
+    weg "das Skript wird waehrend mkdir mit ${signal%:*} beendet" "sleep ${K}.5"
   done
 done
-# Ohne Ordner fuer die Ausgaben laeuft nichts.
-printf '#!/bin/sh\nexit 1\n' > "$D/bin/mktemp"
-e=0; PATH="$D/bin:$PATH" bash scripts/gleichzeitig.sh "touch '$D/nie'" > "$D/aus" 2>&1 || e=$?
-[ "$e" = 1 ] && [ ! -e "$D/nie" ] || { echo "FEHLER: ohne mktemp: Ausgang $e"; fehler=1; }
-# Aufgeraeumt wird nur, was von hier ist: Der eigene Ordner ist weg, und in
-# einem fremden, der noch etwas enthaelt, bleibt alles stehen.
-mkdir "$D/tmp" "$D/fremd"; touch "$D/fremd/wichtig" "$D/fremd/brief.aus"; rm "$D/bin/mktemp"
-TMPDIR="$D/tmp" bash scripts/gleichzeitig.sh 'echo ja' > /dev/null
+rm "$D/bin/mkdir"
+# Laesst sich der Ordner nicht anlegen, laeuft nichts.
+e=0; TMPDIR="$D/gibt/es/nicht" bash scripts/gleichzeitig.sh "touch '$D/nie'" > "$D/aus" 2>&1 || e=$?
+[ "$e" = 1 ] && [ ! -e "$D/nie" ] || { echo "FEHLER: ohne Ordner: Ausgang $e"; fehler=1; }
+# Der eigene Ordner ist am Ende weg. Gibt es seinen Namen schon, laeuft nichts,
+# und dort bleibt alles stehen.
+TMPDIR="$D/tmp" bash scripts/gleichzeitig.sh 'echo ja' 'exit 1' > /dev/null || true
 [ -z "$(ls -A "$D/tmp")" ] || { echo "FEHLER: der eigene Ordner bleibt liegen"; fehler=1; }
-printf '#!/bin/sh\necho "%s"\n' "$D/fremd" > "$D/bin/mktemp"; chmod +x "$D/bin/mktemp"
-PATH="$D/bin:$PATH" bash scripts/gleichzeitig.sh 'echo ja' > /dev/null 2>&1 || true
-[ -e "$D/fremd/wichtig" ] && [ -e "$D/fremd/brief.aus" ] && [ ! -e "$D/fremd/1.aus" ] || { echo "FEHLER: in einem fremden Ordner geloescht"; fehler=1; }
+mkdir "$D/fremd"; touch "$D/fremd/1.aus" "$D/fremd/brief"; ln -s "$D/fremd" "$D/tmp/da"
+sed 's/^w=.*/w=$TMPDIR\/da/' scripts/gleichzeitig.sh > "$D/fremd.sh"
+for ziel in "$D/tmp" "$D/tmp2"; do
+  [ -e "$ziel" ] || { mkdir "$ziel"; mv "$D/fremd" "$ziel/da"; ln -s "$ziel/da" "$D/fremd"; }
+  e=0; TMPDIR="$ziel" bash "$D/fremd.sh" "touch '$D/nie'" > "$D/aus" 2>&1 || e=$?
+  [ "$e" = 1 ] && [ ! -e "$D/nie" ] && [ -e "$D/fremd/1.aus" ] && [ -e "$D/fremd/brief" ] || { echo "FEHLER: ein fremder Ordner: Ausgang $e"; fehler=1; }
+done
 # Die anderen laufen zu Ende, und die Ausgabe des roten steht im Log.
 lauf 1 "der Rest laeuft zu Ende" "der Grund" 'echo der Grund; exit 1' "sleep 1; touch '$D/fertig'"
 [ -f "$D/fertig" ] || { echo "FEHLER: ein Befehl wurde abgebrochen"; fehler=1; }

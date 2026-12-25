@@ -216,15 +216,16 @@ def main():
             ("Jeder Test lief", None)])
         # Jede Action steht mit derselben Fassung da wie in den anderen Jobs.
         fassungen = collections.defaultdict(set)
-        for s in (s for job in ci.values() for s in job["steps"] if "uses" in s):
+        for s in (s for job in ci.values() for s in job.get("steps", []) if "uses" in s):
             fassungen[s["uses"].split("@")[0]].add(s["uses"])
         gleich("Actions in mehreren Fassungen", {a: sorted(f) for a, f in fassungen.items() if len(f) > 1}, {})
         # MISSBRAUCH: ein zweiter Job mit dem Namen der Pflichtpruefung. Einen
-        # Ausdruck rechnet GitHub erst beim Lauf aus: Er zaehlt als jeder Text.
+        # Ausdruck rechnet GitHub erst beim Lauf aus: Vom ersten bis zum letzten
+        # zaehlt der Name als jeder Text. Auch eine genaue Kopie ist einer zu viel.
         for datei in glob.glob(os.path.join(WURZEL, ".github/workflows/*.y*ml")):
             for kennung, job in yaml.safe_load(open(datei, encoding="utf-8"))["jobs"].items():
-                name = "".join(".*" if t.startswith("${{") else re.escape(t) for t in re.split(r"(\$\{\{.*?\}\})", str(job.get("name", kennung)), flags=re.S))
-                if (kennung == "db-tests" or re.fullmatch(name, "db-tests")) and job != ende:
+                name = "".join(".*" if t.startswith("${{") else re.escape(t) for t in re.split(r"(\$\{\{.*\}\})", str(job.get("name", kennung)), flags=re.S))
+                if (kennung == "db-tests" or re.fullmatch(name, "db-tests", re.S)) and (datei, kennung) != (CI, "db-tests"):
                     fehler(f"{os.path.basename(datei)}: noch ein Job heisst db-tests: {kennung}")
         for ergebnis, soll in (("success", 0), ("failure", 1), ("cancelled", 1), ("skipped", 1), ("", 1)):
             if laufen(erster["run"], ordner, ERGEBNIS=ergebnis).returncode != soll:

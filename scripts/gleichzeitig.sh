@@ -20,17 +20,21 @@ signal=0
 trap 'signal=143' TERM
 trap 'signal=130' INT
 trap 'signal=129' HUP
-# Nicht w=$(mktemp -d): Solange bash auf einen Befehl wartet, verwirft es INT,
-# wenn der Befehl selbst normal endet. read nimmt das Signal an.
-read -r w < <(mktemp -d) || exit "$((signal ? signal : 1))"
+# Nicht w=$(mktemp -d): Dabei verwirft bash ein INT. mkdir scheitert, wenn es
+# den Namen schon gibt, auch als Verweis: Der Ordner ist neu, leer und von hier.
+w=${TMPDIR:-/tmp}/gleichzeitig.$$.$RANDOM$RANDOM
+mkdir -m 700 "$w" || exit 1
 declare -A nummer=()
+ausgaben=()
 # timeout fuehrt jeden Befehl in einer eigenen Prozessgruppe mit seiner Nummer.
 beenden() { kill -KILL -- "-$1" 2>/dev/null || true; }
 ende() {
   # Erst der Prozess selbst: Gleich nach dem Start hat er noch keine Gruppe.
   for p in "${!nummer[@]}"; do kill -KILL "$p" 2>/dev/null || true; beenden "$p"; done
-  # Nur die eigenen Dateien: Was auch immer in w steht, sonst wird nichts geloescht.
-  rm -f "${w:?}"/[0-9]*.aus
+  # Warten, bis sie wirklich weg sind: Einer legt sonst seine Ausgabe noch an.
+  wait "${!nummer[@]}" 2>/dev/null || true
+  # Nur die eigenen Dateien, einzeln: Sonst wird nichts geloescht.
+  rm -f "${ausgaben[@]}"
   rmdir "$w"
 }
 trap ende EXIT
@@ -38,6 +42,7 @@ start=$SECONDS
 i=0
 for befehl in "$@"; do
   i=$((i + 1))
+  ausgaben+=("$w/$i.aus")
   timeout -k 10 "$frist" bash -euo pipefail -c "$befehl" > "$w/$i.aus" 2>&1 < /dev/null &
   nummer[$!]=$i
 done
