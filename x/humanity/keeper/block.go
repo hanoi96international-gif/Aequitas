@@ -7762,6 +7762,9 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		return commitOderNeustart(dbTx, fmt.Sprintf("Nachspielen Block #%d", block.Height))
 	}
 	hardFailure := false
+	// vertragLesefehler: Dieser Knoten konnte den Vertrag, der die Beweise der
+	// Registrierungen prueft, nicht lesen (verifyZKProof).
+	var vertragLesefehler error
 	var claimedNullifiers []string
 	// transfersApplied aggregates the per-transfer success logging into ONE
 	// line per block (printed after the loop). FIX (2026-07-25 night): a
@@ -8042,8 +8045,11 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 				hardFailure = true
 				continue
 			}
-			if !dag.verifyZKProof(tx) {
-				fmt.Printf("[REPLAY] ✗ register_human for %s (block #%d): ZK proof verification failed — rolling back whole block\n", wallet, block.Height)
+			if err := dag.verifyZKProof(tx); err != nil {
+				fmt.Printf("[REPLAY] ✗ register_human for %s (block #%d): ZK proof verification failed: %v — rolling back whole block\n", wallet, block.Height, err)
+				if errors.Is(err, errVertraegeNichtLesbar) {
+					vertragLesefehler = err
+				}
 				hardFailure = true
 				continue
 			}
@@ -8935,10 +8941,11 @@ func (dag *BlockDAG) replayTransactions(block *Block, force bool) (ok bool) {
 		// Zaehlen, ob DERSELBE Block wieder und wieder scheitert. Dann ist
 		// dieser Knoten zugemauert und kommt ohne Resync nicht weiter, sofern
 		// das Netz den Block fuehrt -- siehe replay_mauer.go. Die Heilung laeuft in einer eigenen
-		// Goroutine, weil hier die globale Zustandssperre gehalten wird.
-		if mauer, folgen := dag.replayMauer.merkeBlockAbweisung(block.Hash, block.Height); mauer {
-			dag.loeseHeilungAus(block, folgen)
-		}
+		// Goroutine, weil hier die globale Zustandssperre gehalten wird. War der
+		// Vertrag, der die Beweise prueft, wegen einer Stoerung der eigenen
+		// Datenbank nicht zu lesen, zaehlt der Block erst ab
+		// replayMauerEigeneSchwelle.
+		dag.merkeAbweisungNachFehler(block, vertragLesefehler)
 		regulaer = true
 		return false
 	}
@@ -9379,27 +9386,24 @@ func (dag *BlockDAG) ReconstructState(state *ChainState) {
 func (dag *BlockDAG) Close() {}
 
 // verifyZKProof reconstructs the Groth16 proof from the TX's decimal string
-// fields and calls the BioVerifier contract via the local EVM engine to check
-// validity. Returns true when the proof is valid, false otherwise.
-// Only called when all four proof fields (ProofA, ProofB, ProofC, PubSignals)
-// are present — blocks from old nodes omit them and fall back to trust-based
-// validation for backward compatibility.
-func (dag *BlockDAG) verifyZKProof(tx Transaction) bool {
+// fields and calls the BioVerifier contract via the local EVM engine. nil
+// heisst: der Beweis gilt. Jeder Fehler weist den Block ab. Ist es
+// errVertraegeNichtLesbar, sagt er nichts ueber den Beweis: Dieser Knoten kann
+// seinen Vertrag gerade nicht lesen, und der Block wird spaeter wiederholt.
+func (dag *BlockDAG) verifyZKProof(tx Transaction) error {
 	if dag.evm == nil {
-		fmt.Printf("[WARN] EVM not initialized, rejecting ZK proof for block safety\n")
-		return false
+		return errors.New("EVM not initialized")
 	}
 
 	// Parse ProofA [2]*big.Int
 	if len(tx.ProofA) != 2 || len(tx.ProofC) != 2 || len(tx.PubSignals) < 2 || len(tx.ProofB) != 2 {
-		return false
+		return errors.New("wrong number of proof fields")
 	}
 	var pA [2]*big.Int
 	for i := 0; i < 2; i++ {
 		n := new(big.Int)
 		if _, ok := n.SetString(tx.ProofA[i], 10); !ok {
-			fmt.Printf("[REPLAY] ✗ verifyZKProof: invalid ProofA[%d]: %q\n", i, tx.ProofA[i])
-			return false
+			return fmt.Errorf("invalid ProofA[%d]: %q", i, tx.ProofA[i])
 		}
 		pA[i] = n
 	}
@@ -9408,14 +9412,12 @@ func (dag *BlockDAG) verifyZKProof(tx Transaction) bool {
 	var pB [2][2]*big.Int
 	for i := 0; i < 2; i++ {
 		if len(tx.ProofB[i]) != 2 {
-			fmt.Printf("[REPLAY] ✗ verifyZKProof: ProofB[%d] has wrong length\n", i)
-			return false
+			return fmt.Errorf("ProofB[%d] has wrong length", i)
 		}
 		for j := 0; j < 2; j++ {
 			n := new(big.Int)
 			if _, ok := n.SetString(tx.ProofB[i][j], 10); !ok {
-				fmt.Printf("[REPLAY] ✗ verifyZKProof: invalid ProofB[%d][%d]: %q\n", i, j, tx.ProofB[i][j])
-				return false
+				return fmt.Errorf("invalid ProofB[%d][%d]: %q", i, j, tx.ProofB[i][j])
 			}
 			pB[i][j] = n
 		}
@@ -9426,8 +9428,7 @@ func (dag *BlockDAG) verifyZKProof(tx Transaction) bool {
 	for i := 0; i < 2; i++ {
 		n := new(big.Int)
 		if _, ok := n.SetString(tx.ProofC[i], 10); !ok {
-			fmt.Printf("[REPLAY] ✗ verifyZKProof: invalid ProofC[%d]: %q\n", i, tx.ProofC[i])
-			return false
+			return fmt.Errorf("invalid ProofC[%d]: %q", i, tx.ProofC[i])
 		}
 		pC[i] = n
 	}
@@ -9437,21 +9438,18 @@ func (dag *BlockDAG) verifyZKProof(tx Transaction) bool {
 	for i := 0; i < 2; i++ {
 		n := new(big.Int)
 		if _, ok := n.SetString(tx.PubSignals[i], 10); !ok {
-			fmt.Printf("[REPLAY] ✗ verifyZKProof: invalid PubSignals[%d]: %q\n", i, tx.PubSignals[i])
-			return false
+			return fmt.Errorf("invalid PubSignals[%d]: %q", i, tx.PubSignals[i])
 		}
 		pubSignals[i] = n
 	}
 
 	verifierABI, err := abi.JSON(strings.NewReader(bioVerifierABI))
 	if err != nil {
-		fmt.Printf("[REPLAY] ✗ verifyZKProof: ABI parse failed: %v\n", err)
-		return false
+		return fmt.Errorf("ABI parse failed: %v", err)
 	}
 	verifyData, err := verifierABI.Pack("verifyProof", pA, pB, pC, pubSignals)
 	if err != nil {
-		fmt.Printf("[REPLAY] ✗ verifyZKProof: ABI encode failed: %v\n", err)
-		return false
+		return fmt.Errorf("ABI encode failed: %v", err)
 	}
 
 	// FIX (self-deadlock, live on Contabo1/Contabo2 2026-07-11): this is
@@ -9463,13 +9461,12 @@ func (dag *BlockDAG) verifyZKProof(tx Transaction) bool {
 	caller := common.HexToAddress(tx.Wallet)
 	ret, err := dag.evm.CallContractLocked(caller, common.HexToAddress(BIO_VERIFIER_ADDR), verifyData, big.NewInt(0))
 	if err != nil {
-		fmt.Printf("[REPLAY] ✗ verifyZKProof: BioVerifier call failed: %v\n", err)
-		return false
+		return fmt.Errorf("BioVerifier call failed: %w", err)
 	}
 	if len(ret) != 32 || ret[31] != 1 {
-		return false
+		return errors.New("BioVerifier rejects the proof")
 	}
-	return true
+	return nil
 }
 
 // softRetryTTL is how long a soft-retry block stays in the queue before

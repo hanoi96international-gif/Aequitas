@@ -112,6 +112,16 @@ func codeAusHex(s string) ([]byte, error) {
 // Vertraege.
 var errVertraegeNichtLesbar = errors.New("contract data temporarily unavailable, please retry shortly")
 
+// vertraegeLesefehler: errVertraegeNichtLesbar mit seiner Ursache. Der Text
+// nennt nur den festen Satz; an der Ursache erkennt das Nachspielen eine
+// Stoerung der eigenen Datenbank (eigeneDBStoerung).
+type vertraegeLesefehler struct{ ursache error }
+
+func (e vertraegeLesefehler) Error() string { return errVertraegeNichtLesbar.Error() }
+func (e vertraegeLesefehler) Unwrap() []error {
+	return []error{errVertraegeNichtLesbar, e.ursache}
+}
+
 // vertraegeLaden setzt Code und Speicher aller Vertraege in sdb ein, mit nur
 // (klein geschrieben) allein die dieses Vertrags; ctx begrenzt alle Abfragen
 // zusammen. Ist etwas davon nicht zu lesen, meldet es
@@ -148,7 +158,7 @@ func (cs *ChainState) vertraegeLaden(ctx context.Context, sdb *state.StateDB, nu
 	}()
 	if err != nil {
 		fmt.Printf("[EVM] ⚠ Vertraege nicht lesbar: %v\n", err)
-		return errVertraegeNichtLesbar
+		return vertraegeLesefehler{err}
 	}
 	return nil
 }

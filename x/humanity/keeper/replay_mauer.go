@@ -88,8 +88,9 @@ import (
 //
 // # STOERUNGEN DER EIGENEN DATENBANK ZAEHLEN ERST SPAET
 //
-// Scheitert das Nachspielen am Schreiben der gesammelten Konten oder am Lesen
-// der Schluessel der Wurzel, weil die eigene Datenbank gestoert ist
+// Scheitert das Nachspielen am Schreiben der gesammelten Konten, am Lesen der
+// Schluessel der Wurzel oder am Lesen des Vertrags, der die Beweise der
+// Registrierungen prueft, weil die eigene Datenbank gestoert ist
 // (eigeneDBStoerung: Verbindung weg, Platte voll, Frist abgelaufen, ...), war
 // der Block meist nicht falsch, und eine Heilung hilft gegen eine voruebergehende
 // Stoerung nicht: Sie schreibt in dieselbe Datenbank. Solche Abweisungen
@@ -244,8 +245,9 @@ func eigeneDBStoerung(err error) bool {
 }
 
 // merkeAbweisungNachFehler zaehlt einen Block, den beim Nachspielen ein Fehler
-// beim Schreiben der gesammelten Konten oder beim Lesen der Schluessel der
-// Wurzel abwies. Eine Stoerung der eigenen Datenbank (eigeneDBStoerung) zaehlt
+// abwies: beim Schreiben der gesammelten Konten, beim Lesen der Schluessel der
+// Wurzel oder des Vertrags, der die Beweise prueft, oder an einer Transaktion
+// (err nil). Eine Stoerung der eigenen Datenbank (eigeneDBStoerung) zaehlt
 // erst ab der replayMauerEigeneSchwelle-ten beim selben Block seit dem letzten
 // Erfolg in die Mauer (merkeEigeneStoerung); jeder andere Fehler zaehlt sofort
 // wie jede andere Abweisung (merkeBlockAbweisung, an der Schwelle

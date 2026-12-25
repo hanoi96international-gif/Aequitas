@@ -36,7 +36,7 @@ func TestNullifierBinding_IsActuallyWiredIntoReplay(t *testing.T) {
 	}
 	text := string(src)
 
-	verify := strings.Index(text, "if !dag.verifyZKProof(tx)")
+	verify := strings.Index(text, "dag.verifyZKProof(tx); err != nil")
 	if verify < 0 {
 		t.Fatal("could not find the ZK proof check in block.go — this test needs updating")
 	}

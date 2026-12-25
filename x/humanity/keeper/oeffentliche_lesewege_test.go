@@ -338,7 +338,7 @@ func TestVertragsaufruf_VertragNichtLesbar_RealDB(t *testing.T) {
 	if err != nil || new(big.Int).SetBytes(ret).Int64() != 42 {
 		t.Errorf("Vertrag ohne Speicher unter der Sperre: %x, %v", ret, err)
 	}
-	if _, err := srv.evm.CallContractLocked(common.Address{}, common.HexToAddress(ziel), nil, big.NewInt(0)); !errors.Is(err, errVertraegeNichtLesbar) {
+	if _, err := srv.evm.CallContractLocked(common.Address{}, common.HexToAddress(ziel), nil, big.NewInt(0)); !errors.Is(err, errVertraegeNichtLesbar) || err.Error() != "stateDB: "+errVertraegeNichtLesbar.Error() {
 		t.Errorf("Vertrag mit unlesbarem Speicher unter der Sperre: %v", err)
 	}
 }
