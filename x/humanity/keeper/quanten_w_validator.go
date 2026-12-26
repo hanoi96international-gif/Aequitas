@@ -159,7 +159,12 @@ type quantenWAblage interface {
 	jede(f func(k string, b []byte) error) error
 	// lesen: die Zeile zu k; nil = keine.
 	lesen(k string) ([]byte, error)
+	// setzen: die Zeile zu einem k ohne Kopf. Steht schon eine da (ein frueheres
+	// setzen meldete einen Fehler und schrieb trotzdem), ersetzt es sie.
 	setzen(k string, b []byte) error
+	// ersetzen: die Zeile zu k durch b, wenn noch die mit SHA-256 alt dasteht,
+	// sonst errQuantenWTresor und nichts ist geaendert.
+	ersetzen(k string, alt [32]byte, b []byte) error
 	loeschen(k string) error
 }
 
@@ -190,6 +195,15 @@ func (s *quantenWSpeicherAblage) setzen(k string, b []byte) error {
 		s.m = map[string][]byte{}
 	}
 	s.m[k] = append([]byte(nil), b...)
+	return nil
+}
+func (s *quantenWSpeicherAblage) ersetzen(k string, alt [32]byte, b []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sha256.Sum256(s.m[k]) != alt {
+		return errQuantenWTresor
+	}
+	s.m[k] = slices.Clone(b)
 	return nil
 }
 func (s *quantenWSpeicherAblage) loeschen(k string) error {
@@ -229,9 +243,39 @@ func (d quantenWDBAblage) lesen(k string) ([]byte, error) {
 	}
 	return b, err
 }
+
+// setzen und ersetzen ueberschreiben nie eine Zeile, die der Aufrufer nicht
+// kennt. Reisst die Verbindung, kann die Datenbank den Befehl noch spaeter
+// ausfuehren; eine Zeile, die der Dienst inzwischen geschrieben und bestaetigt
+// hat, bleibt dann stehen.
 func (d quantenWDBAblage) setzen(k string, b []byte) error {
-	_, err := d.db.Exec(`INSERT INTO quanten_w_tresor (k, daten) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET daten = EXCLUDED.daten`, k, b)
+	if neu, err := d.eine(`INSERT INTO quanten_w_tresor (k, daten) VALUES ($1, $2) ON CONFLICT (k) DO NOTHING`, k, b); err != nil || neu {
+		return err
+	}
+	alt, err := d.lesen(k)
+	if err != nil {
+		return err
+	}
+	return d.ersetzen(k, sha256.Sum256(alt), b)
+}
+func (d quantenWDBAblage) ersetzen(k string, alt [32]byte, b []byte) error {
+	// Steht b schon da, ist es gut: database/sql wiederholt den Befehl nach einem Abriss.
+	neu := sha256.Sum256(b)
+	ersetzt, err := d.eine(`UPDATE quanten_w_tresor SET daten = $2 WHERE k = $1 AND sha256(daten) IN ($3, $4)`, k, b, alt[:], neu[:])
+	if err == nil && !ersetzt {
+		err = errQuantenWTresor
+	}
 	return err
+}
+
+// eine: Hat der Befehl genau eine Zeile geschrieben?
+func (d quantenWDBAblage) eine(befehl string, args ...any) (bool, error) {
+	r, err := d.db.Exec(befehl, args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n == 1, err
 }
 func (d quantenWDBAblage) loeschen(k string) error {
 	_, err := d.db.Exec(`DELETE FROM quanten_w_tresor WHERE k = $1`, k)

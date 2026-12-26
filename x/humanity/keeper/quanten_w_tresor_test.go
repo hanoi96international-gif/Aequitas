@@ -506,6 +506,9 @@ func TestQuantenWTresor_AblageNichtSchreibbar(t *testing.T) {
 type tresorNurLesen struct{ quantenWAblage }
 
 func (tresorNurLesen) setzen(string, []byte) error { return errors.New(tresorGeheimerFehler) }
+func (tresorNurLesen) ersetzen(string, [32]byte, []byte) error {
+	return errors.New(tresorGeheimerFehler)
+}
 
 // Missbrauch: Wird der Eintrag nach der Pruefung an der Kette ersetzt, gilt die
 // Pruefung nicht fuer den neuen. Ein wartender Eintrag gibt weder Paket noch Blaetter
@@ -576,12 +579,14 @@ func TestQuantenWTresor_PruefungGiltDemGeladenen(t *testing.T) {
 	}
 }
 
-// tresorUnklar: eine Ablage, die setzen und loeschen meldet, als waeren sie
+// tresorUnklar: eine Ablage, die ersetzen und loeschen meldet, als waeren sie
 // gescheitert, solange unklar gilt. ausgefuehrt: sie tut es trotzdem, wie eine
-// Datenbank, deren Verbindung erst nach dem Schreiben reisst.
+// Datenbank, deren Verbindung erst nach dem Schreiben reisst. Sonst tut es erst
+// spaet, wie eine, die den Befehl noch hatte.
 type tresorUnklar struct {
 	quantenWAblage
 	unklar, ausgefuehrt bool
+	spaet               func() error
 }
 
 func (s *tresorUnklar) tun(f func() error) error {
@@ -592,12 +597,14 @@ func (s *tresorUnklar) tun(f func() error) error {
 		if err := f(); err != nil {
 			return err
 		}
+	} else {
+		s.spaet = f
 	}
 	return errors.New(tresorGeheimerFehler)
 }
 
-func (s *tresorUnklar) setzen(k string, b []byte) error {
-	return s.tun(func() error { return s.quantenWAblage.setzen(k, b) })
+func (s *tresorUnklar) ersetzen(k string, alt [32]byte, b []byte) error {
+	return s.tun(func() error { return s.quantenWAblage.ersetzen(k, alt, b) })
 }
 
 func (s *tresorUnklar) loeschen(k string) error {
@@ -630,6 +637,15 @@ func TestQuantenWTresor_SchreibenUnklar(t *testing.T) {
 		}
 		if anker2, sig2, err := d.bestaetigen(q); err != nil || anker2 != anker || sig2 != sig {
 			t.Fatalf("ausgefuehrt %v: zweite Wiederholung anders: %v", ausgefuehrt, err)
+		}
+		// Kommt der erste Befehl jetzt noch an, bleibt die bestaetigte Zeile stehen.
+		if !ausgefuehrt {
+			if err := st.spaet(); !errors.Is(err, errQuantenWTresor) {
+				t.Fatalf("spaeter Befehl: %v", err)
+			}
+			if anker2, sig2, err := d.bestaetigen(q); err != nil || anker2 != anker || sig2 != sig {
+				t.Fatalf("nach dem spaeten Befehl: %v", err)
+			}
 		}
 		if k := d.eintrag(a.K); k.vielleicht != nil || k.Wartend {
 			t.Fatalf("ausgefuehrt %v: Kopf %+v", ausgefuehrt, *k)
@@ -732,5 +748,96 @@ func TestQuantenWTresor_KopfErsetzenNurDenAlten(t *testing.T) {
 	d.kopfErsetzen(alt, neu)
 	if d.eintrag("k") != nil {
 		t.Fatal("vergessenen Eintrag zurueckgeholt")
+	}
+}
+
+// Missbrauch: Nach einem unklaren Fehler liest eine Anfrage die geschriebene Zeile.
+// Bis sie den Kopf richtigstellt, hat ein anderer Auftrag zu demselben K schon
+// seine Bestaetigung. Dann gilt nur dieser: Der erste bekommt keine.
+func TestQuantenWTresor_UeberholteZeileGiltNicht(t *testing.T) {
+	a := neueQsaWelt(t, 140)
+	a.praeparieren(t)
+	d := a.d[0]
+	unklar := &tresorUnklar{quantenWAblage: d.ablage, unklar: true, ausgefuehrt: true}
+	d.ablage = unklar
+	q := a.bestaetigenAnfrage(1)
+	if _, _, err := d.bestaetigen(q); err == nil || d.eintrag(a.K).vielleicht == nil {
+		t.Fatalf("Vorbedingung: %v", err)
+	}
+	unklar.unklar = false
+	anderer := *tresorEintragAus(t, d, a.K)
+	anderer.Wurzel = strings.Repeat("ab", 32)
+	st := &tresorStoerung{quantenWAblage: d.ablage}
+	d.ablage = st
+	mal := 0
+	st.stoeren(func(k string) ([]byte, error) {
+		gelesen, err := st.quantenWAblage.lesen(k)
+		if mal++; mal == 1 {
+			roh, err := d.versiegeln(&anderer)
+			if err != nil {
+				return nil, err
+			}
+			if err := st.quantenWAblage.setzen(k, roh); err != nil {
+				return nil, err
+			}
+			d.mu.Lock()
+			d.eintraege[k] = quantenWKopfVon(&anderer, roh)
+			d.mu.Unlock()
+		}
+		return gelesen, err
+	})
+	if _, sig, err := d.bestaetigen(q); !errors.Is(err, errQuantenW) || sig != "" {
+		t.Fatalf("zwei Bestaetigungen zu einem K moeglich: %v", err)
+	}
+	if e, kopf, err := d.laden(a.K); err != nil || e.Wurzel != anderer.Wurzel || kopf != d.eintrag(a.K) {
+		t.Fatalf("danach: %v", err)
+	}
+}
+
+// tresorEintragAus: der Eintrag, wie er in der Ablage steht, ohne den Kopf zu fragen.
+func tresorEintragAus(t *testing.T, d *quantenWDienst, K string) *quantenWTresorEintrag {
+	t.Helper()
+	roh, err := d.ablage.lesen(K)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := d.oeffnen(K, roh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// Kommt ein unklarer Befehl genau waehrend der Wiederholung doch noch an, scheitert
+// die Wiederholung, und die naechste findet seine Zeile. Es braucht keinen Neustart.
+func TestQuantenWTresor_SpaeterBefehlWaehrendDerWiederholung(t *testing.T) {
+	a := neueQsaWelt(t, 140)
+	a.praeparieren(t)
+	d := a.d[0]
+	st := &tresorUnklar{quantenWAblage: d.ablage, unklar: true}
+	d.ablage = st
+	q := a.bestaetigenAnfrage(1)
+	if _, _, err := d.bestaetigen(q); err == nil {
+		t.Fatal("Vorbedingung")
+	}
+	st.unklar = false
+	alt, kopf, err := d.laden(a.K)
+	if err != nil || !alt.Wartend {
+		t.Fatalf("Vorbedingung: %v", err)
+	}
+	if err := st.spaet(); err != nil {
+		t.Fatal(err)
+	}
+	neu := *alt
+	neu.Wartend = false
+	roh, err := d.versiegeln(&neu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.abschnittVollenden(kopf, &neu, roh); !errors.Is(err, errQuantenWTresor) {
+		t.Fatalf("Zeile des spaeten Befehls ersetzt: %v", err)
+	}
+	if _, sig, err := d.bestaetigen(q); err != nil || sig == "" {
+		t.Fatalf("danach: %v", err)
 	}
 }

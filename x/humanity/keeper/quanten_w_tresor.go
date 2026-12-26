@@ -89,8 +89,9 @@ func (d *quantenWDienst) laden(K string) (*quantenWTresorEintrag, *quantenWTreso
 		}
 		zeile := sha256.Sum256(roh)
 		if neu := kopf.vielleicht; neu != nil && zeile == neu.zeile {
-			d.kopfErsetzen(kopf, neu)
-			kopf = neu
+			if kopf = d.kopfErsetzen(kopf, neu); kopf != neu {
+				continue // inzwischen gilt ein anderer Kopf: seine Zeile lesen
+			}
 		}
 		if zeile == kopf.zeile {
 			e, err := d.oeffnen(K, roh)
@@ -113,13 +114,15 @@ func (d *quantenWDienst) laden(K string) (*quantenWTresorEintrag, *quantenWTreso
 	return nil, nil, nil
 }
 
-// kopfErsetzen: alt durch neu, wenn alt noch der Kopf ist.
-func (d *quantenWDienst) kopfErsetzen(alt, neu *quantenWTresorKopf) {
+// kopfErsetzen: alt durch neu, wenn alt noch der Kopf ist. Ergebnis: der Kopf,
+// der jetzt gilt (nil = keiner).
+func (d *quantenWDienst) kopfErsetzen(alt, neu *quantenWTresorKopf) *quantenWTresorKopf {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.eintraege[alt.K] == alt {
 		d.eintraege[alt.K] = neu
 	}
+	return d.eintraege[alt.K]
 }
 
 // platzNehmen: einer der Plaetze fuer Anfragen, die mit ganzen Eintraegen

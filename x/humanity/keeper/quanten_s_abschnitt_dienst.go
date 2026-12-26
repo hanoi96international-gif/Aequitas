@@ -576,8 +576,9 @@ func (d *quantenWDienst) abschnittAblegen(e *quantenWTresorEintrag, roh []byte) 
 }
 
 // abschnittVollenden: den wartenden Eintrag durch den vollstaendigen ersetzen,
-// nur wenn ihn inzwischen niemand geaendert hat (alt ist noch sein Kopf). Meldet
-// die Ablage einen Fehler, gilt danach, welche der beiden Zeilen dasteht (laden).
+// nur wenn ihn inzwischen niemand geaendert hat (alt ist noch sein Kopf, und
+// seine Zeile steht noch da). Bei einem anderen Fehler der Ablage gilt danach,
+// welche der beiden Zeilen dasteht (laden).
 func (d *quantenWDienst) abschnittVollenden(alt *quantenWTresorKopf, neu *quantenWTresorEintrag, roh []byte) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -585,10 +586,12 @@ func (d *quantenWDienst) abschnittVollenden(alt *quantenWTresorKopf, neu *quante
 		return quantenWFehler("Abschnitt: gleichzeitig geaendert")
 	}
 	kopf := quantenWKopfVon(neu, roh)
-	if err := d.ablage.setzen(alt.K, roh); err != nil {
-		unklar := *alt
-		unklar.vielleicht = kopf
-		d.eintraege[alt.K] = &unklar
+	if err := d.ablage.ersetzen(alt.K, alt.zeile, roh); err != nil {
+		if !errors.Is(err, errQuantenWTresor) {
+			unklar := *alt
+			unklar.vielleicht = kopf
+			d.eintraege[alt.K] = &unklar
+		}
 		return err
 	}
 	d.eintraege[alt.K] = kopf
