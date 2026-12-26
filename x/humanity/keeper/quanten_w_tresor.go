@@ -40,7 +40,8 @@ const (
 var errQuantenWTresor = errors.New("Tresor gerade nicht verfuegbar")
 
 // errQuantenWStand: Konto, Validator-Register oder Nullifier des Ausgebers sind
-// gerade nicht lesbar. Auch das ist kein Nein zur Sache: aussen 503.
+// gerade nicht lesbar, oder der Name fehlt am Uebergang des Stichtags
+// (errQuantenWStichtag). Auch das ist kein Nein zur Sache: aussen 503.
 var errQuantenWStand = errors.New("Konto, Register oder Nullifier gerade nicht lesbar")
 
 // quantenWTresorKopf: was der Dienst je Eintrag im Speicher haelt. Koepfe werden

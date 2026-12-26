@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
@@ -213,6 +214,45 @@ func TestQuantenWPraegerTauglich_Mensch_RealDB(t *testing.T) {
 	}
 }
 
+// beimUmzug: quantenWPraegerTauglich fuer wallet, waehrend ein Umzug fertig wird. Die
+// Transaktion des Umzugs sperrt tabelle; umzug laeuft, sobald das Lesen darauf
+// wartet, danach geht das Lesen weiter.
+func beimUmzug(t *testing.T, cs *ChainState, tabelle, wallet string, neu bool, umzug func(*sql.Tx) error) (string, error) {
+	t.Helper()
+	tx, err := cs.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`LOCK TABLE ` + tabelle + ` IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	var mensch string
+	fertig := make(chan error, 1)
+	go func() {
+		m, err := quantenWPraegerTauglich(cs, wallet, neu)
+		mensch = m
+		fertig <- err
+	}()
+	for wartet, start := 0, time.Now(); wartet == 0; {
+		if time.Since(start) > kontoAnsichtFrist/2 {
+			t.Fatalf("das Lesen wartet nicht auf %s", tabelle)
+		}
+		if err := tx.QueryRow(`SELECT count(*) FROM pg_locks WHERE relation = $1::regclass AND NOT granted`, tabelle).Scan(&wartet); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := umzug(tx); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	err = <-fertig
+	return mensch, err
+}
+
 // Missbrauch: Ein Umzug wird fertig, waehrend der Dienst liest, nach dem Konto und
 // vor dem Nullifier. Beim alten Konto steht dann kein Nullifier mehr. Der Auftrag
 // darf nicht unter dem alten Konto als eigenem Menschen durchgehen: Es ist keiner
@@ -240,46 +280,51 @@ func TestQuantenWPraegerTauglich_UmzugDazwischen_RealDB(t *testing.T) {
 			t.Fatalf("vor dem Umzug: %q, %v", m, err)
 		}
 
-		umzug, err := cs.db.Begin()
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer umzug.Rollback()
-		if _, err := umzug.Exec(`LOCK TABLE nullifiers IN ACCESS EXCLUSIVE MODE`); err != nil {
-			t.Fatal(err)
-		}
-		type ergebnis struct {
-			mensch string
-			err    error
-		}
-		fertig := make(chan ergebnis, 1)
-		go func() {
-			m, err := quantenWPraegerTauglich(cs, wallet, fall.neu)
-			fertig <- ergebnis{m, err}
-		}()
-		// Erst wenn das Lesen des Nullifiers wartet, ist das Konto schon gelesen.
-		for wartet, start := 0, time.Now(); wartet == 0; {
-			if time.Since(start) > kontoAnsichtFrist/2 {
-				t.Fatal("das Lesen des Nullifiers wartet nicht")
-			}
-			if err := umzug.QueryRow(`SELECT count(*) FROM pg_locks WHERE relation = 'nullifiers'::regclass AND NOT granted`).Scan(&wartet); err != nil {
-				t.Fatal(err)
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-		if _, err := umzug.Exec(`UPDATE nullifiers SET wallet_address = $1 WHERE nullifier = $2`, ziel, n); err != nil {
-			t.Fatal(err)
-		}
-		praegerImSpeicher(cs, alt, 5, false)
-		praegerImSpeicher(cs, ziel, 5, true)
-		if err := umzug.Commit(); err != nil {
-			t.Fatal(err)
-		}
-		if e := <-fertig; !errors.Is(e.err, errQuantenW) || e.mensch != "" {
-			t.Errorf("%+v: Mensch %q, %v; erwartet ein Nein", fall, e.mensch, e.err)
+		m, err := beimUmzug(t, cs, "nullifiers", wallet, fall.neu, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`UPDATE nullifiers SET wallet_address = $1 WHERE nullifier = $2`, ziel, n)
+			praegerImSpeicher(cs, alt, 5, false)
+			praegerImSpeicher(cs, ziel, 5, true)
+			return err
+		})
+		if !errors.Is(err, errQuantenW) || m != "" {
+			t.Errorf("%+v: Mensch %q, %v; erwartet ein Nein", fall, m, err)
 		}
 		if m, err := quantenWPraegerTauglich(cs, ziel, fall.neu); err != nil || m != n {
 			t.Errorf("%+v, neue Wallet: %q, %v", fall, m, err)
+		}
+	}
+}
+
+// Missbrauch: dasselbe in der Gegenrichtung. Die Signieradresse ist noch an die alte
+// Wallet gebunden, und der Mensch zieht auf sie zurueck, waehrend der Dienst liest.
+// Laese er zuerst den Nullifier (noch keiner da) und dann das Konto (schon ein
+// Mensch), zaehlte derselbe Mensch unter der Wallet ein zweites Mal. Das Konto steht
+// hier nur in der Datenbank, und auf seine Zeile wartet das Lesen.
+func TestQuantenWPraegerTauglich_RueckzugDazwischen_RealDB(t *testing.T) {
+	for i, neu := range []bool{true, false} {
+		cs := newConcurrentTransferTestState(t)
+		alt, von, signier := distTestAddr(0x5770+4*i), distTestAddr(0x5771+4*i), distTestAddr(0x5772+4*i)
+		praegerZeile(t, cs, alt, 5, false)
+		praegerImSpeicher(cs, von, 5, true)
+		praegerImSpeicher(cs, signier, 5, false)
+		praegerBinden(t, cs, signier, alt)
+		n := fmt.Sprint(5770 + i)
+		if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2) ON CONFLICT (nullifier) DO UPDATE SET wallet_address = $2`, n, von); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = cs.db.Exec(`DELETE FROM nullifiers WHERE nullifier = $1`, n) })
+		if !praegerNein(cs, signier, neu) {
+			t.Fatal("vor dem Rueckzug: kein Nein")
+		}
+		m, err := beimUmzug(t, cs, "chain_accounts", signier, neu, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`UPDATE nullifiers SET wallet_address = $1 WHERE nullifier = $2`, alt, n); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE chain_accounts SET is_human = true WHERE address = $1`, alt)
+			return err
+		})
+		if err != nil || m != n {
+			t.Errorf("neu %v: Mensch %q, %v; erwartet %q", neu, m, err, n)
 		}
 	}
 }

@@ -886,9 +886,11 @@ func quantenWGleicherAuftrag(e *quantenWTresorEintrag, q QuantenWBestaetigenAnfr
 // ist errQuantenW (nicht tauglich) oder errQuantenWStand (nicht lesbar).
 //
 // Es liest nacheinander, nicht alles zu einem Zeitpunkt. Wird dazwischen ein Umzug
-// fertig, steht beim alten Konto kein Nullifier mehr; das Konto selbst waere dann
-// der falsche Name. Ob das Konto ein Mensch ist, prueft es darum erst nach dem
-// Nullifier: Der Umzug nimmt ihm das Menschsein im selben Block.
+// fertig, kann der Nullifier zu einem anderen Stand gehoeren als das Konto: Zieht
+// der Mensch weg, steht beim alten Konto keiner mehr, zieht er zurueck, steht dort
+// noch keiner. Das Konto selbst waere dann der falsche Name. Darum muss das Konto
+// vor und nach dem Lesen des Nullifiers ein Mensch sein: Der Umzug aendert das
+// Menschsein im selben Block.
 // var: Tests ohne Datenbank setzen ein.
 var quantenWPraegerTauglich = func(cs *ChainState, wallet string, neu bool) (mensch string, err error) {
 	nein := quantenWFehler("Praeger bzw. Ausgeber ist kein Mensch mit Deckung")
@@ -900,6 +902,13 @@ var quantenWPraegerTauglich = func(cs *ChainState, wallet string, neu bool) (men
 		return "", nein
 	}
 	konto := wallet
+	mussMenschSein := func() error {
+		_, ist, err := cs.praegerKontoAnsicht(konto)
+		if err == nil && !ist {
+			return nein
+		}
+		return err
+	}
 	if !ist {
 		b, err := quantenWBetreiberVorLesen(cs, wallet)
 		if err != nil {
@@ -909,13 +918,13 @@ var quantenWPraegerTauglich = func(cs *ChainState, wallet string, neu bool) (men
 		if konto == "" {
 			return "", nein
 		}
+		if err := mussMenschSein(); err != nil {
+			return "", err
+		}
 	}
 	n, mehrere, unlesbar := cs.nullifierVonVorLesen(konto)
-	if _, ist, err = cs.praegerKontoAnsicht(konto); err != nil {
+	if err := mussMenschSein(); err != nil {
 		return "", err
-	}
-	if !ist {
-		return "", nein
 	}
 	if unlesbar != nil {
 		if neu {

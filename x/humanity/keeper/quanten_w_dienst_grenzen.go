@@ -1,5 +1,7 @@
 package keeper
 
+import "fmt"
+
 // QK1c: WIE VIEL DER DIENST EINES VALIDATORS ANNIMMT
 //
 // Der Dienst haelt zu jeder Note und jedem Token, die er mitpraepariert, einen
@@ -91,8 +93,9 @@ func quantenWDienstGross(art string, n int) bool {
 
 // errQuantenWStichtag: Der Auftrag kam vor dem Stichtag an, als noch niemand einen
 // eindeutigen Namen brauchte, und steht erst danach an der Grenze. Ohne Namen
-// zaehlte er dort fuer niemanden.
-var errQuantenWStichtag = quantenWFehler("ab dem Stichtag nur mit eindeutigem Menschen, bitte noch einmal")
+// zaehlte er dort fuer niemanden. Aussen 503: Beim naechsten Versuch prueft der
+// Dienst nach der neuen Regel.
+var errQuantenWStichtag = fmt.Errorf("%w: ab dem Stichtag nur mit eindeutigem Menschen, bitte noch einmal", errQuantenWStand)
 
 // platzLocked: Hat der Tresor Platz fuer einen neuen Eintrag dieses Praegers?
 // Caller haelt d.mu.

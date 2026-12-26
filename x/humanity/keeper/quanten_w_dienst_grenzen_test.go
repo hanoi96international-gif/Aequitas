@@ -316,7 +316,7 @@ func TestQuantenWDienst_StandUnlesbar_HTTP(t *testing.T) {
 		for _, f := range []struct {
 			stand error
 			code  int
-		}{{errQuantenWStand, http.StatusServiceUnavailable}, {quantenWFehler("kein Mensch"), http.StatusConflict}, {nil, http.StatusOK}} {
+		}{{errQuantenWStand, http.StatusServiceUnavailable}, {errQuantenWStichtag, http.StatusServiceUnavailable}, {quantenWFehler("kein Mensch"), http.StatusConflict}, {nil, http.StatusOK}} {
 			stand = f.stand
 			vorher := a.mess[0].aufruf.Load()
 			rec := fragen[name](context.Background())
