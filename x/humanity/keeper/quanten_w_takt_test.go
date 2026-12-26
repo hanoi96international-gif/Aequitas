@@ -113,7 +113,7 @@ func TestQuantenWDienst_Takt_EigeneZuerst(t *testing.T) {
 	}
 	for x, d := range w.d {
 		vor := int64(-1)
-		for _, K := range d.reihenfolge(reg) {
+		for _, K := range d.reihenfolge(reg, w.zeit) {
 			rang, ok := quantenWRang(K, d.eintrag(K), 0)
 			if !ok || rang < vor {
 				t.Fatalf("Validator %d: Rang %d nach %d", x+1, rang, vor)
@@ -123,7 +123,7 @@ func TestQuantenWDienst_Takt_EigeneZuerst(t *testing.T) {
 	}
 	reg.Token.hole(w.ks[1]).token.Anmeldung.Zeit -= qsTaktAbstand
 	for x, d := range w.d {
-		if got := d.reihenfolge(reg); got[0] != w.ks[1] {
+		if got := d.reihenfolge(reg, w.zeit); got[0] != w.ks[1] {
 			t.Fatalf("Validator %d: die deutlich aeltere Anmeldung kommt nicht zuerst", x+1)
 		}
 	}
@@ -154,10 +154,10 @@ func TestQuantenWDienst_Takt_HaengerNachHinten(t *testing.T) {
 	// Die Zeit reicht fuer eine Abfrage, die zweite bricht der Takt ab.
 	w.d1.peerZeit, w.d1.taktZeit = time.Second, 1500*time.Millisecond
 	w.d1.takt(context.Background())
-	if len(w.d1.gescheitert) != 1 || w.d1.gescheitert[alt] != (quantenWHaenger{ab: 0, zeit: w.zeit}) {
+	if len(w.d1.gescheitert) != 1 || w.d1.gescheitert[alt] != (quantenWMarke{ab: 0, zeit: w.zeit, nr: 1}) {
 		t.Fatalf("als Haenger gemerkt: %v, erwartet nur %s", w.d1.gescheitert, alt[:12])
 	}
-	if got := w.d1.reihenfolge(w.w.cs.quantenWJetzt()); !slices.Equal(got, []string{jung, alt}) {
+	if got := w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit); !slices.Equal(got, []string{jung, alt}) {
 		t.Fatalf("Folge nach dem Haenger: %v", got)
 	}
 	// Kaeme der alte zuerst, braeuchte er diesen Takt ganz auf.
@@ -208,7 +208,7 @@ func TestQuantenWDienst_Takt_FensterVoll(t *testing.T) {
 		t.Fatalf("Einspringen vergessen (%d von %d) oder als Haenger gemerkt (%v)", len(w.d1.eingesprungen), eingesprungen, w.d1.gescheitert)
 	}
 	// Auch andere Einreichungen halten sich daran.
-	if err := w.d1.senden(context.Background(), quantenWSFristTxArt, QuantenWAngaben{K: w.ks[0]}); err != errQuantenWFensterVoll || len(w.gesendet) != 1 {
+	if err := w.d1.senden(context.Background(), quantenWSFristTxArt, QuantenWAngaben{K: w.ks[0]}); err != errQuantenWSpaeter || len(w.gesendet) != 1 {
 		t.Fatalf("trotz vollem Fenster eingereicht: %v", err)
 	}
 	w.d1.gebucht[0] = time.Now().Add(-burstFenster)
@@ -264,7 +264,7 @@ func TestQuantenWDienst_Takt_TrittZurueck(t *testing.T) {
 	w := neueQsTaktWelt(t, 1)
 	K := w.ks[0]
 	rang1 := w.d[quantenWZustaendig(K, 0, len(w.d))%len(w.d)]
-	rang1.faellig = map[string]int64{} // die Staffel beginnt hier (rang1 kann Validator 1 sein)
+	rang1.faellig = map[string]quantenWMarke{} // die Staffel beginnt hier (rang1 kann Validator 1 sein)
 	rang1.takt(context.Background())
 	w.zeit += quantenWStaffelWarten
 	echt, versuche := rang1.einreichen, 0
@@ -311,7 +311,7 @@ func TestQuantenWDienst_Takt_AbgewiesenerRest(t *testing.T) {
 	var teil []QuantenWOffen
 	versuch := func() int64 {
 		vorher := d.Zaehlerstand()["nachbar_abfragen"]
-		if d.teilOffenlegen(context.Background(), K, d.eintrag(K), 0, 0, func(offen []QuantenWOffen) error { teil = offen; return errors.New("Status 409") }) {
+		if d.teilOffenlegen(context.Background(), K, d.eintrag(K), 0, 0, func() (int, bool) { return 0, true }, func(offen []QuantenWOffen) error { teil = offen; return errors.New("Status 409") }) == nil {
 			t.Fatal("abgewiesen, aber als eingereicht gezaehlt")
 		}
 		return d.Zaehlerstand()["nachbar_abfragen"] - vorher
