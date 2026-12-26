@@ -214,6 +214,51 @@ func TestQuantenWDienstGrenzen_MerktDenMenschen(t *testing.T) {
 	}
 }
 
+// Missbrauch: Vier offene Auftraege von einer anderen Adresse desselben Menschen,
+// und an jedem Eingang des Dienstes kommt keiner dazu, auch keine Messung.
+func TestQuantenWDienstGrenzen_JeMenschAnJedemEingang(t *testing.T) {
+	alt := quantenWPraegerTauglich
+	defer func() { quantenWPraegerTauglich = alt }()
+	quantenWPraegerTauglich = func(*ChainState, string) (string, bool) { return "anna", true }
+	wurzelJeEintragAb(t, 1)
+	fuellen := func(d *quantenWDienst, zahl int) {
+		for i := 0; i < zahl; i++ {
+			k := fmt.Sprintf("%064x", 9000+i)
+			d.eintraege[k] = &quantenWTresorKopf{K: k, N: 200, Art: "s", Praeger: "andere adresse", Mensch: "anna"}
+		}
+	}
+
+	a := neueQsaWelt(t, 140)
+	d := a.d[0]
+	fuellen(d, 4)
+	vorher := a.mess[0].aufruf.Load()
+	if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err == nil || !strings.Contains(err.Error(), gdVoll) {
+		t.Fatalf("Abschnitt: %v", err)
+	}
+	if a.mess[0].aufruf.Load() != vorher {
+		t.Fatal("trotzdem gemessen")
+	}
+	e := &quantenWTresorEintrag{K: a.K, N: a.n, Praeger: a.w.praeger, Mensch: "anna", Art: "s", Wartend: true}
+	if err := d.abschnittAblegen(e, []byte("x")); err == nil || !strings.Contains(err.Error(), gdVoll) {
+		t.Fatalf("Ablegen: %v", err)
+	}
+
+	q := neueQwDienste(t, 200)
+	d = q.d[0]
+	fuellen(d, 3)
+	r := q.anfrageBestaetigen(1)
+	if _, _, err := d.bestaetigen(q.auftrag(r, q.w.praeger)); err != nil {
+		t.Fatalf("der vierte: %v", err)
+	}
+	if m := d.eintraege[r.K].Mensch; m != "anna" {
+		t.Fatalf("gemerkt: %q", m)
+	}
+	r.K = fmt.Sprintf("%064x", 8000)
+	if _, _, err := d.bestaetigen(q.auftrag(r, q.w.anna)); err == nil || !strings.Contains(err.Error(), gdVoll) {
+		t.Fatalf("der fuenfte: %v", err)
+	}
+}
+
 // Missbrauch: Viele Ausgeber zusammen fuellen den Tresor oder die offenen Plaetze.
 func TestQuantenWDienstGrenzen_Gesamt(t *testing.T) {
 	g := neuerGrenzenDienst(t)

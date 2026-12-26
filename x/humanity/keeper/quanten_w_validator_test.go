@@ -402,7 +402,8 @@ func TestQuantenWDienst_GrenzeJePraegerZaehltLebende(t *testing.T) {
 	}
 }
 
-// Ein Mensch hat hoechstens zwei Praeger-Adressen: sich selbst und die eine
+// Vor dem Stichtag (danach zaehlt der Dienst je Mensch):
+// Ein Mensch hat zugleich hoechstens zwei Praeger-Adressen: sich selbst und die eine
 // Signieradresse, die das Validator-Register an ihn bindet (praegerTauglich).
 // Auch mit beiden belegt er nicht alle Plaetze einer Art im Register.
 func TestQuantenWDienst_GrenzeJePraegerUnterRegister(t *testing.T) {
