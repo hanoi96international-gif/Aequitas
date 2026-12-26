@@ -527,6 +527,11 @@ func TestQuantenWDienst_Takt_GleichstandNachVersuchen(t *testing.T) {
 	if w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit+quantenWFristOffen+1); len(w.d1.gescheitert) != 0 {
 		t.Fatalf("nach dem Ende noch gemerkt: %v", w.d1.gescheitert)
 	}
+	// Ein Scheitern vor dem Beginn (frueherer Versuch) holt den juengsten nicht vor.
+	w.d1.gescheitert[w.ks[2]] = quantenWScheitern{zeit: 1, nr: 9}
+	if got := w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit); !slices.Equal(got, w.ks) {
+		t.Fatalf("Folge mit einem alten Scheitern: %v, erwartet %v", got, w.ks)
+	}
 }
 
 // Abgelaufene Fristen zu melden rettet niemandem eine Frist: Es kommt nach den
