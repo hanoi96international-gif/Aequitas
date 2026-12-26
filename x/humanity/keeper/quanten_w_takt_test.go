@@ -3,7 +3,6 @@ package keeper
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -505,78 +504,72 @@ func TestQuantenWDienst_Takt_FremderHaeltHaengerNichtVorn(t *testing.T) {
 	}
 }
 
-// Zwei fremde Nachbarn, die mit 429 antworten, halten die Token ohne passende
-// Anteile nicht vorn: Jeder, den die ehrlichen Nachbarn beantwortet haben, rueckt
-// nach hinten, nicht nur der erste im Takt. Geschont wird erst, wem genug Nachbarn
-// fehlen, die dem ersten noch antworteten. Liefern die ehrlichen t echte Ausgaben
-// und keine Auswahl passt, schont ihn auch nicht, dass die fremden erst nach der
-// ersten Anfrage voll sind.
+// Drei aeltere Token, die nie genug Anteile bekommen, und Nachbarn, die 429 oder
+// falsche Anteile liefern, halten einen ehrlichen Token nicht auf Dauer auf. Als
+// gescheitert gilt, wer nichts verpasst hat, was der erste im Takt noch bekam.
 func TestQuantenWDienst_Takt_VolleNachbarnEntschuldigenNicht(t *testing.T) {
+	const immer = 1000
 	for _, fall := range []struct {
-		name        string
-		ersteFrei   bool     // die fremden beantworten die erste Anfrage im Takt
-		unbrauchbar bool     // die ehrlichen liefern falsche Anteile statt keiner
-		grenze      [4]int64 // so viele Anfragen je Takt beantworten die Validatoren 2 bis 5
-		stelle      int      // so weit ist der ehrliche nach zwei Takten
+		name   string
+		falsch []int    // diese Validatoren liefern fuer alle falsche Anteile, echt unterschrieben
+		grenze [4]int64 // so viele Anfragen je Takt beantworten die Validatoren 2 bis 5
+		fremd  int64    // ... und zwei fremde Nachbarn, die nie Anteile haben
+		// gescheitert: so viele der drei aelteren nach jedem Takt. stelle: so weit
+		// ist der ehrliche am Ende (-1: fertig).
+		gescheitert []int
+		stelle      int
 	}{
-		{"immer voll", false, false, [4]int64{1, 2, 3, 3}, -1},
-		{"voll nach der ersten Anfrage, falsche Anteile", true, true, [4]int64{2, 2, 2, 2}, quantenWOffenTeil},
+		{"fremde immer voll", nil, [4]int64{1, 2, 3, 3}, 0, []int{2, 3}, -1},
+		{"fremde nach der ersten Anfrage voll: langsamer, aber endlich", nil, [4]int64{2, 2, 2, 2}, 1, []int{1, 2, 3}, quantenWOffenTeil},
+		{"zwei Validatoren mit falschen Anteilen", []int{2, 3}, [4]int64{immer, immer, 3, 3}, immer, []int{3, 3}, -1},
 	} {
 		t.Run(fall.name, func(t *testing.T) {
 			w := neueQsTaktWelt(t, 4)
 			ehrlich := w.ks[3]
-			var frei [6]atomic.Int64
-			w.nachbarn(t, func(x int, rw http.ResponseWriter, r *http.Request) bool {
-				K := r.URL.Query().Get("k")
-				if frei[x].Add(-1) < 0 {
-					rw.WriteHeader(http.StatusTooManyRequests)
-				} else if K == ehrlich {
+			for _, x := range fall.falsch {
+				w.falsch[x] = true
+			}
+			var frei [8]atomic.Int64 // 6 und 7: die fremden
+			voll := func(x int, rw http.ResponseWriter) bool {
+				if frei[x].Add(-1) >= 0 {
 					return false
-				} else if out, err := w.d[x-1].anteile(K, 0, 0); err != nil || !fall.unbrauchbar {
-					http.Error(rw, "keine Anteile", http.StatusConflict)
-				} else {
-					out.Y[0] = "1"
-					if err := w.d[x-1].anteilUnterschreiben(&out); err != nil {
-						t.Error(err)
-					}
-					json.NewEncoder(rw).Encode(out)
 				}
+				rw.WriteHeader(http.StatusTooManyRequests)
+				return true
+			}
+			w.nachbarn(t, func(x int, rw http.ResponseWriter, r *http.Request) bool {
+				if voll(x, rw) {
+					return true
+				}
+				if r.URL.Query().Get("k") == ehrlich || w.falsch[x] {
+					return false
+				}
+				http.Error(rw, "keine Anteile", http.StatusConflict)
 				return true
 			})
-			var fremdFrei [2]atomic.Int64
-			for i := range fremdFrei {
+			for x := 6; x <= 7; x++ {
 				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-					if fremdFrei[i].Add(-1) >= 0 {
+					if !voll(x, rw) {
 						http.Error(rw, "keine Anteile", http.StatusConflict)
-						return
 					}
-					rw.WriteHeader(http.StatusTooManyRequests)
 				}))
 				t.Cleanup(srv.Close)
 				w.d1.peers = append(w.d1.peers, srv.URL)
 			}
-			// Im ersten Takt scheitern zwei Haenger, der dritte und der ehrliche
-			// werden geschont. Darum sind sie im zweiten zuerst dran.
-			for takt, gescheitert := range [][]string{w.ks[:2], w.ks[:3]} {
-				for i, n := range fall.grenze {
+			for takt, gescheitert := range fall.gescheitert {
+				for i, n := range append(fall.grenze[:], fall.fremd, fall.fremd) {
 					frei[i+2].Store(n)
-				}
-				for i := range fremdFrei {
-					fremdFrei[i].Store(0)
-					if fall.ersteFrei {
-						fremdFrei[i].Store(1)
-					}
 				}
 				w.zeit++
 				w.d1.takt(context.Background())
-				for _, K := range w.ks {
-					if _, da := w.d1.gescheitert[K]; da != slices.Contains(gescheitert, K) {
+				for i, K := range w.ks {
+					if _, da := w.d1.gescheitert[K]; da != (i < gescheitert) {
 						t.Fatalf("Takt %d, gescheitert: %v", takt+1, w.d1.gescheitert)
 					}
 				}
 			}
 			if n := w.offen(ehrlich); n != fall.stelle {
-				t.Fatalf("der ehrliche Token steht nach zwei Takten bei %d, erwartet %d", n, fall.stelle)
+				t.Fatalf("der ehrliche Token steht nach %d Takten bei %d, erwartet %d", len(fall.gescheitert), n, fall.stelle)
 			}
 		})
 	}
@@ -731,7 +724,7 @@ func TestQuantenWDienst_Takt_FolgeW(t *testing.T) {
 func TestQuantenWDienst_Senden(t *testing.T) {
 	var antwort error
 	versuche := 0
-	d := &quantenWDienst{jeFenster: 3, einreichen: func(string, QuantenWAngaben) error { versuche++; return antwort }}
+	d := &quantenWDienst{jeFenster: 3, stumm: map[string]int{}, einreichen: func(string, QuantenWAngaben) error { versuche++; return antwort }}
 	senden := func(ctx context.Context) error { return d.senden(ctx, quantenWFristTxArt, QuantenWAngaben{}) }
 	zuEnde, halt := context.WithCancel(context.Background())
 	halt()
@@ -847,21 +840,30 @@ func TestQuantenWDienst_Takt_KnotenNimmtNichts(t *testing.T) {
 	}
 }
 
-// Antwortet der Knoten nur auf einen Eintrag nie, kommen die anderen trotzdem
-// durch. Antwortet er gar nicht, bleibt die Folge: Es wechseln sich nur die beiden
-// aeltesten ab, und ein Takt in der Pause aendert daran nichts.
+// Antwortet der Knoten auf einzelne Eintraege nie, kommen die anderen trotzdem
+// durch, und die stummen sind reihum dran. Ein Takt in der Pause aendert daran
+// nichts. Antwortet der Knoten wieder, gilt nach einem Takt die alte Folge.
 func TestQuantenWDienst_Takt_KnotenAntwortetNicht(t *testing.T) {
 	for _, fall := range []struct {
-		name string
-		alle bool
-	}{{"nur auf einen", false}, {"auf keinen", true}} {
+		name       string
+		stumme     int   // auf so viele der aeltesten antwortet der Knoten nie
+		versuche   []int // die Eintraege, auf die er in vier Takten nicht antwortet
+		folge      []int // danach
+		gemerkt    int
+		nichtsGeht bool // danach kommt der Takt zu keiner Einreichung
+	}{
+		{"auf einen", 1, []int{0, 0, 0, 0}, []int{0}, 1, false},
+		{"auf zwei", 2, []int{0, 1, 0, 1}, []int{0, 1}, 2, false},
+		{"auf keinen", 3, []int{0, 1, 2, 0}, []int{1, 2, 0}, 3, false},
+		{"auf keinen, dann fehlen die Anteile", 3, []int{0, 1, 2, 0}, []int{1, 2, 0}, 3, true},
+	} {
 		t.Run(fall.name, func(t *testing.T) {
 			w := neueQsTaktWelt(t, 3)
-			var stumm []string
-			echt := w.d1.einreichen
+			var stumm []int
+			echt, geheilt := w.d1.einreichen, false
 			w.d1.einreichen = func(art string, a QuantenWAngaben) error {
-				if fall.alle || a.K == w.ks[0] {
-					stumm = append(stumm, a.K)
+				if i := slices.Index(w.ks, a.K); !geheilt && i < fall.stumme {
+					stumm = append(stumm, i)
 					return fmt.Errorf("%w: weg", errQuantenWNichtAngekommen)
 				}
 				return echt(art, a)
@@ -871,17 +873,30 @@ func TestQuantenWDienst_Takt_KnotenAntwortetNicht(t *testing.T) {
 				w.d1.takt(context.Background()) // in der Pause
 				w.d1.pauseBis = time.Time{}
 			}
-			erwartet := []string{w.ks[0], w.ks[0], w.ks[0], w.ks[0]}
-			if fall.alle {
-				erwartet = []string{w.ks[0], w.ks[1], w.ks[0], w.ks[1]}
+			if !slices.Equal(stumm, fall.versuche) || len(w.d1.gescheitert) != 0 || len(w.d1.stumm) != fall.gemerkt {
+				t.Fatalf("ohne Antwort: %v, erwartet %v; gescheitert %v, stumm %v", stumm, fall.versuche, w.d1.gescheitert, w.d1.stumm)
 			}
-			if !slices.Equal(stumm, erwartet) || len(w.d1.gescheitert) != 0 {
-				t.Fatalf("ohne Antwort: %v, erwartet %v; gescheitert %v", stumm, erwartet, w.d1.gescheitert)
-			}
-			for _, K := range w.ks[1:] {
-				if fertig := w.offen(K) == -1; fertig == fall.alle {
-					t.Fatalf("%s bei Stelle %d", K[:12], w.offen(K))
+			var folge []int
+			for _, K := range w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit) {
+				if w.offen(K) != -1 {
+					folge = append(folge, slices.Index(w.ks, K))
 				}
+			}
+			if !slices.Equal(folge, fall.folge) { // die anderen sind fertig
+				t.Fatalf("Folge %v, erwartet %v", folge, fall.folge)
+			}
+			w.d1.stumm["nicht mehr im Tresor"] = 1
+			if w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit); len(w.d1.stumm) != fall.gemerkt {
+				t.Fatalf("merkt sich, was der Tresor nicht mehr haelt: %v", w.d1.stumm)
+			}
+			geheilt = true
+			if fall.nichtsGeht {
+				w.d1.peers, w.d1.rest = nil, nil
+			}
+			w.zeit++
+			w.d1.takt(context.Background())
+			if len(w.d1.stumm) != 0 || (w.offen(w.ks[0]) == -1) == fall.nichtsGeht {
+				t.Fatalf("danach: stumm %v, der aelteste bei %d", w.d1.stumm, w.offen(w.ks[0]))
 			}
 		})
 	}
