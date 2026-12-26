@@ -3,7 +3,9 @@ package keeper
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -53,12 +55,31 @@ const snapshotNullifierPlatzhalter = "0x0000000000000000000000000000000000000001
 // Import schreibt ihn in die Tabelle, und die EVM-Migration macht daraus
 // einen Wert ungleich null, an dem V7 den Nullifier als benutzt erkennt. Eine
 // leere Wallet wurde dort zur Null-Adresse, die V7 als frei liest (doppelte
-// Registrierung). Fuer nullifierBenutzt zaehlt nur, dass die Zeile da ist.
+// Registrierung). Fuer nullifierBenutzt zaehlt nur, dass die Zeile da ist. Wer
+// die Wallet selbst braucht, bekommt dort errNullifierOhneWallet.
 func snapshotNullifierWallet(wallet string, includeSensitive bool) string {
 	if includeSensitive {
 		return wallet
 	}
 	return snapshotNullifierPlatzhalter
+}
+
+// errNullifierOhneWallet: Hier steht bei mindestens einem Nullifier der
+// Platzhalter statt der Wallet, der Stand kam also aus einem oeffentlichen
+// Snapshot. Was von dieser Wallet abhaengt (Umzug, Pfand, der Mensch hinter
+// einer Ausgabe), kann der Knoten nicht rechnen: Der Zustand ist nicht lesbar,
+// nie „kein Nullifier“ oder „gehoert einem anderen“. Sonst kaeme er still zu
+// einem anderen Ergebnis als das Netz. Ein Resync mit SNAPSHOT_TOKEN behebt es.
+var errNullifierOhneWallet = errors.New("nullifiers: zu einem Nullifier fehlt hier die Wallet (Stand aus einem oeffentlichen Snapshot); ein Resync mit SNAPSHOT_TOKEN behebt es")
+
+// nullifierInhaber: die Wallet aus einer Zeile der Tabelle (oder der Map),
+// klein geschrieben. Der Platzhalter ist ein Fehler.
+func nullifierInhaber(wallet string) (string, error) {
+	wallet = strings.ToLower(wallet)
+	if wallet == snapshotNullifierPlatzhalter {
+		return "", errNullifierOhneWallet
+	}
+	return wallet, nil
 }
 
 // nullifierStand: der Stand der Tabelle nullifiers fuer ExportSnapshot, mit

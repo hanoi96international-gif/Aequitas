@@ -637,12 +637,13 @@ func (cs *ChainState) umzugRegisterSetzenLocked(ctx context.Context, r *umzugReg
 // ------------------------------------------------------------ Zustand
 
 // umzugNullifierInhaberLocked: wem der Nullifier im eigenen Zustand gehoert
-// (in der laufenden Datenbank-Transaktion). Fehler = nicht lesbar.
+// (in der laufenden Datenbank-Transaktion). Fehler = nicht lesbar, auch wenn
+// der Knoten die Wallet nicht kennt (errNullifierOhneWallet).
 func (cs *ChainState) umzugNullifierInhaberLocked(ctx context.Context, n string) (string, error) {
 	if cs.db == nil {
 		cs.nullifiersMu.Lock()
 		defer cs.nullifiersMu.Unlock()
-		return cs.nullifiers[n], nil
+		return nullifierInhaber(cs.nullifiers[n])
 	}
 	var w string
 	err := cs.dbExecCtx(ctx).QueryRow(`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, n).Scan(&w)
@@ -652,7 +653,7 @@ func (cs *ChainState) umzugNullifierInhaberLocked(ctx context.Context, n string)
 	if err != nil {
 		return "", err
 	}
-	return strings.ToLower(w), nil
+	return nullifierInhaber(w)
 }
 
 // nullifierInhaberVorLesen: wie umzugNullifierInhaberLocked, fuer Aufrufer
@@ -666,7 +667,7 @@ func (cs *ChainState) nullifierInhaberVorLesen(n string) (string, error) {
 	if cs.db == nil {
 		cs.nullifiersMu.Lock()
 		defer cs.nullifiersMu.Unlock()
-		return cs.nullifiers[n], nil
+		return nullifierInhaber(cs.nullifiers[n])
 	}
 	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
 	defer abbruch()
@@ -678,26 +679,14 @@ func (cs *ChainState) nullifierInhaberVorLesen(n string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.ToLower(w), nil
+	return nullifierInhaber(w)
 }
 
-// umzugHatNullifierLocked: hat die Wallet schon einen Nullifier?
+// umzugHatNullifierLocked: hat die Wallet schon einen Nullifier? Fehler = nicht
+// lesbar (quantenSNullifierVonLocked).
 func (cs *ChainState) umzugHatNullifierLocked(ctx context.Context, w string) (bool, error) {
-	if cs.db == nil {
-		cs.nullifiersMu.Lock()
-		defer cs.nullifiersMu.Unlock()
-		for _, x := range cs.nullifiers {
-			if x == w {
-				return true, nil
-			}
-		}
-		return false, nil
-	}
-	var anzahl int
-	if err := cs.dbExecCtx(ctx).QueryRow(`SELECT count(*) FROM nullifiers WHERE wallet_address = $1 OR lower(wallet_address) = $1`, w).Scan(&anzahl); err != nil {
-		return false, err
-	}
-	return anzahl > 0, nil
+	n, mehrere, err := cs.quantenSNullifierVonLocked(ctx, w)
+	return n != "" || mehrere, err
 }
 
 // umzugZielTauglichLocked: darf w2 das Menschsein aufnehmen? "" = ja, sonst
