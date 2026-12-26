@@ -169,6 +169,7 @@ func TestQuantenWPraegerTauglich_Mensch_RealDB(t *testing.T) {
 	}
 	nullifier("5751", distTestAddr(0x5759)) // eine andere Wallet
 	pruefe("ohne Nullifier", mensch, mensch)
+	pruefe("Signieradresse, ihr Mensch ohne Nullifier", gebunden, mensch)
 	nullifier("5751", mensch)
 	pruefe("eigene Wallet", mensch, "5751")
 	pruefe("Signieradresse", gebunden, "5751")
