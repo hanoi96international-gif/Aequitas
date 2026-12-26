@@ -487,3 +487,91 @@ func TestQuantenWTresor_BeimLesenErsetzt(t *testing.T) {
 		t.Fatalf("beim Lesen vergessen: %v %v %v", g != nil, k, err)
 	}
 }
+
+// Ein innerer Fehler ist 500 und nennt keine Einzelheiten der Ablage.
+func TestQuantenWTresor_AblageNichtSchreibbar(t *testing.T) {
+	a := neueQsaWelt(t, 140)
+	d := a.d[0]
+	d.ablage = tresorNurLesen{d.ablage}
+	fragen := tresorHTTP(t, a.w.cs, d, a.K, map[string]any{"abschnitt": a.auftragAbschnitt(1)})
+	rec := fragen["abschnitt"](context.Background())
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "10.9.8.7") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if d.eintrag(a.K) != nil {
+		t.Fatal("Kopf ohne abgelegte Zeile")
+	}
+}
+
+type tresorNurLesen struct{ quantenWAblage }
+
+func (tresorNurLesen) setzen(string, []byte) error { return errors.New(tresorGeheimerFehler) }
+
+// Missbrauch: Wird der Eintrag nach der Pruefung an der Kette ersetzt, gilt die
+// Pruefung nicht fuer den neuen. Ein wartender Eintrag gibt weder Paket noch Blaetter
+// heraus, auch wenn sie darin stehen.
+func TestQuantenWTresor_PruefungGiltDemGeladenen(t *testing.T) {
+	defer qsv2Vorbereiten(t)()
+	w := neueQsrWelt(t)
+	p := w.ausgeben(t)
+	d := w.q.d[0]
+	echt := tresorGanz(t, d, p.K)
+	st := &tresorStoerung{quantenWAblage: d.ablage}
+	d.ablage = st
+	// Vor Bindung und Wahl: v2 wird abgewiesen, ein Eintrag der Art 1 nicht.
+	if c, err := d.oeffnungFuerStelle(p.K, 0); c != "" || !errors.Is(err, errQuantenW) {
+		t.Fatalf("Vorbedingung v2: %v", err)
+	}
+	tresorAendern(d, p.K, func(e *quantenWTresorEintrag) { s := *e.Abschnitt; s.ProbeArt = 0; e.Abschnitt = &s })
+	if c, err := d.oeffnungFuerStelle(p.K, 0); c == "" || err != nil {
+		t.Fatalf("Vorbedingung v1: %v", err)
+	}
+	st.stoeren(func(k string) ([]byte, error) {
+		st.stoeren(nil)
+		roh, err := d.versiegeln(echt)
+		if err == nil {
+			err = d.abschnittVollenden(d.eintrag(k), echt, roh)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return st.quantenWAblage.lesen(k)
+	})
+	if c, err := d.oeffnungFuerStelle(p.K, 0); c != "" || !errors.Is(err, errQuantenW) || d.eintrag(p.K).ProbeArt != 2 {
+		t.Fatalf("beim Lesen durch v2 ersetzt: %q %v", c, err)
+	}
+
+	w.annehmen(t, p)
+	w.einloesen(t, 1)
+	if c, _, err := d.anteilOeffnungFuerStelle(p.K, 2, 0); c == "" || err != nil {
+		t.Fatalf("Vorbedingung Paket: %v", err)
+	}
+	// Ein Abschnitt, der nicht in den Token passt, merkt sich nichts vom Ende.
+	tok, gut := w.q.w.cs.quantenWJetzt().Token.hole(p.K).token, *d.eintrag(p.K)
+	for _, f := range [][2]int{{-1, 8}, {0, tok.N + 1}, {8, 8}, {9, 8}, {gut.Von, gut.Bis}} {
+		d.mu.Lock()
+		delete(d.ende, p.K)
+		d.mu.Unlock()
+		k := gut
+		k.Von, k.Bis = f[0], f[1]
+		d.endeMerken(p.K, &k, tok)
+		if _, da := d.endeVon(p.K); da != (f == [2]int{gut.Von, gut.Bis}) {
+			t.Fatalf("Abschnitt %v: gemerkt %v", f, da)
+		}
+	}
+	tresorAendern(d, p.K, func(e *quantenWTresorEintrag) { e.Wartend = true })
+	if c, _, err := d.anteilOeffnungFuerStelle(p.K, 2, 0); c != "" || !errors.Is(err, errQuantenW) {
+		t.Fatalf("Paket eines wartenden Eintrags: %q %v", c, err)
+	}
+	if bl, err := d.alleBlaetter(p.K); bl != nil || !errors.Is(err, errQuantenW) {
+		t.Fatalf("Blaetter eines wartenden Eintrags: %d %v", len(bl), err)
+	}
+	tresorAendern(d, p.K, func(e *quantenWTresorEintrag) { e.Wartend = false })
+	if bl, err := d.alleBlaetter(p.K); len(bl) != echt.N || err != nil {
+		t.Fatalf("Vorbedingung Blaetter: %d %v", len(bl), err)
+	}
+	tresorAendern(d, p.K, func(e *quantenWTresorEintrag) { e.Blaetter = e.Blaetter[:len(e.Blaetter)-1] })
+	if bl, err := d.alleBlaetter(p.K); bl != nil || !errors.Is(err, errQuantenW) {
+		t.Fatalf("zu wenige Blaetter: %d %v", len(bl), err)
+	}
+}
