@@ -96,7 +96,7 @@ func zaehlServer(t *testing.T) (*httptest.Server, *atomic.Int64, *atomic.Int64) 
 // Anteile, Pfade -- und nur Validator X der Note kann sie geben.
 func TestQuantenWDienst_AnteilUnterschrift(t *testing.T) {
 	q := neueQwDienste(t, 200)
-	e := &quantenWTresorEintrag{Validatoren: q.w.val, T: 3}
+	e := &quantenWTresorKopf{Validatoren: q.w.val, T: 3}
 	echt := func() QuantenWAnteilAusgabe {
 		a := QuantenWAnteilAusgabe{K: q.w.p.K, Index: 1, Ab: 64, X: 2, Stellen: []int{3, 5}, Y: []string{"a1", "b2"},
 			Pfade: [][]string{{"00", "01"}, {"10", "11"}}}
@@ -276,7 +276,7 @@ func TestQuantenWDienst_NachbarNameAufLoopback(t *testing.T) {
 	}
 	d.peers = nil
 	d.nachbarn = func() []string { return []string{ziel} }
-	e := &quantenWTresorEintrag{Validatoren: q.w.val, T: 3}
+	e := &quantenWTresorKopf{Validatoren: q.w.val, T: 3}
 	eigen := QuantenWAnteilAusgabe{K: q.w.p.K, X: 1}
 	if out := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 0 {
 		t.Fatalf("Anteile von Loopback: %v", out)
@@ -302,7 +302,7 @@ func TestQuantenWDienst_NachbarLeitetUm(t *testing.T) {
 		http.Redirect(rw, r, innen.URL+r.URL.RequestURI(), http.StatusFound)
 	}))
 	t.Cleanup(um.Close)
-	e := &quantenWTresorEintrag{Validatoren: q.w.val, T: 3}
+	e := &quantenWTresorKopf{Validatoren: q.w.val, T: 3}
 	eigen := QuantenWAnteilAusgabe{K: q.w.p.K, X: 1}
 	d.erlaubt = func(string) bool { return true }
 	d.fremd = quantenWPeerKlient(nil) // wie im Betrieb, nur ohne Loopback-Sperre

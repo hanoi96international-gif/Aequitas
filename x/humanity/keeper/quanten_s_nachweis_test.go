@@ -434,3 +434,59 @@ func TestQuantenSNachweis_FinalitaetSteht(t *testing.T) {
 		}
 	}
 }
+
+// Ein Token kann lange nach der Ausgabe enden. Der Validator behaelt seinen Eintrag
+// dann ab dem Ende so lange wie die Kette den toten Eintrag: bis das Ende final und
+// die Ablage lesbar ist, hoechstens aber quantenWToteBehalten.
+func TestQuantenSNachweis_SpaetesEnde(t *testing.T) {
+	defer qsv2Vorbereiten(t)()
+	beendet := func() (*qsrWelt, string) {
+		w := neueQsrWelt(t)
+		w.netz.finalNachlauf = 1
+		p := w.ausgeben(t)
+		w.annehmen(t, p)
+		w.q.zeit += quantenWToteBehalten + 1000
+		vl := w.einloesen(t, 1)
+		if erg, err := quantenSAnnahmeLauf(context.Background(), w.stelle(1), vl, w.q.w.val, w.netz, &w.log); err != nil || erg.Urteil != "eingeloest" {
+			t.Fatalf("Annahme: %+v %v\n%s", erg, err, w.log.String())
+		}
+		w.q.takt()
+		for x, d := range w.q.d {
+			if _, err := d.nachweis(p.K); err == nil || d.eintrag(p.K) == nil {
+				t.Fatalf("Validator %d: vor der Finalitaet offengelegt oder vergessen", x+1)
+			}
+		}
+		return w, p.K
+	}
+	w, K := beendet()
+	d := w.q.d[0]
+	st := &tresorStoerung{quantenWAblage: d.ablage}
+	d.ablage = st
+	st.stoeren(tresorKaputt)
+	w.netz.warten(context.Background())
+	w.netz.warten(context.Background())
+	if _, err := d.nachweis(K); err == nil || d.eintrag(K) == nil {
+		t.Fatal("bei nicht lesbarer Ablage ohne Nachweis vergessen")
+	}
+	st.stoeren(nil)
+	w.q.takt()
+	qsnSammeln(t, w, K)
+
+	// Steht die Finalitaet still, geht der Eintrag quantenWToteBehalten nach dem Ende.
+	w, K = beendet()
+	w.q.hoehe.Store(w.q.hoehe.Load() + 100)
+	ende := w.q.w.cs.quantenWJetzt().Tote.hole(K).Ende
+	if ende == 0 {
+		t.Fatal("Vorbedingung: Zeit des Endes")
+	}
+	for _, f := range []struct {
+		zeit int64
+		da   bool
+	}{{ende + quantenWToteBehalten, true}, {ende + quantenWToteBehalten + 1, false}} {
+		w.q.zeit = f.zeit
+		w.q.takt()
+		if da := w.q.d[0].eintrag(K) != nil; da != f.da {
+			t.Fatalf("%d s nach dem Ende: Eintrag da = %v", f.zeit-ende, da)
+		}
+	}
+}

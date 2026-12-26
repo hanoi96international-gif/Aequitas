@@ -270,12 +270,19 @@ func (d *quantenWDienst) anteilOeffnungFuerStelle(K string, x, b int) (string, i
 	if !d.reif(quantenSBindungSicht(K, tok.token)) {
 		return "", 0, quantenWFehler("Paket erst, wenn Bindung und Wahl final sind (Stichprobe v2)")
 	}
-	e, da := d.eintragVon(K)
-	if !da || e.Wartend || e.Abschnitt == nil || e.Abschnitt.ProbeArt != 2 {
+	kopf := d.eintrag(K)
+	if kopf == nil || kopf.Wartend || !kopf.Abschnitt || kopf.ProbeArt != 2 {
 		return "", 0, quantenWFehler("kein Paket zu diesem K")
 	}
-	if x < 1 || x > len(e.Validatoren) || x == e.X {
+	if x < 1 || x > len(kopf.Validatoren) || x == kopf.X {
 		return "", 0, quantenWFehler("Praeparator %d: kein anderer Validator dieses Tokens", x)
+	}
+	e, _, err := d.laden(K)
+	if err != nil {
+		return "", 0, err
+	}
+	if e == nil {
+		return "", 0, quantenWFehler("kein Paket zu diesem K")
 	}
 	p := e.AnteilOeffnung[strconv.Itoa(x)]
 	if len(p) != 2 || !quantenSAnteilOeffnungFormOk(p[b]) {
@@ -302,9 +309,9 @@ func (a *APIServer) handleQuantenSAnteilOeffnung(w http.ResponseWriter, r *http.
 		jsonError(w, "k, x, b", http.StatusBadRequest)
 		return
 	}
-	c, j, err := d.anteilOeffnungFuerStelle(K, x, b)
-	if err != nil {
-		jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
+	var c string
+	var j int
+	if !d.mitPlatz(w, r, "Paket", func() (err error) { c, j, err = d.anteilOeffnungFuerStelle(K, x, b); return }) {
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{"k": K, "b": b, "praeparator": x, "j": j, "validator": d.adresse, "paket": c})
@@ -367,8 +374,11 @@ func (d *quantenWDienst) alleBlaetter(K string) ([]string, error) {
 	if tok := d.cs.quantenWJetzt().Token.hole(K); tok == nil || tok.token == nil {
 		return nil, quantenWFehler("erst, wenn der Token auf der Kette steht")
 	}
-	e, da := d.eintragVon(K)
-	if !da || e.Wartend || len(e.Blaetter) != e.N {
+	e, _, err := d.laden(K)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil || e.Wartend || len(e.Blaetter) != e.N {
 		return nil, quantenWFehler("keine Blaetter zu diesem K")
 	}
 	return slices.Clone(e.Blaetter), nil
@@ -390,9 +400,8 @@ func (a *APIServer) handleQuantenSBlaetter(w http.ResponseWriter, r *http.Reques
 		jsonError(w, "k", http.StatusBadRequest)
 		return
 	}
-	bl, err := d.alleBlaetter(K)
-	if err != nil {
-		jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
+	var bl []string
+	if !d.mitPlatz(w, r, "Blaetter", func() (err error) { bl, err = d.alleBlaetter(K); return }) {
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{"k": K, "validator": d.adresse, "blaetter": bl})

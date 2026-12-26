@@ -99,9 +99,8 @@ type quantenSEnde struct {
 
 // endeMerken: aus dem lebenden Token (taktS) -- nur fuer den eigenen
 // Abschnitt, nur wenn Bindung und Wahl stehen.
-func (d *quantenWDienst) endeMerken(K string, e *quantenWTresorEintrag, t *quantenSToken) {
-	st := e.Abschnitt
-	if st == nil || t == nil || t.D == "" || t.C == -1 || st.Von < 0 || st.Bis > t.N || st.Von >= st.Bis {
+func (d *quantenWDienst) endeMerken(K string, e *quantenWTresorKopf, t *quantenSToken) {
+	if !e.Abschnitt || t == nil || t.D == "" || t.C == -1 || e.Von < 0 || e.Bis > t.N || e.Von >= e.Bis {
 		return
 	}
 	d.mu.Lock()
@@ -113,7 +112,7 @@ func (d *quantenWDienst) endeMerken(K string, e *quantenWTresorEintrag, t *quant
 	if !bekannt && len(d.ende) >= quantenWSichtHoechstens {
 		return
 	}
-	neu := quantenSEnde{d: t.D.text(st.Von, st.Bis), c: t.C, stelle: -1}
+	neu := quantenSEnde{d: t.D.text(e.Von, e.Bis), c: t.C, stelle: -1}
 	if bekannt && alt.d == neu.d && alt.c == neu.c {
 		neu.stelle = alt.stelle
 	}
@@ -129,6 +128,19 @@ func (d *quantenWDienst) endeVon(K string) (quantenSEnde, bool) {
 	defer d.mu.Unlock()
 	en, ok := d.ende[K]
 	return en, ok
+}
+
+// nachweisZu: der Nachweis zum Eintrag K eines beendeten Tokens.
+// errQuantenWTresor = der Eintrag ist gerade nicht lesbar.
+func (d *quantenWDienst) nachweisZu(K string) (*QuantenSNachweis, error) {
+	e, _, err := d.laden(K)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, errors.New("kein Eintrag")
+	}
+	return d.nachweisAus(e)
 }
 
 // nachweisAus: der Nachweis zu einem Tresor-Eintrag eines beendeten Tokens.

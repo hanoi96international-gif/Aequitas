@@ -10,6 +10,7 @@ package keeper
 //     die Merkle-Blaetter (fuer die Pfade) und das Geheimnis seiner Hash-Kette.
 //     Verschluesselt abgelegt (AES-256-GCM, Schluessel aus dem Signierschluessel
 //     des Knotens, K als Zusatzdaten), hoechstens quantenWTresorHoechstens Noten.
+//     Im Speicher bleibt je Eintrag nur sein Kopf (quanten_w_tresor.go).
 //   - BESTAETIGEN (POST /api/quanten-w/validator/bestaetigen, vom Praeger):
 //     prueft Form, Groessen, Toleranz/k_note, seine Nummer, das Zeitfenster
 //     und dass die Blaetter genau die Wurzel ergeben; erzeugt das Geheimnis,
@@ -121,8 +122,8 @@ const (
 	quantenWDomAnteil       = "aequitas-quanten-w-anteil-v1|"
 )
 
-// quantenWTresorEintrag: was ein Validator zu einer Note haelt (Klartext nur
-// im Speicher; abgelegt verschluesselt).
+// quantenWTresorEintrag: was ein Validator zu einer Note haelt. Abgelegt
+// verschluesselt; Klartext nur, solange ihn jemand braucht (laden).
 type quantenWTresorEintrag struct {
 	K           string   `json:"k"`
 	N           int      `json:"n"`
@@ -153,8 +154,17 @@ type quantenWTresorEintrag struct {
 
 // quantenWAblage: wohin der Tresor schreibt (Datenbank oder Speicher).
 type quantenWAblage interface {
-	alle() (map[string][]byte, error)
+	// jede: f fuer jede Zeile, eine nach der anderen; der erste Fehler von f
+	// bricht ab und kommt unveraendert zurueck.
+	jede(f func(k string, b []byte) error) error
+	// lesen: die Zeile zu k; nil = keine.
+	lesen(k string) ([]byte, error)
+	// setzen: die Zeile zu einem k ohne Kopf. Steht schon eine da (ein frueheres
+	// setzen meldete einen Fehler und schrieb trotzdem), ersetzt es sie.
 	setzen(k string, b []byte) error
+	// ersetzen: die Zeile zu k durch b, wenn noch die mit SHA-256 alt dasteht,
+	// sonst errQuantenWTresor und nichts ist geaendert.
+	ersetzen(k string, alt [32]byte, b []byte) error
 	loeschen(k string) error
 }
 
@@ -163,14 +173,20 @@ type quantenWSpeicherAblage struct {
 	m  map[string][]byte
 }
 
-func (s *quantenWSpeicherAblage) alle() (map[string][]byte, error) {
+func (s *quantenWSpeicherAblage) jede(f func(string, []byte) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make(map[string][]byte, len(s.m))
 	for k, v := range s.m {
-		out[k] = append([]byte(nil), v...)
+		if err := f(k, slices.Clone(v)); err != nil {
+			return err
+		}
 	}
-	return out, nil
+	return nil
+}
+func (s *quantenWSpeicherAblage) lesen(k string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.m[k]), nil
 }
 func (s *quantenWSpeicherAblage) setzen(k string, b []byte) error {
 	s.mu.Lock()
@@ -179,6 +195,15 @@ func (s *quantenWSpeicherAblage) setzen(k string, b []byte) error {
 		s.m = map[string][]byte{}
 	}
 	s.m[k] = append([]byte(nil), b...)
+	return nil
+}
+func (s *quantenWSpeicherAblage) ersetzen(k string, alt [32]byte, b []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sha256.Sum256(s.m[k]) != alt {
+		return errQuantenWTresor
+	}
+	s.m[k] = slices.Clone(b)
 	return nil
 }
 func (s *quantenWSpeicherAblage) loeschen(k string) error {
@@ -190,26 +215,67 @@ func (s *quantenWSpeicherAblage) loeschen(k string) error {
 
 type quantenWDBAblage struct{ db *sql.DB }
 
-func (d quantenWDBAblage) alle() (map[string][]byte, error) {
+func (d quantenWDBAblage) jede(f func(string, []byte) error) error {
 	rows, err := d.db.Query(`SELECT k, daten FROM quanten_w_tresor`)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	out := map[string][]byte{}
 	for rows.Next() {
 		var k string
 		var b []byte
 		if err := rows.Scan(&k, &b); err != nil {
-			return nil, err
+			return err
 		}
-		out[k] = b
+		if err := f(k, b); err != nil {
+			return err
+		}
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
+func (d quantenWDBAblage) lesen(k string) ([]byte, error) {
+	ctx, abbrechen := context.WithTimeout(context.Background(), quantenWLesenFrist)
+	defer abbrechen()
+	var b []byte
+	err := d.db.QueryRowContext(ctx, `SELECT daten FROM quanten_w_tresor WHERE k = $1`, k).Scan(&b)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return b, err
+}
+
+// setzen und ersetzen ueberschreiben nie eine Zeile, die der Aufrufer nicht
+// kennt. Reisst die Verbindung, kann die Datenbank den Befehl noch spaeter
+// ausfuehren; eine Zeile, die der Dienst inzwischen geschrieben und bestaetigt
+// hat, bleibt dann stehen.
 func (d quantenWDBAblage) setzen(k string, b []byte) error {
-	_, err := d.db.Exec(`INSERT INTO quanten_w_tresor (k, daten) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET daten = EXCLUDED.daten`, k, b)
+	if neu, err := d.eine(`INSERT INTO quanten_w_tresor (k, daten) VALUES ($1, $2) ON CONFLICT (k) DO NOTHING`, k, b); err != nil || neu {
+		return err
+	}
+	alt, err := d.lesen(k)
+	if err != nil {
+		return err
+	}
+	return d.ersetzen(k, sha256.Sum256(alt), b)
+}
+func (d quantenWDBAblage) ersetzen(k string, alt [32]byte, b []byte) error {
+	// Steht b schon da, ist es gut: database/sql wiederholt den Befehl nach einem Abriss.
+	neu := sha256.Sum256(b)
+	ersetzt, err := d.eine(`UPDATE quanten_w_tresor SET daten = $2 WHERE k = $1 AND sha256(daten) IN ($3, $4)`, k, b, alt[:], neu[:])
+	if err == nil && !ersetzt {
+		err = errQuantenWTresor
+	}
 	return err
+}
+
+// eine: Hat der Befehl genau eine Zeile geschrieben?
+func (d quantenWDBAblage) eine(befehl string, args ...any) (bool, error) {
+	r, err := d.db.Exec(befehl, args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n == 1, err
 }
 func (d quantenWDBAblage) loeschen(k string) error {
 	_, err := d.db.Exec(`DELETE FROM quanten_w_tresor WHERE k = $1`, k)
@@ -247,7 +313,9 @@ type quantenWDienst struct {
 	adresse   string
 	aead      cipher.AEAD
 	ablage    quantenWAblage
-	eintraege map[string]*quantenWTresorEintrag
+	eintraege map[string]*quantenWTresorKopf
+	// plaetze: fuer Anfragen, die mit ganzen Eintraegen arbeiten (mitPlatz).
+	plaetze chan struct{}
 	// peers: vom Betreiber gesetzt (QUANTEN_W_PEERS, auch private Netze),
 	// abgerufen ueber client. nachbarn: die Nachbarn des Knotens -- nur
 	// Adressen, die erlaubt zulaesst, abgerufen ueber fremd.
@@ -330,7 +398,7 @@ func quantenWZustaendig(K string, index, v int) int {
 // Kettenfrist (30 min), und das Einloesen scheiterte an einem einzigen
 // fehlenden Validator; die doppelten Einreichungen gingen gegen die
 // Burst-Grenze.
-func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorEintrag, index, ab int, jetzt int64, gesehen map[string]bool) bool {
+func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, ab int, jetzt int64, gesehen map[string]bool) bool {
 	v := len(e.Validatoren)
 	if v <= 0 || e.X < 1 || e.X > v {
 		return false // kein gueltiger Eintrag: nichts einreichen (fail-closed)
@@ -496,20 +564,22 @@ func neuerQuantenWDienst(cs *ChainState, key *ecdsa.PrivateKey, ablage quantenWA
 		peers = peers[:quantenWPeersHoechstens]
 	}
 	d := &quantenWDienst{cs: cs, key: key, adresse: strings.ToLower(crypto.PubkeyToAddress(key.PublicKey).Hex()),
-		aead: aead, ablage: ablage, eintraege: map[string]*quantenWTresorEintrag{}, peers: peers,
+		aead: aead, ablage: ablage, eintraege: map[string]*quantenWTresorKopf{}, plaetze: make(chan struct{}, quantenWGanzeZugleich), peers: peers,
 		client: quantenWPeerKlient(nil), erlaubt: isAllowedPeerURL, fremd: quantenWPeerKlient(pinningDialer),
 		peerZeit: quantenWPeerZeit, nachlauf: quantenWPeerNachlauf, einreichen: einreichen, jetzt: nowUnix,
 		hoehe: func() int64 { return 0 }, final: func() int64 { return -1 }, sicht: map[string]int64{}, faellig: map[string]int64{}, gesendet: map[string]int64{}, eingesprungen: map[string]bool{}}
-	roh, err := ablage.alle()
-	if err != nil {
-		return nil, fmt.Errorf("quanten_w: Tresor nicht lesbar: %w", err)
-	}
-	for k, b := range roh {
+	// Jede Zeile einmal oeffnen, im Speicher bleibt nur ihr Kopf. Fail-closed:
+	// kein Start mit kaputtem Tresor.
+	err = ablage.jede(func(k string, b []byte) error {
 		e, err := d.oeffnen(k, b)
 		if err != nil {
-			return nil, fmt.Errorf("quanten_w: Tresor-Eintrag %s: %w", k[:min(12, len(k))], err) // fail-closed: kein Start mit kaputtem Tresor
+			return fmt.Errorf("Eintrag %s: %w", k[:min(12, len(k))], err)
 		}
-		d.eintraege[k] = e
+		d.eintraege[k] = quantenWKopfVon(e, b)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("quanten_w: Tresor nicht lesbar: %w", err)
 	}
 	return d, nil
 }
@@ -691,7 +761,11 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	// Derselbe Auftrag noch einmal (die Antwort ging verloren): dieselbe
 	// Bestaetigung mit demselben Anker -- sonst braeuchte der Praeger ein
 	// neues K. Ein ANDERER Auftrag fuer dasselbe K bleibt abgewiesen.
-	if vorher, da := d.eintragVon(q.K); da {
+	vorher, _, err := d.laden(q.K)
+	if err != nil {
+		return "", "", err
+	}
+	if vorher != nil {
 		if !quantenWGleicherAuftrag(vorher, q) {
 			return "", "", quantenWFehler("schon bestaetigt (anderer Auftrag)")
 		}
@@ -738,7 +812,7 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	if err := d.ablage.setzen(q.K, roh); err != nil {
 		return "", "", err
 	}
-	d.eintraege[q.K] = e
+	d.eintraege[q.K] = quantenWKopfVon(e, roh)
 	if q.Art == "s" {
 		return d.bestaetigungSUnterschreiben(q, wurzel, proben)
 	}
@@ -800,14 +874,6 @@ func (d *quantenWDienst) belegtLocked(reg *quantenWRegister, praeger string) (of
 		}
 	}
 	return offen, jePraeger
-}
-
-// eintragVon: der Tresor-Eintrag zu K (unter der Sperre, mit defer).
-func (d *quantenWDienst) eintragVon(k string) (*quantenWTresorEintrag, bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	e, da := d.eintraege[k]
-	return e, da
 }
 
 // quantenWGleicherAuftrag: dieselbe Note, derselbe Praeger, dieselben
@@ -915,18 +981,15 @@ func (d *quantenWDienst) anteilUnterschreiben(a *QuantenWAnteilAusgabe) error {
 }
 
 // quantenWAnteilEcht: die Ausgabe stammt vom Validator X der Note.
-func quantenWAnteilEcht(e *quantenWTresorEintrag, a QuantenWAnteilAusgabe) bool {
+func quantenWAnteilEcht(e *quantenWTresorKopf, a QuantenWAnteilAusgabe) bool {
 	if a.X < 1 || a.X > len(e.Validatoren) || a.Sig == "" {
 		return false
 	}
 	return verifyPersonalSign(quantenWAnteilNachricht(a), a.Sig, e.Validatoren[a.X-1]) == nil
 }
 
-// anteile: eigene Anteile fuer a.Stellen[ab : ab+quantenWOffenTeil] -- nur
-// wenn die Anfrage index offen ist und ihre Antwort steht (fail-closed).
-// eintrag: der Eintrag zu K (nil = keiner); Eintraege werden nach dem
-// Anlegen nicht veraendert, nur ersetzt oder entfernt.
-func (d *quantenWDienst) eintrag(K string) *quantenWTresorEintrag {
+// eintrag: der Kopf zu K (nil = keiner).
+func (d *quantenWDienst) eintrag(K string) *quantenWTresorKopf {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.eintraege[K]
@@ -944,6 +1007,8 @@ func (d *quantenWDienst) schluessel() []string {
 	return ks
 }
 
+// anteile: eigene Anteile fuer a.Stellen[ab : ab+quantenWOffenTeil] -- nur
+// wenn die Anfrage index offen ist und ihre Antwort steht (fail-closed).
 func (d *quantenWDienst) anteile(K string, index, ab int) (QuantenWAnteilAusgabe, error) {
 	e := d.eintrag(K)
 	if e == nil {
@@ -963,14 +1028,14 @@ func (d *quantenWDienst) anteile(K string, index, ab int) (QuantenWAnteilAusgabe
 	if !d.reif(quantenWAntwortSicht(K, a)) {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("die Antwort ist noch nicht final -- vorher kein Anteil")
 	}
-	return d.anteilAusgabe(K, e, index, ab, a.Stellen)
+	return d.anteilAusgabe(K, index, ab, a.Stellen)
 }
 
 // anteileS: eigene Anteile fuer die Stichprobe einer S-Anmeldung, Teil ab --
 // nur wenn die Anmeldung final ist (sonst laege die Stichprobe nach einem
 // Rueckroll offen, ohne dass eingeloest wurde). index = Zahl der bisherigen
 // Fehlversuche des Tokens (benennt den Versuch).
-func (d *quantenWDienst) anteileS(K string, e *quantenWTresorEintrag, t *quantenSToken, index, ab int) (QuantenWAnteilAusgabe, error) {
+func (d *quantenWDienst) anteileS(K string, e *quantenWTresorKopf, t *quantenSToken, index, ab int) (QuantenWAnteilAusgabe, error) {
 	if e.Art != "s" {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("kein S-Token im Tresor")
 	}
@@ -980,7 +1045,7 @@ func (d *quantenWDienst) anteileS(K string, e *quantenWTresorEintrag, t *quanten
 	if !d.reif(quantenWSAnmeldungSicht(K, t)) {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("die Anmeldung ist noch nicht final -- vorher kein Anteil")
 	}
-	return d.anteilAusgabe(K, e, index, ab, t.Anmeldung.Probe)
+	return d.anteilAusgabe(K, index, ab, t.Anmeldung.Probe)
 }
 
 // quantenWSAnmeldungSicht: alles, was die Offenlegung einer S-Anmeldung
@@ -992,9 +1057,16 @@ func quantenWSAnmeldungSicht(K string, t *quantenSToken) string {
 }
 
 // anteilAusgabe: eigene Anteile und Merkle-Pfade fuer stellen[ab : ab+Teil].
-func (d *quantenWDienst) anteilAusgabe(K string, e *quantenWTresorEintrag, index, ab int, stellen []int) (QuantenWAnteilAusgabe, error) {
+func (d *quantenWDienst) anteilAusgabe(K string, index, ab int, stellen []int) (QuantenWAnteilAusgabe, error) {
 	if ab < 0 || ab >= len(stellen) {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("ab %d", ab)
+	}
+	e, _, err := d.laden(K)
+	if err != nil {
+		return QuantenWAnteilAusgabe{}, err
+	}
+	if e == nil {
+		return QuantenWAnteilAusgabe{}, quantenWFehler("Note nicht im Tresor")
 	}
 	bis := min(ab+quantenWOffenTeil, len(stellen))
 	blaetter := make([][32]byte, e.N)
@@ -1169,7 +1241,7 @@ func (d *quantenWDienst) peerListe() []quantenWPeer {
 // nachlauf gewartet. Hoechstens quantenWPeersHoechstens Abrufe; keiner
 // ueberlebt die Rueckkehr lange (die Frist wird abgebrochen, der Kanal ist
 // gepuffert, kein Sender bleibt haengen).
-func (d *quantenWDienst) nachbarAnteile(ctx context.Context, K string, e *quantenWTresorEintrag, eigen QuantenWAnteilAusgabe) []QuantenWAnteilAusgabe {
+func (d *quantenWDienst) nachbarAnteile(ctx context.Context, K string, e *quantenWTresorKopf, eigen QuantenWAnteilAusgabe) []QuantenWAnteilAusgabe {
 	peers := d.peerListe()
 	if len(peers) == 0 {
 		return nil
@@ -1272,27 +1344,37 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 		if ein == nil {
 			// Tot oder nie gepraegt: nach dem Praegefenster vergessen. Ein
 			// S-Abschnitt (Stichprobe v2) wird vorher offengelegt -- erst,
-			// wenn das Ende final ist (quanten_s_nachweis.go).
-			_, tot := reg.Tote.lies(K)
-			if tot && e.Art == "s" && e.Abschnitt != nil && e.Abschnitt.ProbeArt == 2 && !e.Wartend {
+			// wenn das Ende final ist (quanten_s_nachweis.go). Dafuer bleibt er
+			// so lange, wie die Kette den toten Eintrag behaelt: ab dem Ende,
+			// denn ein Token kann lange nach der Ausgabe enden.
+			t, tot := reg.Tote.lies(K)
+			vorbei := max(e.Zeit, t.zuletzt()) < jetzt-quantenWToteBehalten
+			if tot && e.Art == "s" && e.Abschnitt && e.ProbeArt == 2 && !e.Wartend {
 				sicht := "s-ende|" + K
 				gesehen[sicht] = true
 				if !d.reif(sicht) {
 					// Das Ende ist noch nicht final: noch nichts offenlegen.
 					// Steht die Finalitaet still, wird der Eintrag nach dem
-					// Praegefenster trotzdem vergessen -- ohne Nachweis.
-					if e.Zeit < jetzt-quantenWToteBehalten {
+					// Fenster trotzdem vergessen -- ohne Nachweis.
+					if vorbei {
 						d.vergessen(K)
 					}
 					continue
 				}
-				if n, err := d.nachweisAus(e); err == nil {
-					d.nachweisMerken(n)
-				} else {
-					fmt.Printf("[quanten_s] Nachweis fuer %s nicht gebaut: %v\n", K[:12], err)
+				// Steht der Nachweis schon, scheiterte nur das Loeschen.
+				if _, err := d.nachweis(K); err != nil {
+					n, err := d.nachweisZu(K)
+					if errors.Is(err, errQuantenWTresor) && !vorbei {
+						continue // im naechsten Takt noch einmal; so lange nichts vergessen
+					}
+					if err == nil {
+						d.nachweisMerken(n)
+					} else {
+						fmt.Printf("[quanten_s] Nachweis fuer %s nicht gebaut: %v\n", K[:12], err)
+					}
 				}
 			}
-			if tot || e.Zeit < jetzt-quantenWToteBehalten {
+			if tot || vorbei {
 				d.vergessen(K)
 			}
 			continue
@@ -1349,11 +1431,11 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 
 // taktS: ein S-Token mit offener Anmeldung -- nach der Finalitaet in Teilen
 // offenlegen; nach der Frist die Frist einreichen.
-func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorEintrag, t *quantenSToken, jetzt int64, gesehen map[string]bool) {
+func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorKopf, t *quantenSToken, jetzt int64, gesehen map[string]bool) {
 	// Stichprobe v2: Bindung und Wahl sichten, sobald sie stehen -- ab dann
 	// laeuft die Finalitaet fuer die Oeffnung (oeffnungFuerStelle), und die
 	// Sichtung bleibt ueber die Takte erhalten (sichtRaeumen).
-	if e.Abschnitt != nil && e.Abschnitt.ProbeArt == 2 && t.D != "" && t.C != -1 {
+	if e.Abschnitt && e.ProbeArt == 2 && t.D != "" && t.C != -1 {
 		sicht := quantenSBindungSicht(K, t)
 		gesehen[sicht] = true
 		d.reif(sicht)
@@ -1396,7 +1478,7 @@ func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorE
 	}
 }
 
-func (d *quantenWDienst) offenlegenTeil(ctx context.Context, K string, e *quantenWTresorEintrag, a *quantenWAnfrage) bool {
+func (d *quantenWDienst) offenlegenTeil(ctx context.Context, K string, e *quantenWTresorKopf, a *quantenWAnfrage) bool {
 	return d.teilOffenlegen(ctx, K, e, a.Index, a.Offen, func(offen []QuantenWOffen) error {
 		return d.einreichen(quantenWOffenlegenTxArt, QuantenWAngaben{K: K, Index: a.Index, Ab: a.Offen, Offen: offen})
 	})
@@ -1404,7 +1486,7 @@ func (d *quantenWDienst) offenlegenTeil(ctx context.Context, K string, e *quante
 
 // teilOffenlegen: eigene Anteile und die von Nachbarn sammeln, t passende
 // zusammenstellen und einreichen (fuer W-Anfragen und S-Anmeldungen).
-func (d *quantenWDienst) teilOffenlegen(ctx context.Context, K string, e *quantenWTresorEintrag, index, ab int, einreichen func([]QuantenWOffen) error) bool {
+func (d *quantenWDienst) teilOffenlegen(ctx context.Context, K string, e *quantenWTresorKopf, index, ab int, einreichen func([]QuantenWOffen) error) bool {
 	// Die eigene Pruefung laeuft IMMER (Finalitaet, offene Anfrage/Anmeldung)
 	// -- auch wenn der Rest eines frueheren Teils wiederverwendet wird.
 	eigen, err := d.anteile(K, index, ab)
@@ -1585,14 +1667,8 @@ func (a *APIServer) handleQuantenWBestaetigen(w http.ResponseWriter, r *http.Req
 		jsonError(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
-	anker, sig, err := d.bestaetigen(q)
-	if err != nil {
-		if errors.Is(err, errQuantenW) {
-			jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
-			return
-		}
-		fmt.Printf("[quanten_w] Bestaetigen gescheitert: %v\n", err)
-		jsonError(w, "internal error", http.StatusInternalServerError)
+	var anker, sig string
+	if !d.mitPlatz(w, r, "Bestaetigen", func() (err error) { anker, sig, err = d.bestaetigen(q); return }) {
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]string{"validator": d.adresse, "anker": anker, "bestaetigung": sig})
@@ -1616,9 +1692,8 @@ func (a *APIServer) handleQuantenWAnteile(w http.ResponseWriter, r *http.Request
 		jsonError(w, "k, index, ab", http.StatusBadRequest)
 		return
 	}
-	out, err := d.anteile(K, index, ab)
-	if err != nil {
-		jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
+	var out QuantenWAnteilAusgabe
+	if !d.mitPlatz(w, r, "Anteile", func() (err error) { out, err = d.anteile(K, index, ab); return }) {
 		return
 	}
 	if err := d.anteilUnterschreiben(&out); err != nil {

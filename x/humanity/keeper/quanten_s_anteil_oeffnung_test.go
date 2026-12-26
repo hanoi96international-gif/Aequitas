@@ -269,7 +269,7 @@ func (n *qaoProbeNetz) proben(K string) {
 		}
 	}
 	for _, d := range n.q.d {
-		e, _ := d.eintragVon(K)
+		e, _, _ := d.laden(K)
 		if e == nil {
 			continue
 		}

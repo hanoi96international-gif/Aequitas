@@ -131,7 +131,7 @@ func TestQuantenWRestLohnt(t *testing.T) {
 // und die Kette prueft ohnehin jeden Teil selbst.
 func TestQuantenWRest_NurPassend(t *testing.T) {
 	K := strings.Repeat("a", 64)
-	d := &quantenWDienst{eintraege: map[string]*quantenWTresorEintrag{K: {}}}
+	d := &quantenWDienst{eintraege: map[string]*quantenWTresorKopf{K: {}}}
 	stellen := []int{10, 12, 15, 20}
 	offen := qwTeil(4, 3, 2)
 
