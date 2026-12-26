@@ -954,7 +954,11 @@ func TestQuantenWDienst_Staffel(t *testing.T) {
 					fremd(q, genug-1)
 					return echt(art, x)
 				}
-				time.AfterFunc(quantenWNachziehenWarten/10, func() { fremd(q, genug-1) })
+				time.AfterFunc(quantenWNachziehenWarten/10, func() {
+					q.mu.Lock() // sonst kommt der naechste Teil, bevor beide Knoten den Block haben
+					defer q.mu.Unlock()
+					fremd(q, genug-1)
+				})
 				return errors.New("Status 409")
 			}
 			rang1.takt(context.Background())

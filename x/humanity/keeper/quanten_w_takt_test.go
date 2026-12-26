@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -504,6 +505,83 @@ func TestQuantenWDienst_Takt_FremderHaeltHaengerNichtVorn(t *testing.T) {
 	}
 }
 
+// Zwei fremde Nachbarn, die mit 429 antworten, halten die Token ohne passende
+// Anteile nicht vorn: Jeder, den die ehrlichen Nachbarn beantwortet haben, rueckt
+// nach hinten, nicht nur der erste im Takt. Geschont wird erst, wem genug Nachbarn
+// fehlen, die dem ersten noch antworteten. Liefern die ehrlichen t echte Ausgaben
+// und keine Auswahl passt, schont ihn auch nicht, dass die fremden erst nach der
+// ersten Anfrage voll sind.
+func TestQuantenWDienst_Takt_VolleNachbarnEntschuldigenNicht(t *testing.T) {
+	for _, fall := range []struct {
+		name        string
+		ersteFrei   bool     // die fremden beantworten die erste Anfrage im Takt
+		unbrauchbar bool     // die ehrlichen liefern falsche Anteile statt keiner
+		grenze      [4]int64 // so viele Anfragen je Takt beantworten die Validatoren 2 bis 5
+		stelle      int      // so weit ist der ehrliche nach zwei Takten
+	}{
+		{"immer voll", false, false, [4]int64{1, 2, 3, 3}, -1},
+		{"voll nach der ersten Anfrage, falsche Anteile", true, true, [4]int64{2, 2, 2, 2}, quantenWOffenTeil},
+	} {
+		t.Run(fall.name, func(t *testing.T) {
+			w := neueQsTaktWelt(t, 4)
+			ehrlich := w.ks[3]
+			var frei [6]atomic.Int64
+			w.nachbarn(t, func(x int, rw http.ResponseWriter, r *http.Request) bool {
+				K := r.URL.Query().Get("k")
+				if frei[x].Add(-1) < 0 {
+					rw.WriteHeader(http.StatusTooManyRequests)
+				} else if K == ehrlich {
+					return false
+				} else if out, err := w.d[x-1].anteile(K, 0, 0); err != nil || !fall.unbrauchbar {
+					http.Error(rw, "keine Anteile", http.StatusConflict)
+				} else {
+					out.Y[0] = "1"
+					if err := w.d[x-1].anteilUnterschreiben(&out); err != nil {
+						t.Error(err)
+					}
+					json.NewEncoder(rw).Encode(out)
+				}
+				return true
+			})
+			var fremdFrei [2]atomic.Int64
+			for i := range fremdFrei {
+				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+					if fremdFrei[i].Add(-1) >= 0 {
+						http.Error(rw, "keine Anteile", http.StatusConflict)
+						return
+					}
+					rw.WriteHeader(http.StatusTooManyRequests)
+				}))
+				t.Cleanup(srv.Close)
+				w.d1.peers = append(w.d1.peers, srv.URL)
+			}
+			// Im ersten Takt scheitern zwei Haenger, der dritte und der ehrliche
+			// werden geschont. Darum sind sie im zweiten zuerst dran.
+			for takt, gescheitert := range [][]string{w.ks[:2], w.ks[:3]} {
+				for i, n := range fall.grenze {
+					frei[i+2].Store(n)
+				}
+				for i := range fremdFrei {
+					fremdFrei[i].Store(0)
+					if fall.ersteFrei {
+						fremdFrei[i].Store(1)
+					}
+				}
+				w.zeit++
+				w.d1.takt(context.Background())
+				for _, K := range w.ks {
+					if _, da := w.d1.gescheitert[K]; da != slices.Contains(gescheitert, K) {
+						t.Fatalf("Takt %d, gescheitert: %v", takt+1, w.d1.gescheitert)
+					}
+				}
+			}
+			if n := w.offen(ehrlich); n != fall.stelle {
+				t.Fatalf("der ehrliche Token steht nach zwei Takten bei %d, erwartet %d", n, fall.stelle)
+			}
+		})
+	}
+}
+
 // Nehmen die Nachbarn gar nichts mehr an, fragt der Dienst je Takt fuer einen
 // Token, jedes Mal fuer einen anderen.
 func TestQuantenWDienst_Takt_NachbarnNehmenNichts(t *testing.T) {
@@ -717,7 +795,8 @@ func TestQuantenWDienst_Einreicher(t *testing.T) {
 
 // Nimmt der eigene Knoten gerade nichts an oder antwortet er nicht, gelten die
 // geprueften Anteile weiter: Der naechste Versuch fragt die Nachbarn nicht noch
-// einmal, und der Token rueckt nicht nach hinten.
+// einmal, und der Token gilt nicht als gescheitert. Kam keine Antwort, kommt nach
+// der Pause einmal zuerst der andere dran.
 func TestQuantenWDienst_Takt_KnotenNimmtNichts(t *testing.T) {
 	weg := fmt.Errorf("%w: weg", errQuantenWNichtAngekommen)
 	for _, fall := range []struct {
@@ -746,15 +825,63 @@ func TestQuantenWDienst_Takt_KnotenNimmtNichts(t *testing.T) {
 			if len(w.gesendet) != gesendet || w.offen(alt) != stelle || z["nachbar_abfragen"] != 1 || z["abgewiesen"] != 0 || len(w.d1.gescheitert) != 0 || len(w.d1.eingesprungen) == 0 {
 				t.Fatalf("gesendet %d, Stelle %d, Zaehler %v, gescheitert %v, eingesprungen %v", len(w.gesendet), w.offen(alt), z, w.d1.gescheitert, w.d1.eingesprungen)
 			}
-			voll, w.d1.pauseBis, w.gesendet = false, time.Time{}, nil
-			w.d1.jeFenster, w.d1.gebucht = 1, nil
-			w.d1.takt(context.Background())
+			voll, w.d1.pauseBis, w.d1.jeFenster = false, time.Time{}, 1
 			abfragen, stelle := int64(1), quantenWOffenTeil
+			if fall.antwort == weg {
+				w.gesendet, w.d1.gebucht = nil, nil
+				w.d1.takt(context.Background())
+				if !slices.Equal(w.gesendet, w.ks[1:]) {
+					t.Fatalf("nach der Pause eingereicht %v, erwartet %v", w.gesendet, w.ks[1:])
+				}
+				abfragen++
+			}
+			w.gesendet, w.d1.gebucht = nil, nil
+			w.d1.takt(context.Background())
 			if fall.kommtAn { // der zweite Teil, dafuer neu gefragt
-				abfragen, stelle = 2, -1
+				abfragen, stelle = abfragen+1, -1
 			}
 			if z := w.d1.Zaehlerstand(); !slices.Equal(w.gesendet, w.ks[:1]) || w.offen(alt) != stelle || z["nachbar_abfragen"] != abfragen || z["abgewiesen"] != 0 {
 				t.Fatalf("eingereicht %v, Stelle %d, Zaehler %v", w.gesendet, w.offen(alt), z)
+			}
+		})
+	}
+}
+
+// Antwortet der Knoten nur auf einen Eintrag nie, kommen die anderen trotzdem
+// durch. Antwortet er gar nicht, bleibt die Folge: Es wechseln sich nur die beiden
+// aeltesten ab, und ein Takt in der Pause aendert daran nichts.
+func TestQuantenWDienst_Takt_KnotenAntwortetNicht(t *testing.T) {
+	for _, fall := range []struct {
+		name string
+		alle bool
+	}{{"nur auf einen", false}, {"auf keinen", true}} {
+		t.Run(fall.name, func(t *testing.T) {
+			w := neueQsTaktWelt(t, 3)
+			var stumm []string
+			echt := w.d1.einreichen
+			w.d1.einreichen = func(art string, a QuantenWAngaben) error {
+				if fall.alle || a.K == w.ks[0] {
+					stumm = append(stumm, a.K)
+					return fmt.Errorf("%w: weg", errQuantenWNichtAngekommen)
+				}
+				return echt(art, a)
+			}
+			for range 4 {
+				w.d1.takt(context.Background())
+				w.d1.takt(context.Background()) // in der Pause
+				w.d1.pauseBis = time.Time{}
+			}
+			erwartet := []string{w.ks[0], w.ks[0], w.ks[0], w.ks[0]}
+			if fall.alle {
+				erwartet = []string{w.ks[0], w.ks[1], w.ks[0], w.ks[1]}
+			}
+			if !slices.Equal(stumm, erwartet) || len(w.d1.gescheitert) != 0 {
+				t.Fatalf("ohne Antwort: %v, erwartet %v; gescheitert %v", stumm, erwartet, w.d1.gescheitert)
+			}
+			for _, K := range w.ks[1:] {
+				if fertig := w.offen(K) == -1; fertig == fall.alle {
+					t.Fatalf("%s bei Stelle %d", K[:12], w.offen(K))
+				}
 			}
 		})
 	}
