@@ -841,3 +841,34 @@ func TestQuantenWTresor_SpaeterBefehlWaehrendDerWiederholung(t *testing.T) {
 		t.Fatalf("danach: %v", err)
 	}
 }
+
+// Vollendet wird nur der Eintrag, den der Aufrufer geladen hat: Gilt inzwischen ein
+// anderer Kopf oder keiner, bleibt alles, auch wenn dieselbe Zeile noch dasteht.
+func TestQuantenWTresor_VollendenNurDenGeladenen(t *testing.T) {
+	a := neueQsaWelt(t, 140)
+	a.praeparieren(t)
+	d := a.d[0]
+	e, kopf, err := d.laden(a.K)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vorher := tresorZeilen(d.ablage)[a.K]
+	neu := *e
+	neu.Wartend = false
+	roh, err := d.versiegeln(&neu)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anderer := *kopf
+	for _, jetzt := range []*quantenWTresorKopf{&anderer, nil} {
+		if delete(d.eintraege, a.K); jetzt != nil {
+			d.eintraege[a.K] = jetzt
+		}
+		if err := d.abschnittVollenden(kopf, &neu, roh); !errors.Is(err, errQuantenW) {
+			t.Fatalf("Kopf %v: %v", jetzt != nil, err)
+		}
+		if d.eintrag(a.K) != jetzt || !bytes.Equal(tresorZeilen(d.ablage)[a.K], vorher) {
+			t.Fatalf("Kopf %v: Eintrag veraendert", jetzt != nil)
+		}
+	}
+}
