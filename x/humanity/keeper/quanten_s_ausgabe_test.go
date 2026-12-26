@@ -360,15 +360,15 @@ func TestQuantenWPraegerTauglich_Gebunden(t *testing.T) {
 	cs.accounts.Set(arm, &AccountState{Address: arm, Balance: NewDecimal(0.5)})
 	bindung[gebunden], bindung[anNichtMensch], bindung[arm] = mensch, kein, mensch
 	for a, soll := range map[string]bool{mensch: true, armerMensch: false, gebunden: true, ungebunden: false, anNichtMensch: false, arm: false, adr(99): false} {
-		if quantenWPraegerTauglich(cs, a) != soll {
+		if praegerGeht(cs, a) != soll {
 			t.Fatalf("%s: soll %v", a, soll)
 		}
 	}
 	registerKaputt = true
-	if quantenWPraegerTauglich(cs, gebunden) {
+	if praegerGeht(cs, gebunden) {
 		t.Fatal("Register nicht lesbar und trotzdem tauglich")
 	}
-	if !quantenWPraegerTauglich(cs, mensch) {
+	if !praegerGeht(cs, mensch) {
 		t.Fatal("Mensch braucht das Register nicht")
 	}
 }

@@ -174,10 +174,34 @@ func (cs *ChainState) quantenSNullifierVonLocked(ctx context.Context, wallet str
 		}
 		return n, false, nil
 	}
-	rows, err := cs.dbExecCtx(ctx).Query(`SELECT nullifier FROM nullifiers WHERE lower(wallet_address) = $1 LIMIT 2`, wallet)
+	rows, err := cs.dbExecCtx(ctx).Query(nullifierVonSQL, wallet)
 	if err != nil {
 		return "", false, err
 	}
+	return nullifierAusZeilen(rows)
+}
+
+// nullifierVonVorLesen: wie quantenSNullifierVonLocked, fuer Aufrufer ohne cs.mu.
+// Es liest nur ueber den Pool, hoechstens kontoAnsichtFrist lang (wie
+// validatorZuSignieradresseVorLesen).
+func (cs *ChainState) nullifierVonVorLesen(wallet string) (n string, mehrere bool, err error) {
+	if cs.db == nil {
+		return cs.quantenSNullifierVonLocked(context.Background(), wallet) // liest dann nur cs.nullifiers
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
+	defer abbruch()
+	rows, err := cs.db.QueryContext(ctx, nullifierVonSQL, strings.ToLower(wallet))
+	if err != nil {
+		return "", false, err
+	}
+	return nullifierAusZeilen(rows)
+}
+
+// nullifierVonSQL: die Nullifier zu einer Wallet, hoechstens zwei.
+const nullifierVonSQL = `SELECT nullifier FROM nullifiers WHERE lower(wallet_address) = $1 LIMIT 2`
+
+// nullifierAusZeilen liest die Zeilen von nullifierVonSQL und schliesst rows.
+func nullifierAusZeilen(rows *sql.Rows) (n string, mehrere bool, err error) {
 	defer rows.Close()
 	var alle []string
 	for rows.Next() {

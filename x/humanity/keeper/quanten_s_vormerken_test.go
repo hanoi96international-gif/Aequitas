@@ -125,7 +125,7 @@ func TestQuantenSVormerken_Gutfall(t *testing.T) {
 	if basen, _ := qsvVormerkungen(t, mv); len(basen) != 0 {
 		t.Fatal("Wiederholung nach dem Verbrauch vorgemerkt")
 	}
-	if st, err := mv.vormerken(y, a.w.praeger, a.zeit+86400, a.zeit+86400); err != nil || st != quantenSVorgemerkt {
+	if st, err := mv.vormerken(y, a.w.praeger, a.w.praeger, a.zeit+86400, a.zeit+86400); err != nil || st != quantenSVorgemerkt {
 		t.Fatalf("am naechsten Tag: %s, %v", st, err)
 	}
 }
@@ -184,7 +184,7 @@ func TestQuantenSVormerken_Missbrauch(t *testing.T) {
 	}
 	// Ein Ausgeber ohne Deckung.
 	alt := quantenWPraegerTauglich
-	quantenWPraegerTauglich = func(*ChainState, string) bool { return false }
+	quantenWPraegerTauglich = func(*ChainState, string) (string, bool) { return "", false }
 	if _, err := d.vormerken(a.vormerkung(2, y)); err == nil {
 		t.Fatal("Ausgeber ohne Deckung angenommen")
 	}
@@ -225,34 +225,34 @@ func TestQuantenSVormerken_Grenzen(t *testing.T) {
 	t.Run("wartende", func(t *testing.T) {
 		mv := &quantenSMessVerzeichnis{dir: t.TempDir()}
 		for i := 0; i < quantenSVormerkOffenHoechstens; i++ {
-			if st, err := mv.vormerken(qsvBasen(i, n), "0xa", jetzt, jetzt); err != nil || st != quantenSVorgemerkt {
+			if st, err := mv.vormerken(qsvBasen(i, n), "0xa", "0xa", jetzt, jetzt); err != nil || st != quantenSVorgemerkt {
 				t.Fatalf("%d: %s, %v", i, st, err)
 			}
 		}
-		if _, err := mv.vormerken(qsvBasen(99, n), "0xb", jetzt, jetzt); err == nil {
+		if _, err := mv.vormerken(qsvBasen(99, n), "0xb", "0xb", jetzt, jetzt); err == nil {
 			t.Fatal("ueber die Grenze wartender Vormerkungen angenommen")
 		}
 		// Eine gemessen (Vormerkung entfernt): wieder Platz.
 		os.Remove(qsvVormerkPfad(mv, qsvBasen(0, n)))
-		if st, err := mv.vormerken(qsvBasen(99, n), "0xb", jetzt, jetzt); err != nil || st != quantenSVorgemerkt {
+		if st, err := mv.vormerken(qsvBasen(99, n), "0xb", "0xb", jetzt, jetzt); err != nil || st != quantenSVorgemerkt {
 			t.Fatalf("nach dem Messen: %s, %v", st, err)
 		}
 	})
 	t.Run("je Ausgeber und Tag", func(t *testing.T) {
 		mv := &quantenSMessVerzeichnis{dir: t.TempDir()}
 		for i := 0; i < quantenSVormerkJePraegerTag; i++ {
-			if _, err := mv.vormerken(qsvBasen(i, n), "0xa", jetzt, jetzt); err != nil {
+			if _, err := mv.vormerken(qsvBasen(i, n), "0xa", "0xa", jetzt, jetzt); err != nil {
 				t.Fatal(err)
 			}
 			os.Remove(qsvVormerkPfad(mv, qsvBasen(i, n))) // gemessen
 		}
-		if _, err := mv.vormerken(qsvBasen(50, n), "0xa", jetzt, jetzt); err == nil {
+		if _, err := mv.vormerken(qsvBasen(50, n), "0xa", "0xa", jetzt, jetzt); err == nil {
 			t.Fatal("ueber die Grenze je Ausgeber angenommen")
 		}
-		if _, err := mv.vormerken(qsvBasen(51, n), "0xb", jetzt, jetzt); err != nil {
+		if _, err := mv.vormerken(qsvBasen(51, n), "0xb", "0xb", jetzt, jetzt); err != nil {
 			t.Fatalf("ein anderer Ausgeber: %v", err)
 		}
-		if _, err := mv.vormerken(qsvBasen(52, n), "0xa", jetzt+86400, jetzt+86400); err != nil {
+		if _, err := mv.vormerken(qsvBasen(52, n), "0xa", "0xa", jetzt+86400, jetzt+86400); err != nil {
 			t.Fatalf("am naechsten Tag: %v", err)
 		}
 	})
@@ -260,18 +260,18 @@ func TestQuantenSVormerken_Grenzen(t *testing.T) {
 		mv := &quantenSMessVerzeichnis{dir: t.TempDir()}
 		for i := 0; i < quantenSVormerkJeTag; i++ {
 			p := fmt.Sprintf("0x%d", i/quantenSVormerkJePraegerTag)
-			if _, err := mv.vormerken(qsvBasen(i, n), p, jetzt, jetzt); err != nil {
+			if _, err := mv.vormerken(qsvBasen(i, n), p, p, jetzt, jetzt); err != nil {
 				t.Fatalf("%d: %v", i, err)
 			}
 			os.Remove(qsvVormerkPfad(mv, qsvBasen(i, n)))
 		}
-		if _, err := mv.vormerken(qsvBasen(500, n), "0xneu", jetzt, jetzt); err == nil {
+		if _, err := mv.vormerken(qsvBasen(500, n), "0xneu", "0xneu", jetzt, jetzt); err == nil {
 			t.Fatal("ueber die Tagesgrenze angenommen")
 		}
 		if len(mv.vormerkJe) > quantenSVormerkJeTag {
 			t.Fatalf("Zaehler je Ausgeber %d > %d", len(mv.vormerkJe), quantenSVormerkJeTag)
 		}
-		if _, err := mv.vormerken(qsvBasen(500, n), "0xneu", jetzt+86400, jetzt+86400); err != nil {
+		if _, err := mv.vormerken(qsvBasen(500, n), "0xneu", "0xneu", jetzt+86400, jetzt+86400); err != nil {
 			t.Fatalf("am naechsten Tag: %v", err)
 		}
 		if len(mv.vormerkJe) != 1 {
@@ -289,7 +289,7 @@ func TestQuantenSVormerken_Verzeichnis(t *testing.T) {
 		if err := os.Symlink(woanders, filepath.Join(mv.dir, quantenSVormerkVerzeichnis)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := mv.vormerken(y, "0xa", jetzt, jetzt); err == nil {
+		if _, err := mv.vormerken(y, "0xa", "0xa", jetzt, jetzt); err == nil {
 			t.Fatal("ueber einen Verweis vorgemerkt")
 		}
 		if es, _ := os.ReadDir(woanders); len(es) != 0 {
@@ -299,7 +299,7 @@ func TestQuantenSVormerken_Verzeichnis(t *testing.T) {
 	t.Run("Datei statt Verzeichnis", func(t *testing.T) {
 		mv := &quantenSMessVerzeichnis{dir: t.TempDir()}
 		os.WriteFile(filepath.Join(mv.dir, quantenSVormerkVerzeichnis), []byte("x"), 0o600)
-		if _, err := mv.vormerken(y, "0xa", jetzt, jetzt); err == nil {
+		if _, err := mv.vormerken(y, "0xa", "0xa", jetzt, jetzt); err == nil {
 			t.Fatal("mit einer Datei an der Stelle des Verzeichnisses vorgemerkt")
 		}
 	})
@@ -308,7 +308,7 @@ func TestQuantenSVormerken_Verzeichnis(t *testing.T) {
 		ziel := filepath.Join(t.TempDir(), "x.json")
 		os.WriteFile(ziel, []byte("{}"), 0o600)
 		os.Symlink(ziel, filepath.Join(mv.dir, quantenSMessName(y)))
-		if st, err := mv.vormerken(y, "0xa", jetzt, jetzt); err == nil {
+		if st, err := mv.vormerken(y, "0xa", "0xa", jetzt, jetzt); err == nil {
 			t.Fatalf("Verweis als Messung gemeldet: %s", st)
 		}
 	})
@@ -317,7 +317,7 @@ func TestQuantenSVormerken_Verzeichnis(t *testing.T) {
 		os.Mkdir(filepath.Join(mv.dir, quantenSVormerkVerzeichnis), 0o700)
 		ziel := filepath.Join(t.TempDir(), "fremd")
 		os.Symlink(ziel, qsvVormerkPfad(mv, y))
-		if st, err := mv.vormerken(y, "0xa", jetzt, jetzt); err != nil || st != quantenSWartet {
+		if st, err := mv.vormerken(y, "0xa", "0xa", jetzt, jetzt); err != nil || st != quantenSWartet {
 			t.Fatalf("%s, %v", st, err)
 		}
 		if _, err := os.Lstat(ziel); err == nil {
@@ -331,7 +331,7 @@ func TestQuantenSVormerken_Verzeichnis(t *testing.T) {
 		for i := 0; i < quantenSVormerkLesenHoechstens; i++ {
 			os.WriteFile(filepath.Join(vd, fmt.Sprintf(".neu-%d", i)), nil, 0o600)
 		}
-		if _, err := mv.vormerken(y, "0xa", jetzt, jetzt); err == nil {
+		if _, err := mv.vormerken(y, "0xa", "0xa", jetzt, jetzt); err == nil {
 			t.Fatal("bei vollem Verzeichnis vorgemerkt")
 		}
 	})
@@ -348,7 +348,7 @@ func TestQuantenSVormerken_Gleichzeitig(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			st, err := mv.vormerken(qsvBasen(7, n), "0xa", jetzt, jetzt)
+			st, err := mv.vormerken(qsvBasen(7, n), "0xa", "0xa", jetzt, jetzt)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -366,7 +366,7 @@ func TestQuantenSVormerken_Gleichzeitig(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if st, err := mv.vormerken(qsvBasen(100+i, n), fmt.Sprintf("0x%d", i%4), jetzt, jetzt); err == nil && st == quantenSVorgemerkt {
+			if st, err := mv.vormerken(qsvBasen(100+i, n), fmt.Sprintf("0x%d", i%4), fmt.Sprintf("0x%d", i%4), jetzt, jetzt); err == nil && st == quantenSVorgemerkt {
 				mu.Lock()
 				angenommen++
 				mu.Unlock()

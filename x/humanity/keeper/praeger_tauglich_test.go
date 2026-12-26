@@ -13,6 +13,12 @@ import (
 // ueber den Pool und hoechstens kontoAnsichtFrist lang, ein Konto setzt es
 // nicht ein, einen Lesefehler merkt es sich nicht.
 
+// praegerGeht: Ist er tauglich?
+func praegerGeht(cs *ChainState, wallet string) bool {
+	_, ok := quantenWPraegerTauglich(cs, wallet)
+	return ok
+}
+
 // praegerZeile legt die Zeile eines Kontos an (Stand in AEQ) und nimmt es aus
 // dem Speicher (kalt).
 func praegerZeile(t *testing.T, cs *ChainState, addr string, stand float64, mensch bool) {
@@ -72,7 +78,7 @@ func TestQuantenWPraegerTauglich_KalteKonten_RealDB(t *testing.T) {
 	}
 
 	for a, soll := range map[string]bool{mensch: true, armerMensch: false, gebunden: true, ungebunden: false, anNichtMensch: false, distTestAddr(0x57ff): false} {
-		if quantenWPraegerTauglich(cs, a) != soll {
+		if praegerGeht(cs, a) != soll {
 			t.Errorf("%s: soll %v", a, soll)
 		}
 	}
@@ -101,7 +107,7 @@ func TestQuantenWPraegerTauglich_KontoUnlesbar_RealDB(t *testing.T) {
 	praegerZeile(t, cs, mensch, 5, true)
 
 	var tauglich bool
-	kontenGesperrt(t, cs, func() { tauglich = quantenWPraegerTauglich(cs, mensch) })
+	kontenGesperrt(t, cs, func() { tauglich = praegerGeht(cs, mensch) })
 	if tauglich {
 		t.Fatal("Konto nicht lesbar und trotzdem tauglich")
 	}
@@ -111,7 +117,7 @@ func TestQuantenWPraegerTauglich_KontoUnlesbar_RealDB(t *testing.T) {
 	if imSpeicher(cs, mensch) {
 		t.Fatal("in den Speicher gelegt")
 	}
-	if !quantenWPraegerTauglich(cs, mensch) {
+	if !praegerGeht(cs, mensch) {
 		t.Fatal("lesbar und nicht tauglich")
 	}
 }
@@ -128,13 +134,48 @@ func TestQuantenWPraegerTauglich_VollerPool_RealDB(t *testing.T) {
 	praegerBinden(t, cs, gebunden, mensch)
 
 	var tauglich bool
-	beiVollemPool(t, cs, func() { tauglich = quantenWPraegerTauglich(cs, gebunden) })
+	beiVollemPool(t, cs, func() { tauglich = praegerGeht(cs, gebunden) })
 	if tauglich {
 		t.Fatal("Register nicht lesbar und trotzdem tauglich")
 	}
-	if !quantenWPraegerTauglich(cs, gebunden) {
+	if !praegerGeht(cs, gebunden) {
 		t.Fatal("mit freiem Pool nicht tauglich")
 	}
+}
+
+// Heraus kommt der Name, unter dem der Mensch auf der Kette zaehlt: sein Nullifier,
+// ueber die eigene Wallet wie ueber eine Signieradresse, ohne einen sein Konto. Das
+// Lesen wartet bei vollem Pool hoechstens kontoAnsichtFrist, ohne Sperre; dann und
+// bei zwei Nullifiern bleibt der Name leer.
+func TestQuantenWPraegerTauglich_Mensch_RealDB(t *testing.T) {
+	cs := newConcurrentTransferTestState(t)
+	mensch, gebunden, ohne := distTestAddr(0x5751), distTestAddr(0x5752), distTestAddr(0x5753)
+	praegerImSpeicher(cs, mensch, 5, true)
+	praegerImSpeicher(cs, gebunden, 5, false)
+	praegerImSpeicher(cs, ohne, 5, true)
+	praegerBinden(t, cs, gebunden, mensch)
+	nullifier := func(n, wallet string) {
+		t.Helper()
+		if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2) ON CONFLICT (nullifier) DO UPDATE SET wallet_address = $2`, n, wallet); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = cs.db.Exec(`DELETE FROM nullifiers WHERE nullifier = $1`, n) })
+	}
+	pruefe := func(was, wallet, soll string) {
+		t.Helper()
+		if m, ok := quantenWPraegerTauglich(cs, wallet); !ok || m != soll {
+			t.Errorf("%s: Mensch %q (%v), erwartet %q", was, m, ok, soll)
+		}
+	}
+	nullifier("5751", distTestAddr(0x5759)) // eine andere Wallet
+	pruefe("ohne Nullifier", mensch, mensch)
+	nullifier("5751", mensch)
+	pruefe("eigene Wallet", mensch, "5751")
+	pruefe("Signieradresse", gebunden, "5751")
+	pruefe("ein anderer ohne Nullifier", ohne, ohne)
+	beiVollemPool(t, cs, func() { pruefe("voller Pool", mensch, "") })
+	nullifier("5752", mensch)
+	pruefe("zwei Nullifier", mensch, "")
 }
 
 // Liegt auf der lesenden Goroutine eine beendete Transaktion des Blocks
@@ -149,7 +190,7 @@ func TestQuantenWPraegerTauglich_BeendeteBlockTransaktion_RealDB(t *testing.T) {
 	praegerBinden(t, cs, gebunden, mensch)
 
 	beendeteBlockTransaktion(t, cs)
-	if !quantenWPraegerTauglich(cs, gebunden) {
+	if !praegerGeht(cs, gebunden) {
 		t.Fatal("neben einer beendeten Transaktion des Blocks nicht tauglich: das Register ist nicht ueber den Pool gelesen")
 	}
 }
@@ -182,7 +223,7 @@ func TestQuantenWPraegerTauglich_NebenBloecken_RealDB(t *testing.T) {
 		}
 		return err
 	}, func(int) error {
-		if !quantenWPraegerTauglich(cs, gebunden) {
+		if !praegerGeht(cs, gebunden) {
 			return errors.New("nicht tauglich")
 		}
 		return nil

@@ -120,12 +120,12 @@ Grenze der Physik.
      nimmt auch eine Bestellung oder Vormerkung kein Pfand mehr. Wer schon bestellt oder
      vorgemerkt hat, bekommt seinen Token trotzdem.
    - **Der Dienst jedes Validators** (`quanten_w_dienst_grenzen.go`, QK1c, ab demselben Stichtag)
-     fasst alle Token, die die Kette fasst: 2.608 Einträge, davon 512 noch nicht ausgegebene. Je Adresse
-     des Ausgebers 32, davon höchstens 4 noch nicht ausgegebene und 4 große. Im Speicher bleibt je
+     fasst alle Token, die die Kette fasst: 2.608 Einträge, davon 512 noch nicht ausgegebene. Je Mensch
+     32 über alle seine Adressen, davon höchstens 4 noch nicht ausgegebene und 4 große. Im Speicher bleibt je
      Eintrag etwa 1 KB, auf der Platte braucht ein voller Tresor 0,7 bis 3 GB. Nachweise zu
      beendeten Token hält er im Speicher: mindestens 64, mehr bis zusammen 524.288 Werte (bei 1.104
      Stellen und drei Validatoren gut 1.400). Enden mehr kurz nacheinander, fallen die ältesten
-     heraus. Offene Aufträge zählt er noch je Adresse, nicht je Mensch (OFFEN Nr. 232).
+     heraus.
 
    Warum 2.048 und nicht 100.000: Das Register reist als ein Wert im Snapshot, und ein Knoten
    nimmt höchstens 50 MB an. Ein volles Register braucht im schlimmsten Fall 37 MB

@@ -8,10 +8,11 @@ package keeper
 // sonst waere er die engere Grenze.
 //
 // Je Praeger bzw. Ausgeber gelten dieselben Zahlen wie auf der Kette je Mensch.
-// Der Dienst zaehlt je Adresse und nur, was er selbst bestaetigt hat; je Mensch
-// zaehlt die Kette. Was noch nicht ausgegeben ist, kostet niemanden etwas, darum
-// gilt dafuer die engere Grenze offenJePraeger. Eine Grenze je Mensch ist auch sie
-// nicht: Ein Mensch kann mehrere Adressen haben, zugleich und nacheinander.
+// Ab dem Stichtag ist das ein Mensch mit allen seinen Adressen, zugleich oder
+// nacheinander (gehoertZu), davor jede Adresse fuer sich. Der Dienst zaehlt nur,
+// was er selbst bestaetigt hat. Was noch nicht ausgegeben ist, kostet niemanden
+// etwas, darum gilt dafuer die engere Grenze offenJePraeger: Den Platz fuer offene
+// Auftraege fuellen so nur mindestens 128 Menschen zusammen.
 //
 // PLATTE: Im Speicher bleibt je Eintrag etwa 1 KB (quanten_w_tresor.go), in der
 // Ablage bei 1.104 Stellen etwa 0,3 MB, bei 4.096 knapp 1 MB, bei einer W-Note mit
@@ -25,7 +26,7 @@ package keeper
 type quantenWDienstGrenzen struct {
 	tresor         int // Eintraege, auch beendete, bis der Takt sie vergisst
 	offen          int // davon noch nicht ausgegeben (oder schon beendet)
-	jePraeger      int // offen oder lebend, je Praeger
+	jePraeger      int // offen oder lebend, je Praeger bzw. ab dem Stichtag je Mensch
 	grossJePraeger int // davon W-Noten und Token mit vielen Stellen
 	offenJePraeger int // davon noch nicht ausgegeben
 	nachweise      int // Nachweise zu beendeten Token
@@ -49,13 +50,23 @@ type quantenWDienstBelegt struct {
 	offen, jePraeger, grossJePraeger, offenJePraeger int
 }
 
-func (d *quantenWDienst) belegtLocked(reg *quantenWRegister, praeger string) (b quantenWDienstBelegt) {
+// gehoertZu: Zaehlt der Eintrag fuer den Menschen hinter dem Praeger? Es zaehlt die
+// Adresse, solange nicht beide Menschen bekannt sind: vor dem Stichtag (mensch leer)
+// und bei Eintraegen, die ihren noch nicht nennen.
+func (k *quantenWTresorKopf) gehoertZu(praeger, mensch string) bool {
+	if mensch == "" || k.Mensch == "" {
+		return k.Praeger == praeger
+	}
+	return k.Mensch == mensch
+}
+
+func (d *quantenWDienst) belegtLocked(reg *quantenWRegister, praeger, mensch string) (b quantenWDienstBelegt) {
 	for k, x := range d.eintraege {
 		lebt := reg.Noten.hole(k) != nil || reg.Token.hole(k) != nil
 		if !lebt {
 			b.offen++
 		}
-		if x.Praeger != praeger {
+		if !x.gehoertZu(praeger, mensch) {
 			continue
 		}
 		if _, tot := reg.Tote.lies(k); tot && !lebt {
@@ -80,12 +91,16 @@ func quantenWDienstGross(art string, n int) bool {
 
 // platzLocked: Hat der Tresor Platz fuer einen neuen Eintrag dieses Praegers?
 // Caller haelt d.mu.
-func (d *quantenWDienst) platzLocked(reg *quantenWRegister, praeger, art string, n int) error {
-	g := quantenWDienstGrenzenFuer(reg.neuesFormat(d.jetzt()))
+func (d *quantenWDienst) platzLocked(reg *quantenWRegister, praeger, mensch, art string, n int) error {
+	neu := reg.neuesFormat(d.jetzt())
+	g := quantenWDienstGrenzenFuer(neu)
+	if !neu {
+		mensch = ""
+	}
 	if len(d.eintraege) >= g.tresor {
 		return quantenWFehler("Tresor voll")
 	}
-	b := d.belegtLocked(reg, praeger)
+	b := d.belegtLocked(reg, praeger, mensch)
 	if b.offen >= g.offen {
 		return quantenWFehler("zu viele offene Auftraege (noch nicht gepraegte oder ausgegebene)")
 	}

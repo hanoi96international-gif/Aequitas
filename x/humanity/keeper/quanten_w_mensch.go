@@ -81,6 +81,18 @@ func (cs *ChainState) quantenWIstMenschLocked(ctx context.Context, konto string)
 	return cs.quantenSPraepIstMenschLocked(ctx, konto), nil
 }
 
+// quantenWMenschZu: unter welchem Namen ein Mensch mit diesem Konto zaehlt, sein
+// Nullifier n, ohne einen sein Konto. false = nicht eindeutig.
+func quantenWMenschZu(konto, n string, mehrere bool) (string, bool) {
+	switch {
+	case mehrere || (n != "" && !umzugNullifierKanonisch(n)):
+		return "", false
+	case n == "":
+		return konto, true
+	}
+	return n, true
+}
+
 // quantenWMenschLocked: der Mensch hinter dem Ausgeber wallet, wenn das
 // Register und er fuer K noch einen Platz haben und die beendeten Eintraege im
 // Fenster die Ausgabe nicht aufhalten. "" ohne Befund: vor dem
@@ -118,15 +130,13 @@ func (cs *ChainState) quantenWMenschLocked(ctx context.Context, wallet, K string
 	if !ist {
 		return "", quantenWBefund("quanten_w_mensch", "hinter dem Ausgeber %s steht kein registrierter Mensch", kurzAdresse(wallet)), nil
 	}
-	mensch, mehrere, err := cs.quantenSNullifierVonLocked(ctx, konto)
+	n, mehrere, err := cs.quantenSNullifierVonLocked(ctx, konto)
 	if err != nil {
 		return "", quantenWBescheid{}, fmt.Errorf("quanten_w: Nullifier nicht lesbar: %w", err)
 	}
-	if mehrere || (mensch != "" && !umzugNullifierKanonisch(mensch)) {
+	mensch, ok := quantenWMenschZu(konto, n, mehrere)
+	if !ok {
 		return "", quantenWBefund("quanten_w_mensch", "%s: Nullifier nicht eindeutig", kurzAdresse(konto)), nil
-	}
-	if mensch == "" {
-		mensch = konto
 	}
 	alle, gross := reg.zahlVon(mensch)
 	if alle >= quantenWJeMenschHoechstens {

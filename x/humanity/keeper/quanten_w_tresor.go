@@ -47,6 +47,7 @@ type quantenWTresorKopf struct {
 	Validatoren []string
 	Zeit        int64
 	Praeger     string
+	Mensch      string
 	Art         string
 	Wartend     bool
 	// Geheim: nur bei W-Noten, das Geheimnis der Hash-Kette (32 Byte, hex).
@@ -65,7 +66,7 @@ type quantenWTresorKopf struct {
 
 // quantenWKopfVon: der Kopf zu e, abgelegt als roh.
 func quantenWKopfVon(e *quantenWTresorEintrag, roh []byte) *quantenWTresorKopf {
-	k := &quantenWTresorKopf{K: e.K, N: e.N, T: e.T, X: e.X, Validatoren: e.Validatoren, Zeit: e.Zeit, Praeger: e.Praeger,
+	k := &quantenWTresorKopf{K: e.K, N: e.N, T: e.T, X: e.X, Validatoren: e.Validatoren, Zeit: e.Zeit, Praeger: e.Praeger, Mensch: e.Mensch,
 		Art: e.Art, Wartend: e.Wartend, Geheim: e.Geheim, zeile: sha256.Sum256(roh)}
 	if st := e.Abschnitt; st != nil {
 		k.Abschnitt, k.Von, k.Bis, k.ProbeArt = true, st.Von, st.Bis, st.ProbeArt

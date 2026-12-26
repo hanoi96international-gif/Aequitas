@@ -84,6 +84,8 @@ type QuantenSVormerkung struct {
 	// Inhaberin, fuer wen (steht auch im Chiffrat). Genau eines von beiden.
 	BasenVerschluesselt string `json:"basen_verschluesselt,omitempty"`
 	Inhaberin           string `json:"inhaberin,omitempty"`
+	// mensch: hinter dem Ausgeber; setzt vormerkungPruefen, nie die Vormerkung.
+	mensch string
 }
 
 // QuantenSVormerkAntwort: Stand beim Validator.
@@ -165,7 +167,7 @@ func (d *quantenWDienst) vormerkungPruefen(q *QuantenSVormerkung) (string, error
 		verifyPersonalSign(quantenSVormerkNachricht(*q), q.PraegerSig, q.Praeger) != nil {
 		return "", quantenWFehler("Vormerkung nicht vom Ausgeber unterschrieben")
 	}
-	if !d.praegerTauglich(q.Praeger) {
+	if q.mensch, ok = d.praegerTauglich(q.Praeger); !ok {
 		return "", quantenWFehler("Ausgeber ist kein Mensch mit Deckung")
 	}
 	jetzt := d.jetzt()
@@ -188,7 +190,13 @@ func (d *quantenWDienst) vormerken(q QuantenSVormerkung) (QuantenSVormerkAntwort
 	if !ok || mv == nil {
 		return QuantenSVormerkAntwort{}, quantenWFehler("dieser Validator nimmt keine Vormerkungen an (Messquelle ist kein Verzeichnis)")
 	}
-	st, err := mv.vormerken(y, q.Praeger, q.Zeit, d.jetzt())
+	jetzt := d.jetzt()
+	// Die Tagesgrenze gilt ab dem Stichtag je Mensch, davor je Adresse.
+	wer := q.Praeger
+	if d.cs.quantenWJetzt().neuesFormat(jetzt) {
+		wer = q.mensch
+	}
+	st, err := mv.vormerken(y, q.Praeger, wer, q.Zeit, jetzt)
 	if err != nil {
 		return QuantenSVormerkAntwort{}, err
 	}
@@ -197,8 +205,9 @@ func (d *quantenWDienst) vormerken(q QuantenSVormerkung) (QuantenSVormerkAntwort
 
 // vormerken: legt <dir>/vorgemerkt/<sha256(y)>.basen an -- oder meldet, dass
 // die Vormerkung schon liegt oder die Messung schon da ist. Grenzen unter
-// derselben Sperre wie das Anlegen; nur ein neues Anlegen zaehlt.
-func (m *quantenSMessVerzeichnis) vormerken(yText, praeger string, zeit, jetzt int64) (string, error) {
+// derselben Sperre wie das Anlegen; nur ein neues Anlegen zaehlt, und zwar
+// fuer wer.
+func (m *quantenSMessVerzeichnis) vormerken(yText, praeger, wer string, zeit, jetzt int64) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	name := quantenSMessName(yText)
@@ -242,7 +251,7 @@ func (m *quantenSMessVerzeichnis) vormerken(yText, praeger string, zeit, jetzt i
 	if m.vormerkGesehen[name] {
 		return "", quantenWFehler("diese Basen waren heute schon vorgemerkt (Messung verbraucht)")
 	}
-	if m.vormerkGesamt >= quantenSVormerkJeTag || m.vormerkJe[praeger] >= quantenSVormerkJePraegerTag {
+	if m.vormerkGesamt >= quantenSVormerkJeTag || m.vormerkJe[wer] >= quantenSVormerkJePraegerTag {
 		return "", quantenWFehler("Tagesgrenze fuer Vormerkungen erreicht")
 	}
 	roh, err := json.Marshal(quantenSVormerkDatei{Basen: yText, Praeger: praeger, Zeit: zeit})
@@ -257,7 +266,7 @@ func (m *quantenSMessVerzeichnis) vormerken(yText, praeger string, zeit, jetzt i
 		return quantenSWartet, nil
 	}
 	m.vormerkGesamt++
-	m.vormerkJe[praeger]++
+	m.vormerkJe[wer]++
 	m.vormerkGesehen[name] = true
 	return quantenSVorgemerkt, nil
 }

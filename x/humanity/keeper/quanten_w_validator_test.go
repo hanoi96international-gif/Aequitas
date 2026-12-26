@@ -301,7 +301,7 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 	}
 	// Ein Praeger ohne Deckung belegt keinen Platz.
 	alt := quantenWPraegerTauglich
-	quantenWPraegerTauglich = func(*ChainState, string) bool { return false }
+	quantenWPraegerTauglich = func(*ChainState, string) (string, bool) { return "", false }
 	r2 := q.anfrageBestaetigen(1)
 	r2.K = strings.Repeat("a", 64)
 	if _, _, err := d.bestaetigen(q.auftrag(r2, q.w.praeger)); err == nil {

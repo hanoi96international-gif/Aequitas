@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
@@ -80,7 +81,7 @@ func (g *grenzenDienst) dazu(zahl int, wem, art string, n, zustand int) []string
 // platz: Nimmt der Dienst noch einen Eintrag an? fehler = Teil der Absage, "" = ja.
 func (g *grenzenDienst) platz(was, wem, art string, n int, fehler string) {
 	g.t.Helper()
-	err := g.d.platzLocked(g.reg, wem, art, n)
+	err := g.d.platzLocked(g.reg, wem, "m-"+wem, art, n)
 	if fehler == "" && err != nil {
 		g.t.Fatalf("%s: abgewiesen: %v", was, err)
 	}
@@ -125,6 +126,92 @@ func TestQuantenWDienstGrenzen_JePraeger(t *testing.T) {
 	g.platz("der fuenfte grosse: Token", "anna", "s", gross, gdVoll)
 	g.platz("ein kleiner daneben", "anna", "s", klein, "")
 	g.platz("eine Note eines anderen", "bert", "", 200, "")
+}
+
+// Missbrauch: Ein Mensch fuellt die offenen Plaetze ueber mehrere Adressen, die
+// eigene Wallet, eine Signieradresse und die Wallet vor dem Umzug.
+func TestQuantenWDienstGrenzen_JeMensch(t *testing.T) {
+	const n = quantenSStellenHoechstens
+	fuellen := func(t *testing.T, menschen ...string) *grenzenDienst {
+		g := neuerGrenzenDienst(t)
+		for i, wem := range []string{"wallet", "signier", "alte wallet", "wallet"} {
+			for _, k := range g.dazu(1, wem, "s", n, gdOffen) {
+				g.d.eintraege[k].Mensch = menschen[i%len(menschen)]
+			}
+		}
+		return g
+	}
+	platz := func(g *grenzenDienst, was, wem, mensch string, frei bool) {
+		t.Helper()
+		if err := g.d.platzLocked(g.reg, wem, mensch, "s", n); (err == nil) != frei {
+			t.Fatalf("%s: %v", was, err)
+		}
+	}
+	g := fuellen(t, "anna")
+	platz(g, "vier offene ueber drei Adressen", "neue wallet", "anna", false)
+	platz(g, "ein anderer Mensch", "bert", "bert", true)
+	platz(g, "ein anderer Mensch an Annas frueherer Adresse", "alte wallet", "bert", true)
+	g.reg.Token.setze(fmt.Sprintf("%064x", 1), &quantenWSEintrag{})
+	platz(g, "einer ist ausgegeben", "neue wallet", "anna", true)
+
+	// Eintraege von frueher nennen keinen Menschen: Sie zaehlen fuer ihre Adresse.
+	g = fuellen(t, "")
+	platz(g, "zwei von frueher", "wallet", "anna", true)
+	g.dazu(2, "wallet", "s", n, gdOffen)
+	platz(g, "vier von frueher", "wallet", "anna", false)
+	platz(g, "andere Adresse", "neue wallet", "anna", true)
+
+	// Vor dem Stichtag zaehlt jede Adresse fuer sich, wie bisher.
+	g = fuellen(t, "anna")
+	wurzelJeEintragAb(t, math.MaxInt64)
+	platz(g, "vor dem Stichtag", "neue wallet", "anna", true)
+	platz(g, "vor dem Stichtag, zwei an derselben Adresse", "wallet", "anna", true)
+	g.dazu(2, "wallet", "s", n, gdOffen)
+	platz(g, "vor dem Stichtag, vier an derselben Adresse", "wallet", "anna", false)
+}
+
+// Jeder Eintrag merkt sich den Menschen, wie ihn der Dienst selbst findet; ein
+// Auftrag kann ihn nicht nennen. Die Tagesgrenze der Vormerkungen zaehlt ab dem
+// Stichtag nach ihm. Ohne eindeutigen Menschen gibt es dann nichts mehr.
+func TestQuantenWDienstGrenzen_MerktDenMenschen(t *testing.T) {
+	alt := quantenWPraegerTauglich
+	defer func() { quantenWPraegerTauglich = alt }()
+	mensch := "anna"
+	quantenWPraegerTauglich = func(*ChainState, string) (string, bool) { return mensch, true }
+	for _, ab := range []int64{math.MaxInt64, 1} {
+		t.Run(fmt.Sprint("ab ", ab), func(t *testing.T) {
+			a, mv := qsvWelt(t)
+			wurzelJeEintragAb(t, ab)
+			neu := ab == 1
+			mensch = "anna"
+			q := a.auftragAbschnitt(1)
+			q.mensch = "vom Auftrag"
+			if b, err := json.Marshal(q); err != nil || strings.Contains(string(b), "vom Auftrag") {
+				t.Fatalf("der Auftrag nennt einen Menschen: %v", err)
+			}
+			if _, err := a.d[0].abschnittPraeparieren(q); err != nil {
+				t.Fatal(err)
+			}
+			e, kopf, err := a.d[0].laden(a.K)
+			if err != nil || e.Mensch != "anna" || kopf.Mensch != "anna" {
+				t.Fatalf("gemerkt: %+v, %v", kopf, err)
+			}
+			if _, err := a.d[1].vormerken(a.vormerkung(2, a.basenVon(2))); err != nil {
+				t.Fatal(err)
+			}
+			wer := a.w.praeger
+			if neu {
+				wer = "anna"
+			}
+			if len(mv.vormerkJe) != 1 || mv.vormerkJe[wer] != 1 {
+				t.Fatalf("gezaehlt fuer %v, erwartet %q", mv.vormerkJe, wer)
+			}
+			mensch = ""
+			if _, ok := a.d[0].praegerTauglich(a.w.praeger); ok == neu {
+				t.Fatalf("ohne eindeutigen Menschen tauglich: %v", ok)
+			}
+		})
+	}
 }
 
 // Missbrauch: Viele Ausgeber zusammen fuellen den Tresor oder die offenen Plaetze.
