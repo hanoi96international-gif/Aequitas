@@ -436,14 +436,14 @@ func quantenWRang(K string, e *quantenWTresorKopf, index int) (int64, bool) {
 	return int64(((e.X-quantenWZustaendig(K, index, v))%v + v) % v), true
 }
 
-// quantenWGenug: um so viele Stellen muss ein Versuch mit laenge Stellen
-// weiterkommen, waehrend der Validator mit diesem Rang wartet, damit er weiter
-// wartet: so schnell, dass die halbe Kettenfrist fuer alle Stellen reicht.
-// Einreichen kann jeder. Zaehlte jede einzelne Stelle als Fortschritt, hielte
-// einer alle anderen vom Einspringen ab und liesse die Frist verstreichen.
-func quantenWGenug(laenge int, rang int64) int {
+// quantenWGenug: um so viele Stellen muss ein Versuch mit laenge Stellen in
+// dauer Sekunden weiterkommen, damit die anderen weiter warten: so schnell, dass
+// die halbe Kettenfrist fuer alle Stellen reicht. Einreichen kann jeder. Zaehlte
+// jede einzelne Stelle als Fortschritt, hielte einer alle anderen vom
+// Einspringen ab und liesse die Frist verstreichen.
+func quantenWGenug(laenge int, dauer int64) int {
 	halb := quantenWFristOffen / 2
-	return max(1, int((int64(laenge)*max(1, rang)*quantenWStaffelWarten+halb-1)/halb))
+	return max(1, int((int64(laenge)*max(0, dauer)+halb-1)/halb))
 }
 
 // darfEinreichen: der Zustaendige sofort; jeder andere in fester Reihenfolge
@@ -481,9 +481,12 @@ func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, 
 			return true
 		}
 		delete(d.eingesprungen, dran)
+		delete(d.faellig, key) // die Wartezeit beginnt von vorn
 	}
 	seit, da := d.faellig[key]
-	if !da || ab < seit.ab || ab-seit.ab >= quantenWGenug(laenge, rang) { // ab kleiner: neue Anmeldung, gleiche Nummer
+	// Schaut der Dienst erst nach mehr als der Wartezeit wieder hin (langer
+	// Takt), zaehlt die ganze Zeit. ab kleiner: neue Anmeldung, gleiche Nummer.
+	if !da || ab < seit.ab || ab-seit.ab >= quantenWGenug(laenge, max(rang*quantenWStaffelWarten, jetzt-seit.zeit)) {
 		if da || len(d.faellig) < quantenWSichtHoechstens {
 			d.faellig[key] = quantenWMarke{ab: ab, zeit: jetzt}
 		}
@@ -1704,7 +1707,7 @@ func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorK
 func (d *quantenWDienst) offenlegen(ctx context.Context, K string, e *quantenWTresorKopf, index, laenge int, jetzt int64, gesehen map[string]bool,
 	stand func() (ab int, ok bool), einreichen func(ab int, offen []QuantenWOffen) error) {
 	rang, _ := quantenWRang(K, e, index)
-	genug := quantenWGenug(laenge, rang)
+	genug := quantenWGenug(laenge, max(1, rang)*quantenWStaffelWarten)
 	for i := 0; i < quantenWTeileJeTakt; i++ {
 		ab, ok := stand()
 		// darfEinreichen vor schonGesendet: es haelt das Einspringen auch in
