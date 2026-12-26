@@ -57,6 +57,10 @@ type quantenWTresorKopf struct {
 	ProbeArt  int
 	// zeile: SHA-256 der abgelegten, versiegelten Zeile.
 	zeile [32]byte
+	// vielleicht: Das Ersetzen durch diesen Eintrag meldete einen Fehler. Seine
+	// Zeile kann trotzdem stehen, etwa wenn die Verbindung erst nach dem
+	// Schreiben riss. laden nimmt den, dessen Zeile es findet.
+	vielleicht *quantenWTresorKopf
 }
 
 // quantenWKopfVon: der Kopf zu e, abgelegt als roh.
@@ -83,7 +87,12 @@ func (d *quantenWDienst) laden(K string) (*quantenWTresorEintrag, *quantenWTreso
 			fmt.Printf("[quanten_w] Tresor nicht lesbar: %v\n", err)
 			return nil, nil, errQuantenWTresor
 		}
-		if sha256.Sum256(roh) == kopf.zeile {
+		zeile := sha256.Sum256(roh)
+		if neu := kopf.vielleicht; neu != nil && zeile == neu.zeile {
+			d.kopfErsetzen(kopf, neu)
+			kopf = neu
+		}
+		if zeile == kopf.zeile {
 			e, err := d.oeffnen(K, roh)
 			if err != nil {
 				fmt.Printf("[quanten_w] Tresor-Eintrag %s: %v\n", K[:min(12, len(K))], err)
@@ -102,6 +111,15 @@ func (d *quantenWDienst) laden(K string) (*quantenWTresorEintrag, *quantenWTreso
 		return nil, nil, errQuantenWTresor
 	}
 	return nil, nil, nil
+}
+
+// kopfErsetzen: alt durch neu, wenn alt noch der Kopf ist.
+func (d *quantenWDienst) kopfErsetzen(alt, neu *quantenWTresorKopf) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.eintraege[alt.K] == alt {
+		d.eintraege[alt.K] = neu
+	}
 }
 
 // platzNehmen: einer der Plaetze fuer Anfragen, die mit ganzen Eintraegen

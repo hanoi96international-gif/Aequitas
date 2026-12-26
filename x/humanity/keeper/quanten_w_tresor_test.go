@@ -271,7 +271,7 @@ func TestQuantenWTresor_NichtLesbarBestaetigtNicht(t *testing.T) {
 }
 
 // Der Takt vergisst einen beendeten Token nicht, solange er dessen Nachweis nur
-// gerade nicht lesen kann; nach dem Ausgabefenster schon.
+// gerade nicht lesen kann; quantenWToteBehalten nach dem Ende schon.
 func TestQuantenWTresor_TaktWartetAufDieAblage(t *testing.T) {
 	defer qsv2Vorbereiten(t)()
 	w, p, _ := qsnBeenden(t)
@@ -293,7 +293,7 @@ func TestQuantenWTresor_TaktWartetAufDieAblage(t *testing.T) {
 	st = &tresorStoerung{quantenWAblage: d.ablage}
 	d.ablage = st
 	st.stoeren(tresorKaputt)
-	spaet := d.eintrag(p.K).Zeit + quantenWToteBehalten + 1
+	spaet := w.q.w.cs.quantenWJetzt().Tote.hole(p.K).Ende + quantenWToteBehalten + 1
 	d.jetzt = func() int64 { return spaet }
 	d.takt(context.Background())
 	if d.eintrag(p.K) != nil {
@@ -573,5 +573,121 @@ func TestQuantenWTresor_PruefungGiltDemGeladenen(t *testing.T) {
 	tresorAendern(d, p.K, func(e *quantenWTresorEintrag) { e.Blaetter = e.Blaetter[:len(e.Blaetter)-1] })
 	if bl, err := d.alleBlaetter(p.K); bl != nil || !errors.Is(err, errQuantenW) {
 		t.Fatalf("zu wenige Blaetter: %d %v", len(bl), err)
+	}
+}
+
+// tresorUnklar: eine Ablage, die setzen und loeschen meldet, als waeren sie
+// gescheitert, solange unklar gilt. ausgefuehrt: sie tut es trotzdem, wie eine
+// Datenbank, deren Verbindung erst nach dem Schreiben reisst.
+type tresorUnklar struct {
+	quantenWAblage
+	unklar, ausgefuehrt bool
+}
+
+func (s *tresorUnklar) tun(f func() error) error {
+	if !s.unklar {
+		return f()
+	}
+	if s.ausgefuehrt {
+		if err := f(); err != nil {
+			return err
+		}
+	}
+	return errors.New(tresorGeheimerFehler)
+}
+
+func (s *tresorUnklar) setzen(k string, b []byte) error {
+	return s.tun(func() error { return s.quantenWAblage.setzen(k, b) })
+}
+
+func (s *tresorUnklar) loeschen(k string) error {
+	return s.tun(func() error { return s.quantenWAblage.loeschen(k) })
+}
+
+// Meldet die Ablage beim Bestaetigen einen Fehler, gilt danach die Zeile, die
+// dasteht: Die Wiederholung gelingt ohne Neustart. Bestaetigt wird dabei nie zweimal
+// verschieden, und die andere Zeile gilt danach nicht mehr.
+func TestQuantenWTresor_SchreibenUnklar(t *testing.T) {
+	for _, ausgefuehrt := range []bool{true, false} {
+		a := neueQsaWelt(t, 140)
+		a.praeparieren(t)
+		d := a.d[0]
+		st := &tresorUnklar{quantenWAblage: d.ablage, unklar: true, ausgefuehrt: ausgefuehrt}
+		d.ablage = st
+		alt := tresorZeilen(st)[a.K]
+		q := a.bestaetigenAnfrage(1)
+		if _, sig, err := d.bestaetigen(q); err == nil || sig != "" {
+			t.Fatalf("ausgefuehrt %v: bestaetigt trotz Fehler der Ablage", ausgefuehrt)
+		}
+		// Die zweite Anfrage findet die geschriebene Zeile oder scheitert wieder.
+		if _, _, err := d.bestaetigen(q); (err == nil) != ausgefuehrt {
+			t.Fatalf("ausgefuehrt %v: zweite Anfrage: %v", ausgefuehrt, err)
+		}
+		st.unklar = false
+		anker, sig, err := d.bestaetigen(q)
+		if err != nil || sig == "" {
+			t.Fatalf("ausgefuehrt %v: Wiederholung: %v", ausgefuehrt, err)
+		}
+		if anker2, sig2, err := d.bestaetigen(q); err != nil || anker2 != anker || sig2 != sig {
+			t.Fatalf("ausgefuehrt %v: zweite Wiederholung anders: %v", ausgefuehrt, err)
+		}
+		if k := d.eintrag(a.K); k.vielleicht != nil || k.Wartend {
+			t.Fatalf("ausgefuehrt %v: Kopf %+v", ausgefuehrt, *k)
+		}
+		if err := st.setzen(a.K, alt); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := d.bestaetigen(q); !errors.Is(err, errQuantenWTresor) {
+			t.Fatalf("ausgefuehrt %v: alte Zeile zurueckgespielt: %v", ausgefuehrt, err)
+		}
+	}
+}
+
+// Meldet die Ablage beim Loeschen einen Fehler, raeumt der naechste Takt auf, auch
+// wenn die Zeile schon weg ist. Der Nachweis bleibt derselbe.
+func TestQuantenWTresor_LoeschenUnklar(t *testing.T) {
+	defer qsv2Vorbereiten(t)()
+	for _, ausgefuehrt := range []bool{true, false} {
+		w, p, _ := qsnBeenden(t)
+		d := w.q.d[0]
+		st := &tresorUnklar{quantenWAblage: d.ablage, unklar: true, ausgefuehrt: ausgefuehrt}
+		d.ablage = st
+		w.q.takt()
+		n, err := d.nachweis(p.K)
+		if err != nil || d.eintrag(p.K) == nil {
+			t.Fatalf("Vorbedingung (%v): %v", ausgefuehrt, err)
+		}
+		st.unklar = false
+		w.q.takt()
+		if n2, err := d.nachweis(p.K); err != nil || n2.Sig != n.Sig || d.eintrag(p.K) != nil || len(tresorZeilen(st)) != 0 {
+			t.Fatalf("ausgefuehrt %v: nicht aufgeraeumt: %v", ausgefuehrt, err)
+		}
+	}
+}
+
+// Auch bei einer W-Note: Ist die Ablage nicht lesbar, wird nichts bestaetigt und
+// nichts veraendert. Danach kommt derselbe Anker.
+func TestQuantenWTresor_NoteNichtLesbar(t *testing.T) {
+	q := neueQwDienste(t, 200)
+	d := q.d[0]
+	st := &tresorStoerung{quantenWAblage: d.ablage}
+	d.ablage = st
+	anfrage := q.anfrageBestaetigen(1)
+	anker, _, err := d.bestaetigen(anfrage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vorher := tresorZeilen(st)[anfrage.K]
+	fragen := tresorHTTP(t, q.w.cs, d, anfrage.K, map[string]any{"bestaetigen": anfrage})
+	st.stoeren(tresorKaputt)
+	if rec := fragen["bestaetigen"](context.Background()); rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "10.9.8.7") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	st.stoeren(nil)
+	if !bytes.Equal(vorher, tresorZeilen(st)[anfrage.K]) {
+		t.Fatal("Eintrag veraendert")
+	}
+	if anker2, _, err := d.bestaetigen(anfrage); err != nil || anker2 != anker {
+		t.Fatalf("danach ein anderer Anker: %v", err)
 	}
 }

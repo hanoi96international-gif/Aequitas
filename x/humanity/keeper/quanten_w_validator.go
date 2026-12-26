@@ -1300,31 +1300,37 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 		if ein == nil {
 			// Tot oder nie gepraegt: nach dem Praegefenster vergessen. Ein
 			// S-Abschnitt (Stichprobe v2) wird vorher offengelegt -- erst,
-			// wenn das Ende final ist (quanten_s_nachweis.go).
-			_, tot := reg.Tote.lies(K)
+			// wenn das Ende final ist (quanten_s_nachweis.go). Dafuer bleibt er
+			// so lange, wie die Kette den toten Eintrag behaelt: ab dem Ende,
+			// denn ein Token kann lange nach der Ausgabe enden.
+			t, tot := reg.Tote.lies(K)
+			vorbei := max(e.Zeit, t.zuletzt()) < jetzt-quantenWToteBehalten
 			if tot && e.Art == "s" && e.Abschnitt && e.ProbeArt == 2 && !e.Wartend {
 				sicht := "s-ende|" + K
 				gesehen[sicht] = true
 				if !d.reif(sicht) {
 					// Das Ende ist noch nicht final: noch nichts offenlegen.
 					// Steht die Finalitaet still, wird der Eintrag nach dem
-					// Praegefenster trotzdem vergessen -- ohne Nachweis.
-					if e.Zeit < jetzt-quantenWToteBehalten {
+					// Fenster trotzdem vergessen -- ohne Nachweis.
+					if vorbei {
 						d.vergessen(K)
 					}
 					continue
 				}
-				n, err := d.nachweisZu(K)
-				if errors.Is(err, errQuantenWTresor) && e.Zeit >= jetzt-quantenWToteBehalten {
-					continue // im naechsten Takt noch einmal; so lange nichts vergessen
-				}
-				if err == nil {
-					d.nachweisMerken(n)
-				} else {
-					fmt.Printf("[quanten_s] Nachweis fuer %s nicht gebaut: %v\n", K[:12], err)
+				// Steht der Nachweis schon, scheiterte nur das Loeschen.
+				if _, err := d.nachweis(K); err != nil {
+					n, err := d.nachweisZu(K)
+					if errors.Is(err, errQuantenWTresor) && !vorbei {
+						continue // im naechsten Takt noch einmal; so lange nichts vergessen
+					}
+					if err == nil {
+						d.nachweisMerken(n)
+					} else {
+						fmt.Printf("[quanten_s] Nachweis fuer %s nicht gebaut: %v\n", K[:12], err)
+					}
 				}
 			}
-			if tot || e.Zeit < jetzt-quantenWToteBehalten {
+			if tot || vorbei {
 				d.vergessen(K)
 			}
 			continue
