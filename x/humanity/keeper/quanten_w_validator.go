@@ -650,6 +650,7 @@ func (d *quantenWDienst) reihenfolge(reg *quantenWRegister) []string {
 		}
 	}
 	d.mu.Lock()
+	defer d.mu.Unlock()
 	for K, h := range d.gescheitert {
 		if beginn, da := seit[K]; da && offen[K] == h.ab {
 			seit[K] = max(beginn, h.zeit)
@@ -657,7 +658,6 @@ func (d *quantenWDienst) reihenfolge(reg *quantenWRegister) []string {
 			delete(d.gescheitert, K)
 		}
 	}
-	d.mu.Unlock()
 	sort.SliceStable(ks, func(i, j int) bool { return seit[ks[i]] < seit[ks[j]] })
 	return ks
 }
