@@ -109,24 +109,48 @@ const (
 	quantenWPlatzGross                      // Token ueber eine Leitung
 )
 
+// kleineBelegt: die kleinen Plaetze, die belegt oder fuer die Bestellung eines
+// anderen als K frei zu halten sind.
+func (r *quantenWRegister) kleineBelegt(K string, zeit int64) int {
+	voll, _ := r.belegt()
+	for k, b := range r.Best {
+		if k != K && !quantenSBestellungVerfallen(b, zeit) {
+			voll++
+		}
+	}
+	return voll
+}
+
+// tokenMax: die Zahl zum Vergleich mit den lebenden Token in der Auskunft zum
+// Stand. Ab dem Stichtag sind es genau dann weniger, wenn ein neuer kleiner Token
+// ohne Bestellung zur Buchzeit zeit einen Platz bekaeme (fensterFrei, platzFrei).
+// Eine feste Zahl taugt dafuer nicht: Auch Nachweise und Bestellungen belegen
+// kleine Plaetze.
+func (r *quantenWRegister) tokenMax(zeit int64) int {
+	if !r.neuesFormat(zeit) {
+		return quantenWGrenzenFuer(false).token
+	}
+	leben := r.Token.zahl()
+	r = r.kopie()
+	quantenWToteAufraeumen(r, zeit) // wie vor jeder Ausgabe
+	if r.fensterFrei("", zeit).regel != "" {
+		return leben
+	}
+	return leben + max(0, quantenWPlaetzeKlein-r.kleineBelegt("", zeit))
+}
+
 // platzFrei: Ist noch ein Platz fuer K frei, neben den Bestellungen und
 // Vormerkungen der anderen? Fuer eine Note zaehlt quantenWNotenHoechstens.
 func (r *quantenWRegister) platzFrei(platz quantenWPlatz, K string, zeit int64) quantenWBescheid {
 	if platz == quantenWPlatzNote {
 		return quantenWBescheid{}
 	}
-	voll, gross := r.belegt()
-	grenze := quantenWPlaetzeKlein
+	voll, grenze := r.kleineBelegt(K, zeit), quantenWPlaetzeKlein
 	if platz == quantenWPlatzGross {
-		voll, grenze = gross, quantenWPlaetzeGross
+		_, voll = r.belegt()
+		grenze = quantenWPlaetzeGross
 		for k, v := range r.S3 {
 			if k != K && !quantenS3Verfallen(v, zeit) {
-				voll++
-			}
-		}
-	} else {
-		for k, b := range r.Best {
-			if k != K && !quantenSBestellungVerfallen(b, zeit) {
 				voll++
 			}
 		}

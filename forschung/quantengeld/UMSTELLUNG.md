@@ -101,8 +101,8 @@ Grenze der Physik.
    Stelle mindestens k = 552 Stellen, bei der größten Absprache-Grenze 1.760. Ein Token hat zwei
    Stellen, also n ≥ 2k: 1.104 bis 3.520. **Gebaut, schlafend** (`quanten_s_kompakt.go`): ab dem Stichtag aus 1. höchstens
    4.096 Stellen je neuem Token, außer über eine Leitung (Weg C). Bei mehr als 2 % Toleranz reicht
-   das nicht für jede Zahl von Validatoren (3 % und vier von sieben: 4.288). Dienst und App müssen
-   das vor dem Bestellen abfangen (QK1c).
+   das nicht für jede Zahl von Validatoren (3 % und vier von sieben: 4.288). Der Dienst weist mehr
+   Stellen ab, bevor er misst, vormerkt oder bestätigt (QK1c); die App nimmt 2 %.
 4. **Neue, feste Grenzen:** etwa 100.000 lebende Token, eine Grenze je Mensch (E11), Bestellungen
    je Tag. Jede mit Missbrauchstest.
    **Gebaut, schlafend** (`quanten_w_grenzen.go`, `quanten_w_mensch.go`), ab dem Stichtag aus 1.:
@@ -119,6 +119,13 @@ Grenze der Physik.
    - **4.096 beendete Einträge** im Fenster, **512 offene Bestellungen.** Ist das Fenster voll,
      nimmt auch eine Bestellung oder Vormerkung kein Pfand mehr. Wer schon bestellt oder
      vorgemerkt hat, bekommt seinen Token trotzdem.
+   - **Der Dienst jedes Validators** (`quanten_w_dienst_grenzen.go`, QK1c, ab demselben Stichtag)
+     fasst alle Token, die die Kette fasst: 2.608 Einträge, davon 512 noch nicht ausgegebene. Je Adresse
+     des Ausgebers 32, davon höchstens 4 noch nicht ausgegebene und 4 große. Im Speicher bleibt je
+     Eintrag etwa 1 KB, auf der Platte braucht ein voller Tresor 0,7 bis 3 GB. Nachweise zu
+     beendeten Token hält er im Speicher: mindestens 64, mehr bis zusammen 524.288 Werte (bei 1.104
+     Stellen und drei Validatoren gut 1.400). Enden mehr kurz nacheinander, fallen die ältesten
+     heraus. Offene Aufträge zählt er noch je Adresse, nicht je Mensch (OFFEN Nr. 232).
 
    Warum 2.048 und nicht 100.000: Das Register reist als ein Wert im Snapshot, und ein Knoten
    nimmt höchstens 50 MB an. Ein volles Register braucht im schlimmsten Fall 37 MB

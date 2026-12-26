@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -235,20 +236,23 @@ func TestQuantenSNachweis_GrenzeUndEndpunkt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Hoechstens quantenSNachweiseMax: die aeltesten fallen heraus.
-	for i := 0; i < quantenSNachweiseMax; i++ {
-		c := *n
-		c.K = strings.Repeat("0", 63) + string("0123456789abcdef"[i%16])
-		if i >= 16 {
-			c.K = strings.Repeat("1", 62) + string("0123456789abcdef"[i/16]) + string("0123456789abcdef"[i%16])
+	// Hoechstens so viele, wie gerade gelten (vor und ab dem Stichtag verschieden,
+	// TestQuantenWDienstGrenzen_Nachweise): der aelteste faellt erst mit dem
+	// letzten darueber heraus.
+	hoechstens := dienstGrenzen(d).nachweise
+	for i := 0; i < hoechstens; i++ {
+		if _, err := d.nachweis(p.K); err != nil {
+			t.Fatalf("nach %d weiteren schon weg: %v", i, err)
 		}
+		c := *n
+		c.K = fmt.Sprintf("%064x", i)
 		d.nachweisMerken(&c)
 	}
 	if _, err := d.nachweis(p.K); err == nil {
 		t.Fatal("der aelteste Nachweis ist nicht herausgefallen")
 	}
 	d.mu.Lock()
-	if len(d.nachweise) != quantenSNachweiseMax || len(d.nachweisReihe) != quantenSNachweiseMax {
+	if len(d.nachweise) != hoechstens || len(d.nachweisReihe) != hoechstens {
 		t.Fatalf("%d Nachweise, %d in der Reihe", len(d.nachweise), len(d.nachweisReihe))
 	}
 	d.nachweise[p.K] = n // fuer den Endpunkt wieder hinein

@@ -96,6 +96,65 @@ func TestQuantenWGrenzen_KleinVoll(t *testing.T) {
 	}
 }
 
+// tokenMax nennt genau dann mehr als die lebenden Token, wenn die Kette noch einen
+// kleinen Token ohne Bestellung annimmt. Falsch waere teuer: Die App reichte ein,
+// die Kette wiese ab, und die Ausgabe haenge ueber eine Woche.
+func TestQuantenWGrenzen_TokenMax(t *testing.T) {
+	leb, n, pfand := grenzenMuster(t)
+	gross, _ := grenzenGross(leb, n)
+	const zeit = qwT0 + 30*86400
+	offen, verfallen := &quantenSBestellung{Zeit: zeit}, &quantenSBestellung{Zeit: zeit - quantenSBestellFrist - 1}
+	tote := func(r *quantenWRegister, zahl int, ende int64) {
+		for i := 0; i < zahl; i++ {
+			r.Tote.setze(grenzenK(i+50000), quantenWTot{Zeit: ende, Ende: ende})
+		}
+	}
+	best := func(r *quantenWRegister, zahl int, b *quantenSBestellung) {
+		for i := 0; i < zahl; i++ {
+			r.Best[grenzenK(i+60000)] = b
+		}
+	}
+	for _, f := range []struct {
+		was     string
+		fuellen func(r *quantenWRegister)
+		frei    int
+	}{
+		{"leer", func(r *quantenWRegister) {}, 2048},
+		{"zur Haelfte Nachweise, voll", func(r *quantenWRegister) { grenzenFuellen(r, 0, 2048, leb, n, pfand) }, 0},
+		{"zur Haelfte Nachweise, einer frei", func(r *quantenWRegister) { grenzenFuellen(r, 0, 2047, leb, n, pfand) }, 1},
+		{"der letzte ist bestellt", func(r *quantenWRegister) { grenzenFuellen(r, 0, 2047, leb, n, pfand); best(r, 1, offen) }, 0},
+		{"die Bestellung ist verfallen", func(r *quantenWRegister) { grenzenFuellen(r, 0, 2047, leb, n, pfand); best(r, 1, verfallen) }, 1},
+		{"mehr bestellt als frei", func(r *quantenWRegister) { grenzenFuellen(r, 0, 2047, leb, n, pfand); best(r, 3, offen) }, 0},
+		{"grosse belegen keinen kleinen Platz", func(r *quantenWRegister) {
+			for i := range 5 {
+				r.Token.setze(grenzenK(i), gross)
+			}
+		}, 2048},
+		{"das Fenster der beendeten ist voll", func(r *quantenWRegister) { tote(r, quantenWToteJeEintrag, zeit) }, 0},
+		{"einer weniger", func(r *quantenWRegister) { tote(r, quantenWToteJeEintrag-1, zeit) }, 2048},
+		{"voll, aber abgelaufen", func(r *quantenWRegister) { tote(r, quantenWToteJeEintrag, qwT0) }, 2048},
+	} {
+		t.Run(f.was, func(t *testing.T) {
+			wurzelJeEintragAb(t, 1)
+			r := neuesQuantenWRegister()
+			r.JeEintrag = true
+			f.fuellen(r)
+			vorher := r.Tote.zahl()
+			if max := r.tokenMax(zeit); max != r.Token.zahl()+f.frei {
+				t.Fatalf("token_max %d bei %d Token, erwartet %d frei", max, r.Token.zahl(), f.frei)
+			}
+			if r.Tote.zahl() != vorher {
+				t.Fatal("die Auskunft raeumt im Register auf")
+			}
+			neu := r.kopie()
+			quantenWToteAufraeumen(neu, zeit)
+			if geht := neu.fensterFrei("neu", zeit).regel == "" && neu.platzFrei(quantenWPlatzKlein, "neu", zeit).regel == ""; geht != (f.frei > 0) {
+				t.Fatalf("die Kette nimmt an: %v", geht)
+			}
+		})
+	}
+}
+
 // Grosse Plaetze: Token ueber eine Leitung, Token mit vielen Stellen von vor dem
 // Stichtag und ihre Nachweise. Eine Vormerkung haelt ihren frei.
 func TestQuantenWGrenzen_GrossVoll(t *testing.T) {

@@ -24,8 +24,8 @@ package keeper
 // dagegen hilft nur, dass mehrere unabhaengige Validatoren je ihren Abschnitt
 // praeparieren (Weg A, A5).
 //
-// Begrenzt: hoechstens quantenSNachweiseMax im Speicher (die aeltesten
-// fallen heraus), nicht ueber einen Neustart. Offengelegt wird erst, wenn das
+// Begrenzt im Speicher (nachweisMerken; die aeltesten fallen heraus), nicht
+// ueber einen Neustart. Offengelegt wird erst, wenn das
 // Ende final ist (reif), und nie fuer einen Token, der noch lebt.
 
 import (
@@ -44,8 +44,12 @@ import (
 )
 
 const (
-	quantenSDomNachweis  = "aequitas-quanten-s-nachweis-v1"
-	quantenSNachweiseMax = 64
+	quantenSDomNachweis = "aequitas-quanten-s-nachweis-v1"
+	// So viele Nachweise bleiben im Speicher, wie viele Werte sie auch haben.
+	quantenSNachweiseMindestens = 64
+	// Darueber hinaus nur, solange alle zusammen hoechstens so viele Werte haben
+	// (je Wert etwa 50 Byte, zusammen etwa 25 MB).
+	quantenSNachweisWerteMax = 1 << 19
 )
 
 // QuantenSNachweis: der offengelegte Abschnitt eines beendeten Tokens.
@@ -178,18 +182,25 @@ func (d *quantenWDienst) nachweisAus(e *quantenWTresorEintrag) (*QuantenSNachwei
 	return n, nil
 }
 
-// nachweisMerken: im Speicher ablegen, die aeltesten fallen heraus.
+// nachweisMerken: im Speicher ablegen. Sind es mehr als nachweise
+// (quanten_w_dienst_grenzen.go), oder mehr als quantenSNachweiseMindestens mit
+// zusammen mehr als quantenSNachweisWerteMax Werten, fallen die aeltesten heraus.
 func (d *quantenWDienst) nachweisMerken(n *QuantenSNachweis) {
+	hoechstens := quantenWDienstGrenzenFuer(d.cs.quantenWJetzt().neuesFormat(d.jetzt())).nachweise
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.nachweise == nil {
 		d.nachweise = map[string]*QuantenSNachweis{}
 	}
-	if _, schon := d.nachweise[n.K]; !schon {
+	if alt := d.nachweise[n.K]; alt == nil {
 		d.nachweisReihe = append(d.nachweisReihe, n.K)
+	} else {
+		d.nachweisWerte -= len(alt.Werte)
 	}
 	d.nachweise[n.K] = n
-	for len(d.nachweisReihe) > quantenSNachweiseMax {
+	d.nachweisWerte += len(n.Werte)
+	for z := len(d.nachweisReihe); z > hoechstens || (z > quantenSNachweiseMindestens && d.nachweisWerte > quantenSNachweisWerteMax); z-- {
+		d.nachweisWerte -= len(d.nachweise[d.nachweisReihe[0]].Werte)
 		delete(d.nachweise, d.nachweisReihe[0])
 		d.nachweisReihe = d.nachweisReihe[1:]
 	}

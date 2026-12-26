@@ -414,6 +414,9 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 	if _, err := neuerQuantenSToken(q.N, q.Inhaberin, [32]byte{}, 1, [2][32]byte{}, q.T, v, q.Tol); err != nil {
 		return 0, 0, "", err
 	}
+	if err := d.stellenErlaubt(q.N); err != nil {
+		return 0, 0, "", err
+	}
 	kn := quantenWKNote(q.Tol, q.T, v)
 	klein := 0
 	for x := 1; x <= v; x++ {
@@ -491,7 +494,7 @@ func (d *quantenWDienst) abschnittPraeparieren(q QuantenSAbschnittAnfrage) (Quan
 	}
 	// Grenzen vor der Messung (sonst verbraucht ein Auftrag ueber der Grenze
 	// einen Datensatz) und noch einmal unter derselben Sperre beim Ablegen.
-	if err := d.abschnittGrenzen(q.Praeger); err != nil {
+	if err := d.abschnittGrenzen(q.Praeger, q.N); err != nil {
 		return QuantenSAbschnittAntwort{}, err
 	}
 	y, _ := quantenSBitsLesen(yText, bis-von)
@@ -551,10 +554,10 @@ func (d *quantenWDienst) quelle() quantenSMessquelle {
 	return d.messquelle
 }
 
-func (d *quantenWDienst) abschnittGrenzen(praeger string) error {
+func (d *quantenWDienst) abschnittGrenzen(praeger string, n int) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.abschnittGrenzenLocked(praeger)
+	return d.platzLocked(d.cs.quantenWJetzt(), praeger, "s", n)
 }
 
 // abschnittAblegen: den wartenden Eintrag ablegen -- unter derselben Sperre
@@ -565,7 +568,7 @@ func (d *quantenWDienst) abschnittAblegen(e *quantenWTresorEintrag, roh []byte) 
 	if _, da := d.eintraege[e.K]; da {
 		return quantenWFehler("schon ein Auftrag fuer dieses K")
 	}
-	if err := d.abschnittGrenzenLocked(e.Praeger); err != nil {
+	if err := d.platzLocked(d.cs.quantenWJetzt(), e.Praeger, e.Art, e.N); err != nil {
 		return err
 	}
 	if err := d.ablage.setzen(e.K, roh); err != nil {
@@ -595,23 +598,6 @@ func (d *quantenWDienst) abschnittVollenden(alt *quantenWTresorKopf, neu *quante
 		return err
 	}
 	d.eintraege[alt.K] = kopf
-	return nil
-}
-
-// abschnittGrenzenLocked: Tresor nicht voll, nicht zu viele offene Auftraege
-// insgesamt, und je Ausgeber nicht zu viele offene Auftraege und lebende
-// Token zusammen (belegtLocked, wie bestaetigen). Caller haelt d.mu.
-func (d *quantenWDienst) abschnittGrenzenLocked(praeger string) error {
-	if len(d.eintraege) >= quantenWTresorHoechstens {
-		return quantenWFehler("Tresor voll")
-	}
-	offen, jePraeger := d.belegtLocked(d.cs.quantenWJetzt(), praeger)
-	if offen >= quantenWOffeneHoechstens {
-		return quantenWFehler("zu viele offene Auftraege")
-	}
-	if jePraeger >= quantenWJePraegerHoechstens {
-		return quantenWFehler("zu viele offene Auftraege und lebende Token dieses Ausgebers")
-	}
 	return nil
 }
 

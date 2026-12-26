@@ -326,7 +326,7 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 	}
 	// Tresor voll.
 	d.eintraege = map[string]*quantenWTresorKopf{}
-	for i := 0; i < quantenWTresorHoechstens; i++ {
+	for i := 0; i < dienstGrenzen(d).tresor; i++ {
 		d.eintraege[fmt.Sprintf("%064x", i)] = &quantenWTresorKopf{}
 	}
 	if _, _, err := d.bestaetigen(gut); err == nil {
@@ -412,7 +412,7 @@ func TestQuantenWDienst_GrenzeJePraegerUnterRegister(t *testing.T) {
 	}
 }
 
-// Die Gesamtgrenze quantenWOffeneHoechstens zaehlt nur noch nicht gepraegte
+// Die Gesamtgrenze der offenen Auftraege zaehlt nur noch nicht gepraegte
 // Eintraege (wie bisher), gleich von welchem Praeger; eine lebende Note
 // zaehlt dort nicht.
 func TestQuantenWDienst_GesamtgrenzeOffene(t *testing.T) {
@@ -426,7 +426,7 @@ func TestQuantenWDienst_GesamtgrenzeOffene(t *testing.T) {
 			d.eintraege[fmt.Sprintf("%064x", 7000+i)] = &quantenWTresorKopf{Praeger: fmt.Sprintf("0x%040x", 7000+i)}
 		}
 	}
-	fremde(0, quantenWOffeneHoechstens-1)
+	fremde(0, dienstGrenzen(d).offen-1)
 	r := q.anfrageBestaetigen(1)
 	r.K = fmt.Sprintf("%064x", 8000)
 	if _, _, err := d.bestaetigen(q.auftrag(r, w.praeger)); err != nil {
@@ -729,7 +729,7 @@ func TestQuantenWDienst_NummerTresorStichtag(t *testing.T) {
 	}
 	// Voller Tresor: fail-closed, auch fuer einen sonst gueltigen Auftrag.
 	voll := q.d[1]
-	for i := 0; i < quantenWTresorHoechstens; i++ {
+	for i := 0; i < dienstGrenzen(voll).tresor; i++ {
 		k := fmt.Sprintf("%064x", i+1)
 		voll.eintraege[k] = &quantenWTresorKopf{K: k, Praeger: "x", Zeit: q.zeit}
 	}
