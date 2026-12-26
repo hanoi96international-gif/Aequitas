@@ -301,7 +301,7 @@ func TestQuantenWDienst_BestaetigenMissbrauch(t *testing.T) {
 	}
 	// Ein Praeger ohne Deckung belegt keinen Platz.
 	alt := quantenWPraegerTauglich
-	quantenWPraegerTauglich = func(*ChainState, string) bool { return false }
+	quantenWPraegerTauglich = func(*ChainState, string, bool) (string, error) { return "", quantenWFehler("nein") }
 	r2 := q.anfrageBestaetigen(1)
 	r2.K = strings.Repeat("a", 64)
 	if _, _, err := d.bestaetigen(q.auftrag(r2, q.w.praeger)); err == nil {
@@ -402,7 +402,8 @@ func TestQuantenWDienst_GrenzeJePraegerZaehltLebende(t *testing.T) {
 	}
 }
 
-// Ein Mensch hat hoechstens zwei Praeger-Adressen: sich selbst und die eine
+// Vor dem Stichtag (danach zaehlt der Dienst je Mensch):
+// Ein Mensch hat zugleich hoechstens zwei Praeger-Adressen: sich selbst und die eine
 // Signieradresse, die das Validator-Register an ihn bindet (praegerTauglich).
 // Auch mit beiden belegt er nicht alle Plaetze einer Art im Register.
 func TestQuantenWDienst_GrenzeJePraegerUnterRegister(t *testing.T) {

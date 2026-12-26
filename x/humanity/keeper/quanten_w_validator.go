@@ -96,9 +96,9 @@ const (
 	// Zaehlte die Grenze nur die noch nicht gepraegten, belegte ein Mensch
 	// mit 16 AEQ Deckung nach und nach alle Plaetze einer Art im Register
 	// (quantenWNotenHoechstens, quantenWTokenHoechstens) und sperrte jede
-	// weitere Ausgabe (OFFEN Nr. 65, Weg A). Der Dienst zaehlt je Adresse und
-	// nur, was er selbst bestaetigt hat; je Mensch zaehlt ab dem Stichtag die
-	// Kette (quanten_w_mensch.go).
+	// weitere Ausgabe (OFFEN Nr. 65, Weg A). Der Dienst zaehlt je Adresse, ab
+	// dem Stichtag je Mensch wie die Kette (quanten_w_mensch.go), und nur, was
+	// er selbst bestaetigt hat.
 	quantenWJePraegerHoechstens = 4
 	quantenWDomAuftrag          = "aequitas-quanten-w-auftrag-v2"
 	// Bestaetigen: n bis 16384 Anteile (~34 Zeichen) und Blaetter (~66 Zeichen).
@@ -140,6 +140,9 @@ type quantenWTresorEintrag struct {
 	Anteile     []string `json:"anteile"`  // hex, je Stelle der eigene Anteil
 	Blaetter    []string `json:"blaetter"` // hex, Merkle-Blaetter
 	Praeger     string   `json:"praeger"`
+	// Mensch: der Mensch hinter dem Praeger beim Ablegen (quantenWPraegerTauglich).
+	// Leer bei Eintraegen einer Fassung, die ihn noch nicht merkte.
+	Mensch string `json:"mensch,omitempty"`
 	// Variante S (quanten_w_s_kette.go): "s" und die zwei Stichproben-
 	// Bindungen; ohne Hash-Kette (Geheim leer).
 	Art    string   `json:"art,omitempty"`
@@ -735,8 +738,9 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 		verifyPersonalSign(quantenWDienstAuftrag(q), q.PraegerSig, q.Praeger) != nil {
 		return "", "", quantenWFehler("Auftrag nicht vom Praeger unterschrieben")
 	}
-	if !d.praegerTauglich(q.Praeger) {
-		return "", "", quantenWFehler("Praeger ist kein Mensch mit Deckung")
+	mensch, err := d.praegerTauglich(q.Praeger)
+	if err != nil {
+		return "", "", err
 	}
 	jetzt := d.jetzt()
 	if q.Zeit < jetzt-quantenWAlt || q.Zeit > jetzt+quantenWVoraus {
@@ -793,7 +797,7 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	var a [32]byte
 	e := &quantenWTresorEintrag{K: q.K, N: q.N, T: q.T, Tol: q.Tol, X: q.X, Validatoren: append([]string(nil), q.Validatoren...),
 		Wurzel: q.Wurzel, Zeit: q.Zeit, Anteile: append([]string(nil), q.Anteile...),
-		Blaetter: append([]string(nil), q.Blaetter...), Praeger: q.Praeger, Art: q.Art, Proben: append([]string(nil), q.Proben...)}
+		Blaetter: append([]string(nil), q.Blaetter...), Praeger: q.Praeger, Mensch: mensch, Art: q.Art, Proben: append([]string(nil), q.Proben...)}
 	if q.Art == "" {
 		if _, err := rand.Read(geheim[:]); err != nil {
 			return "", "", err
@@ -806,7 +810,7 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	if _, da := d.eintraege[q.K]; da {
 		return "", "", quantenWFehler("schon bestaetigt")
 	}
-	if err := d.platzLocked(reg, q.Praeger, q.Art, q.N); err != nil {
+	if err := d.platzLocked(reg, q.Praeger, mensch, q.Art, q.N); err != nil {
 		return "", "", err
 	}
 	roh, err := d.versiegeln(e)
@@ -865,33 +869,74 @@ func quantenWGleicherAuftrag(e *quantenWTresorEintrag, q QuantenWBestaetigenAnfr
 		e.Art == q.Art && slices.Equal(e.Proben, q.Proben)
 }
 
-// praegerTauglich: mindestens die kleinste Deckung, und entweder selbst ein
+// quantenWPraegerTauglich: mindestens die kleinste Deckung, und entweder selbst ein
 // Mensch oder die Signieradresse eines Validators, die im Validator-Register
 // an einen Menschen gebunden ist (so gibt C1 mit dem eigenen Schluessel aus,
-// quanten_s_ausgabe.go). Das Register erlaubt je Mensch zugleich EINE
-// Signieradresse. Der Dienst zaehlt die Plaetze je Adresse: Die Signieradresse
-// hat ihre eigenen, eine spaetere wieder, neben denen der frueheren. Die
-// Gesamtgrenzen (quanten_w_dienst_grenzen.go) bleiben.
+// quanten_s_ausgabe.go). Heraus kommt, unter welchem Namen dieser Mensch zaehlt,
+// derselbe wie auf der Kette (quantenWMenschZu): So bleiben eigene Wallet,
+// Signieradressen und die neue Wallet nach einem Umzug ein Mensch.
+//
+// neu (ab dem Stichtag): Ohne eindeutigen Namen gibt es nichts. Davor zaehlt der
+// Dienst je Adresse; der Name wird schon gemerkt, wenn es ihn gibt, sonst bleibt
+// er leer.
+//
 // Der Dienst ruft es ohne cs.mu. Die Konten liest praegerKontoAnsicht, das
-// Register quantenWBetreiberVorLesen: ohne cs.mu nur ueber den Pool und mit
-// Frist; eingesetzt wird kein Konto. Konto oder Register nicht lesbar =
-// nicht tauglich (fail-closed).
+// Register quantenWBetreiberVorLesen, den Nullifier nullifierVonVorLesen: ohne
+// cs.mu nur ueber den Pool und mit Frist; eingesetzt wird kein Konto. Ein Fehler
+// ist errQuantenW (nicht tauglich) oder errQuantenWStand (nicht lesbar).
+//
+// Es liest nacheinander, nicht alles zu einem Zeitpunkt. Wird dazwischen ein Umzug
+// fertig, kann der Nullifier zu einem anderen Stand gehoeren als das Konto: Zieht
+// der Mensch weg, steht beim alten Konto keiner mehr, zieht er zurueck, steht dort
+// noch keiner. Das Konto selbst waere dann der falsche Name. Darum muss das Konto
+// vor und nach dem Lesen des Nullifiers ein Mensch sein: Der Umzug aendert das
+// Menschsein im selben Block.
 // var: Tests ohne Datenbank setzen ein.
-var quantenWPraegerTauglich = func(cs *ChainState, wallet string) bool {
-	mikro, mensch, ok := cs.praegerKontoAnsicht(wallet)
-	if !ok || mikro < quantenMindestDeckungMik {
-		return false
+var quantenWPraegerTauglich = func(cs *ChainState, wallet string, neu bool) (mensch string, err error) {
+	nein := quantenWFehler("Praeger bzw. Ausgeber ist kein Mensch mit Deckung")
+	mikro, ist, err := cs.praegerKontoAnsicht(wallet)
+	if err != nil {
+		return "", err
 	}
-	if mensch {
-		return true
+	if mikro < quantenMindestDeckungMik {
+		return "", nein
 	}
-	b, err := quantenWBetreiberVorLesen(cs, wallet)
-	b = strings.ToLower(b)
-	if err != nil || b == "" {
-		return false
+	konto := wallet
+	mussMenschSein := func() error {
+		_, ist, err := cs.praegerKontoAnsicht(konto)
+		if err == nil && !ist {
+			return nein
+		}
+		return err
 	}
-	_, betreiberMensch, ok := cs.praegerKontoAnsicht(b)
-	return ok && betreiberMensch
+	if !ist {
+		b, err := quantenWBetreiberVorLesen(cs, wallet)
+		if err != nil {
+			return "", errQuantenWStand
+		}
+		konto = strings.ToLower(b)
+		if konto == "" {
+			return "", nein
+		}
+		if err := mussMenschSein(); err != nil {
+			return "", err
+		}
+	}
+	n, mehrere, unlesbar := cs.nullifierVonVorLesen(konto)
+	if err := mussMenschSein(); err != nil {
+		return "", err
+	}
+	if unlesbar != nil {
+		if neu {
+			return "", errQuantenWStand
+		}
+		return "", nil
+	}
+	mensch, eindeutig := quantenWMenschZu(konto, n, mehrere)
+	if !eindeutig && neu {
+		return "", quantenWFehler("Nullifier des Praegers bzw. Ausgebers nicht eindeutig")
+	}
+	return mensch, nil
 }
 
 // quantenWBetreiberVorLesen: wie quantenWBetreiberVon, fuer Aufrufer ohne
@@ -903,28 +948,32 @@ var quantenWBetreiberVorLesen = func(cs *ChainState, signing string) (string, er
 }
 
 // praegerKontoAnsicht: Kontostand (Balance) in Mikro-AEQ und Mensch-Merkmal
-// des Kontos addr, fuer quantenWPraegerTauglich. Der Aufrufer haelt cs.mu
-// nicht. Steht das Konto nicht im Speicher, liest kontoVorLesen vorher seine
-// Zeile, ohne cs.mu, ueber den Pool und hoechstens kontoAnsichtFrist lang.
-// Unter cs.mu.RLock gilt dann das Konto in cs.accounts, sonst diese Zeile
-// (ansichtsKontoLocked). Es setzt kein Konto ein und merkt sich keinen
-// Fehler. ok=false ohne Zeile oder wenn die Zeile nicht zu lesen ist.
-func (cs *ChainState) praegerKontoAnsicht(addr string) (mikro int64, mensch, ok bool) {
+// des Kontos addr, fuer quantenWPraegerTauglich; ohne Konto 0 und kein Mensch. Der
+// Aufrufer haelt cs.mu nicht. Steht das Konto nicht im Speicher, liest
+// kontoVorLesen vorher seine Zeile, ohne cs.mu, ueber den Pool und hoechstens
+// kontoAnsichtFrist lang. Unter cs.mu.RLock gilt dann das Konto in cs.accounts,
+// sonst diese Zeile (ansichtsKontoLocked). Es setzt kein Konto ein und merkt sich
+// keinen Fehler. Ist die Zeile nicht zu lesen, kommt errQuantenWStand.
+func (cs *ChainState) praegerKontoAnsicht(addr string) (mikro int64, mensch bool, err error) {
 	v, err := cs.kontoVorLesen(context.Background(), addr)
 	if err != nil {
-		return 0, false, false
+		return 0, false, errQuantenWStand
 	}
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
 	acc, err := cs.ansichtsKontoLocked(addr, v)
-	if err != nil || acc == nil {
-		return 0, false, false
+	if err != nil {
+		return 0, false, errQuantenWStand
 	}
-	return acc.Balance.Micro(), acc.IsHuman, true
+	if acc == nil {
+		return 0, false, nil
+	}
+	return acc.Balance.Micro(), acc.IsHuman, nil
 }
 
-func (d *quantenWDienst) praegerTauglich(wallet string) bool {
-	return quantenWPraegerTauglich(d.cs, wallet)
+// praegerTauglich: Ab dem Stichtag zaehlt der Dienst je Mensch wie die Kette.
+func (d *quantenWDienst) praegerTauglich(wallet string) (mensch string, err error) {
+	return quantenWPraegerTauglich(d.cs, wallet, d.cs.quantenWJetzt().neuesFormat(d.jetzt()))
 }
 
 // QuantenWAnteilAusgabe: die Anteile EINES Validators fuer einen Teil.

@@ -111,6 +111,8 @@ type QuantenSAbschnittAnfrage struct {
 	// Validator meldet Teil-Hash und Zaehlung statt die Stichprobe vor der
 	// Ausgabe zu oeffnen. 0 = wie bisher.
 	ProbeArt int `json:"probe_art,omitempty"`
+	// mensch: hinter dem Ausgeber; setzt quantenSAbschnittPruefen, nie der Auftrag.
+	mensch string
 }
 
 // QuantenSAbschnittAntwort: was Validator X dem Ausgeber zurueckgibt.
@@ -451,8 +453,8 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		verifyPersonalSign(quantenSAbschnittAuftragNachricht(*q), q.PraegerSig, q.Praeger) != nil {
 		return 0, 0, "", quantenWFehler("Auftrag nicht vom Ausgeber unterschrieben")
 	}
-	if !d.praegerTauglich(q.Praeger) {
-		return 0, 0, "", quantenWFehler("Ausgeber ist kein Mensch mit Deckung")
+	if q.mensch, err = d.praegerTauglich(q.Praeger); err != nil {
+		return 0, 0, "", err
 	}
 	jetzt := d.jetzt()
 	if q.Zeit < jetzt-quantenWAlt || q.Zeit > jetzt+quantenWVoraus {
@@ -494,7 +496,7 @@ func (d *quantenWDienst) abschnittPraeparieren(q QuantenSAbschnittAnfrage) (Quan
 	}
 	// Grenzen vor der Messung (sonst verbraucht ein Auftrag ueber der Grenze
 	// einen Datensatz) und noch einmal unter derselben Sperre beim Ablegen.
-	if err := d.abschnittGrenzen(q.Praeger, q.N); err != nil {
+	if err := d.abschnittGrenzen(q.Praeger, q.mensch, q.N); err != nil {
 		return QuantenSAbschnittAntwort{}, err
 	}
 	y, _ := quantenSBitsLesen(yText, bis-von)
@@ -529,7 +531,7 @@ func (d *quantenWDienst) abschnittPraeparieren(q QuantenSAbschnittAnfrage) (Quan
 		}
 	}
 	e := &quantenWTresorEintrag{K: q.K, N: q.N, T: q.T, Tol: q.Tol, X: q.X, Validatoren: slices.Clone(q.Validatoren), Zeit: q.Zeit,
-		Praeger: q.Praeger, Art: "s", Wartend: true, Abschnitt: st}
+		Praeger: q.Praeger, Mensch: q.mensch, Art: "s", Wartend: true, Abschnitt: st}
 	roh, err := d.versiegeln(e)
 	if err != nil {
 		return QuantenSAbschnittAntwort{}, err
@@ -554,10 +556,10 @@ func (d *quantenWDienst) quelle() quantenSMessquelle {
 	return d.messquelle
 }
 
-func (d *quantenWDienst) abschnittGrenzen(praeger string, n int) error {
+func (d *quantenWDienst) abschnittGrenzen(praeger, mensch string, n int) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.platzLocked(d.cs.quantenWJetzt(), praeger, "s", n)
+	return d.platzLocked(d.cs.quantenWJetzt(), praeger, mensch, "s", n)
 }
 
 // abschnittAblegen: den wartenden Eintrag ablegen -- unter derselben Sperre
@@ -568,7 +570,7 @@ func (d *quantenWDienst) abschnittAblegen(e *quantenWTresorEintrag, roh []byte) 
 	if _, da := d.eintraege[e.K]; da {
 		return quantenWFehler("schon ein Auftrag fuer dieses K")
 	}
-	if err := d.platzLocked(d.cs.quantenWJetzt(), e.Praeger, e.Art, e.N); err != nil {
+	if err := d.platzLocked(d.cs.quantenWJetzt(), e.Praeger, e.Mensch, e.Art, e.N); err != nil {
 		return err
 	}
 	if err := d.ablage.setzen(e.K, roh); err != nil {

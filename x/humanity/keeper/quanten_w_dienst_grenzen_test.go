@@ -1,6 +1,9 @@
 package keeper
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -80,7 +83,7 @@ func (g *grenzenDienst) dazu(zahl int, wem, art string, n, zustand int) []string
 // platz: Nimmt der Dienst noch einen Eintrag an? fehler = Teil der Absage, "" = ja.
 func (g *grenzenDienst) platz(was, wem, art string, n int, fehler string) {
 	g.t.Helper()
-	err := g.d.platzLocked(g.reg, wem, art, n)
+	err := g.d.platzLocked(g.reg, wem, "m-"+wem, art, n)
 	if fehler == "" && err != nil {
 		g.t.Fatalf("%s: abgewiesen: %v", was, err)
 	}
@@ -125,6 +128,213 @@ func TestQuantenWDienstGrenzen_JePraeger(t *testing.T) {
 	g.platz("der fuenfte grosse: Token", "anna", "s", gross, gdVoll)
 	g.platz("ein kleiner daneben", "anna", "s", klein, "")
 	g.platz("eine Note eines anderen", "bert", "", 200, "")
+}
+
+// Missbrauch: Ein Mensch fuellt die offenen Plaetze ueber mehrere Adressen, die
+// eigene Wallet, eine Signieradresse und die Wallet vor dem Umzug.
+func TestQuantenWDienstGrenzen_JeMensch(t *testing.T) {
+	const n = quantenSStellenHoechstens
+	fuellen := func(t *testing.T, menschen ...string) *grenzenDienst {
+		g := neuerGrenzenDienst(t)
+		for i, wem := range []string{"wallet", "signier", "alte wallet", "wallet"} {
+			for _, k := range g.dazu(1, wem, "s", n, gdOffen) {
+				g.d.eintraege[k].Mensch = menschen[i%len(menschen)]
+			}
+		}
+		return g
+	}
+	platz := func(g *grenzenDienst, was, wem, mensch string, frei bool) {
+		t.Helper()
+		if err := g.d.platzLocked(g.reg, wem, mensch, "s", n); (err == nil) != frei {
+			t.Fatalf("%s: %v", was, err)
+		}
+	}
+	g := fuellen(t, "anna")
+	platz(g, "vier offene ueber drei Adressen", "neue wallet", "anna", false)
+	platz(g, "ein anderer Mensch", "bert", "bert", true)
+	platz(g, "ohne Namen", "bert", "", false)
+	platz(g, "ein anderer Mensch an Annas frueherer Adresse", "alte wallet", "bert", true)
+	voll := neuerGrenzenDienst(t)
+	for _, k := range voll.dazu(4, "alte wallet", "s", n, gdOffen) {
+		voll.d.eintraege[k].Mensch = "anna"
+	}
+	platz(voll, "Anna an einer neuen Adresse", "neue wallet", "anna", false)
+	platz(voll, "ein anderer Mensch an einer Adresse, die Anna gefuellt hat", "alte wallet", "bert", true)
+	g.reg.Token.setze(fmt.Sprintf("%064x", 1), &quantenWSEintrag{})
+	platz(g, "einer ist ausgegeben", "neue wallet", "anna", true)
+
+	// Eintraege von frueher nennen keinen Menschen: Sie zaehlen fuer ihre Adresse.
+	g = fuellen(t, "")
+	platz(g, "zwei von frueher", "wallet", "anna", true)
+	g.dazu(2, "wallet", "s", n, gdOffen)
+	platz(g, "vier von frueher", "wallet", "anna", false)
+	platz(g, "andere Adresse", "neue wallet", "anna", true)
+
+	// Vor dem Stichtag zaehlt jede Adresse fuer sich, wie bisher.
+	g = fuellen(t, "anna")
+	wurzelJeEintragAb(t, math.MaxInt64)
+	platz(g, "vor dem Stichtag", "neue wallet", "anna", true)
+	platz(g, "vor dem Stichtag, zwei an derselben Adresse", "wallet", "anna", true)
+	g.dazu(2, "wallet", "s", n, gdOffen)
+	platz(g, "vor dem Stichtag, vier an derselben Adresse", "wallet", "anna", false)
+}
+
+// Jeder Eintrag merkt sich den Menschen, wie ihn der Dienst selbst findet; ein
+// Auftrag kann ihn nicht nennen. Die Tagesgrenze der Vormerkungen zaehlt ab dem
+// Stichtag nach ihm. Ohne eindeutigen Menschen gibt es dann nichts mehr.
+func TestQuantenWDienstGrenzen_MerktDenMenschen(t *testing.T) {
+	alt := quantenWPraegerTauglich
+	defer func() { quantenWPraegerTauglich = alt }()
+	mensch, ab := "anna", int64(0)
+	quantenWPraegerTauglich = func(_ *ChainState, _ string, neu bool) (string, error) {
+		if neu != (ab == 1) {
+			t.Errorf("gefragt mit neu = %v, Stichtag %d", neu, ab)
+		}
+		return mensch, nil
+	}
+	for _, ab = range []int64{math.MaxInt64, 1} {
+		t.Run(fmt.Sprint("ab ", ab), func(t *testing.T) {
+			a, mv := qsvWelt(t)
+			wurzelJeEintragAb(t, ab)
+			neu := ab == 1
+			mensch = "anna"
+			q := a.auftragAbschnitt(1)
+			q.mensch = "vom Auftrag"
+			if b, err := json.Marshal(q); err != nil || strings.Contains(string(b), "vom Auftrag") {
+				t.Fatalf("der Auftrag nennt einen Menschen: %v", err)
+			}
+			if _, err := a.d[0].abschnittPraeparieren(q); err != nil {
+				t.Fatal(err)
+			}
+			e, kopf, err := a.d[0].laden(a.K)
+			if err != nil || e.Mensch != "anna" || kopf.Mensch != "anna" {
+				t.Fatalf("gemerkt: %+v, %v", kopf, err)
+			}
+			if _, err := a.d[1].vormerken(a.vormerkung(2, a.basenVon(2))); err != nil {
+				t.Fatal(err)
+			}
+			wer := a.w.praeger
+			if neu {
+				wer = "anna"
+			}
+			if len(mv.vormerkJe) != 1 || mv.vormerkJe[wer] != 1 {
+				t.Fatalf("gezaehlt fuer %v, erwartet %q", mv.vormerkJe, wer)
+			}
+			// Missbrauch: Der Auftrag kam vor dem Stichtag an, noch ohne Namen, und
+			// steht erst danach an der Grenze: Er zaehlte sonst fuer niemanden.
+			mensch = ""
+			if _, err := a.d[2].abschnittPraeparieren(a.auftragAbschnitt(3)); (err != nil) != neu || (neu && !errors.Is(err, errQuantenWStichtag)) {
+				t.Fatalf("Abschnitt ohne Namen: %v", err)
+			}
+			if a.mess[2].aufruf.Load() != 0 && neu {
+				t.Fatal("trotzdem gemessen")
+			}
+			if _, err := a.d[1].vormerken(a.vormerkung(2, a.basenVon(2))); (err != nil) != neu || (neu && !errors.Is(err, errQuantenWStichtag)) {
+				t.Fatalf("Vormerkung ohne Namen: %v", err)
+			}
+			if _, da := mv.vormerkJe[""]; da {
+				t.Fatal("fuer niemanden gezaehlt")
+			}
+		})
+	}
+}
+
+// Missbrauch: Vier offene Auftraege von einer anderen Adresse desselben Menschen,
+// und an jedem Eingang des Dienstes kommt keiner dazu, auch keine Messung.
+func TestQuantenWDienstGrenzen_JeMenschAnJedemEingang(t *testing.T) {
+	alt := quantenWPraegerTauglich
+	defer func() { quantenWPraegerTauglich = alt }()
+	quantenWPraegerTauglich = func(*ChainState, string, bool) (string, error) { return "anna", nil }
+	wurzelJeEintragAb(t, 1)
+	fuellen := func(d *quantenWDienst, zahl int) {
+		for i := 0; i < zahl; i++ {
+			k := fmt.Sprintf("%064x", 9000+i)
+			d.eintraege[k] = &quantenWTresorKopf{K: k, N: 200, Art: "s", Praeger: "andere adresse", Mensch: "anna"}
+		}
+	}
+
+	a := neueQsaWelt(t, 140)
+	d := a.d[0]
+	fuellen(d, 4)
+	vorher := a.mess[0].aufruf.Load()
+	if _, err := d.abschnittPraeparieren(a.auftragAbschnitt(1)); err == nil || !strings.Contains(err.Error(), gdVoll) {
+		t.Fatalf("Abschnitt: %v", err)
+	}
+	if a.mess[0].aufruf.Load() != vorher {
+		t.Fatal("trotzdem gemessen")
+	}
+	e := &quantenWTresorEintrag{K: a.K, N: a.n, Praeger: a.w.praeger, Mensch: "anna", Art: "s", Wartend: true}
+	if err := d.abschnittAblegen(e, []byte("x")); err == nil || !strings.Contains(err.Error(), gdVoll) {
+		t.Fatalf("Ablegen: %v", err)
+	}
+
+	q := neueQwDienste(t, 200)
+	d = q.d[0]
+	fuellen(d, 3)
+	r := q.anfrageBestaetigen(1)
+	if _, _, err := d.bestaetigen(q.auftrag(r, q.w.praeger)); err != nil {
+		t.Fatalf("der vierte: %v", err)
+	}
+	if m := d.eintraege[r.K].Mensch; m != "anna" {
+		t.Fatalf("gemerkt: %q", m)
+	}
+	r.K = fmt.Sprintf("%064x", 8000)
+	if _, _, err := d.bestaetigen(q.auftrag(r, q.w.anna)); err == nil || !strings.Contains(err.Error(), gdVoll) {
+		t.Fatalf("der fuenfte: %v", err)
+	}
+}
+
+// Kann der Dienst Konto, Register oder Nullifier gerade nicht lesen, sagt er 503
+// (noch einmal), nicht 409 (nein), an allen drei Eingaengen. Angenommen, gemessen
+// oder abgelegt wird in beiden Faellen nichts.
+func TestQuantenWDienst_StandUnlesbar_HTTP(t *testing.T) {
+	alt := quantenWPraegerTauglich
+	defer func() { quantenWPraegerTauglich = alt }()
+	var stand error
+	quantenWPraegerTauglich = func(cs *ChainState, wallet string, neu bool) (string, error) {
+		if stand != nil {
+			return "", stand
+		}
+		return alt(cs, wallet, neu)
+	}
+	a, mv := qsvWelt(t)
+	b := neueQwDienste(t, 200)
+	r := b.anfrageBestaetigen(1)
+	fragen := tresorHTTP(t, a.w.cs, a.d[0], a.K, map[string]any{"abschnitt": a.auftragAbschnitt(1)})
+	vormerkung, err := json.Marshal(a.vormerkung(2, a.basenVon(2)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragen["vormerken"] = func(context.Context) *httptest.ResponseRecorder {
+		defer a.w.cs.quantenWDienstZeiger.Store(a.w.cs.quantenWDienstZeiger.Swap(a.d[1]))
+		rec := httptest.NewRecorder()
+		(&APIServer{state: a.w.cs}).handleQuantenSVormerken(rec, httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(string(vormerkung))))
+		return rec
+	}
+	fragen["bestaetigen"] = tresorHTTP(t, b.w.cs, b.d[0], r.K, map[string]any{"bestaetigen": b.auftrag(r, b.w.praeger)})["bestaetigen"]
+	for _, name := range []string{"abschnitt", "vormerken", "bestaetigen"} {
+		for _, f := range []struct {
+			stand error
+			code  int
+		}{{errQuantenWStand, http.StatusServiceUnavailable}, {errQuantenWStichtag, http.StatusServiceUnavailable}, {quantenWFehler("kein Mensch"), http.StatusConflict}, {nil, http.StatusOK}} {
+			stand = f.stand
+			vorher := a.mess[0].aufruf.Load()
+			rec := fragen[name](context.Background())
+			if rec.Code != f.code {
+				t.Fatalf("%s bei %v: %d %s, erwartet %d", name, f.stand, rec.Code, rec.Body, f.code)
+			}
+			if f.stand == nil {
+				continue
+			}
+			basen, sonst := qsvVormerkungen(t, mv)
+			if name == "vormerken" && len(basen)+len(sonst) != 0 {
+				t.Fatalf("vorgemerkt bei %v: %v %v", f.stand, basen, sonst)
+			}
+			if a.mess[0].aufruf.Load() != vorher || (name == "abschnitt" && len(a.d[0].eintraege) != 0) || (name == "bestaetigen" && len(b.d[0].eintraege) != 0) {
+				t.Fatalf("%s bei %v: trotzdem gemessen oder abgelegt", name, f.stand)
+			}
+		}
+	}
 }
 
 // Missbrauch: Viele Ausgeber zusammen fuellen den Tresor oder die offenen Plaetze.

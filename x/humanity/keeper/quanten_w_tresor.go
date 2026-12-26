@@ -39,6 +39,11 @@ const (
 // Sache: aussen 503, nie 409. Der Text nennt keine Einzelheiten der Ablage.
 var errQuantenWTresor = errors.New("Tresor gerade nicht verfuegbar")
 
+// errQuantenWStand: Konto, Validator-Register oder Nullifier des Ausgebers sind
+// gerade nicht lesbar, oder der Name fehlt am Uebergang des Stichtags
+// (errQuantenWStichtag). Auch das ist kein Nein zur Sache: aussen 503.
+var errQuantenWStand = errors.New("Konto, Register oder Nullifier gerade nicht lesbar")
+
 // quantenWTresorKopf: was der Dienst je Eintrag im Speicher haelt. Koepfe werden
 // nach dem Anlegen nicht veraendert, nur ersetzt oder entfernt.
 type quantenWTresorKopf struct {
@@ -47,6 +52,7 @@ type quantenWTresorKopf struct {
 	Validatoren []string
 	Zeit        int64
 	Praeger     string
+	Mensch      string
 	Art         string
 	Wartend     bool
 	// Geheim: nur bei W-Noten, das Geheimnis der Hash-Kette (32 Byte, hex).
@@ -65,7 +71,7 @@ type quantenWTresorKopf struct {
 
 // quantenWKopfVon: der Kopf zu e, abgelegt als roh.
 func quantenWKopfVon(e *quantenWTresorEintrag, roh []byte) *quantenWTresorKopf {
-	k := &quantenWTresorKopf{K: e.K, N: e.N, T: e.T, X: e.X, Validatoren: e.Validatoren, Zeit: e.Zeit, Praeger: e.Praeger,
+	k := &quantenWTresorKopf{K: e.K, N: e.N, T: e.T, X: e.X, Validatoren: e.Validatoren, Zeit: e.Zeit, Praeger: e.Praeger, Mensch: e.Mensch,
 		Art: e.Art, Wartend: e.Wartend, Geheim: e.Geheim, zeile: sha256.Sum256(roh)}
 	if st := e.Abschnitt; st != nil {
 		k.Abschnitt, k.Von, k.Bis, k.ProbeArt = true, st.Von, st.Bis, st.ProbeArt
@@ -155,13 +161,13 @@ func (d *quantenWDienst) mitPlatz(w http.ResponseWriter, r *http.Request, was st
 }
 
 // quantenWDienstFehler: die Antwort zu einem Fehler des Dienstes. Ein Nein nach
-// den Regeln (errQuantenW) ist 409 mit Grund, ein Tresor, der gerade nicht kann,
-// 503; alles andere 500 ohne Einzelheiten.
+// den Regeln (errQuantenW) ist 409 mit Grund, ein Tresor oder ein Stand der Kette,
+// der gerade nicht lesbar ist, 503; alles andere 500 ohne Einzelheiten.
 func quantenWDienstFehler(w http.ResponseWriter, was string, err error) {
 	switch {
 	case errors.Is(err, errQuantenW):
 		jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
-	case errors.Is(err, errQuantenWTresor):
+	case errors.Is(err, errQuantenWTresor), errors.Is(err, errQuantenWStand):
 		jsonError(w, "quantum money validator service busy, please retry", http.StatusServiceUnavailable)
 	default:
 		fmt.Printf("[quanten_w] %s gescheitert: %v\n", was, err)
