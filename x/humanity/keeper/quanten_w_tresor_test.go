@@ -441,3 +441,49 @@ func TestQuantenWTresor_LadenUndErsetzenZugleich(t *testing.T) {
 		t.Errorf("nach dem Vergessen: %v %v %v", g, k, err)
 	}
 }
+
+// Wird der Eintrag genau zwischen Kopf und Lesen ersetzt, kommt der neue; wird er
+// vergessen, keiner. Beides ist kein Fehler. Aendert er sich bei jedem Lesen, gibt
+// laden nach drei Versuchen auf.
+func TestQuantenWTresor_BeimLesenErsetzt(t *testing.T) {
+	a := neueQsaWelt(t, 140)
+	a.praeparieren(t)
+	d := a.d[0]
+	e := tresorGanz(t, d, a.K)
+	st := &tresorStoerung{quantenWAblage: d.ablage}
+	d.ablage = st
+	// ersetzen: bei den ersten mal Lesungen steht vorher schon der naechste Eintrag da.
+	ersetzen := func(mal int) *int {
+		zahl := new(int)
+		st.stoeren(func(k string) ([]byte, error) {
+			if *zahl++; *zahl <= mal {
+				neu := *e
+				neu.Zeit = e.Zeit + int64(*zahl)
+				roh, err := d.versiegeln(&neu)
+				if err != nil {
+					return nil, err
+				}
+				if err := d.abschnittVollenden(d.eintrag(k), &neu, roh); err != nil {
+					return nil, err
+				}
+			}
+			return st.quantenWAblage.lesen(k)
+		})
+		return zahl
+	}
+	for _, mal := range []int{1, 2} {
+		zahl := ersetzen(mal)
+		g, k, err := d.laden(a.K)
+		if err != nil || g == nil || g.Zeit != e.Zeit+int64(mal) || k != d.eintrag(a.K) || *zahl != mal+1 {
+			t.Fatalf("%d mal ersetzt: %v nach %d Lesungen", mal, err, *zahl)
+		}
+	}
+	zahl := ersetzen(1000)
+	if g, k, err := d.laden(a.K); g != nil || k != nil || !errors.Is(err, errQuantenWTresor) || *zahl != 3 {
+		t.Fatalf("immer ersetzt: %v nach %d Lesungen", err, *zahl)
+	}
+	st.stoeren(func(k string) ([]byte, error) { d.vergessen(k); return st.quantenWAblage.lesen(k) })
+	if g, k, err := d.laden(a.K); g != nil || k != nil || err != nil {
+		t.Fatalf("beim Lesen vergessen: %v %v %v", g != nil, k, err)
+	}
+}
