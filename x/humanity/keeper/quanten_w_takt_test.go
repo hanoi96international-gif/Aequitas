@@ -616,28 +616,30 @@ func TestQuantenWDienst_Takt_KnotenNimmtNichts(t *testing.T) {
 	}
 }
 
-// Laeuft waehrend der Offenlegung die Frist ab und beginnt ein neuer Versuch, ist
-// der alte zu Ende: Der Dienst reicht nichts mehr dafuer ein, und er gilt nicht
-// als gescheitert.
+// Waehrend ein Takt am ersten Eintrag arbeitet, laeuft beim zweiten die Frist ab,
+// und ein neuer Versuch beginnt. Der Dienst reicht in diesem Takt nichts mehr
+// dafuer ein, und der neue gilt nicht als gescheitert.
 func TestQuantenWDienst_Takt_VersuchZuEnde(t *testing.T) {
-	pruefen := func(t *testing.T, d *quantenWDienst, neu func()) {
+	pruefen := func(t *testing.T, d *quantenWDienst, erster string, fertig func() bool, neu func()) {
 		t.Helper()
-		echt, versuche, vorher := d.einreichen, 0, d.Zaehlerstand()
+		echt, versuche := d.einreichen, map[string]int{}
 		d.einreichen = func(art string, a QuantenWAngaben) error {
-			versuche++
+			versuche[a.K]++
 			err := echt(art, a)
-			neu()
+			if fertig() {
+				neu()
+			}
 			return err
 		}
 		d.takt(context.Background())
-		if z := d.Zaehlerstand(); versuche != 1 || z["eingereicht"] != vorher["eingereicht"]+1 || len(d.gescheitert) != 0 {
-			t.Fatalf("%d Einreichungen, Zaehler %v, gescheitert %v", versuche, z, d.gescheitert)
+		if versuche[erster] != 2 || len(versuche) != 1 || len(d.gescheitert) != 0 {
+			t.Fatalf("Einreichungen %v, erwartet zwei fuer %s; gescheitert %v", versuche, erster[:12], d.gescheitert)
 		}
 	}
 	t.Run("S", func(t *testing.T) {
-		w := neueQsTaktWelt(t, 1)
-		K := w.ks[0]
-		pruefen(t, w.d1, func() {
+		w := neueQsTaktWelt(t, 2)
+		K := w.ks[1]
+		pruefen(t, w.d1, w.ks[0], func() bool { return w.offen(w.ks[0]) == -1 }, func() {
 			w.zeit += quantenWFristOffen + 1
 			if err := w.einreichen(quantenWSFristTxArt, QuantenWAngaben{K: K}); err != nil {
 				t.Fatal(err)
@@ -650,31 +652,39 @@ func TestQuantenWDienst_Takt_VersuchZuEnde(t *testing.T) {
 	})
 	t.Run("W", func(t *testing.T) {
 		q := neueQwDienste(t, 400)
-		w := q.w
+		w, v := q.w, len(q.d)
+		erste := w.p
 		q.praegen(t)
-		fragen := func(index int) {
+		for i := int64(3000); w.p == erste || quantenWZustaendig(w.p.K, 0, v) != quantenWZustaendig(erste.K, 0, v); i++ {
+			w.p = qwPraegen(400, 3, 5, i)
+		}
+		zweite := w.p
+		q.praegen(t)
+		fragen := func(p *qwPraegung, index int) {
+			w.p = p
 			q.zeit += 10
 			w.annehmen(w.anfrageTx(w.anna, index, 100, "", q.zeit), q.zeit+1)
-			zufall := &QuantenWAngaben{K: w.p.K, Index: index}
+			zufall := &QuantenWAngaben{K: p.K, Index: index}
 			for _, d := range q.d {
-				e := d.eintrag(w.p.K)
+				e := d.eintrag(p.K)
 				g, _ := hex.DecodeString(e.Geheim)
 				z := quantenWKetteVor([32]byte(g), quantenWZufallL-1-index)
 				zufall.Zufall = append(zufall.Zufall, QuantenWZufall{V: e.X, Z: hex.EncodeToString(z[:])})
 			}
 			w.annehmen(Transaction{Type: quantenWZufallTxArt, QuantenW: zufall}, q.zeit+1)
 			a := w.anfrage(w.cs)
-			w.annehmen(w.antwortTx(w.anna, index, w.p.ehrlich(a.Stellen, a.Basen)), q.zeit+2)
+			w.annehmen(w.antwortTx(w.anna, index, p.ehrlich(a.Stellen, a.Basen)), q.zeit+2)
 			q.zeit += 3
 		}
-		fragen(0)
-		d := q.d[quantenWZustaendig(w.p.K, 0, len(q.d))-1]
-		pruefen(t, d, func() {
+		fragen(erste, 0)
+		fragen(zweite, 0)
+		fertig := func() bool { return w.cs.quantenWJetzt().Noten.hole(erste.K).note.Anfrage == nil }
+		pruefen(t, q.d[quantenWZustaendig(erste.K, 0, v)-1], erste.K, fertig, func() {
 			q.zeit += quantenWFristOffen + 1
-			if err := q.einreichen(quantenWFristTxArt, QuantenWAngaben{K: w.p.K}); err != nil {
+			if err := q.einreichen(quantenWFristTxArt, QuantenWAngaben{K: zweite.K}); err != nil {
 				t.Fatal(err)
 			}
-			fragen(1)
+			fragen(zweite, 1)
 		})
 		if a := w.anfrage(w.cs); a == nil || a.Index != 1 || a.Offen != 0 {
 			t.Fatalf("Gegenprobe: kein neuer Versuch offen: %+v", a)

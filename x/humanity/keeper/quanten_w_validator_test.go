@@ -907,8 +907,10 @@ func TestQuantenWDienst_Staffel(t *testing.T) {
 		q.zeit += quantenWStaffelWarten - 1
 		fremd(q, genug)
 		rang1.takt(context.Background()) // schnell genug: die Wartezeit beginnt neu
-		q.zeit += quantenWStaffelWarten - 1
+		q.zeit += quantenWStaffelWarten / 2
 		fremd(q, genug-1)
+		rang1.takt(context.Background()) // auf halbem Weg: zu wenig fuer die ganze Wartezeit
+		q.zeit += quantenWStaffelWarten/2 - 1
 		rang1.takt(context.Background())
 		if z := rang1.Zaehlerstand(); z["eingesprungen"] != 0 {
 			t.Fatal("eingesprungen, obwohl es schnell genug voranging")
@@ -971,6 +973,11 @@ func TestQuantenWDienst_Staffel(t *testing.T) {
 		}
 		if !darf(genug, 600+quantenWStaffelWarten) {
 			t.Fatal("springt nicht wieder ein")
+		}
+		// Eine neue Anmeldung mit derselben Nummer faengt vorn an.
+		clear(d.eingesprungen)
+		if darf(0, 900) || !darf(0, 900+quantenWStaffelWarten) {
+			t.Fatal("die Wartezeit einer neuen Anmeldung beginnt nicht von vorn")
 		}
 	})
 	t.Run("Rang 2 erst nach doppelter Wartezeit", func(t *testing.T) {
