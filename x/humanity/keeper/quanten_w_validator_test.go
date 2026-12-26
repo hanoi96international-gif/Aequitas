@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Validator-Dienst (W2d): Tresor, Bestaetigung, Anteile erst nach der
@@ -889,6 +890,106 @@ func TestQuantenWDienst_Staffel(t *testing.T) {
 			t.Fatal("nach dem Warten auf den Stand wieder die Staffel abgewartet")
 		}
 	})
+	// fremd: Irgendwer legt die naechsten n Stellen offen (die Anteile sind nach
+	// der Finalitaet oeffentlich).
+	fremd := func(q *qwDienste, n int) {
+		a := q.w.anfrage(q.w.cs)
+		q.w.annehmen(q.w.offenTeilTx(0, a.Offen, a.Stellen[a.Offen:a.Offen+n]), q.zeit)
+	}
+	genug := quantenWGenug(150, quantenWStaffelWarten)
+	if genug != 2 { // 150 Stellen in 900 s
+		t.Fatalf("genug: %d", genug)
+	}
+	t.Run("kleine Schritte halten niemanden auf", func(t *testing.T) {
+		q, z := bereit(t)
+		w := q.w
+		rang1 := q.d[z%len(q.d)]
+		rang1.takt(context.Background())
+		q.zeit += quantenWStaffelWarten - 1
+		fremd(q, genug)
+		rang1.takt(context.Background()) // schnell genug: die Wartezeit beginnt neu
+		q.zeit += quantenWStaffelWarten / 2
+		fremd(q, genug-1)
+		rang1.takt(context.Background()) // auf halbem Weg: zu wenig fuer die ganze Wartezeit
+		q.zeit += quantenWStaffelWarten/2 - 1
+		rang1.takt(context.Background())
+		if z := rang1.Zaehlerstand(); z["eingesprungen"] != 0 {
+			t.Fatal("eingesprungen, obwohl es schnell genug voranging")
+		}
+		q.zeit++
+		rang1.takt(context.Background())
+		if w.anfrage(w.cs) != nil {
+			t.Fatalf("mit %d Stelle in %d s vom Einspringen abgehalten", genug-1, quantenWStaffelWarten)
+		}
+	})
+	t.Run("nach einem langen Takt zaehlt die ganze Zeit", func(t *testing.T) {
+		lang := 4 * quantenWStaffelWarten
+		for _, n := range []int{genug, quantenWGenug(150, lang)} {
+			q, z := bereit(t)
+			rang1 := q.d[z%len(q.d)]
+			rang1.takt(context.Background())
+			q.zeit += lang
+			fremd(q, n)
+			rang1.takt(context.Background())
+			if fertig := q.w.anfrage(q.w.cs) == nil; fertig != (n == genug) {
+				t.Fatalf("%d Stellen in %d s: eingesprungen %v", n, lang, fertig)
+			}
+		}
+	})
+	// spaeter: Ist der Knoten nicht der Leiter, zeigt sein Stand den Vorsprung erst
+	// mit dem naechsten Block, nach der Abweisung.
+	for _, spaeter := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ein kleiner Vorsprung verdraengt den Eingesprungenen nicht (Block spaeter: %v)", spaeter), func(t *testing.T) {
+			q, z := bereit(t)
+			w := q.w
+			rang1 := q.d[z%len(q.d)]
+			rang1.takt(context.Background())
+			q.zeit += quantenWStaffelWarten
+			echt, versuche := rang1.einreichen, 0
+			rang1.einreichen = func(art string, x QuantenWAngaben) error {
+				if versuche++; versuche > 1 {
+					return echt(art, x)
+				}
+				if !spaeter {
+					fremd(q, genug-1)
+					return echt(art, x)
+				}
+				time.AfterFunc(quantenWNachziehenWarten/10, func() { fremd(q, genug-1) })
+				return errors.New("Status 409")
+			}
+			rang1.takt(context.Background())
+			// Der erste Teil wird abgewiesen; der Rest davon gilt weiter, ohne die
+			// Nachbarn noch einmal zu fragen: 63 + 64 + 22 Stellen.
+			if z := rang1.Zaehlerstand(); w.anfrage(w.cs) != nil || z["abgewiesen"] != 1 || z["eingereicht"] != 3 || z["nachbar_abfragen"] != 3 || z["eingesprungen"] != 1 {
+				t.Fatalf("nach einem verlorenen Rennen: %+v, Zaehler %v", w.anfrage(w.cs), z)
+			}
+		})
+	}
+	t.Run("wer deutlich ueberholt wird, wartet die Staffel neu ab", func(t *testing.T) {
+		d := &quantenWDienst{faellig: map[string]quantenWMarke{}, eingesprungen: map[string]int{}, gescheitert: map[string]quantenWScheitern{}}
+		K := strings.Repeat("ab", 32)
+		e := &quantenWTresorKopf{X: quantenWZustaendig(K, 0, 5)%5 + 1, Validatoren: []string{"a", "b", "c", "d", "e"}}
+		darf := func(ab int, zeit int64) bool { return d.darfEinreichen(K, e, 0, ab, 150, zeit, map[string]bool{}) }
+		if darf(0, 0) || !darf(0, quantenWStaffelWarten) {
+			t.Fatal("springt nicht nach der Wartezeit ein")
+		}
+		// Lange danach verliert er ein Rennen.
+		d.ausgangMerken(context.Background(), K, 0, 0, genug, false, 600, errors.New("Status 409"))
+		if !darf(genug-1, 600) {
+			t.Fatal("ein kleiner Vorsprung beendet das Einspringen")
+		}
+		if darf(genug, 600) || darf(genug, 600+quantenWStaffelWarten-1) {
+			t.Fatal("macht neben dem Schnelleren weiter")
+		}
+		if !darf(genug, 600+quantenWStaffelWarten) {
+			t.Fatal("springt nicht wieder ein")
+		}
+		// Eine neue Anmeldung mit derselben Nummer faengt vorn an.
+		clear(d.eingesprungen)
+		if darf(0, 900) || !darf(0, 900+quantenWStaffelWarten) {
+			t.Fatal("die Wartezeit einer neuen Anmeldung beginnt nicht von vorn")
+		}
+	})
 	t.Run("Rang 2 erst nach doppelter Wartezeit", func(t *testing.T) {
 		q, z := bereit(t)
 		w := q.w
@@ -965,7 +1066,7 @@ func TestQuantenWDienst_TeilNichtDoppelt(t *testing.T) {
 // Ein Tresor-Eintrag ohne gueltige Validatorenliste oder Nummer reicht nie
 // ein (und loest keine Panik aus).
 func TestQuantenWDienst_DarfEinreichenKaputterEintrag(t *testing.T) {
-	d := &quantenWDienst{faellig: map[string]int64{}, eingesprungen: map[string]bool{}}
+	d := &quantenWDienst{faellig: map[string]quantenWMarke{}, eingesprungen: map[string]int{}}
 	K := strings.Repeat("ab", 32)
 	for _, e := range []*quantenWTresorKopf{
 		{X: 1},
@@ -973,7 +1074,7 @@ func TestQuantenWDienst_DarfEinreichenKaputterEintrag(t *testing.T) {
 		{X: 3, Validatoren: []string{"a", "b"}},
 	} {
 		for zeit := int64(0); zeit <= 10*quantenWStaffelWarten; zeit += quantenWStaffelWarten {
-			if d.darfEinreichen(K, e, 0, 0, zeit, map[string]bool{}) {
+			if d.darfEinreichen(K, e, 0, 0, 200, zeit, map[string]bool{}) {
 				t.Fatalf("Eintrag X=%d, %d Validatoren darf einreichen", e.X, len(e.Validatoren))
 			}
 		}
