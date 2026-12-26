@@ -347,10 +347,18 @@ type quantenWDienst struct {
 	// jeFenster Zeiten (senden). Unter mu.
 	jeFenster int
 	gebucht   []time.Time
+	// pauseBis: Der Knoten nahm gerade nichts an; bis dahin reicht dieser
+	// Dienst nichts ein (senden). Unter mu.
+	pauseBis time.Time
+	// gefragt, begrenzt: Hat dieser Takt schon Nachbarn gefragt, und war dabei
+	// eine Grenze erreicht (teilOffenlegen)? Nur der Takt benutzt beide.
+	gefragt, begrenzt bool
 	// gescheitert: je K, wo und wann die Offenlegung zuletzt nicht weiterkam;
-	// nur solange sie dort noch steht (reihenfolge). Unter mu.
-	gescheitert map[string]quantenWHaenger
-	jetzt       func() int64
+	// nur solange sie dort noch steht (reihenfolge). gescheitertNr zaehlt mit.
+	// Unter mu.
+	gescheitert   map[string]quantenWMarke
+	gescheitertNr int
+	jetzt         func() int64
 	// hoehe: DAG-Hoehe dieses Knotens; final: Hoehe des finalisierten
 	// Checkpoints (StarteQuantenWDienst setzt beide). sicht: bei welcher
 	// Hoehe ein Stand zum ersten Mal gesehen wurde (reif); durch den Tresor
@@ -358,9 +366,10 @@ type quantenWDienst struct {
 	hoehe func() int64
 	final func() int64
 	sicht map[string]int64
-	// faellig: seit wann ein Teil offen ist, den ein anderer zuerst
-	// einreichen soll (Staffel); wie sicht begrenzt und aufgeraeumt.
-	faellig map[string]int64
+	// faellig: je Versuch (K, index), den ein anderer zuerst einreichen soll,
+	// wo er stand, als die Wartezeit der Staffel begann, und wann das war
+	// (darfEinreichen); wie sicht begrenzt und aufgeraeumt.
+	faellig map[string]quantenWMarke
 	// gesendet: wann dieser Dienst einen Teil (K, Versuch, ab) zuletzt
 	// erfolgreich eingereicht hat; wie sicht begrenzt und aufgeraeumt.
 	gesendet map[string]int64
@@ -387,11 +396,12 @@ type quantenWDienst struct {
 	messquelle quantenSMessquelle
 }
 
-// quantenWHaenger: eine Offenlegung, die an der Stelle ab zur Zeit zeit nicht
-// weiterkam.
-type quantenWHaenger struct {
+// quantenWMarke: eine Offenlegung stand zur Zeit zeit an der Stelle ab. nr: die
+// laufende Nummer des gescheiterten Versuchs (nur in gescheitert).
+type quantenWMarke struct {
 	ab   int
 	zeit int64
+	nr   int
 }
 
 // quantenWRest: zusammengesetzte Offenlegung ab Stelle ab des Versuchs index,
@@ -426,12 +436,23 @@ func quantenWRang(K string, e *quantenWTresorKopf, index int) (int64, bool) {
 	return int64(((e.X-quantenWZustaendig(K, index, v))%v + v) % v), true
 }
 
+// quantenWGenug: um so viele Stellen muss ein Versuch mit laenge Stellen
+// weiterkommen, waehrend der Validator mit diesem Rang wartet, damit er weiter
+// wartet: so schnell, dass die halbe Kettenfrist fuer alle Stellen reicht.
+// Einreichen kann jeder. Zaehlte jede einzelne Stelle als Fortschritt, hielte
+// einer alle anderen vom Einspringen ab und liesse die Frist verstreichen.
+func quantenWGenug(laenge int, rang int64) int {
+	halb := quantenWFristOffen / 2
+	return max(1, int((int64(laenge)*max(1, rang)*quantenWStaffelWarten+halb-1)/halb))
+}
+
 // darfEinreichen: der Zustaendige sofort; jeder andere in fester Reihenfolge
-// (Rang r = Abstand zum Zustaendigen, 1 .. v-1), wenn der Teil seit
-// r * quantenWStaffelWarten offen ist (der Zustaendige faellt aus). Wer einmal
+// (Rang r = Abstand zum Zustaendigen, 1 .. v-1), wenn der Versuch in
+// r * quantenWStaffelWarten nicht genug vorankam (quantenWGenug; der Zustaendige
+// faellt aus). laenge: die Stellen des ganzen Versuchs. Wer einmal
 // eingesprungen ist, macht die folgenden Teile desselben Versuchs ohne
 // Wartezeit weiter, bis ein anderer schneller ist: Kam er mit einem Teil nicht
-// durch und der Versuch ging doch weiter, tritt er zurueck und wartet die
+// durch und der Versuch ging doch genug voran, tritt er zurueck und wartet die
 // Staffel neu ab. Sonst reichten mehrere jeden Teil doppelt ein, gegen die
 // Burst-Grenze.
 //
@@ -441,7 +462,7 @@ func quantenWRang(K string, e *quantenWTresorKopf, index int) (int64, bool) {
 // Kettenfrist (30 min), und das Einloesen scheiterte an einem einzigen
 // fehlenden Validator; die doppelten Einreichungen gingen gegen die
 // Burst-Grenze.
-func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, ab int, jetzt int64, gesehen map[string]bool) bool {
+func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, ab, laenge int, jetzt int64, gesehen map[string]bool) bool {
 	rang, ok := quantenWRang(K, e, index)
 	if !ok {
 		return false // kein gueltiger Eintrag: nichts einreichen (fail-closed)
@@ -450,7 +471,7 @@ func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, 
 		return true
 	}
 	dran := fmt.Sprintf("d|%s|%d", K, index)
-	key := fmt.Sprintf("f|%s|%d|%d", K, index, ab)
+	key := fmt.Sprintf("f|%s|%d", K, index)
 	gesehen[key] = true
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -461,14 +482,14 @@ func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, 
 		}
 		delete(d.eingesprungen, dran)
 	}
-	t0, da := d.faellig[key]
-	if !da {
-		if len(d.faellig) < quantenWSichtHoechstens {
-			d.faellig[key] = jetzt
+	seit, da := d.faellig[key]
+	if !da || ab < seit.ab || ab-seit.ab >= quantenWGenug(laenge, rang) { // ab kleiner: neue Anmeldung, gleiche Nummer
+		if da || len(d.faellig) < quantenWSichtHoechstens {
+			d.faellig[key] = quantenWMarke{ab: ab, zeit: jetzt}
 		}
 		return false
 	}
-	if jetzt-t0 < rang*quantenWStaffelWarten {
+	if jetzt-seit.zeit < rang*quantenWStaffelWarten {
 		return false
 	}
 	if len(d.eingesprungen) < quantenWSichtHoechstens {
@@ -527,17 +548,23 @@ func (d *quantenWDienst) sichtRaeumen(gesehen map[string]bool) {
 	}
 }
 
-// ausgangMerken: Kam der Teil ab des Versuchs durch? Wenn nicht, endet das
-// Einspringen, sobald der Versuch ohne diesen Dienst weitergeht
-// (eingesprungen), und der Eintrag rueckt in der Folge nach hinten
-// (gescheitert). Brach nur der Takt ab, lag es nicht am Versuch.
-func (d *quantenWDienst) ausgangMerken(ctx context.Context, K string, index, ab int, jetzt int64, durch bool) {
+// ausgangMerken: Kam der Teil ab des Versuchs durch (err nil)? Wenn nicht, endet
+// das Einspringen, sobald der Versuch ohne diesen Dienst um genug Stellen
+// weitergeht (eingesprungen), und der Eintrag rueckt in der Folge nach hinten
+// (gescheitert). Brach der Takt ab oder ging gerade nichts (errQuantenWSpaeter),
+// lag es nicht am Versuch: Dann bleibt alles, wie es war.
+func (d *quantenWDienst) ausgangMerken(ctx context.Context, K string, index, ab, genug int, jetzt int64, err error) {
+	if errors.Is(err, errQuantenWSpaeter) || (err != nil && ctx.Err() != nil) {
+		return
+	}
 	dran := fmt.Sprintf("d|%s|%d", K, index)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	bis := math.MaxInt
-	if !durch && ctx.Err() == nil {
-		d.gescheitert[K], bis = quantenWHaenger{ab: ab, zeit: jetzt}, ab
+	if err != nil {
+		d.gescheitertNr++
+		d.gescheitert[K] = quantenWMarke{ab: ab, zeit: jetzt, nr: d.gescheitertNr}
+		bis = ab + genug - 1
 	}
 	if _, da := d.eingesprungen[dran]; da {
 		d.eingesprungen[dran] = bis
@@ -596,35 +623,70 @@ func (d *quantenWDienst) nachziehen(ctx context.Context, weiter func() bool) boo
 	return true
 }
 
-var errQuantenWFensterVoll = errors.New("quanten_w: in diesem Fenster ist keine Einreichung mehr frei")
+// errQuantenWSpaeter: Gerade geht es nicht (Takt zu Ende, Fenster voll, Grenze
+// eines Knotens erreicht); am Teil lag es nicht. errQuantenWNichtAngekommen: Der
+// eigene Knoten war nicht zu erreichen.
+var (
+	errQuantenWSpaeter         = errors.New("quanten_w: gerade nicht moeglich, spaeter noch einmal")
+	errQuantenWNichtAngekommen = errors.New("quanten_w: der Knoten hat nicht geantwortet")
+	errQuantenWAnteileFehlen   = errors.New("quanten_w: nicht genug passende Anteile")
+)
 
-// nochFrei: Nimmt der Knoten in diesem Fenster noch eine Einreichung dieses
-// Dienstes an? Sonst lohnt keine Abfrage bei den Nachbarn: Der Teil kaeme
-// nicht an, und die Abfrage zaehlte gegen deren Grenze.
+// quantenWSendePause: so lange reicht der Dienst nichts ein, nachdem der Knoten
+// nichts annahm (Status 429 oder keine Antwort).
+const quantenWSendePause = time.Duration(quantenWStaffelWarten) * time.Second
+
+// nochFrei: Nimmt der Knoten jetzt noch eine Einreichung dieses Dienstes an?
+// Sonst lohnt keine Abfrage bei den Nachbarn: Der Teil kaeme nicht an, und die
+// Abfrage zaehlte gegen deren Grenze.
 func (d *quantenWDienst) nochFrei() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.gebucht = slices.DeleteFunc(d.gebucht, func(t time.Time) bool { return time.Since(t) >= burstFenster })
-	return d.jeFenster <= 0 || len(d.gebucht) < d.jeFenster
+	return !time.Now().Before(d.pauseBis) && (d.jeFenster <= 0 || len(d.gebucht) < d.jeFenster)
 }
 
 // senden: einreichen, solange der Takt laeuft und das Fenster es erlaubt.
-// Gebucht wird nach der Antwort, also nie frueher als beim Knoten. Nur der
-// Takt ruft es auf, eine Einreichung nach der anderen.
+// Gebucht wird nach der Antwort, also nie frueher als beim Knoten, auch wenn er
+// den Teil abweist. Was er nicht gezaehlt hat (Status 429, keine Antwort), zaehlt
+// auch hier nicht; danach ist quantenWSendePause Ruhe. Nur der Takt ruft es auf,
+// eine Einreichung nach der anderen.
 func (d *quantenWDienst) senden(ctx context.Context, art string, q QuantenWAngaben) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if !d.nochFrei() {
-		return errQuantenWFensterVoll
+	if ctx.Err() != nil || !d.nochFrei() {
+		return errQuantenWSpaeter
 	}
 	err := d.einreichen(art, q)
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.jeFenster > 0 {
+	if errors.Is(err, errQuantenWSpaeter) || errors.Is(err, errQuantenWNichtAngekommen) {
+		d.pauseBis = time.Now().Add(quantenWSendePause)
+	} else if d.jeFenster > 0 {
 		d.gebucht = append(d.gebucht, time.Now())
 	}
 	return err
+}
+
+// quantenWEinreicher: reicht ueber die API des eigenen Knotens ein.
+func quantenWEinreicher(client *http.Client, apiBasis string) func(string, QuantenWAngaben) error {
+	return func(art string, q QuantenWAngaben) error {
+		body, err := json.Marshal(map[string]interface{}{"wallet": "", "zeit": 0, "quanten_w": q})
+		if err != nil {
+			return err
+		}
+		res, err := client.Post(strings.TrimRight(apiBasis, "/")+"/api/quanten-w/"+strings.TrimPrefix(art, "quanten_w_"), "application/json", strings.NewReader(string(body)))
+		if err != nil {
+			return fmt.Errorf("%w: %v", errQuantenWNichtAngekommen, err)
+		}
+		defer res.Body.Close()
+		io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+		switch res.StatusCode {
+		case http.StatusOK:
+			return nil
+		case http.StatusTooManyRequests:
+			return errQuantenWSpaeter
+		}
+		return fmt.Errorf("Status %d", res.StatusCode)
+	}
 }
 
 // reihenfolge: in dieser Folge geht der Takt die Eintraege durch. Zuerst kommt,
@@ -632,33 +694,50 @@ func (d *quantenWDienst) senden(ctx context.Context, art string, q QuantenWAngab
 // Rang zaehlt sie quantenWStaffelWarten juenger: So arbeiten die Validatoren
 // nicht alle am selben Token, und das K, das der Ausgeber waehlt, verschiebt
 // hoechstens um diese Zeit. Kam eine Offenlegung zuletzt nicht weiter und steht
-// noch dort, zaehlt dieser Zeitpunkt statt ihres Beginns: So haelt sie die
-// anderen nicht auf.
-func (d *quantenWDienst) reihenfolge(reg *quantenWRegister) []string {
+// noch dort, zaehlt dieser Zeitpunkt statt ihres Beginns, bei gleicher Zeit die
+// Folge der Versuche: So kommt jede wieder an die Reihe, bevor eine andere ein
+// zweites Mal scheitert.
+//
+// Ist eine Frist abgelaufen, bleibt nur, sie zu melden. Das rettet niemandem eine
+// Frist und belegt doch eine Einreichung; darum kommt es nach allen laufenden
+// Offenlegungen, spaetestens nach zweimal quantenWFristOffen aber davor.
+func (d *quantenWDienst) reihenfolge(reg *quantenWRegister, jetzt int64) []string {
 	ks := d.schluessel()
-	seit, offen := make(map[string]int64, len(ks)), make(map[string]int, len(ks))
+	seit, offen, nr := make(map[string]int64, len(ks)), make(map[string]int, len(ks)), make(map[string]int)
 	for _, K := range ks {
-		beginn, index := int64(0), 0
+		var beginn, frist int64
+		index, stelle := 0, -1 // -1: nichts offenzulegen
 		if tok := reg.Token.hole(K); tok != nil && tok.token.Anmeldung != nil {
-			beginn, index, offen[K] = tok.token.Anmeldung.Zeit, tok.token.Fehl, tok.token.Anmeldung.Offen
-		} else if ein := reg.Noten.hole(K); ein != nil && ein.note.Anfrage != nil && ein.note.Anfrage.Antwort != nil {
-			beginn, index, offen[K] = ein.note.Anfrage.AntwortZeit, ein.note.Anfrage.Index, ein.note.Anfrage.Offen
+			a := tok.token.Anmeldung
+			beginn, frist, index, stelle = a.Zeit, quantenWFristOffen, tok.token.Fehl, a.Offen
+		} else if ein := reg.Noten.hole(K); ein != nil && ein.note.Anfrage != nil {
+			a := ein.note.Anfrage
+			if a.Antwort != nil {
+				beginn, frist, index, stelle = a.AntwortZeit, quantenWFristOffen, a.Index, a.Offen
+			} else if a.Basen != nil {
+				beginn, frist = a.Gezogen, quantenWFristAntwort
+			}
 		}
-		if e := d.eintrag(K); e != nil && beginn > 0 {
+		if beginn > 0 && jetzt > beginn+frist {
+			seit[K] = beginn + frist + quantenWFristOffen
+		} else if e := d.eintrag(K); e != nil && stelle >= 0 {
 			rang, _ := quantenWRang(K, e, index)
-			seit[K] = beginn + rang*quantenWStaffelWarten
+			seit[K], offen[K] = beginn+rang*quantenWStaffelWarten, stelle
 		}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	for K, h := range d.gescheitert {
-		if beginn, da := seit[K]; da && offen[K] == h.ab {
-			seit[K] = max(beginn, h.zeit)
+	for K, m := range d.gescheitert {
+		if ab, da := offen[K]; da && ab == m.ab {
+			seit[K], nr[K] = max(seit[K], m.zeit), m.nr
 		} else {
 			delete(d.gescheitert, K)
 		}
 	}
-	sort.SliceStable(ks, func(i, j int) bool { return seit[ks[i]] < seit[ks[j]] })
+	sort.SliceStable(ks, func(i, j int) bool {
+		a, b := ks[i], ks[j]
+		return seit[a] < seit[b] || (seit[a] == seit[b] && nr[a] < nr[b])
+	})
 	return ks
 }
 
@@ -694,8 +773,8 @@ func neuerQuantenWDienst(cs *ChainState, key *ecdsa.PrivateKey, ablage quantenWA
 	d := &quantenWDienst{cs: cs, key: key, adresse: strings.ToLower(crypto.PubkeyToAddress(key.PublicKey).Hex()),
 		aead: aead, ablage: ablage, eintraege: map[string]*quantenWTresorKopf{}, plaetze: make(chan struct{}, quantenWGanzeZugleich), peers: peers,
 		client: quantenWPeerKlient(nil), erlaubt: isAllowedPeerURL, fremd: quantenWPeerKlient(pinningDialer),
-		peerZeit: quantenWPeerZeit, nachlauf: quantenWPeerNachlauf, taktZeit: quantenWTaktZeit, einreichen: einreichen, gescheitert: map[string]quantenWHaenger{}, jetzt: nowUnix,
-		hoehe: func() int64 { return 0 }, final: func() int64 { return -1 }, sicht: map[string]int64{}, faellig: map[string]int64{}, gesendet: map[string]int64{}, eingesprungen: map[string]int{}}
+		peerZeit: quantenWPeerZeit, nachlauf: quantenWPeerNachlauf, taktZeit: quantenWTaktZeit, einreichen: einreichen, gescheitert: map[string]quantenWMarke{}, jetzt: nowUnix,
+		hoehe: func() int64 { return 0 }, final: func() int64 { return -1 }, sicht: map[string]int64{}, faellig: map[string]quantenWMarke{}, gesendet: map[string]int64{}, eingesprungen: map[string]int{}}
 	// Jede Zeile einmal oeffnen, im Speicher bleibt nur ihr Kopf. Fail-closed:
 	// kein Start mit kaputtem Tresor.
 	err = ablage.jede(func(k string, b []byte) error {
@@ -1391,14 +1470,19 @@ func (d *quantenWDienst) peerListe() []quantenWPeer {
 // nachlauf gewartet. Hoechstens quantenWPeersHoechstens Abrufe; keiner
 // ueberlebt die Rueckkehr lange (die Frist wird abgebrochen, der Kanal ist
 // gepuffert, kein Sender bleibt haengen).
-func (d *quantenWDienst) nachbarAnteile(ctx context.Context, K string, e *quantenWTresorKopf, eigen QuantenWAnteilAusgabe) []QuantenWAnteilAusgabe {
+// begrenzt: Mindestens ein Nachbar nahm gerade keine Anfrage mehr an.
+func (d *quantenWDienst) nachbarAnteile(ctx context.Context, K string, e *quantenWTresorKopf, eigen QuantenWAnteilAusgabe) (out []QuantenWAnteilAusgabe, begrenzt bool) {
 	peers := d.peerListe()
 	if len(peers) == 0 {
-		return nil
+		return nil, false
 	}
 	ctx, abbrechen := context.WithTimeout(ctx, d.peerZeit)
 	defer abbrechen()
-	antworten := make(chan QuantenWAnteilAusgabe, len(peers))
+	type antwort struct {
+		a        QuantenWAnteilAusgabe
+		begrenzt bool
+	}
+	antworten := make(chan antwort, len(peers))
 	for _, p := range peers {
 		c := d.client
 		if p.fremd {
@@ -1409,10 +1493,9 @@ func (d *quantenWDienst) nachbarAnteile(ctx context.Context, K string, e *quante
 			if err != nil || !slices.Equal(a.Stellen, eigen.Stellen) || !quantenWAnteilEcht(e, a) {
 				a = QuantenWAnteilAusgabe{} // X = 0: nichts Brauchbares
 			}
-			antworten <- a
+			antworten <- antwort{a, errors.Is(err, errQuantenWSpaeter)}
 		}(c, p.url)
 	}
-	var out []QuantenWAnteilAusgabe
 	da := map[int]bool{eigen.X: true}
 	var nachlauf <-chan time.Time
 	var uhr *time.Timer
@@ -1424,10 +1507,12 @@ func (d *quantenWDienst) nachbarAnteile(ctx context.Context, K string, e *quante
 	for offen := len(peers); offen > 0 && len(da) < len(e.Validatoren); {
 		select {
 		case <-ctx.Done():
-			return out
+			return out, begrenzt
 		case <-nachlauf:
-			return out
-		case a := <-antworten:
+			return out, begrenzt
+		case r := <-antworten:
+			a := r.a
+			begrenzt = begrenzt || r.begrenzt
 			offen--
 			if a.X == 0 || da[a.X] {
 				continue
@@ -1440,7 +1525,7 @@ func (d *quantenWDienst) nachbarAnteile(ctx context.Context, K string, e *quante
 			}
 		}
 	}
-	return out
+	return out, begrenzt
 }
 
 // peerAnteile: die Ausgabe eines Nachbarn (Grenzen: Zeit, Groesse, Form).
@@ -1456,6 +1541,9 @@ func (d *quantenWDienst) peerAnteile(ctx context.Context, c *http.Client, basis,
 		return QuantenWAnteilAusgabe{}, err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests {
+		return QuantenWAnteilAusgabe{}, errQuantenWSpaeter
+	}
 	if res.StatusCode != http.StatusOK {
 		return QuantenWAnteilAusgabe{}, fmt.Errorf("Status %d", res.StatusCode)
 	}
@@ -1471,8 +1559,9 @@ func (d *quantenWDienst) peerAnteile(ctx context.Context, c *http.Client, basis,
 	return a, nil
 }
 
-// takt: eine Runde Hintergrundarbeit (begrenzt: je Note hoechstens ein
-// Zufall, ein Teil der Offenlegung, eine Frist).
+// takt: eine Runde Hintergrundarbeit (begrenzt: je Note hoechstens ein Zufall,
+// quantenWTeileJeTakt Teile der Offenlegung oder eine Frist; nach taktZeit
+// beginnt nichts Neues mehr, nur eine laufende Einreichung endet noch).
 func (d *quantenWDienst) takt(ctx context.Context) {
 	jetzt := d.jetzt()
 	if !quantenWAktiv(jetzt) {
@@ -1485,7 +1574,8 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 	// trotzdem jeder Eintrag, sonst vergaesse sichtRaeumen seinen Stand.
 	ctx, halt := context.WithTimeout(ctx, d.taktZeit)
 	defer halt()
-	for _, K := range d.reihenfolge(reg) {
+	d.gefragt, d.begrenzt = false, false
+	for _, K := range d.reihenfolge(reg, jetzt) {
 		e := d.eintrag(K)
 		if e == nil {
 			continue
@@ -1555,7 +1645,7 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 			_ = d.senden(ctx, quantenWZufallTxArt, QuantenWAngaben{K: K, Index: a.Index,
 				Zufall: []QuantenWZufall{{V: e.X, Z: hex.EncodeToString(z[:])}}})
 		case a.Antwort != nil && a.Offen < len(a.Stellen) && jetzt <= a.AntwortZeit+quantenWFristOffen:
-			d.offenlegen(ctx, K, e, a.Index, jetzt, gesehen, func() (int, bool) {
+			d.offenlegen(ctx, K, e, a.Index, len(a.Stellen), jetzt, gesehen, func() (int, bool) {
 				n := d.cs.quantenWJetzt().Noten.hole(K)
 				if n == nil || n.note.Anfrage == nil || n.note.Anfrage.Index != a.Index || n.note.Anfrage.Antwort == nil {
 					return 0, false
@@ -1596,7 +1686,7 @@ func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorK
 	if !d.reif(sicht) {
 		return // die Anmeldung ist noch nicht final
 	}
-	d.offenlegen(ctx, K, e, t.Fehl, jetzt, gesehen, func() (int, bool) {
+	d.offenlegen(ctx, K, e, t.Fehl, len(a.Probe), jetzt, gesehen, func() (int, bool) {
 		n := d.cs.quantenWJetzt().Token.hole(K)
 		if n == nil || n.token.Anmeldung == nil || n.token.Fehl != t.Fehl || quantenWSAnmeldungSicht(K, n.token) != sicht {
 			return 0, false
@@ -1608,24 +1698,30 @@ func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorK
 }
 
 // offenlegen: die naechsten Teile eines Versuchs, hoechstens
-// quantenWTeileJeTakt. stand nennt die naechste offene Stelle im eigenen Stand
-// (false: dieser Versuch hat keine mehr).
-func (d *quantenWDienst) offenlegen(ctx context.Context, K string, e *quantenWTresorKopf, index int, jetzt int64, gesehen map[string]bool,
+// quantenWTeileJeTakt. laenge: die Stellen des ganzen Versuchs. stand nennt die
+// naechste offene Stelle im eigenen Stand (false: dieser Versuch hat keine mehr).
+// War ein anderer schneller, aber nur um wenige Stellen, geht es gleich weiter.
+func (d *quantenWDienst) offenlegen(ctx context.Context, K string, e *quantenWTresorKopf, index, laenge int, jetzt int64, gesehen map[string]bool,
 	stand func() (ab int, ok bool), einreichen func(ab int, offen []QuantenWOffen) error) {
+	rang, _ := quantenWRang(K, e, index)
+	genug := quantenWGenug(laenge, rang)
 	for i := 0; i < quantenWTeileJeTakt; i++ {
 		ab, ok := stand()
 		// darfEinreichen vor schonGesendet: es haelt das Einspringen auch in
 		// einem Takt fest, der nur auf den Stand wartet. Beide vor der Frage,
 		// ob noch etwas geht: Sie merken sich den Stand (sichtRaeumen).
-		if !ok || !d.darfEinreichen(K, e, index, ab, jetzt, gesehen) || d.schonGesendet(K, index, ab, jetzt, gesehen) {
+		if !ok || !d.darfEinreichen(K, e, index, ab, laenge, jetzt, gesehen) || d.schonGesendet(K, index, ab, jetzt, gesehen) {
 			return
 		}
 		if ctx.Err() != nil || !d.nochFrei() {
 			return
 		}
-		durch := d.teilOffenlegen(ctx, K, e, index, ab, func(offen []QuantenWOffen) error { return einreichen(ab, offen) })
-		d.ausgangMerken(ctx, K, index, ab, jetzt, durch)
-		if !durch {
+		err := d.teilOffenlegen(ctx, K, e, index, ab, stand, func(offen []QuantenWOffen) error { return einreichen(ab, offen) })
+		d.ausgangMerken(ctx, K, index, ab, genug, jetzt, err)
+		if err != nil {
+			if neu, ok := stand(); ok && neu > ab && neu-ab < genug && !errors.Is(err, errQuantenWSpaeter) {
+				continue
+			}
 			return
 		}
 		d.gesendetMerken(K, index, ab, jetzt, gesehen)
@@ -1664,19 +1760,32 @@ func (d *quantenWDienst) teilPasst(K string, stellen []int, offen []QuantenWOffe
 // teilOffenlegen: eigene Anteile und die von Nachbarn sammeln, t passende
 // zusammenstellen und einreichen (fuer W-Anfragen und S-Anmeldungen). Je Aufruf
 // hoechstens eine Einreichung: Die Anteile sind vorher geprueft; weist der
-// Knoten den Teil trotzdem ab, war ein anderer schneller, oder es geht gerade
-// nicht.
-func (d *quantenWDienst) teilOffenlegen(ctx context.Context, K string, e *quantenWTresorKopf, index, ab int, einreichen func([]QuantenWOffen) error) bool {
+// Knoten den Teil trotzdem ab, war ein anderer schneller (stand nennt dann eine
+// spaetere Stelle). nil: eingereicht; errQuantenWSpaeter: gerade nicht.
+//
+// Nimmt ein Nachbar keine Anfrage mehr an (Status 429) und fehlen dadurch
+// Anteile, fragt der Dienst in diesem Takt niemanden mehr: Sonst verbrauchten
+// die vorderen Eintraege jede freie Anfrage, und die hinteren kaemen nie dran.
+// Als gescheitert gilt dann nur, wer in diesem Takt zuerst fragte, denn besser
+// wird es fuer ihn nicht. So haelt auch ein Nachbar, der immer 429 antwortet,
+// niemanden vorn fest.
+func (d *quantenWDienst) teilOffenlegen(ctx context.Context, K string, e *quantenWTresorKopf, index, ab int, stand func() (int, bool), einreichen func([]QuantenWOffen) error) error {
 	// Die eigene Pruefung laeuft IMMER (Finalitaet, offene Anfrage/Anmeldung)
 	// -- auch wenn der Rest eines frueheren Teils wiederverwendet wird.
 	eigen, err := d.anteile(K, index, ab)
 	if err != nil {
-		return false
+		return err
 	}
 	r, ausRest := d.restNehmen(K, index, ab, eigen.Stellen)
 	if !ausRest {
+		if d.begrenzt {
+			return errQuantenWSpaeter
+		}
+		zuerst := !d.gefragt
+		d.gefragt = true
 		d.zaehler.nachbarAbfragen.Add(1)
-		aus := append([]QuantenWAnteilAusgabe{eigen}, d.nachbarAnteile(ctx, K, e, eigen)...)
+		fremde, begrenzt := d.nachbarAnteile(ctx, K, e, eigen)
+		aus := append([]QuantenWAnteilAusgabe{eigen}, fremde...)
 		for _, wahl := range quantenWAuswahlen(len(aus), e.T, quantenWSammelVersuche) {
 			if offen := quantenWSammeln(aus, wahl, e.T); offen != nil && d.teilPasst(K, eigen.Stellen, offen) {
 				r = quantenWRest{stellen: eigen.Stellen, offen: offen}
@@ -1684,14 +1793,28 @@ func (d *quantenWDienst) teilOffenlegen(ctx context.Context, K string, e *quante
 			}
 		}
 		if r.offen == nil {
-			return false
+			d.begrenzt = begrenzt
+			if begrenzt && !zuerst {
+				return errQuantenWSpaeter
+			}
+			return errQuantenWAnteileFehlen
 		}
 	}
 	teil := quantenWTeilKuerzen(r.offen)
-	if einreichen(teil) != nil {
+	if err := einreichen(teil); errors.Is(err, errQuantenWSpaeter) {
+		d.restMerken(K, index, ab, r.stellen, r.offen) // gilt weiter
+		return err
+	} else if err != nil {
 		d.zaehler.abgewiesen.Add(1)
-		d.restMerken(K, index, ab, nil, nil) // vergessen: das naechste Mal bei den Nachbarn neu holen
-		return false
+		// Kam ein anderer nur um weniger Stellen weiter, als hier stehen, gilt
+		// der Rest. Sonst vergessen: das naechste Mal bei den Nachbarn neu holen.
+		neu, ok := stand()
+		if n := neu - ab; ok && n > 0 && n < len(r.offen) {
+			d.restMerken(K, index, neu, r.stellen[n:], r.offen[n:])
+		} else {
+			d.restMerken(K, index, ab, nil, nil)
+		}
+		return err
 	}
 	d.zaehler.eingereicht.Add(1)
 	if ausRest {
@@ -1702,11 +1825,11 @@ func (d *quantenWDienst) teilOffenlegen(ctx context.Context, K string, e *quante
 	} else {
 		d.restMerken(K, index, ab+len(teil), nil, nil) // vergessen
 	}
-	return true
+	return nil
 }
 
-// restMerken: den Rest eines gekuerzten Teils fuer den naechsten Teil
-// behalten (leer: vergessen).
+// restMerken: gepruefte Anteile, die noch niemand eingereicht hat, fuer den
+// naechsten Teil behalten (leer: vergessen).
 func (d *quantenWDienst) restMerken(K string, index, ab int, stellen []int, offen []QuantenWOffen) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -1912,23 +2035,7 @@ func (cs *ChainState) StarteQuantenWDienst(ctx context.Context, key *ecdsa.Priva
 	if quantenWTestQuelle != nil {
 		client.Transport = &http.Transport{DialContext: quantenWTestQuelle(apiBasis)}
 	}
-	einreichen := func(art string, q QuantenWAngaben) error {
-		body, err := json.Marshal(map[string]interface{}{"wallet": "", "zeit": 0, "quanten_w": q})
-		if err != nil {
-			return err
-		}
-		res, err := client.Post(strings.TrimRight(apiBasis, "/")+"/api/quanten-w/"+strings.TrimPrefix(art, "quanten_w_"), "application/json", strings.NewReader(string(body)))
-		if err != nil {
-			return err
-		}
-		defer res.Body.Close()
-		io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
-		if res.StatusCode != http.StatusOK {
-			return fmt.Errorf("Status %d", res.StatusCode)
-		}
-		return nil
-	}
-	d, err := neuerQuantenWDienst(cs, key, ablage, peers, einreichen)
+	d, err := neuerQuantenWDienst(cs, key, ablage, peers, quantenWEinreicher(client, apiBasis))
 	if err != nil {
 		return err
 	}
