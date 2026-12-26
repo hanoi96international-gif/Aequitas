@@ -66,6 +66,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"net"
 	"net/http"
@@ -364,12 +365,10 @@ type quantenWDienst struct {
 	// erfolgreich eingereicht hat; wie sicht begrenzt und aufgeraeumt.
 	gesendet map[string]int64
 	// eingesprungen: Versuche (K, index), fuer die dieser Dienst anstelle
-	// des Zustaendigen eingereicht hat -- er macht ohne Wartezeit weiter;
-	// wie sicht begrenzt und aufgeraeumt.
-	eingesprungen map[string]bool
-	// verloren: je Versuch, fuer den dieser Dienst eingesprungen ist, die
-	// Stelle, an der er zuletzt nicht durchkam (darfEinreichen).
-	verloren map[string]int
+	// des Zustaendigen eingereicht hat -- er macht ohne Wartezeit weiter,
+	// hoechstens bis zu dieser Stelle (darfEinreichen); wie sicht begrenzt
+	// und aufgeraeumt.
+	eingesprungen map[string]int
 	// Nachweis nach dem Ende (quanten_s_nachweis.go): ende = die letzte
 	// gesehene Anmeldung je Token (Basen auf dem eigenen Abschnitt, Stelle);
 	// nachweise = die offengelegten Abschnitte beendeter Token (nachweisReihe:
@@ -455,13 +454,12 @@ func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, 
 	gesehen[key] = true
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.eingesprungen[dran] {
-		if vor, da := d.verloren[dran]; !da || ab <= vor {
+	if bis, da := d.eingesprungen[dran]; da {
+		if ab <= bis {
 			gesehen[dran] = true
 			return true
 		}
 		delete(d.eingesprungen, dran)
-		delete(d.verloren, dran)
 	}
 	t0, da := d.faellig[key]
 	if !da {
@@ -474,7 +472,7 @@ func (d *quantenWDienst) darfEinreichen(K string, e *quantenWTresorKopf, index, 
 		return false
 	}
 	if len(d.eingesprungen) < quantenWSichtHoechstens {
-		d.eingesprungen[dran] = true
+		d.eingesprungen[dran] = math.MaxInt
 		gesehen[dran] = true
 		d.zaehler.eingesprungen.Add(1)
 	}
@@ -525,24 +523,24 @@ func (d *quantenWDienst) sichtRaeumen(gesehen map[string]bool) {
 	for s := range d.eingesprungen {
 		if !gesehen[s] {
 			delete(d.eingesprungen, s)
-			delete(d.verloren, s)
 		}
 	}
 }
 
-// ausgangMerken: Kam der Teil ab des Versuchs durch? Fuer das Einspringen
-// (verloren) und fuer die Folge der Eintraege (gescheitert). Brach nur der
-// Takt ab, lag es nicht am Versuch.
+// ausgangMerken: Kam der Teil ab des Versuchs durch? Wenn nicht, endet das
+// Einspringen, sobald der Versuch ohne diesen Dienst weitergeht
+// (eingesprungen), und der Eintrag rueckt in der Folge nach hinten
+// (gescheitert). Brach nur der Takt ab, lag es nicht am Versuch.
 func (d *quantenWDienst) ausgangMerken(ctx context.Context, K string, index, ab int, jetzt int64, durch bool) {
 	dran := fmt.Sprintf("d|%s|%d", K, index)
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	delete(d.verloren, dran)
+	bis := math.MaxInt
 	if !durch && ctx.Err() == nil {
-		d.gescheitert[K] = quantenWHaenger{ab: ab, zeit: jetzt}
-		if d.eingesprungen[dran] {
-			d.verloren[dran] = ab
-		}
+		d.gescheitert[K], bis = quantenWHaenger{ab: ab, zeit: jetzt}, ab
+	}
+	if _, da := d.eingesprungen[dran]; da {
+		d.eingesprungen[dran] = bis
 	}
 }
 
@@ -697,7 +695,7 @@ func neuerQuantenWDienst(cs *ChainState, key *ecdsa.PrivateKey, ablage quantenWA
 		aead: aead, ablage: ablage, eintraege: map[string]*quantenWTresorKopf{}, plaetze: make(chan struct{}, quantenWGanzeZugleich), peers: peers,
 		client: quantenWPeerKlient(nil), erlaubt: isAllowedPeerURL, fremd: quantenWPeerKlient(pinningDialer),
 		peerZeit: quantenWPeerZeit, nachlauf: quantenWPeerNachlauf, taktZeit: quantenWTaktZeit, einreichen: einreichen, gescheitert: map[string]quantenWHaenger{}, jetzt: nowUnix,
-		hoehe: func() int64 { return 0 }, final: func() int64 { return -1 }, sicht: map[string]int64{}, faellig: map[string]int64{}, gesendet: map[string]int64{}, eingesprungen: map[string]bool{}, verloren: map[string]int{}}
+		hoehe: func() int64 { return 0 }, final: func() int64 { return -1 }, sicht: map[string]int64{}, faellig: map[string]int64{}, gesendet: map[string]int64{}, eingesprungen: map[string]int{}}
 	// Jede Zeile einmal oeffnen, im Speicher bleibt nur ihr Kopf. Fail-closed:
 	// kein Start mit kaputtem Tresor.
 	err = ablage.jede(func(k string, b []byte) error {
