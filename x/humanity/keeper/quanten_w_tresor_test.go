@@ -691,3 +691,46 @@ func TestQuantenWTresor_NoteNichtLesbar(t *testing.T) {
 		t.Fatalf("danach ein anderer Anker: %v", err)
 	}
 }
+
+// Ein bestaetigter Eintrag, den noch niemand ausgegeben hat, bleibt das ganze
+// Fenster lang. Danach geht er.
+func TestQuantenWTresor_NieAusgegeben(t *testing.T) {
+	q := neueQwDienste(t, 200)
+	d := q.d[0]
+	anfrage := q.anfrageBestaetigen(1)
+	if _, _, err := d.bestaetigen(anfrage); err != nil {
+		t.Fatal(err)
+	}
+	zeit := d.eintrag(anfrage.K).Zeit
+	for _, f := range []struct {
+		zeit int64
+		da   bool
+	}{{zeit, true}, {zeit + quantenWToteBehalten, true}, {zeit + quantenWToteBehalten + 1, false}} {
+		q.zeit = f.zeit
+		d.takt(context.Background())
+		if da := d.eintrag(anfrage.K) != nil; da != f.da {
+			t.Fatalf("%d s nach dem Auftrag: Eintrag da = %v", f.zeit-zeit, da)
+		}
+	}
+}
+
+// Wer den Kopf nach einem unklaren Fehler richtigstellt, ueberschreibt dabei
+// keinen neueren und holt keinen vergessenen zurueck.
+func TestQuantenWTresor_KopfErsetzenNurDenAlten(t *testing.T) {
+	alt, neu, neuer := &quantenWTresorKopf{K: "k"}, &quantenWTresorKopf{K: "k"}, &quantenWTresorKopf{K: "k"}
+	d := &quantenWDienst{eintraege: map[string]*quantenWTresorKopf{"k": alt}}
+	d.kopfErsetzen(alt, neu)
+	if d.eintrag("k") != neu {
+		t.Fatal("nicht ersetzt")
+	}
+	d.eintraege["k"] = neuer
+	d.kopfErsetzen(alt, neu)
+	if d.eintrag("k") != neuer {
+		t.Fatal("neueren Eintrag ueberschrieben")
+	}
+	delete(d.eintraege, "k")
+	d.kopfErsetzen(alt, neu)
+	if d.eintrag("k") != nil {
+		t.Fatal("vergessenen Eintrag zurueckgeholt")
+	}
+}
