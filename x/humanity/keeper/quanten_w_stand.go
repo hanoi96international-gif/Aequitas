@@ -66,7 +66,7 @@ func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostand
 		Aktiv:     quantenWAktiv(jetzt.Unix()),
 		NotenW:    reg.Noten.zahl(),
 		TokenS:    reg.Token.zahl(),
-		TokenMax:  quantenWGrenzenFuer(reg.neuesFormat(jetzt.Unix())).token,
+		TokenMax:  reg.tokenMax(jetzt.Unix()),
 		Beendet:   reg.Tote.zahl(),
 		TopfMikro: topf,
 		Zuletzt:   []quantenWStandEnde{},

@@ -235,8 +235,8 @@ func TestQuantenSNachweis_GrenzeUndEndpunkt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Hoechstens quantenSNachweiseMax: die aeltesten fallen heraus.
-	for i := 0; i < quantenSNachweiseMax; i++ {
+	// Hoechstens quantenSNachweiseMindestens: die aeltesten fallen heraus.
+	for i := 0; i < quantenSNachweiseMindestens; i++ {
 		c := *n
 		c.K = strings.Repeat("0", 63) + string("0123456789abcdef"[i%16])
 		if i >= 16 {
@@ -248,7 +248,7 @@ func TestQuantenSNachweis_GrenzeUndEndpunkt(t *testing.T) {
 		t.Fatal("der aelteste Nachweis ist nicht herausgefallen")
 	}
 	d.mu.Lock()
-	if len(d.nachweise) != quantenSNachweiseMax || len(d.nachweisReihe) != quantenSNachweiseMax {
+	if len(d.nachweise) != quantenSNachweiseMindestens || len(d.nachweisReihe) != quantenSNachweiseMindestens {
 		t.Fatalf("%d Nachweise, %d in der Reihe", len(d.nachweise), len(d.nachweisReihe))
 	}
 	d.nachweise[p.K] = n // fuer den Endpunkt wieder hinein

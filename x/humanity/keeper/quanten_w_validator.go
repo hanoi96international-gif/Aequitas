@@ -353,11 +353,13 @@ type quantenWDienst struct {
 	eingesprungen map[string]bool
 	// Nachweis nach dem Ende (quanten_s_nachweis.go): ende = die letzte
 	// gesehene Anmeldung je Token (Basen auf dem eigenen Abschnitt, Stelle);
-	// nachweise = die offengelegten Abschnitte beendeter Token, hoechstens
-	// quantenSNachweiseMax (nachweisReihe: die aeltesten zuerst). Unter mu.
+	// nachweise = die offengelegten Abschnitte beendeter Token (nachweisReihe:
+	// die aeltesten zuerst, nachweisWerte: so viele Werte haben sie zusammen),
+	// begrenzt in nachweisMerken. Unter mu.
 	ende          map[string]quantenSEnde
 	nachweise     map[string]*QuantenSNachweis
 	nachweisReihe []string
+	nachweisWerte int
 	// rest: was von einem gekuerzten, angenommenen Teil uebrig ist (je K
 	// hoechstens einer, unter mu; mit der Note vergessen). Spart den
 	// Nachbarn die zweite Abfrage derselben Seite (quantenWTeilKuerzen).
@@ -674,6 +676,11 @@ func quantenWAnteileHash(anteile []string) string {
 
 // bestaetigen: pruefen, ablegen, unterschreiben. Gibt Anker und Bestaetigung.
 func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string, sig string, err error) {
+	if q.Art == "s" {
+		if err := d.stellenErlaubt(q.N); err != nil {
+			return "", "", err
+		}
+	}
 	if len(q.Buendel) > 0 || len(q.BuendelSig) > 0 {
 		return d.bestaetigenAbschnitt(q) // Ausgabe in Abschnitten (quanten_s_abschnitt_dienst.go)
 	}
@@ -711,9 +718,6 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 		}
 		if !ok {
 			return "", "", quantenWFehler("S: zwei Stichproben-Bindungen")
-		}
-		if err := d.stellenErlaubt(q.N); err != nil {
-			return "", "", err
 		}
 		if _, err := neuerQuantenSToken(q.N, d.adresse, [32]byte{}, 1, proben, q.T, len(q.Validatoren), q.Tol); err != nil {
 			return "", "", err
@@ -864,9 +868,10 @@ func quantenWGleicherAuftrag(e *quantenWTresorEintrag, q QuantenWBestaetigenAnfr
 // praegerTauglich: mindestens die kleinste Deckung, und entweder selbst ein
 // Mensch oder die Signieradresse eines Validators, die im Validator-Register
 // an einen Menschen gebunden ist (so gibt C1 mit dem eigenen Schluessel aus,
-// quanten_s_ausgabe.go). Das Register erlaubt je Mensch EINE Signieradresse:
-// ein Mensch belegt damit hoechstens doppelt so viele Plaetze
-// (quantenWJePraegerHoechstens), die Gesamtgrenze quantenWOffeneHoechstens bleibt.
+// quanten_s_ausgabe.go). Das Register erlaubt je Mensch zugleich EINE
+// Signieradresse. Der Dienst zaehlt die Plaetze je Adresse: Die Signieradresse
+// hat ihre eigenen, eine spaetere wieder, neben denen der frueheren. Die
+// Gesamtgrenzen (quanten_w_dienst_grenzen.go) bleiben.
 // Der Dienst ruft es ohne cs.mu. Die Konten liest praegerKontoAnsicht, das
 // Register quantenWBetreiberVorLesen: ohne cs.mu nur ueber den Pool und mit
 // Frist; eingesetzt wird kein Konto. Konto oder Register nicht lesbar =

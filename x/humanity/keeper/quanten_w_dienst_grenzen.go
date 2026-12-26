@@ -10,28 +10,35 @@ package keeper
 // Je Praeger bzw. Ausgeber gelten dieselben Zahlen wie auf der Kette je Mensch.
 // Der Dienst zaehlt je Adresse und nur, was er selbst bestaetigt hat; je Mensch
 // zaehlt die Kette. Was noch nicht ausgegeben ist, kostet niemanden etwas, darum
-// gilt dafuer die engere Grenze offenJePraeger: Den Platz fuer offene Auftraege
-// fuellen so nur viele Menschen mit Deckung, nicht wenige.
+// gilt dafuer die engere Grenze offenJePraeger. Eine Grenze je Mensch ist auch sie
+// nicht: Ein Mensch kann mehrere Adressen haben, zugleich und nacheinander.
 //
 // PLATTE: Im Speicher bleibt je Eintrag etwa 1 KB (quanten_w_tresor.go), in der
-// Ablage bei 1.104 Stellen etwa 0,3 MB, bei 4.096 knapp 1 MB. Ein voller Tresor
-// braucht so auf der Platte 0,7 bis 2,6 GB.
+// Ablage bei 1.104 Stellen etwa 0,3 MB, bei 4.096 knapp 1 MB, bei einer W-Note mit
+// 16.384 Stellen 1,7 MB. Ein voller Tresor braucht so auf der Platte 0,7 bis 3 GB.
+//
+// NACHWEISE (quanten_s_nachweis.go) bleiben nach dem Ende im Speicher: mindestens
+// so viele wie vor dem Stichtag, mehr nur, solange sie zusammen hoechstens
+// quantenSNachweisWerteMax Werte haben. Bei 1.104 Stellen und drei Validatoren sind
+// das gut 1.400. Enden mehr kurz nacheinander, fallen die aeltesten heraus, und ihr
+// Abschnitt laesst sich bei diesem Validator nicht mehr nachrechnen.
 type quantenWDienstGrenzen struct {
 	tresor         int // Eintraege, auch beendete, bis der Takt sie vergisst
 	offen          int // davon noch nicht ausgegeben (oder schon beendet)
 	jePraeger      int // offen oder lebend, je Praeger
 	grossJePraeger int // davon W-Noten und Token mit vielen Stellen
 	offenJePraeger int // davon noch nicht ausgegeben
+	nachweise      int // Nachweise zu beendeten Token
 }
 
 func quantenWDienstGrenzenFuer(jeEintrag bool) quantenWDienstGrenzen {
 	if !jeEintrag {
 		return quantenWDienstGrenzen{tresor: quantenWTresorHoechstens, offen: quantenWOffeneHoechstens, jePraeger: quantenWJePraegerHoechstens,
-			grossJePraeger: quantenWJePraegerHoechstens, offenJePraeger: quantenWJePraegerHoechstens}
+			grossJePraeger: quantenWJePraegerHoechstens, offenJePraeger: quantenWJePraegerHoechstens, nachweise: quantenSNachweiseMindestens}
 	}
 	g := quantenWGrenzenFuer(true)
 	return quantenWDienstGrenzen{tresor: quantenWNotenHoechstens + g.token + g.best, offen: g.best, jePraeger: quantenWJeMenschHoechstens,
-		grossJePraeger: quantenWGrosseJeMensch, offenJePraeger: quantenWJePraegerHoechstens}
+		grossJePraeger: quantenWGrosseJeMensch, offenJePraeger: quantenWJePraegerHoechstens, nachweise: g.token}
 }
 
 // quantenWDienstBelegt: was im Tresor steht. offen = Eintraege, deren Note bzw.

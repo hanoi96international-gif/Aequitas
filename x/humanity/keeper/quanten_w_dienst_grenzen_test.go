@@ -19,11 +19,11 @@ func dienstGrenzen(d *quantenWDienst) quantenWDienstGrenzen {
 
 // Der Dienst ist nirgends enger als die Kette und haelt je Praeger nicht mehr.
 func TestQuantenWDienstGrenzen_PassenZurKette(t *testing.T) {
-	if g := quantenWDienstGrenzenFuer(false); g != (quantenWDienstGrenzen{tresor: 64, offen: 32, jePraeger: 4, grossJePraeger: 4, offenJePraeger: 4}) {
+	if g := quantenWDienstGrenzenFuer(false); g != (quantenWDienstGrenzen{tresor: 64, offen: 32, jePraeger: 4, grossJePraeger: 4, offenJePraeger: 4, nachweise: 64}) {
 		t.Fatalf("vor dem Stichtag aendert sich nichts: %+v", g)
 	}
 	g, k := quantenWDienstGrenzenFuer(true), quantenWGrenzenFuer(true)
-	if g != (quantenWDienstGrenzen{tresor: 2608, offen: 512, jePraeger: 32, grossJePraeger: 4, offenJePraeger: 4}) {
+	if g != (quantenWDienstGrenzen{tresor: 2608, offen: 512, jePraeger: 32, grossJePraeger: 4, offenJePraeger: 4, nachweise: 2080}) {
 		t.Fatalf("ab dem Stichtag: %+v", g)
 	}
 	if g.tresor < quantenWNotenHoechstens+k.token+g.offen || g.offen < k.best {
@@ -186,6 +186,46 @@ func TestQuantenWDienstGrenzen_ZuVieleStellen(t *testing.T) {
 			if abgewiesen(err) != f.weg || err == nil {
 				t.Fatalf("Bestaetigen: %v", err)
 			}
+			// Einen Abschnitt, der schon vor dem Stichtag praepariert war, ebenso.
+			_, _, err = a.d[2].bestaetigen(QuantenWBestaetigenAnfrage{Art: "s", K: strings.Repeat("a", 64), N: f.n, Buendel: []string{""}})
+			if abgewiesen(err) != f.weg || err == nil {
+				t.Fatalf("Abschnitt bestaetigen: %v", err)
+			}
+		})
+	}
+}
+
+// Viele Token enden kurz nacheinander: Ab dem Stichtag bleiben mehr Nachweise,
+// solange sie zusammen nicht zu viele Werte haben. 64 bleiben immer.
+func TestQuantenWDienstGrenzen_Nachweise(t *testing.T) {
+	const alle, max = 2080, 1 << 19
+	for _, f := range []struct {
+		was                 string
+		ab                  int64
+		zahl, werte, bleibt int
+	}{
+		{"vor dem Stichtag", math.MaxInt64, 100, 1, 64},
+		{"viele kleine", 1, alle + 20, 1, alle},
+		{"die Werte genau an der Grenze", 1, 128, max / 128, 128},
+		{"einer mehr", 1, 129, max / 128, 128},
+		{"64 bleiben, wie gross sie auch sind", 1, 70, max, 64},
+	} {
+		t.Run(f.was, func(t *testing.T) {
+			wurzelJeEintragAb(t, f.ab)
+			d := neueQwDienste(t, 200).d[0]
+			for i := 0; i < f.zahl; i++ {
+				for range 2 { // derselbe noch einmal: zaehlt nicht doppelt
+					d.nachweisMerken(&QuantenSNachweis{K: fmt.Sprint(i), Werte: make([]string, f.werte)})
+				}
+			}
+			if len(d.nachweise) != f.bleibt || len(d.nachweisReihe) != f.bleibt || d.nachweisWerte != f.bleibt*f.werte {
+				t.Fatalf("%d Nachweise, %d in der Reihe, %d Werte; erwartet %d", len(d.nachweise), len(d.nachweisReihe), d.nachweisWerte, f.bleibt)
+			}
+			for i := f.zahl - f.bleibt; i < f.zahl; i++ {
+				if d.nachweise[fmt.Sprint(i)] == nil {
+					t.Fatalf("der neuere Nachweis %d fehlt", i)
+				}
+			}
 		})
 	}
 }
@@ -197,7 +237,7 @@ func TestQuantenWStand_TokenMax(t *testing.T) {
 	for _, f := range []struct {
 		ab  int64
 		max int
-	}{{math.MaxInt64, 16}, {jetzt + 1, 16}, {jetzt, 2080}} {
+	}{{math.MaxInt64, 16}, {jetzt + 1, 16}, {jetzt, 2048}} {
 		wurzelJeEintragAb(t, f.ab)
 		if a := standRechnen(t, w.cs, time.Unix(jetzt, 0)); a.TokenMax != f.max {
 			t.Fatalf("ab %d: token_max %d, erwartet %d", f.ab, a.TokenMax, f.max)
@@ -205,7 +245,7 @@ func TestQuantenWStand_TokenMax(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	(&APIServer{state: w.cs}).handleQuantenWStand(rec, httptest.NewRequest(http.MethodGet, "/api/quanten-w/stand", nil))
-	if !strings.Contains(rec.Body.String(), `"token_max":2080`) {
+	if !strings.Contains(rec.Body.String(), `"token_max":2048`) {
 		t.Fatalf("Antwort ohne token_max: %s", rec.Body.String())
 	}
 }
