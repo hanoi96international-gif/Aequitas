@@ -965,7 +965,7 @@ func TestQuantenWDienst_TeilNichtDoppelt(t *testing.T) {
 // Ein Tresor-Eintrag ohne gueltige Validatorenliste oder Nummer reicht nie
 // ein (und loest keine Panik aus).
 func TestQuantenWDienst_DarfEinreichenKaputterEintrag(t *testing.T) {
-	d := &quantenWDienst{faellig: map[string]int64{}, eingesprungen: map[string]bool{}}
+	d := &quantenWDienst{faellig: map[string]int64{}, eingesprungen: map[string]int{}}
 	K := strings.Repeat("ab", 32)
 	for _, e := range []*quantenWTresorKopf{
 		{X: 1},

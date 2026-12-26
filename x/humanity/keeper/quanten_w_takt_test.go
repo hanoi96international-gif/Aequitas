@@ -294,7 +294,31 @@ func TestQuantenWDienst_Takt_TrittZurueck(t *testing.T) {
 		t.Fatalf("springt nicht wieder ein: %d Einreichungen, offen %d, %v", versuche, w.offen(K), rang1.Zaehlerstand())
 	}
 	rang1.takt(context.Background())
-	if len(rang1.eingesprungen)+len(rang1.verloren)+len(rang1.gescheitert) != 0 {
-		t.Fatalf("nach dem Ende noch gemerkt: %v %v %v", rang1.eingesprungen, rang1.verloren, rang1.gescheitert)
+	if len(rang1.eingesprungen)+len(rang1.gescheitert) != 0 {
+		t.Fatalf("nach dem Ende noch gemerkt: %v %v", rang1.eingesprungen, rang1.gescheitert)
+	}
+}
+
+// Weist die Kette einen gemerkten Rest ab, holt der Dienst den Teil das
+// naechste Mal neu, statt denselben immer wieder einzureichen.
+func TestQuantenWDienst_Takt_AbgewiesenerRest(t *testing.T) {
+	w := neueQsTaktWelt(t, 1)
+	K, d := w.ks[0], w.d1
+	eigen, err := d.anteile(K, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var teil []QuantenWOffen
+	versuch := func() int64 {
+		vorher := d.Zaehlerstand()["nachbar_abfragen"]
+		if d.teilOffenlegen(context.Background(), K, d.eintrag(K), 0, 0, func(offen []QuantenWOffen) error { teil = offen; return errors.New("Status 409") }) {
+			t.Fatal("abgewiesen, aber als eingereicht gezaehlt")
+		}
+		return d.Zaehlerstand()["nachbar_abfragen"] - vorher
+	}
+	versuch()
+	d.restMerken(K, 0, 0, eigen.Stellen, teil)
+	if ausRest, danach := versuch(), versuch(); ausRest != 0 || danach != 1 {
+		t.Fatalf("Nachbarn gefragt: %d mit Rest, %d nach der Abweisung", ausRest, danach)
 	}
 }
