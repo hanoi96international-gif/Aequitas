@@ -1907,8 +1907,9 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 
 // GetWalletByNullifier: der Inhaber eines Nullifiers (in kanonischer Form,
 // nullifier_canonical.go), zuerst aus dem Zwischenspeicher cs.nullifiers,
-// sonst aus der Tabelle; "" ohne Eintrag, bei einer nicht lesbaren Eingabe und
-// wenn die Tabelle nicht abfragbar ist. Nur fuer Auskuenfte: Ob ein Nullifier
+// sonst aus der Tabelle; "" ohne Eintrag, bei einer nicht lesbaren Eingabe, wenn
+// der Knoten die Wallet nicht kennt (errNullifierOhneWallet) und wenn die
+// Tabelle nicht abfragbar ist. Nur fuer Auskuenfte: Ob ein Nullifier
 // belegt ist, sagt nullifierBenutzt (eine Zeile ohne Wallet ist belegt).
 func (cs *ChainState) GetWalletByNullifier(nullifier string) string {
 	canon, err := canonicalNullifier(nullifier)
@@ -1927,15 +1928,13 @@ func (cs *ChainState) GetWalletByNullifier(nullifier string) string {
 		w, ok := cs.nullifiers[nullifier]
 		return w, ok
 	}()
-	if ok {
-		return w
+	if !ok && cs.db != nil {
+		cs.db.QueryRow(`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, nullifier).Scan(&w)
 	}
-	if cs.db == nil {
+	if _, err := nullifierInhaber(w); err != nil {
 		return ""
 	}
-	var wallet string
-	cs.db.QueryRow(`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, nullifier).Scan(&wallet)
-	return wallet
+	return w
 }
 
 // ─── PRICE HISTORY ───────────────────────────────────────────────────────────
