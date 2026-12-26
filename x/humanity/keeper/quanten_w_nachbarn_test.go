@@ -444,6 +444,9 @@ func TestQuantenWDienst_StartMitNachbarn(t *testing.T) {
 	if d == nil {
 		t.Fatal("kein Dienst")
 	}
+	if d.jeFenster != burstQuantenWJeIP {
+		t.Fatalf("der Dienst rechnet mit %d Einreichungen je Fenster, der Knoten nimmt %d an", d.jeFenster, burstQuantenWJeIP)
+	}
 	want := []quantenWPeer{{url: "http://10.1.2.3:8080"}, {url: "https://5.6.7.8:8443", fremd: true}}
 	if got := d.peerListe(); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("Peers %v statt %v", got, want)
