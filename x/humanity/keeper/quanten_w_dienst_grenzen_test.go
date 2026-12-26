@@ -151,6 +151,12 @@ func TestQuantenWDienstGrenzen_JeMensch(t *testing.T) {
 	platz(g, "vier offene ueber drei Adressen", "neue wallet", "anna", false)
 	platz(g, "ein anderer Mensch", "bert", "bert", true)
 	platz(g, "ein anderer Mensch an Annas frueherer Adresse", "alte wallet", "bert", true)
+	voll := neuerGrenzenDienst(t)
+	for _, k := range voll.dazu(4, "alte wallet", "s", n, gdOffen) {
+		voll.d.eintraege[k].Mensch = "anna"
+	}
+	platz(voll, "Anna an einer neuen Adresse", "neue wallet", "anna", false)
+	platz(voll, "ein anderer Mensch an einer Adresse, die Anna gefuellt hat", "alte wallet", "bert", true)
 	g.reg.Token.setze(fmt.Sprintf("%064x", 1), &quantenWSEintrag{})
 	platz(g, "einer ist ausgegeben", "neue wallet", "anna", true)
 
