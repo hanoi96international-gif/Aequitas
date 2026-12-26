@@ -278,7 +278,7 @@ func TestQuantenWDienst_NachbarNameAufLoopback(t *testing.T) {
 	d.nachbarn = func() []string { return []string{ziel} }
 	e := &quantenWTresorKopf{Validatoren: q.w.val, T: 3}
 	eigen := QuantenWAnteilAusgabe{K: q.w.p.K, X: 1}
-	if out := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 0 {
+	if out, _ := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 0 {
 		t.Fatalf("Anteile von Loopback: %v", out)
 	}
 	if n := verbindungen.Load(); n != 0 {
@@ -391,7 +391,7 @@ func TestQuantenWDienst_LangsameNachbarn(t *testing.T) {
 	// Nur haengende: nach peerZeit zurueck (nacheinander waeren es 6 x).
 	d.peerZeit, d.peers = 300*time.Millisecond, haengend
 	start := time.Now()
-	if out := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 0 {
+	if out, _ := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 0 {
 		t.Fatalf("Anteile von haengenden Nachbarn: %v", out)
 	}
 	if dauer := time.Since(start); dauer > 3*d.peerZeit {
@@ -402,7 +402,7 @@ func TestQuantenWDienst_LangsameNachbarn(t *testing.T) {
 	d.peerZeit, d.nachlauf = 20*time.Second, 200*time.Millisecond
 	d.peers = append([]string{q.srv[1].URL, q.srv[2].URL}, haengend...)
 	start = time.Now()
-	out := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen)
+	out, _ := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen)
 	if len(out) != 2 {
 		t.Fatalf("%d Ausgaben statt 2", len(out))
 	}
@@ -413,14 +413,14 @@ func TestQuantenWDienst_LangsameNachbarn(t *testing.T) {
 	// Doppelte die Auswahlen, die quantenWSammeln ohnehin verwirft).
 	d.peerZeit, d.nachlauf = 5*time.Second, time.Second
 	d.peers = []string{q.srv[1].URL, anteilServer(t, q.d[1], 0).URL, q.srv[2].URL, anteilServer(t, q.d[2], 0).URL}
-	if out := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 2 || out[0].X == out[1].X {
+	if out, _ := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 2 || out[0].X == out[1].X {
 		t.Fatalf("Doppelte gezaehlt: %d Ausgaben", len(out))
 	}
 	// Alle Validatoren da: sofort zurueck, ohne auf haengende zu warten.
 	d.nachlauf = 20 * time.Second
 	d.peers = append(append([]string(nil), haengend[:3]...), q.srv[1].URL, q.srv[2].URL, q.srv[3].URL, q.srv[4].URL)
 	start = time.Now()
-	if out := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 4 {
+	if out, _ := d.nachbarAnteile(context.Background(), q.w.p.K, e, eigen); len(out) != 4 {
 		t.Fatalf("%d Ausgaben statt 4", len(out))
 	}
 	if dauer := time.Since(start); dauer > 5*time.Second {
@@ -443,6 +443,9 @@ func TestQuantenWDienst_StartMitNachbarn(t *testing.T) {
 	d := cs.quantenWDienstJetzt()
 	if d == nil {
 		t.Fatal("kein Dienst")
+	}
+	if d.jeFenster != burstQuantenWJeIP {
+		t.Fatalf("der Dienst rechnet mit %d Einreichungen je Fenster, der Knoten nimmt %d an", d.jeFenster, burstQuantenWJeIP)
 	}
 	want := []quantenWPeer{{url: "http://10.1.2.3:8080"}, {url: "https://5.6.7.8:8443", fremd: true}}
 	if got := d.peerListe(); fmt.Sprint(got) != fmt.Sprint(want) {

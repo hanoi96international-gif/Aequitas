@@ -183,7 +183,13 @@ func TestQuantenS3Ausgabe_Gutfall(t *testing.T) {
 	var g QuantenWAngaben
 	for ab := 0; ab < s3AProb; ab += s3ATeil {
 		bis := min(ab+s3ATeil, s3AProb)
-		g = w.annehmen(w.offenS3Tx(ab, w.probe[0][ab:bis], w.ehrlich, w.p.blaetter), z+4).QuantenW.gerechnet()
+		teil := w.offenS3Tx(ab, w.probe[0][ab:bis], w.ehrlich, w.p.blaetter)
+		// Der Dienst des Validators prueft Anteile vor dem Einreichen genauso.
+		d, stellen := &quantenWDienst{cs: w.cs}, w.probe[0][ab:bis]
+		if offen := teil.QuantenW.Offen; !d.teilPasst(K, stellen, offen) || d.teilPasst(K, stellen[1:], offen[:len(offen)-1]) {
+			t.Fatalf("Teil ab %d: der Dienst urteilt anders als die Kette", ab)
+		}
+		g = w.annehmen(teil, z+4).QuantenW.gerechnet()
 	}
 	if g.Urteil != "echt" || g.WertAn != w.stelle[0] || w.stand(w.cs, w.stelle[0]) <= stelle || w.token(w.cs) != nil {
 		t.Fatalf("Einloesen: %+v", g)
