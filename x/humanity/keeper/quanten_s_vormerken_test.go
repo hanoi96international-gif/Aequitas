@@ -184,7 +184,7 @@ func TestQuantenSVormerken_Missbrauch(t *testing.T) {
 	}
 	// Ein Ausgeber ohne Deckung.
 	alt := quantenWPraegerTauglich
-	quantenWPraegerTauglich = func(*ChainState, string) (string, bool) { return "", false }
+	quantenWPraegerTauglich = func(*ChainState, string, bool) (string, error) { return "", quantenWFehler("nein") }
 	if _, err := d.vormerken(a.vormerkung(2, y)); err == nil {
 		t.Fatal("Ausgeber ohne Deckung angenommen")
 	}

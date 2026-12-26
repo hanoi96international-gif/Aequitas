@@ -305,7 +305,7 @@ func TestQuantenSAbschnittDienst_AuftragMissbrauch(t *testing.T) {
 	}
 	// Ein Ausgeber ohne Deckung.
 	alt := quantenWPraegerTauglich
-	quantenWPraegerTauglich = func(*ChainState, string) (string, bool) { return "", false }
+	quantenWPraegerTauglich = func(*ChainState, string, bool) (string, error) { return "", quantenWFehler("nein") }
 	defer func() { quantenWPraegerTauglich = alt }()
 	if _, err := a.d[3].abschnittPraeparieren(a.auftragAbschnitt(4)); err == nil {
 		t.Fatal("Ausgeber ohne Deckung angenommen")

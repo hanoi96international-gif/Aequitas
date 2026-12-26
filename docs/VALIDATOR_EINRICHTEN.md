@@ -237,8 +237,8 @@ Deckung). Ein Timer sieht jede Minute nach und misst. Dafür gelten feste Grenze
 - Höchstens `QS_JE_TAG` Messungen am Tag (Standard 8; beim Einrichten setzen, etwa
   `QS_JE_TAG=4 bash quanten-einrichten.sh --automatisch`). Das schützt die Rechenzeit
   deines IBM-Kontos.
-- Dein Knoten nimmt höchstens 8 wartende Vormerkungen an, je Ausgeber 8 und insgesamt
-  32 am Tag.
+- Dein Knoten nimmt höchstens 8 wartende Vormerkungen an, je Ausgeber 8 (ab dem
+  Stichtag je Mensch, über alle seine Adressen) und insgesamt 32 am Tag.
 - Was der Timer getan hat: `journalctl -u aequitas-quanten`.
 
 Ohne `--automatisch` misst du von Hand, entweder alles Vorgemerkte

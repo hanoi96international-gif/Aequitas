@@ -3,6 +3,7 @@ package keeper
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -15,8 +16,20 @@ import (
 
 // praegerGeht: Ist er tauglich?
 func praegerGeht(cs *ChainState, wallet string) bool {
-	_, ok := quantenWPraegerTauglich(cs, wallet)
-	return ok
+	_, err := quantenWPraegerTauglich(cs, wallet, true)
+	return err == nil
+}
+
+// praegerUnlesbar: Der Dienst konnte nicht lesen; das ist kein Nein (aussen 503).
+func praegerUnlesbar(cs *ChainState, wallet string) bool {
+	_, err := quantenWPraegerTauglich(cs, wallet, true)
+	return errors.Is(err, errQuantenWStand) && !errors.Is(err, errQuantenW)
+}
+
+// praegerNein: ein Nein nach den Regeln (aussen 409).
+func praegerNein(cs *ChainState, wallet string, neu bool) bool {
+	_, err := quantenWPraegerTauglich(cs, wallet, neu)
+	return errors.Is(err, errQuantenW) && !errors.Is(err, errQuantenWStand)
 }
 
 // praegerZeile legt die Zeile eines Kontos an (Stand in AEQ) und nimmt es aus
@@ -78,7 +91,7 @@ func TestQuantenWPraegerTauglich_KalteKonten_RealDB(t *testing.T) {
 	}
 
 	for a, soll := range map[string]bool{mensch: true, armerMensch: false, gebunden: true, ungebunden: false, anNichtMensch: false, distTestAddr(0x57ff): false} {
-		if praegerGeht(cs, a) != soll {
+		if praegerGeht(cs, a) != soll || praegerNein(cs, a, true) == soll {
 			t.Errorf("%s: soll %v", a, soll)
 		}
 	}
@@ -96,20 +109,25 @@ func TestQuantenWPraegerTauglich_KalteKonten_RealDB(t *testing.T) {
 	}
 }
 
-// Ist die Zeile nicht zu lesen (chain_accounts gesperrt, kontenGesperrt), ist
-// der Praeger nach hoechstens kontoAnsichtFrist nicht tauglich. Die Adresse
+// Ist die Zeile nicht zu lesen (chain_accounts gesperrt, kontenGesperrt), meldet
+// der Dienst das nach hoechstens kontoAnsichtFrist, fuer die eigene Wallet des
+// Menschen wie fuer seine Signieradresse; angenommen ist damit nichts. Die Adresse
 // gilt danach nicht als unlesbar: Ein oeffentlicher Weg merkt sich keinen
 // Lesefehler (Kommentar in kontoNurLesenCtx). Kein Konto kommt in den
 // Speicher. Lesbar ist er tauglich.
 func TestQuantenWPraegerTauglich_KontoUnlesbar_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
-	mensch := distTestAddr(0x5711)
+	mensch, gebunden := distTestAddr(0x5711), distTestAddr(0x5712)
 	praegerZeile(t, cs, mensch, 5, true)
+	praegerImSpeicher(cs, gebunden, 5, false)
+	praegerBinden(t, cs, gebunden, mensch)
 
-	var tauglich bool
-	kontenGesperrt(t, cs, func() { tauglich = praegerGeht(cs, mensch) })
-	if tauglich {
-		t.Fatal("Konto nicht lesbar und trotzdem tauglich")
+	for _, wallet := range []string{mensch, gebunden} {
+		var unlesbar bool
+		kontenGesperrt(t, cs, func() { unlesbar = praegerUnlesbar(cs, wallet) })
+		if !unlesbar {
+			t.Fatalf("%s: Konto des Menschen nicht lesbar, und der Dienst meldet etwas anderes", wallet)
+		}
 	}
 	if cs.kontoUnlesbar(mensch) {
 		t.Fatal("die Adresse ist als unlesbar gemerkt")
@@ -117,14 +135,14 @@ func TestQuantenWPraegerTauglich_KontoUnlesbar_RealDB(t *testing.T) {
 	if imSpeicher(cs, mensch) {
 		t.Fatal("in den Speicher gelegt")
 	}
-	if !praegerGeht(cs, mensch) {
+	if !praegerGeht(cs, mensch) || !praegerGeht(cs, gebunden) {
 		t.Fatal("lesbar und nicht tauglich")
 	}
 }
 
 // Bei vollem Pool wartet das Lesen des Registers hoechstens kontoAnsichtFrist
-// und haelt dabei keine Sperre (beiVollemPool); der Praeger ist dann nicht
-// tauglich. Die Konten stehen im Speicher, gelesen wird nur das Register. Mit
+// und haelt dabei keine Sperre (beiVollemPool); der Dienst meldet dann, dass er
+// nicht lesen kann. Die Konten stehen im Speicher, gelesen wird nur das Register. Mit
 // freiem Pool ist er tauglich.
 func TestQuantenWPraegerTauglich_VollerPool_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
@@ -133,10 +151,10 @@ func TestQuantenWPraegerTauglich_VollerPool_RealDB(t *testing.T) {
 	praegerImSpeicher(cs, gebunden, 5, false)
 	praegerBinden(t, cs, gebunden, mensch)
 
-	var tauglich bool
-	beiVollemPool(t, cs, func() { tauglich = praegerGeht(cs, gebunden) })
-	if tauglich {
-		t.Fatal("Register nicht lesbar und trotzdem tauglich")
+	var unlesbar bool
+	beiVollemPool(t, cs, func() { unlesbar = praegerUnlesbar(cs, gebunden) })
+	if !unlesbar {
+		t.Fatal("Register nicht lesbar, und der Dienst meldet etwas anderes")
 	}
 	if !praegerGeht(cs, gebunden) {
 		t.Fatal("mit freiem Pool nicht tauglich")
@@ -145,8 +163,8 @@ func TestQuantenWPraegerTauglich_VollerPool_RealDB(t *testing.T) {
 
 // Heraus kommt der Name, unter dem der Mensch auf der Kette zaehlt: sein Nullifier,
 // ueber die eigene Wallet wie ueber eine Signieradresse, ohne einen sein Konto. Das
-// Lesen wartet bei vollem Pool hoechstens kontoAnsichtFrist, ohne Sperre; dann und
-// bei zwei Nullifiern bleibt der Name leer.
+// Lesen wartet bei vollem Pool hoechstens kontoAnsichtFrist, ohne Sperre. Dann und
+// bei zwei Nullifiern gibt es ab dem Stichtag nichts, davor bleibt der Name leer.
 func TestQuantenWPraegerTauglich_Mensch_RealDB(t *testing.T) {
 	cs := newConcurrentTransferTestState(t)
 	mensch, gebunden, ohne := distTestAddr(0x5751), distTestAddr(0x5752), distTestAddr(0x5753)
@@ -163,8 +181,16 @@ func TestQuantenWPraegerTauglich_Mensch_RealDB(t *testing.T) {
 	}
 	pruefe := func(was, wallet, soll string) {
 		t.Helper()
-		if m, ok := quantenWPraegerTauglich(cs, wallet); !ok || m != soll {
-			t.Errorf("%s: Mensch %q (%v), erwartet %q", was, m, ok, soll)
+		for _, neu := range []bool{false, true} {
+			if m, err := quantenWPraegerTauglich(cs, wallet, neu); err != nil || m != soll {
+				t.Errorf("%s (%v): Mensch %q (%v), erwartet %q", was, neu, m, err, soll)
+			}
+		}
+	}
+	vorher := func(was string) {
+		t.Helper()
+		if m, err := quantenWPraegerTauglich(cs, mensch, false); err != nil || m != "" {
+			t.Errorf("%s, vor dem Stichtag: Mensch %q (%v), erwartet keinen", was, m, err)
 		}
 	}
 	nullifier("5751", distTestAddr(0x5759)) // eine andere Wallet
@@ -174,9 +200,88 @@ func TestQuantenWPraegerTauglich_Mensch_RealDB(t *testing.T) {
 	pruefe("eigene Wallet", mensch, "5751")
 	pruefe("Signieradresse", gebunden, "5751")
 	pruefe("ein anderer ohne Nullifier", ohne, ohne)
-	beiVollemPool(t, cs, func() { pruefe("voller Pool", mensch, "") })
+	beiVollemPool(t, cs, func() { vorher("voller Pool") })
+	beiVollemPool(t, cs, func() {
+		if !praegerUnlesbar(cs, mensch) {
+			t.Error("voller Pool: der Nullifier ist nicht lesbar, und der Dienst meldet etwas anderes")
+		}
+	})
 	nullifier("5752", mensch)
-	pruefe("zwei Nullifier", mensch, "")
+	vorher("zwei Nullifier")
+	if !praegerNein(cs, mensch, true) {
+		t.Error("zwei Nullifier: kein Nein")
+	}
+}
+
+// Missbrauch: Ein Umzug wird fertig, waehrend der Dienst liest, nach dem Konto und
+// vor dem Nullifier. Beim alten Konto steht dann kein Nullifier mehr. Der Auftrag
+// darf nicht unter dem alten Konto als eigenem Menschen durchgehen: Es ist keiner
+// mehr. Fuer die eigene Wallet wie fuer eine Signieradresse, vor und ab dem Stichtag.
+// Die Zeile des Umzugs haelt die Sperre, auf die das Lesen des Nullifiers wartet.
+func TestQuantenWPraegerTauglich_UmzugDazwischen_RealDB(t *testing.T) {
+	for i, fall := range []struct {
+		signier, neu bool
+	}{{false, true}, {true, true}, {false, false}} {
+		cs := newConcurrentTransferTestState(t)
+		alt, ziel, wallet := distTestAddr(0x5760+4*i), distTestAddr(0x5761+4*i), distTestAddr(0x5762+4*i)
+		praegerImSpeicher(cs, alt, 5, true)
+		praegerImSpeicher(cs, ziel, 5, false)
+		praegerImSpeicher(cs, wallet, 5, false)
+		praegerBinden(t, cs, wallet, alt)
+		if !fall.signier {
+			wallet = alt
+		}
+		n := fmt.Sprint(5760 + i)
+		if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2) ON CONFLICT (nullifier) DO UPDATE SET wallet_address = $2`, n, alt); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = cs.db.Exec(`DELETE FROM nullifiers WHERE nullifier = $1`, n) })
+		if m, err := quantenWPraegerTauglich(cs, wallet, fall.neu); err != nil || m != n {
+			t.Fatalf("vor dem Umzug: %q, %v", m, err)
+		}
+
+		umzug, err := cs.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer umzug.Rollback()
+		if _, err := umzug.Exec(`LOCK TABLE nullifiers IN ACCESS EXCLUSIVE MODE`); err != nil {
+			t.Fatal(err)
+		}
+		type ergebnis struct {
+			mensch string
+			err    error
+		}
+		fertig := make(chan ergebnis, 1)
+		go func() {
+			m, err := quantenWPraegerTauglich(cs, wallet, fall.neu)
+			fertig <- ergebnis{m, err}
+		}()
+		// Erst wenn das Lesen des Nullifiers wartet, ist das Konto schon gelesen.
+		for wartet, start := 0, time.Now(); wartet == 0; {
+			if time.Since(start) > kontoAnsichtFrist/2 {
+				t.Fatal("das Lesen des Nullifiers wartet nicht")
+			}
+			if err := umzug.QueryRow(`SELECT count(*) FROM pg_locks WHERE relation = 'nullifiers'::regclass AND NOT granted`).Scan(&wartet); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if _, err := umzug.Exec(`UPDATE nullifiers SET wallet_address = $1 WHERE nullifier = $2`, ziel, n); err != nil {
+			t.Fatal(err)
+		}
+		praegerImSpeicher(cs, alt, 5, false)
+		praegerImSpeicher(cs, ziel, 5, true)
+		if err := umzug.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if e := <-fertig; !errors.Is(e.err, errQuantenW) || e.mensch != "" {
+			t.Errorf("%+v: Mensch %q, %v; erwartet ein Nein", fall, e.mensch, e.err)
+		}
+		if m, err := quantenWPraegerTauglich(cs, ziel, fall.neu); err != nil || m != n {
+			t.Errorf("%+v, neue Wallet: %q, %v", fall, m, err)
+		}
+	}
 }
 
 // Liegt auf der lesenden Goroutine eine beendete Transaktion des Blocks

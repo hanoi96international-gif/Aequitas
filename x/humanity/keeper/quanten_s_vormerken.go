@@ -26,8 +26,9 @@ package keeper
 //
 // Jede Messung kostet Rechenzeit auf dem Konto des Validators. Darum begrenzt:
 // hoechstens quantenSVormerkOffenHoechstens wartende Vormerkungen,
-// quantenSVormerkJePraegerTag je Ausgeber und quantenSVormerkJeTag insgesamt
-// je Tag (UTC), Unterschrift hoechstens quantenSVormerkAlt alt. Die Zaehler
+// quantenSVormerkJePraegerTag je Ausgeber (ab dem Stichtag je Mensch) und
+// quantenSVormerkJeTag insgesamt je Tag (UTC), Unterschrift hoechstens
+// quantenSVormerkAlt alt. Die Zaehler
 // leben im Speicher (ein Neustart setzt sie zurueck); unabhaengig davon misst
 // der Server hoechstens QS_JE_TAG Abschnitte am Tag (Zaehler ausserhalb des
 // Verzeichnisses, das der Knoten beschreiben kann).
@@ -167,8 +168,9 @@ func (d *quantenWDienst) vormerkungPruefen(q *QuantenSVormerkung) (string, error
 		verifyPersonalSign(quantenSVormerkNachricht(*q), q.PraegerSig, q.Praeger) != nil {
 		return "", quantenWFehler("Vormerkung nicht vom Ausgeber unterschrieben")
 	}
-	if q.mensch, ok = d.praegerTauglich(q.Praeger); !ok {
-		return "", quantenWFehler("Ausgeber ist kein Mensch mit Deckung")
+	var err error
+	if q.mensch, err = d.praegerTauglich(q.Praeger); err != nil {
+		return "", err
 	}
 	jetzt := d.jetzt()
 	if q.Zeit < jetzt-quantenSVormerkAlt || q.Zeit > jetzt+quantenWVoraus {
@@ -194,7 +196,9 @@ func (d *quantenWDienst) vormerken(q QuantenSVormerkung) (QuantenSVormerkAntwort
 	// Die Tagesgrenze gilt ab dem Stichtag je Mensch, davor je Adresse.
 	wer := q.Praeger
 	if d.cs.quantenWJetzt().neuesFormat(jetzt) {
-		wer = q.mensch
+		if wer = q.mensch; wer == "" {
+			return QuantenSVormerkAntwort{}, errQuantenWStichtag
+		}
 	}
 	st, err := mv.vormerken(y, q.Praeger, wer, q.Zeit, jetzt)
 	if err != nil {
@@ -355,12 +359,7 @@ func (a *APIServer) handleQuantenSVormerken(w http.ResponseWriter, r *http.Reque
 	}
 	out, err := d.vormerken(q)
 	if err != nil {
-		if errors.Is(err, errQuantenW) {
-			jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
-			return
-		}
-		fmt.Printf("[quanten_s] Vormerken gescheitert: %v\n", err)
-		jsonError(w, "internal error", http.StatusInternalServerError)
+		quantenWDienstFehler(w, "Vormerken", err)
 		return
 	}
 	json.NewEncoder(w).Encode(out)

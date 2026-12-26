@@ -453,9 +453,8 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		verifyPersonalSign(quantenSAbschnittAuftragNachricht(*q), q.PraegerSig, q.Praeger) != nil {
 		return 0, 0, "", quantenWFehler("Auftrag nicht vom Ausgeber unterschrieben")
 	}
-	var ok bool
-	if q.mensch, ok = d.praegerTauglich(q.Praeger); !ok {
-		return 0, 0, "", quantenWFehler("Ausgeber ist kein Mensch mit Deckung")
+	if q.mensch, err = d.praegerTauglich(q.Praeger); err != nil {
+		return 0, 0, "", err
 	}
 	jetzt := d.jetzt()
 	if q.Zeit < jetzt-quantenWAlt || q.Zeit > jetzt+quantenWVoraus {

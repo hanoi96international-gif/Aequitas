@@ -89,13 +89,21 @@ func quantenWDienstGross(art string, n int) bool {
 	return art != "s" || quantenSZuVieleStellen(n, false)
 }
 
+// errQuantenWStichtag: Der Auftrag kam vor dem Stichtag an, als noch niemand einen
+// eindeutigen Namen brauchte, und steht erst danach an der Grenze. Ohne Namen
+// zaehlte er dort fuer niemanden.
+var errQuantenWStichtag = quantenWFehler("ab dem Stichtag nur mit eindeutigem Menschen, bitte noch einmal")
+
 // platzLocked: Hat der Tresor Platz fuer einen neuen Eintrag dieses Praegers?
 // Caller haelt d.mu.
 func (d *quantenWDienst) platzLocked(reg *quantenWRegister, praeger, mensch, art string, n int) error {
 	neu := reg.neuesFormat(d.jetzt())
 	g := quantenWDienstGrenzenFuer(neu)
-	if !neu {
+	switch {
+	case !neu:
 		mensch = ""
+	case mensch == "":
+		return errQuantenWStichtag
 	}
 	if len(d.eintraege) >= g.tresor {
 		return quantenWFehler("Tresor voll")

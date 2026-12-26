@@ -39,6 +39,10 @@ const (
 // Sache: aussen 503, nie 409. Der Text nennt keine Einzelheiten der Ablage.
 var errQuantenWTresor = errors.New("Tresor gerade nicht verfuegbar")
 
+// errQuantenWStand: Konto, Validator-Register oder Nullifier des Ausgebers sind
+// gerade nicht lesbar. Auch das ist kein Nein zur Sache: aussen 503.
+var errQuantenWStand = errors.New("Konto, Register oder Nullifier gerade nicht lesbar")
+
 // quantenWTresorKopf: was der Dienst je Eintrag im Speicher haelt. Koepfe werden
 // nach dem Anlegen nicht veraendert, nur ersetzt oder entfernt.
 type quantenWTresorKopf struct {
@@ -156,13 +160,13 @@ func (d *quantenWDienst) mitPlatz(w http.ResponseWriter, r *http.Request, was st
 }
 
 // quantenWDienstFehler: die Antwort zu einem Fehler des Dienstes. Ein Nein nach
-// den Regeln (errQuantenW) ist 409 mit Grund, ein Tresor, der gerade nicht kann,
-// 503; alles andere 500 ohne Einzelheiten.
+// den Regeln (errQuantenW) ist 409 mit Grund, ein Tresor oder ein Stand der Kette,
+// der gerade nicht lesbar ist, 503; alles andere 500 ohne Einzelheiten.
 func quantenWDienstFehler(w http.ResponseWriter, was string, err error) {
 	switch {
 	case errors.Is(err, errQuantenW):
 		jsonError(w, "rejected: "+err.Error(), http.StatusConflict)
-	case errors.Is(err, errQuantenWTresor):
+	case errors.Is(err, errQuantenWTresor), errors.Is(err, errQuantenWStand):
 		jsonError(w, "quantum money validator service busy, please retry", http.StatusServiceUnavailable)
 	default:
 		fmt.Printf("[quanten_w] %s gescheitert: %v\n", was, err)
