@@ -27,8 +27,9 @@ type qsTaktWelt struct {
 	d1 *quantenWDienst
 	// gesendet: welche K Validator 1 eingereicht hat, der Reihe nach.
 	gesendet []string
-	// anmelden: meldet den Token K jetzt an.
-	anmelden func(K string)
+	// anmelden: meldet den Token K jetzt an. fremd: Irgendwer legt die naechste
+	// Stelle von K offen (die Anteile sind nach der Finalitaet oeffentlich).
+	anmelden, fremd func(K string)
 }
 
 // qsTaktAbstand: mehr, als der Rang eine Offenlegung nach hinten schiebt.
@@ -68,6 +69,11 @@ func neueQsTaktWeltMit(t *testing.T, abstaende ...int64) *qsTaktWelt {
 		s := wellen[K]
 		q.w.p, q.s = ps[K], s
 		q.w.annehmen(s.anmeldenTx(s.stelle[0], 0, s.probe[0], s.vorlage(0, q.w.keys[q.w.anna])), q.zeit)
+	}
+	w.fremd = func(K string) {
+		s, ab := wellen[K], w.offen(K)
+		q.w.p, q.s = ps[K], s
+		q.w.annehmen(s.offenTx(ab, s.probe[0][ab:ab+1]), q.zeit)
 	}
 	for i, K := range w.ks {
 		q.zeit += abstaende[i]
@@ -170,7 +176,7 @@ func TestQuantenWDienst_Takt_HaengerNachHinten(t *testing.T) {
 	// Die Zeit reicht fuer eine Abfrage, die zweite bricht der Takt ab.
 	w.d1.peerZeit, w.d1.taktZeit = time.Second, 1500*time.Millisecond
 	w.d1.takt(context.Background())
-	if len(w.d1.gescheitert) != 1 || w.d1.gescheitert[alt] != (quantenWMarke{ab: 0, zeit: w.zeit, nr: 1}) {
+	if len(w.d1.gescheitert) != 1 || w.d1.gescheitert[alt] != (quantenWScheitern{zeit: w.zeit, nr: 1}) {
 		t.Fatalf("als Haenger gemerkt: %v, erwartet nur %s", w.d1.gescheitert, alt[:12])
 	}
 	if got := w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit); !slices.Equal(got, []string{jung, alt}) {
@@ -327,7 +333,7 @@ func TestQuantenWDienst_Takt_AbgewiesenerRest(t *testing.T) {
 	var teil []QuantenWOffen
 	versuch := func() int64 {
 		vorher := d.Zaehlerstand()["nachbar_abfragen"]
-		if d.teilOffenlegen(context.Background(), K, d.eintrag(K), 0, 0, func() (int, bool) { return 0, true }, func(offen []QuantenWOffen) error { teil = offen; return errors.New("Status 409") }) == nil {
+		if d.teilOffenlegen(context.Background(), K, d.eintrag(K), 0, 0, func() bool { return false }, func(offen []QuantenWOffen) error { teil = offen; return errors.New("Status 409") }) == nil {
 			t.Fatal("abgewiesen, aber als eingereicht gezaehlt")
 		}
 		return d.Zaehlerstand()["nachbar_abfragen"] - vorher
@@ -389,6 +395,81 @@ func TestQuantenWDienst_Takt_NachbarnAmLimit(t *testing.T) {
 	}
 }
 
+// Ein Fremder legt zu Token ohne passende Anteile je Takt eine Stelle offen. Sie
+// stehen damit nicht wieder vorn, und ein Nachbar, der immer 429 antwortet,
+// beendet den Takt nicht fuer alle: Der juengere ehrliche Token kommt durch.
+func TestQuantenWDienst_Takt_FremderHaeltHaengerNichtVorn(t *testing.T) {
+	for _, fall := range []struct {
+		name          string
+		haenger, frei int
+		immerVoll     bool
+		takte         int // so viele braucht der ehrliche Token
+	}{
+		{"ein Nachbar antwortet immer 429", 1, 100, true, 1},
+		{"dazu drei Haenger", 3, 100, true, 1},
+		{"drei Anfragen je Takt", 3, 3, false, 2},
+	} {
+		t.Run(fall.name, func(t *testing.T) {
+			w := neueQsTaktWelt(t, fall.haenger+1)
+			ehrlich, haenger := w.ks[fall.haenger], w.ks[:fall.haenger]
+			var frei [6]atomic.Int64
+			var geheilt atomic.Bool
+			w.nachbarn(t, func(x int, rw http.ResponseWriter, r *http.Request) bool {
+				if frei[x].Add(-1) < 0 {
+					http.Error(rw, "zu viele Anfragen", http.StatusTooManyRequests)
+					return true
+				}
+				if !geheilt.Load() && r.URL.Query().Get("k") != ehrlich {
+					http.Error(rw, "keine Anteile", http.StatusConflict)
+					return true
+				}
+				return false
+			})
+			var vollGefragt atomic.Int64
+			if fall.immerVoll {
+				srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+					vollGefragt.Add(1)
+					rw.WriteHeader(http.StatusTooManyRequests)
+				}))
+				t.Cleanup(srv.Close)
+				w.d1.peers = append([]string{srv.URL}, w.d1.peers...)
+			}
+			takt := func() {
+				for x := range frei {
+					frei[x].Store(int64(fall.frei))
+				}
+				w.zeit++
+				w.d1.takt(context.Background())
+			}
+			takte := 0
+			for ; takte < 5 && w.offen(ehrlich) != -1; takte++ {
+				for _, K := range haenger {
+					w.fremd(K)
+				}
+				takt()
+				if _, da := w.d1.gescheitert[ehrlich]; da || len(w.d1.gescheitert) != len(haenger) {
+					t.Fatalf("Takt %d, gescheitert: %v", takte+1, w.d1.gescheitert)
+				}
+			}
+			if w.offen(ehrlich) != -1 || takte != fall.takte {
+				t.Fatalf("nach %d Takten bei Stelle %d, erwartet fertig nach %d", takte, w.offen(ehrlich), fall.takte)
+			}
+			if n := vollGefragt.Load(); n > int64(takte) {
+				t.Fatalf("den Nachbarn mit 429 in %d Takten %d-mal gefragt", takte, n)
+			}
+			// Kommt der Dienst selbst wieder durch, zaehlt wieder der Beginn.
+			geheilt.Store(true)
+			w.d1.jeFenster, w.d1.gebucht = 1, nil
+			folge := w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit)
+			vorn := folge[slices.IndexFunc(folge, func(K string) bool { return K != ehrlich })]
+			takt()
+			if _, da := w.d1.gescheitert[vorn]; da || len(w.d1.gescheitert) != len(haenger)-1 || w.offen(vorn) < quantenWOffenTeil {
+				t.Fatalf("nach dem Erfolg bei Stelle %d, gescheitert %v", w.offen(vorn), w.d1.gescheitert)
+			}
+		})
+	}
+}
+
 // Nehmen die Nachbarn gar nichts mehr an, fragt der Dienst je Takt fuer einen
 // Token, jedes Mal fuer einen anderen.
 func TestQuantenWDienst_Takt_NachbarnNehmenNichts(t *testing.T) {
@@ -441,6 +522,10 @@ func TestQuantenWDienst_Takt_GleichstandNachVersuchen(t *testing.T) {
 	w.d1.takt(context.Background())
 	if got := w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit); len(w.d1.gescheitert) != 3 || !slices.Equal(got, w.ks) {
 		t.Fatalf("Folge %v, erwartet %v; gescheitert %v", got, w.ks, w.d1.gescheitert)
+	}
+	// Sind die Fristen vorbei, vergisst der Dienst das Scheitern.
+	if w.d1.reihenfolge(w.w.cs.quantenWJetzt(), w.zeit+quantenWFristOffen+1); len(w.d1.gescheitert) != 0 {
+		t.Fatalf("nach dem Ende noch gemerkt: %v", w.d1.gescheitert)
 	}
 }
 
@@ -591,28 +676,48 @@ func TestQuantenWDienst_Einreicher(t *testing.T) {
 	}
 }
 
-// Nimmt der eigene Knoten gerade nichts an, gelten die geprueften Anteile
-// weiter: Der naechste Versuch fragt die Nachbarn nicht noch einmal, und der
-// Token rueckt nicht nach hinten.
+// Nimmt der eigene Knoten gerade nichts an oder antwortet er nicht, gelten die
+// geprueften Anteile weiter: Der naechste Versuch fragt die Nachbarn nicht noch
+// einmal, und der Token rueckt nicht nach hinten.
 func TestQuantenWDienst_Takt_KnotenNimmtNichts(t *testing.T) {
-	w := neueQsTaktWelt(t, 2)
-	echt, voll := w.d1.einreichen, true
-	w.d1.einreichen = func(art string, a QuantenWAngaben) error {
-		if voll {
-			return errQuantenWSpaeter
-		}
-		return echt(art, a)
-	}
-	w.d1.takt(context.Background())
-	z := w.d1.Zaehlerstand()
-	if len(w.gesendet) != 0 || z["nachbar_abfragen"] != 1 || z["abgewiesen"] != 0 || len(w.d1.gescheitert) != 0 || len(w.d1.eingesprungen) == 0 {
-		t.Fatalf("Zaehler %v, gescheitert %v, eingesprungen %v", z, w.d1.gescheitert, w.d1.eingesprungen)
-	}
-	voll, w.d1.pauseBis = false, time.Time{}
-	w.d1.jeFenster, w.d1.gebucht = 1, nil
-	w.d1.takt(context.Background())
-	if z := w.d1.Zaehlerstand(); !slices.Equal(w.gesendet, w.ks[:1]) || z["nachbar_abfragen"] != 1 {
-		t.Fatalf("eingereicht %v, Zaehler %v", w.gesendet, z)
+	weg := fmt.Errorf("%w: weg", errQuantenWNichtAngekommen)
+	for _, fall := range []struct {
+		name    string
+		antwort error
+		kommtAn bool // trotzdem
+	}{{"Status 429", errQuantenWSpaeter, false}, {"keine Antwort", weg, false}, {"keine Antwort, aber angekommen", weg, true}} {
+		t.Run(fall.name, func(t *testing.T) {
+			w := neueQsTaktWelt(t, 2)
+			alt := w.ks[0]
+			echt, voll := w.d1.einreichen, true
+			w.d1.einreichen = func(art string, a QuantenWAngaben) error {
+				if voll && !fall.kommtAn {
+					return fall.antwort
+				}
+				if err := echt(art, a); err != nil || !voll {
+					return err
+				}
+				return fall.antwort
+			}
+			w.d1.takt(context.Background())
+			z, gesendet, stelle := w.d1.Zaehlerstand(), 0, 0
+			if fall.kommtAn {
+				gesendet, stelle = 1, quantenWOffenTeil
+			}
+			if len(w.gesendet) != gesendet || w.offen(alt) != stelle || z["nachbar_abfragen"] != 1 || z["abgewiesen"] != 0 || len(w.d1.gescheitert) != 0 || len(w.d1.eingesprungen) == 0 {
+				t.Fatalf("gesendet %d, Stelle %d, Zaehler %v, gescheitert %v, eingesprungen %v", len(w.gesendet), w.offen(alt), z, w.d1.gescheitert, w.d1.eingesprungen)
+			}
+			voll, w.d1.pauseBis, w.gesendet = false, time.Time{}, nil
+			w.d1.jeFenster, w.d1.gebucht = 1, nil
+			w.d1.takt(context.Background())
+			abfragen, stelle := int64(1), quantenWOffenTeil
+			if fall.kommtAn { // der zweite Teil, dafuer neu gefragt
+				abfragen, stelle = 2, -1
+			}
+			if z := w.d1.Zaehlerstand(); !slices.Equal(w.gesendet, w.ks[:1]) || w.offen(alt) != stelle || z["nachbar_abfragen"] != abfragen || z["abgewiesen"] != 0 {
+				t.Fatalf("eingereicht %v, Stelle %d, Zaehler %v", w.gesendet, w.offen(alt), z)
+			}
+		})
 	}
 }
 
