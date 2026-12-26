@@ -345,6 +345,40 @@ func TestQuantenWDienst_Takt_AbgewiesenerRest(t *testing.T) {
 	}
 }
 
+// Ein gemerkter Rest gilt nur fuer seinen Versuch, seine Stellen und ab der
+// naechsten offenen Stelle; passt er nicht, ist er vergessen.
+func TestQuantenWDienst_Rest(t *testing.T) {
+	stellen := []int{7, 3, 9, 1}
+	offen := make([]QuantenWOffen, len(stellen))
+	for i := range offen {
+		offen[i].Pfad = []string{fmt.Sprint(i)}
+	}
+	for _, fall := range []struct {
+		name      string
+		index, ab int
+		eigen     []int
+		erste     string // der Pfad der ersten Stelle; leer: der Rest gilt nicht
+	}{
+		{"unveraendert", 2, 10, stellen, "0"},
+		{"ein anderer kam zwei Stellen weiter", 2, 12, stellen[2:], "2"},
+		{"anderer Versuch, zufaellig dieselben Stellen", 3, 10, stellen, ""},
+		{"andere Stellen", 2, 10, []int{7, 4, 9, 1}, ""},
+		{"der Stand liegt davor", 2, 9, stellen, ""},
+		{"der Stand liegt genau dahinter", 2, 14, []int{5}, ""},
+		{"der Stand liegt weit dahinter", 2, 20, []int{5}, ""},
+	} {
+		d := &quantenWDienst{eintraege: map[string]*quantenWTresorKopf{"k": {}}}
+		d.restMerken("k", 2, 10, stellen, offen)
+		r, ok := d.restNehmen("k", fall.index, fall.ab, fall.eigen)
+		if ok != (fall.erste != "") || (ok && (r.offen[0].Pfad[0] != fall.erste || !slices.Equal(r.stellen, fall.eigen) || len(r.offen) != len(fall.eigen))) {
+			t.Fatalf("%s: %v, %+v", fall.name, ok, r)
+		}
+		if _, da := d.rest["k"]; da != ok {
+			t.Fatalf("%s: gemerkt %v", fall.name, da)
+		}
+	}
+}
+
 // nachbarn: ersetzt die Nachbarn von Validator 1 durch solche, die zuerst
 // antworten fragen (true: beantwortet, sonst antwortet der echte).
 func (w *qsTaktWelt) nachbarn(t *testing.T, antworten func(x int, rw http.ResponseWriter, r *http.Request) bool) {
