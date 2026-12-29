@@ -238,9 +238,9 @@ func TestNullifierAbfragen_UnterNullifiersMu_OhneDB(t *testing.T) {
 				default:
 				}
 				if k == 0 {
-					_ = cs.GetWalletByNullifier(nullifierNr(i % runden))
+					_, _ = cs.GetWalletByNullifier(nullifierNr(i % runden))
 				} else {
-					_ = cs.GetNullifierByWallet(walletNr(i % runden))
+					_, _ = cs.GetNullifierByWallet(walletNr(i % runden))
 				}
 				if abfragen[k].Add(1) == 1 {
 					bereit.Done()
@@ -283,10 +283,10 @@ func TestNullifierAbfragen_UnterNullifiersMu_OhneDB(t *testing.T) {
 			geschrieben, mindestAbfragen, abfragen[0].Load()-vorher[0], abfragen[1].Load()-vorher[1])
 	}
 	for _, i := range []int{0, runden / 2, runden - 1} {
-		if got := cs.GetWalletByNullifier(nullifierNr(i)); got != walletNr(i) {
+		if got, err := cs.GetWalletByNullifier(nullifierNr(i)); err != nil || got != walletNr(i) {
 			t.Errorf("GetWalletByNullifier(%s) = %q, erwartet %q", nullifierNr(i), got, walletNr(i))
 		}
-		if got := cs.GetNullifierByWallet(walletNr(i)); got != nullifierNr(i) {
+		if got, err := cs.GetNullifierByWallet(walletNr(i)); err != nil || got != nullifierNr(i) {
 			t.Errorf("GetNullifierByWallet(%s) = %q, erwartet %q", walletNr(i), got, nullifierNr(i))
 		}
 	}
@@ -373,8 +373,8 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 				return
 			default:
 			}
-			_ = cs.GetWalletByNullifier(nullifier(i % n))
-			_ = cs.GetNullifierByWallet(wallet(i % n))
+			_, _ = cs.GetWalletByNullifier(nullifier(i % n))
+			_, _ = cs.GetNullifierByWallet(wallet(i % n))
 			abfragen.Add(1)
 		}
 	}()
@@ -433,10 +433,10 @@ func TestWurzel_ParallelZuSchnellpfaden_RealDB(t *testing.T) {
 		if !registriertNr[i].Load() {
 			continue
 		}
-		if got := cs.GetWalletByNullifier(nullifier(i)); got != wallet(i) {
+		if got, err := cs.GetWalletByNullifier(nullifier(i)); err != nil || got != wallet(i) {
 			t.Errorf("GetWalletByNullifier(%s) = %q, erwartet %q", nullifier(i), got, wallet(i))
 		}
-		if got := cs.GetNullifierByWallet(wallet(i)); got != nullifier(i) {
+		if got, err := cs.GetNullifierByWallet(wallet(i)); err != nil || got != nullifier(i) {
 			t.Errorf("GetNullifierByWallet(%s) = %q, erwartet %q", wallet(i), got, nullifier(i))
 		}
 	}
@@ -458,10 +458,10 @@ func TestGetNullifierByWallet_MitDBNurDieTabelle_RealDB(t *testing.T) {
 	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, "3901", inTabelle); err != nil {
 		t.Fatalf("Testaufbau: %v", err)
 	}
-	if got := cs.GetNullifierByWallet(nurImSpeicher); got != "" {
+	if got, err := cs.GetNullifierByWallet(nurImSpeicher); err != nil || got != "" {
 		t.Errorf("GetNullifierByWallet meldet %q aus dem Zwischenspeicher, erwartet \"\" (nur die Tabelle zaehlt)", got)
 	}
-	if got := cs.GetNullifierByWallet(inTabelle); got != "3901" {
+	if got, err := cs.GetNullifierByWallet(inTabelle); err != nil || got != "3901" {
 		t.Errorf("GetNullifierByWallet = %q, erwartet \"3901\" aus der Tabelle", got)
 	}
 }

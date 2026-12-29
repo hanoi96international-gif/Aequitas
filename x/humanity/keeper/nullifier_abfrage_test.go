@@ -78,8 +78,8 @@ func TestCheckNullifier_KanonischUndBegrenzt(t *testing.T) {
 	}
 
 	for n, erwartet := range map[string]string{hex: inhaber, "00" + dez: inhaber, freiHex: "", "zz": ""} {
-		if got := cs.GetWalletByNullifier(n); got != erwartet {
-			t.Errorf("GetWalletByNullifier(%q) = %q, erwartet %q", n, got, erwartet)
+		if got, err := cs.GetWalletByNullifier(n); got != erwartet || errors.Is(err, errNullifierUnlesbar) != (n == "zz") {
+			t.Errorf("GetWalletByNullifier(%q) = %q %v, erwartet %q", n, got, err, erwartet)
 		}
 	}
 	if benutzt, err := cs.nullifierBenutzt("zz"); !errors.Is(err, errNullifierUnlesbar) {
@@ -121,8 +121,8 @@ func TestCheckNullifier_TabelleUndFehler_RealDB(t *testing.T) {
 			t.Errorf("n=%s: Status %d, used %v; erwartet 200, %v", f.n, status, used, f.used)
 		}
 	}
-	if got := cs.GetWalletByNullifier(mitHex); got != inhaber {
-		t.Errorf("GetWalletByNullifier(Hex) = %q, erwartet %q", got, inhaber)
+	if got, err := cs.GetWalletByNullifier(mitHex); err != nil || got != inhaber {
+		t.Errorf("GetWalletByNullifier(Hex) = %q %v, erwartet %q", got, err, inhaber)
 	}
 	if err := a.nullifierFuerRegistrierungFrei(ohneHex); err == nil || !strings.Contains(err.Error(), "identity already registered") {
 		t.Errorf("Registrierung mit belegtem Nullifier ohne Wallet: %v", err)

@@ -166,7 +166,8 @@ func (a *APIServer) proofServerAbgleich() {
 // proofSyncNachreihen legt fuer jeden Menschen der Kette, dessen Hash in
 // bio_hashes steht, eine faellige Zeile in proof_server_sync_queue an, wenn
 // dort noch keine ist. Zeilen, deren Nullifier die Kette nicht kennt (etwa aus
-// der Zeit vor einem neuen Genesis), bleiben draussen, ebenso Schluessel, die
+// der Zeit vor einem neuen Genesis), bleiben draussen, ebenso Menschen, deren
+// Wallet dieser Knoten nicht kennt (errNullifierOhneWallet), und Schluessel, die
 // der Proof-Server nie annimmt (proofSyncForm). Welche Wallet gemeldet wird,
 // entscheidet erst die Meldung (LoadProofServerSyncQueue).
 func (cs *ChainState) proofSyncNachreihen() (neu int, err error) {
@@ -176,14 +177,14 @@ func (cs *ChainState) proofSyncNachreihen() (neu int, err error) {
 		err := cs.db.QueryRowContext(ctx,
 			`WITH seite AS (
 			   SELECT b.hash, n.wallet_address FROM bio_hashes b JOIN nullifiers n ON n.nullifier = b.nullifier
-			   WHERE b.hash > $1 ORDER BY b.hash LIMIT $2
+			   WHERE b.hash > $1 AND lower(n.wallet_address) NOT IN ('', $4) ORDER BY b.hash LIMIT $2
 			 ), dazu AS (
 			   INSERT INTO proof_server_sync_queue (bio_hash_key, wallet_address, last_error)
 			   SELECT hash, wallet_address, 'Abgleich' FROM seite WHERE hash ~ $3
 			   ON CONFLICT (bio_hash_key) DO NOTHING RETURNING 1
 			 )
 			 SELECT (SELECT COUNT(*) FROM seite), COALESCE((SELECT MAX(hash) FROM seite), ''), (SELECT COUNT(*) FROM dazu)`,
-			ab, proofAbgleichSeite, proofSyncForm).Scan(&gelesen, &ab, &dazu)
+			ab, proofAbgleichSeite, proofSyncForm, snapshotNullifierPlatzhalter).Scan(&gelesen, &ab, &dazu)
 		abbruch()
 		if err != nil {
 			return neu, fmt.Errorf("einreihen: %w", err)

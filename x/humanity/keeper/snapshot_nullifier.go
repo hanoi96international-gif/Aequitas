@@ -64,19 +64,22 @@ func snapshotNullifierWallet(wallet string, includeSensitive bool) string {
 	return snapshotNullifierPlatzhalter
 }
 
-// errNullifierOhneWallet: Hier steht bei mindestens einem Nullifier der
-// Platzhalter statt der Wallet, der Stand kam also aus einem oeffentlichen
-// Snapshot. Was von dieser Wallet abhaengt (Umzug, Pfand, der Mensch hinter
-// einer Ausgabe), kann der Knoten nicht rechnen: Der Zustand ist nicht lesbar,
-// nie „kein Nullifier“ oder „gehoert einem anderen“. Sonst kaeme er still zu
-// einem anderen Ergebnis als das Netz. Ein Resync mit SNAPSHOT_TOKEN behebt es.
-var errNullifierOhneWallet = errors.New("nullifiers: zu einem Nullifier fehlt hier die Wallet (Stand aus einem oeffentlichen Snapshot); ein Resync mit SNAPSHOT_TOKEN behebt es")
+// errNullifierOhneWallet: Hier fehlt zu mindestens einem Nullifier die Wallet
+// (Platzhalter, oder leer aus einem sehr alten Snapshot), der Stand kam also
+// aus einem oeffentlichen Snapshot. Was von dieser Wallet abhaengt (Umzug,
+// Pfand, der Mensch hinter einer Ausgabe), kann der Knoten nicht rechnen: Der
+// Zustand ist nicht lesbar, nie „kein Nullifier“ oder „gehoert einem anderen“.
+// Sonst kaeme er still zu einem anderen Ergebnis als das Netz. Ein Resync mit
+// SNAPSHOT_TOKEN behebt es, wenn die Quelle die Wallets selbst kennt: Wer aus
+// einem oeffentlichen Snapshot kommt, gibt auch mit Token nur Platzhalter weiter.
+var errNullifierOhneWallet = errors.New("nullifiers: zu einem Nullifier fehlt hier die Wallet (Stand aus einem oeffentlichen Snapshot); ein Resync mit SNAPSHOT_TOKEN von einem Knoten, der sie kennt, behebt es")
 
-// nullifierInhaber: die Wallet aus einer Zeile der Tabelle (oder der Map),
-// klein geschrieben. Der Platzhalter ist ein Fehler.
+// nullifierInhaber: die Wallet aus einer vorhandenen Zeile der Tabelle (oder
+// der Map), klein geschrieben. Der Platzhalter und eine leere Wallet sind ein
+// Fehler. Ob es die Zeile gibt, klaert der Aufrufer vorher.
 func nullifierInhaber(wallet string) (string, error) {
 	wallet = strings.ToLower(wallet)
-	if wallet == snapshotNullifierPlatzhalter {
+	if wallet == "" || wallet == snapshotNullifierPlatzhalter {
 		return "", errNullifierOhneWallet
 	}
 	return wallet, nil

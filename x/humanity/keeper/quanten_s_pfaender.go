@@ -208,10 +208,12 @@ func (cs *ChainState) nullifierVonVorLesen(wallet string) (n string, mehrere boo
 }
 
 // nullifierVonSQL: die Nullifier zu einer Wallet ($1), hoechstens zwei, und eine
-// Zeile ohne Nullifier, wenn irgendwo der Platzhalter ($2) steht. Beides ueber
-// den Index auf lower(wallet_address).
+// Zeile ohne Nullifier, wenn irgendwo die Wallet fehlt (der Platzhalter $2, oder
+// leer). Auf einem vollen Knoten geht beides ueber den Index auf
+// lower(wallet_address); steht der Platzhalter fast ueberall, darf Postgres die
+// Tabelle stattdessen bis zum ersten Treffer lesen.
 const nullifierVonSQL = `(SELECT nullifier, false FROM nullifiers WHERE lower(wallet_address) = $1 LIMIT 2)
-	UNION ALL (SELECT '', true FROM nullifiers WHERE lower(wallet_address) = $2 LIMIT 1)`
+	UNION ALL (SELECT '', true FROM nullifiers WHERE lower(wallet_address) IN ($2, '') LIMIT 1)`
 
 // nullifierAusZeilen liest die Zeilen von nullifierVonSQL und schliesst rows.
 func nullifierAusZeilen(rows *sql.Rows) (n string, mehrere bool, err error) {
