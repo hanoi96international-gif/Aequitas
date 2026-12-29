@@ -89,19 +89,36 @@ func nullifierInhaber(wallet string) (string, error) {
 // Wallet nennt. Verlangt nur ein Knoten mit SNAPSHOT_TOKEN: Er will den vollen
 // Stand. Passt der Token nicht zu dem der Quelle, liefert sie mit Status 200
 // den oeffentlichen; uebernaehme er den, wuerde aus einem vollen Knoten
-// unbemerkt einer ohne Zuordnung.
+// unbemerkt einer ohne Zuordnung. Dieselbe Variable schuetzt auch die eigenen
+// Betreiber-Endpunkte des Knotens: Wer sie nur dafuer setzt, braucht denselben
+// Wert wie die Quelle, oder keinen; der Text nennt beides.
 func snapshotNenntWallets(nullifiers map[string]string) error {
 	for _, wallet := range nullifiers {
 		if _, err := nullifierInhaber(wallet); err != nil {
-			return errors.New("SNAPSHOT_TOKEN is set, but the snapshot does not name the wallet of every nullifier: either the token does not match the source's, or the source does not know them itself -- nothing imported")
+			return errors.New("SNAPSHOT_TOKEN is set, but the snapshot does not name the wallet of every nullifier: either the token does not match the source's, or the source does not know them itself -- nothing imported; set the source's token, or unset SNAPSHOT_TOKEN (it also guards this node's operator endpoints) to accept the public snapshot")
 		}
 	}
 	return nil
 }
 
+// nullifierStatistik fuehrt nach Import und Resync die Statistik der Tabelle
+// nullifiers nach. Ohne sie liest Postgres bis zum naechsten Autovacuum die ganze
+// Tabelle statt des Index, wo eine Abfrage nach der Wallet sucht, auch im Block
+// unter cs.mu. Ein Fehler kostet nur diese Zeit. Ohne cs.mu aufrufen.
+func (cs *ChainState) nullifierStatistik() {
+	if cs.db == nil {
+		return
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), snapshotNullifierFrist)
+	defer abbruch()
+	if _, err := cs.db.ExecContext(ctx, `ANALYZE nullifiers`); err != nil {
+		fmt.Printf("[SNAPSHOT] ⚠ ANALYZE nullifiers: %v\n", err)
+	}
+}
+
 // nullifierOhneWalletDa: ob in der Tabelle nullifiers mindestens eine Wallet
 // fehlt. Fuer die Zustandsanzeige; auf einem vollen Knoten ein Blick in den
-// Index.
+// Index, sobald die Tabelle eine Statistik hat (nullifierStatistik).
 func (cs *ChainState) nullifierOhneWalletDa(ctx context.Context) (da bool, err error) {
 	if cs.db == nil {
 		return false, nil

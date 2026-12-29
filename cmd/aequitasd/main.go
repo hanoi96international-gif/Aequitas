@@ -77,6 +77,10 @@ import (
 //                          a snapshot instead of full historical replay.
 //   SNAPSHOT_TOKEN, SNAPSHOT_MAX_AGE_SECONDS, SNAPSHOT_RESTRICT_TO_PRIVATE_NETWORK
 //                          Snapshot serving/verification tuning.
+//                          SNAPSHOT_TOKEN has two uses: it guards this node's
+//                          own operator endpoints, and it is sent to the
+//                          snapshot source. If set, it must match the source's
+//                          token: a snapshot without wallets is then refused.
 //   PEER_SECRET, ALLOW_PEER_SECRET_BYPASS, ALLOW_SIGN_VALIDATOR_CHALLENGE
 //                          Legacy/manual peer-auth fallbacks; the automatic
 //                          signature-based flow covers normal operation.

@@ -891,6 +891,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 	// the next StateRoot is computed. Still under cs.mu.
 	cs.rebuildStateAccumulators()
 	sperre.entsperren()
+	cs.nullifierStatistik()
 
 	// FIX (audit 2026-06-28 recheck 5, P1-3): this used to only log the
 	// error and still return nil — a fresh or merging node could report a
@@ -1589,6 +1590,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	// point of the resync. Still under cs.mu.
 	cs.rebuildStateAccumulators()
 	sperre.entsperren()
+	cs.nullifierStatistik()
 
 	// FIX (audit recheck3, P0 #1): used to only log this and return success
 	// regardless — a resync could report "done" while the EVM mirror, which
