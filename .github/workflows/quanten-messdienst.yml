@@ -1,0 +1,132 @@
+# Messdienst fuer Quantengeld S auf C1 (docs/OFFEN.md, QA3d).
+#
+# Wer in der App bezahlt, braucht einen frisch gemessenen Token. Die App merkt
+# die Messung beim Knoten vor; auf C1 sieht ein Timer jede Minute nach und
+# misst mit dem IBM-Konto des Betreibers, hoechstens je_tag Mal am Tag
+# (deploy/validator/quanten-messen.sh --warteschlange). Dieser Workflow richtet
+# ihn ein, zeigt seinen Stand und haelt ihn an (deploy/quanten-messdienst.sh).
+#
+#   stand        nur lesen. Eine Freigabe (produktion).
+#   einrichten   zwei Freigaben: quantenhardware (IBM-Schluessel holen und
+#                verschluesseln), dann produktion (auf C1 einrichten). Noch
+#                einmal starten ist sicher und tauscht auch einen neuen
+#                IBM-Schluessel ein.
+#   aus          Timer anhalten. Eine Freigabe (produktion).
+#
+# Der IBM-Schluessel liegt nur in der Umgebung quantenhardware, der Schluessel
+# zu C1 nur in produktion; kein Job sieht beide. Den IBM-Schluessel gibt der
+# erste Job nur verschluesselt weiter: mit age auf den SSH-Host-Schluessel von
+# C1, dessen Fingerabdruck hier fest steht. Oeffnen kann ihn nur C1. Das
+# Chiffrat steht im oeffentlichen Protokoll; es ist klassisch verschluesselt
+# (X25519). Wird der IBM-Schluessel bei IBM geloescht, ist es wertlos.
+name: Quantengeld S -- Messdienst auf C1
+
+on:
+  workflow_dispatch:
+    inputs:
+      modus:
+        description: "stand = nur lesen; einrichten = einrichten oder erneuern; aus = anhalten"
+        type: choice
+        options: [stand, einrichten, aus]
+        default: stand
+      je_tag:
+        description: "nur einrichten: hoechstens so viele Messungen am Tag (1 bis 64). Schuetzt die Rechenzeit des IBM-Kontos."
+        default: "8"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quanten-messdienst
+  cancel-in-progress: false
+
+env:
+  MODUS: ${{ inputs.modus }}
+  JE_TAG: ${{ inputs.je_tag }}
+  C1: 84.247.160.213
+  C1_HOSTKEY: SHA256:pwG7/GhqU4qQf82emJ2b8lQ227/++P1ah1sNXKafpbw
+
+jobs:
+  schluessel:
+    if: inputs.modus == 'einrichten'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: quantenhardware
+    outputs:
+      chiffrat: ${{ steps.verschluesseln.outputs.chiffrat }}
+    steps:
+      - name: Eingabe pruefen
+        run: |
+          set -euo pipefail
+          [[ "$JE_TAG" =~ ^[0-9]{1,2}$ ]] && [ "$JE_TAG" -ge 1 ] && [ "$JE_TAG" -le 64 ] || { echo "::error::je_tag 1 bis 64"; exit 1; }
+      - name: Host-Schluessel von C1 holen und pruefen
+        run: |
+          set -euo pipefail
+          ssh-keyscan -t ed25519 "$C1" 2>/dev/null | { grep -v '^#' || true; } > kh || true
+          [ "$(grep -c . kh)" = 1 ] || { echo "::error::Host-Schluessel von C1: nicht genau eine ed25519-Zeile"; exit 1; }
+          [ "$(ssh-keygen -lf kh | awk '{print $2}')" = "$C1_HOSTKEY" ] || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
+          cut -d' ' -f2,3 kh > empfaenger
+      # Dasselbe Release und dieselbe SHA-256 wie in sicherung-einrichten.yml.
+      - name: age v1.3.1 holen und pruefen
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 120 -o age.tgz https://github.com/FiloSottile/age/releases/download/v1.3.1/age-v1.3.1-linux-amd64.tar.gz
+          [ "$(sha256sum age.tgz | awk '{print $1}')" = bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377 ] \
+            || { echo "::error::age v1.3.1: SHA-256 passt nicht -- Abbruch"; exit 1; }
+          tar -xzf age.tgz age/age
+      - name: IBM-Schluessel fuer C1 verschluesseln
+        id: verschluesseln
+        env:
+          IBM_QUANTUM_TOKEN: ${{ secrets.IBM_QUANTUM_TOKEN }}
+        run: |
+          set -euo pipefail
+          T="$(printf '%s' "$IBM_QUANTUM_TOKEN" | tr -d '[:space:]')"
+          [[ "$T" =~ ^[A-Za-z0-9_-]{20,200}$ ]] || { echo "::error::IBM_QUANTUM_TOKEN fehlt in der Umgebung quantenhardware oder hat nicht die erwartete Form"; exit 1; }
+          printf '%s' "$T" | age/age -R empfaenger > ibm.age
+          [ "$(head -c 21 ibm.age)" = "age-encryption.org/v1" ] && [ "$(grep -ac '^-> ssh-ed25519 ' ibm.age)" = 1 ] \
+            || { echo "::error::Ergebnis ist kein age-Chiffrat fuer C1"; exit 1; }
+          echo "chiffrat=$(base64 -w0 ibm.age)" >> "$GITHUB_OUTPUT"
+
+  c1:
+    needs: schluessel
+    if: ${{ !cancelled() && (inputs.modus != 'einrichten' || needs.schluessel.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: produktion
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Schluessel und Host-Pruefung
+        env:
+          KEY: ${{ secrets.CONTABO_SSH_KEY }}
+        run: |
+          set -eu
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s' "$KEY" | perl -0777 -pe 's/\r//g; s/(?:-|\xE2\x80[\x93\x94])+ *(BEGIN|END) OPENSSH PRIVATE KEY *(?:-|\xE2\x80[\x93\x94])+/-----$1 OPENSSH PRIVATE KEY-----/g; unless (/-----BEGIN OPENSSH PRIVATE KEY-----/) { (my $z = $_) =~ s/\s//g; if ($z =~ m|^[A-Za-z0-9+/]+=*$|) { require MIME::Base64; my $d = MIME::Base64::decode_base64($z); if ($d =~ /-----BEGIN OPENSSH PRIVATE KEY-----/) { $_ = $d; } elsif ($d =~ /\Aopenssh-key-v1\x00/) { $_ = qq{-----BEGIN OPENSSH PRIVATE KEY-----\n$z\n-----END OPENSSH PRIVATE KEY-----\n}; } } } s/\s*(-----BEGIN OPENSSH PRIVATE KEY-----)\s*(.*?)\s*(-----END OPENSSH PRIVATE KEY-----)\s*/my ($k, $b, $f) = ($1, $2, $3); $b =~ s|\s||g; $b =~ s|(.{70})|$1\n|g; $b =~ s|\n\z||; "$k\n$b\n$f\n"/se' > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          # Host-Schluessel von C1 gepinnt: genau eine ed25519-Zeile, Fingerabdruck muss stimmen.
+          ssh-keyscan -t ed25519 "$C1" 2>/dev/null | { grep -v '^#' || true; } > ~/.ssh/kh1 || true
+          [ "$(grep -c . ~/.ssh/kh1)" = 1 ] || { echo "::error::Host-Schluessel von C1: nicht genau eine ed25519-Zeile"; exit 1; }
+          [ "$(ssh-keygen -lf ~/.ssh/kh1 | awk '{print $2}')" = "$C1_HOSTKEY" ] || { echo "::error::Host-Schluessel von C1 passt nicht"; exit 1; }
+          cp ~/.ssh/kh1 ~/.ssh/known_hosts
+      - name: Messdienst auf C1
+        env:
+          CHIFFRAT: ${{ needs.schluessel.outputs.chiffrat }}
+        run: |
+          set -euo pipefail
+          case "$MODUS" in stand|einrichten|aus) ;; *) echo "::error::modus"; exit 1 ;; esac
+          [[ "$JE_TAG" =~ ^[0-9]{1,2}$ ]] || { echo "::error::je_tag 1 bis 64"; exit 1; }
+          ZIEL="/root/quanten-messdienst.$GITHUB_RUN_ID"
+          SSH=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 "root@$C1")
+          trap '"${SSH[@]}" "rm -rf -- $ZIEL" || true' EXIT
+          "${SSH[@]}" "rm -rf -- $ZIEL && mkdir -m 700 -- $ZIEL"
+          tar -cf - deploy/quanten-messdienst.sh deploy/validator/quanten-einrichten.sh deploy/validator/quanten-messen.sh \
+            forschung/quantengeld/*.py forschung/quantengeld/hardware-anforderungen.txt | "${SSH[@]}" "tar --no-same-owner -xf - -C $ZIEL"
+          if [ "$MODUS" = einrichten ]; then
+            printf '%s' "$CHIFFRAT" | base64 -d | "${SSH[@]}" "umask 077; cat > $ZIEL/ibm.age"
+          fi
+          "${SSH[@]}" "QS_QUELLE=$ZIEL QS_CHIFFRAT=$ZIEL/ibm.age QS_JE_TAG=$JE_TAG bash $ZIEL/deploy/quanten-messdienst.sh $MODUS" | tee ausgabe.txt
+          { echo "## Messdienst auf C1: $MODUS"; echo; echo '```'; cat ausgabe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: SSH-Schluessel vom Runner entfernen
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

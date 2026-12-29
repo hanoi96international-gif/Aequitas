@@ -12,6 +12,9 @@
 #                                    QS_JE_TAG (Standard 8) Abschnitte am Tag;
 #                                    der Timer aus quanten-einrichten.sh
 #                                    --automatisch ruft das jede Minute auf
+#   bash quanten-messen.sh --konto   fragt IBM, ob der Schluessel gilt, ein
+#                                    Rechner bereit ist und wie viel Rechenzeit
+#                                    das Konto noch hat; misst nichts
 #
 # Gemessen wird mit DEINEM IBM-Konto (Schluessel aus quanten-einrichten.sh), als
 # Knotenbenutzer (10001), je Stelle 5 Schuesse mit Mehrheit. Das Ergebnis landet
@@ -74,6 +77,14 @@ if [ "${1:-}" = "--warteschlange" ]; then
   # das der Knoten beschreiben kann; er kann ihn nicht zuruecksetzen.
   als_knoten "$PY" -I "$SKRIPT" --ibm --s-warteschlange "$QS_VERZEICHNIS" \
     --zaehler "$QS_OPT/home/messungen-je-tag.json" --je-tag "$QS_JE_TAG"
+  exit 0
+fi
+
+if [ "${1:-}" = "--konto" ]; then
+  [ $# -eq 1 ] || { rot "ABBRUCH: --konto ohne weitere Argumente"; exit 2; }
+  schluessel_laden
+  # Haengt die Leitung zu IBM, endet die Frage nach fuenf Minuten.
+  HOME="$QS_OPT/home" timeout 300 setpriv --reuid "$QS_UID" --regid "$QS_UID" --clear-groups -- "$PY" -I "$SKRIPT" --ibm --konto
   exit 0
 fi
 

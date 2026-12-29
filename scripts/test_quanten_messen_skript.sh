@@ -29,10 +29,11 @@ cat > "$D/opt/venv/bin/python" <<'EOF'
 printf '%s\n' "$*" > "$PROT/args"
 printf '%s\n' "$HOME" > "$PROT/home"
 printf '%s' "${IBM_QUANTUM_TOKEN:-}" > "$PROT/token"
+exit "${PY_RC:-0}"
 EOF
 chmod +x "$D/bin/id" "$D/bin/setpriv" "$D/opt/venv/bin/python"
 : > "$D/opt/quantengeld/hardware_ibm.py"
-for t in bash env cat rm printf flock sleep; do ln -s "$(command -v $t)" "$D/bin/$t"; done
+for t in bash env cat rm printf flock sleep timeout; do ln -s "$(command -v $t)" "$D/bin/$t"; done
 LANG_OK="$(printf '01%.0s' $(seq 1 8192))"        # 16.384 Zeichen
 LANG_ZU="$(printf '1%.0s' $(seq 1 16385))"         # eins zu viel
 SCHLUESSEL="geheim-$RANDOM-ibm"
@@ -91,6 +92,22 @@ done
 lauf halt "Warteschlange mit Argument" --warteschlange 0101 --
 lauf halt "Warteschlange nicht root" --warteschlange -- UID_FAKE=1000
 lauf halt "Warteschlange ohne Schluessel" --warteschlange -- QS_SCHLUESSEL="$D/etc/fehlt"
+
+# --konto: fragt nur nach dem Konto, als Knotenbenutzer, Schluessel nur in der
+# Umgebung. Scheitert die Abfrage, scheitert auch das Skript.
+lauf ok "Konto" --konto --
+[ "$(cat "$D/args")" = "-I $D/opt/quantengeld/hardware_ibm.py --ibm --konto" ] || { echo "FEHLER: Aufruf: $(cat "$D/args")"; exit 1; }
+[ "$(cat "$D/setpriv")" = "--reuid 10001 --regid 10001 --clear-groups" ] \
+  || { echo "FEHLER: Konto nicht als Knotenbenutzer: $(cat "$D/setpriv")"; exit 1; }
+[ "$(cat "$D/token")" = "$SCHLUESSEL" ] || { echo "FEHLER: Konto: Schluessel nicht in der Umgebung"; exit 1; }
+for f in args out err; do
+  case "$(cat "$D/$f")" in *"$SCHLUESSEL"*) echo "FEHLER: Konto: Schluessel in $f"; exit 1 ;; esac
+done
+lauf halt "Konto mit Argument" --konto 0101 --
+lauf halt "Konto nicht root" --konto -- UID_FAKE=1000
+lauf halt "Konto ohne Schluessel" --konto -- QS_SCHLUESSEL="$D/etc/fehlt"
+if PY_RC=1 bash deploy/validator/quanten-messen.sh --konto >"$D/out" 2>"$D/err"; then echo "FEHLER: IBM lehnt ab, trotzdem Erfolg"; exit 1; fi
+echo "ok: Konto: IBM lehnt ab -> halt"
 # Laeuft schon einer (Sperre gehalten): der zweite misst nicht.
 flock "$D/sperre" sleep 5 & halter=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do flock -n "$D/sperre" true 2>/dev/null || break; sleep 0.1; done

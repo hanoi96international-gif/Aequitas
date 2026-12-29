@@ -17,6 +17,8 @@ Modi:
                      Umgebung: IBM_QUANTUM_TOKEN (API-Schluessel), optional
                      IBM_QUANTUM_INSTANCE (CRN) und IBM_QUANTUM_BACKEND.
                      Der Schluessel wird nie ausgegeben.
+  --ibm --konto      fragt nur, ob der Schluessel gilt, welcher Rechner bereit
+                     ist und wie viel Rechenzeit das Konto noch hat; misst nichts
 Weitere: --laeufe L (Schaltkreise je Fall, Standard 8), --schuesse S
 (Standard 1000), --tests T (Standard 3), --json DATEI,
 --unterdrueckung (nur --ibm: dynamische Entkopplung + Pauli-Twirling),
@@ -357,6 +359,24 @@ def selbsttest() -> None:
         except SystemExit:
             pass
     assert s_basen_lesen("0110") == [0, 1, 1, 0]
+    # Konto: freie Rechenzeit, keine Grenze, aufgebraucht, unlesbar.
+    assert konto_rest({"usage_consumed_seconds": 5, "usage_remaining_seconds": 594.6}) == 594
+    assert konto_rest({"usage_consumed_seconds": 5}) is None
+    assert konto_rest({"usage_limit_reached": True, "usage_remaining_seconds": 9}) == 0
+    assert konto_text("ibm_x", 594).endswith("noch 594 s Rechenzeit frei") and "keine Grenze" in konto_text("ibm_x", None)
+    for falsch in (None, [], {"usage_remaining_seconds": "594"}, {"usage_remaining_seconds": -1},
+                   {"usage_remaining_seconds": True}, {"usage_remaining_seconds": float("nan")}):
+        try:
+            konto_rest(falsch)
+            raise AssertionError(f"Konto angenommen: {falsch!r}")
+        except SystemExit:
+            pass
+    try:
+        konto_text("ibm_x", konto_rest({"usage_remaining_seconds": 0.4}))
+        raise AssertionError("Konto ohne freie Rechenzeit angenommen")
+    except SystemExit:
+        pass
+    konto_lauf_selbsttest()
     # Warteschlange der Vormerkungen (quanten_s_vormerken.go): ohne Quantenrechner.
     s_warteschlange_selbsttest()
     # Mehrheit je Stelle; gerade Zahl oder ungleiche Laengen: Abbruch.
@@ -415,17 +435,9 @@ def backend_und_sampler():
         sim = AerSimulator.from_backend(fake, method=methode)
         return sim, AerSampler.from_backend(sim), f"Rauschmodell {fake.name}"
     if "--ibm" in sys.argv:
-        from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2
+        from qiskit_ibm_runtime import SamplerV2
 
-        token = os.environ.get("IBM_QUANTUM_TOKEN", "")
-        if not token:
-            raise SystemExit("IBM_QUANTUM_TOKEN fehlt (nur ueber die Umgebung, nie als Argument)")
-        kw = {"channel": "ibm_quantum_platform", "token": token}
-        if os.environ.get("IBM_QUANTUM_INSTANCE"):
-            kw["instance"] = os.environ["IBM_QUANTUM_INSTANCE"]
-        dienst = QiskitRuntimeService(**kw)
-        wunsch = os.environ.get("IBM_QUANTUM_BACKEND", "")
-        be = dienst.backend(wunsch) if wunsch else dienst.least_busy(operational=True, simulator=False)
+        _, be = ibm_dienst_und_rechner()
         sampler = SamplerV2(mode=be)
         wo = f"IBM {be.name}"
         if "--unterdrueckung" in sys.argv:
@@ -438,6 +450,100 @@ def backend_und_sampler():
             wo += " mit Fehlerunterdrueckung (DD XY4, Twirling)"
         return be, sampler, wo
     raise SystemExit("Modus fehlt: --ideal | --rauschen NAME | --ibm")
+
+
+def ibm_dienst_und_rechner():
+    """Anmeldung bei IBM und der Rechner, auf dem gemessen wird: der aus
+    IBM_QUANTUM_BACKEND, sonst der am wenigsten belegte."""
+    from qiskit_ibm_runtime import QiskitRuntimeService
+
+    token = os.environ.get("IBM_QUANTUM_TOKEN", "")
+    if not token:
+        raise SystemExit("IBM_QUANTUM_TOKEN fehlt (nur ueber die Umgebung, nie als Argument)")
+    kw = {"channel": "ibm_quantum_platform", "token": token}
+    if os.environ.get("IBM_QUANTUM_INSTANCE"):
+        kw["instance"] = os.environ["IBM_QUANTUM_INSTANCE"]
+    dienst = QiskitRuntimeService(**kw)
+    wunsch = os.environ.get("IBM_QUANTUM_BACKEND", "")
+    return dienst, dienst.backend(wunsch) if wunsch else dienst.least_busy(operational=True, simulator=False)
+
+
+def konto_rest(nutzung) -> int | None:
+    """Freie Rechenzeit in ganzen Sekunden aus der Antwort von IBM
+    (QiskitRuntimeService.usage); None: Das Konto nennt keine Grenze.
+    Unlesbar: Abbruch, nie „genug“."""
+    if not isinstance(nutzung, dict):
+        raise SystemExit("Konto: Antwort von IBM unlesbar")
+    if nutzung.get("usage_limit_reached") is True:
+        return 0
+    rest = nutzung.get("usage_remaining_seconds")
+    if rest is None:
+        return None
+    if type(rest) not in (int, float) or not 0 <= rest < 1e9:
+        raise SystemExit("Konto: Antwort von IBM unlesbar")
+    return int(rest)
+
+
+def konto_text(rechner: str, rest: int | None) -> str:
+    """Eine Zeile fuer das Protokoll. Keine freie Rechenzeit: Abbruch."""
+    if rest is not None and rest < 1:
+        raise SystemExit("Konto: keine Rechenzeit mehr frei")
+    return f"Konto: IBM nimmt den Schluessel an, Rechner {rechner} bereit, " \
+        + ("keine Grenze genannt" if rest is None else f"noch {rest} s Rechenzeit frei")
+
+
+def konto_lauf() -> None:
+    """--ibm --konto: gilt der Schluessel, ist ein Rechner bereit, wie viel
+    Rechenzeit ist frei? Schickt keinen Auftrag, kostet also keine Rechenzeit.
+    Ein Fehler von IBM erscheint nur mit seiner Art: Sein Text koennte Angaben
+    zum Konto enthalten, und das Protokoll des Workflows ist oeffentlich.
+    Aus demselben Grund schweigen die Meldungen der Pakete."""
+    import logging
+
+    logging.disable(logging.CRITICAL)
+    try:
+        dienst, rechner = ibm_dienst_und_rechner()
+        nutzung = dienst.usage()
+        name = rechner.name
+    except Exception as e:
+        raise SystemExit(f"Konto: Abfrage bei IBM gescheitert ({type(e).__name__})")
+    print(konto_text(name, konto_rest(nutzung)))
+
+
+def konto_lauf_selbsttest() -> None:
+    """konto_lauf mit einer nachgestellten Anmeldung: Der Gutfall nennt nur
+    Rechner und Rest; Text und Meldungen eines Fehlers bleiben draussen."""
+    import contextlib
+    import io
+    import logging
+    from types import SimpleNamespace
+
+    global ibm_dienst_und_rechner
+    echt, aus = ibm_dienst_und_rechner, io.StringIO()
+    melder = logging.StreamHandler(aus)
+    logging.getLogger().addHandler(melder)
+
+    def scheitert():
+        logging.warning("crn:nie-zeigen")
+        raise ValueError("crn:nie-zeigen")
+
+    try:
+        with contextlib.redirect_stdout(aus):
+            ibm_dienst_und_rechner = lambda: (
+                SimpleNamespace(usage=lambda: {"usage_remaining_seconds": 7}), SimpleNamespace(name="ibm_x"))
+            konto_lauf()
+            assert "ibm_x bereit, noch 7 s" in aus.getvalue()
+            ibm_dienst_und_rechner = scheitert
+            try:
+                konto_lauf()
+                raise AssertionError("Konto: gescheiterte Abfrage angenommen")
+            except SystemExit as e:
+                assert str(e.code) == "Konto: Abfrage bei IBM gescheitert (ValueError)"
+        assert "nie-zeigen" not in aus.getvalue()
+    finally:
+        ibm_dienst_und_rechner = echt
+        logging.getLogger().removeHandler(melder)
+        logging.disable(logging.NOTSET)
 
 
 def uebersetzen(backend, qcs):
@@ -1162,6 +1268,9 @@ def main() -> None:
     T = zahl("--tests", 3, MAX_TESTS)
     n = 3
     rng = random.Random(int.from_bytes(os.urandom(8), "big"))
+    if "--konto" in sys.argv:
+        konto_lauf()
+        return
     if "--s-messen" in sys.argv:
         s_messen_lauf(sys.argv[sys.argv.index("--s-messen") + 1])
         return
