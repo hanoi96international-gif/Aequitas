@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Wachhund auf einer Box einrichten: /api/wache lokal und beim Partner alle
-# 5 min, Meldung ueber Telegram und/oder ntfy. Laeuft ueber
+# Wachhund auf einer Box einrichten: /api/wache lokal und beim Partner sowie
+# den Messdienst fuer Quantengeld alle 5 min, Meldung ueber Telegram und/oder ntfy. Laeuft ueber
 # .github/workflows/wachhund-telegram-installieren.yml; TOKEN, CHAT,
 # NTFY_KANAL, PARTNER, BOXNAME und TESTEN kommen als export-Zeilen vor dem
 # Skript ueber stdin (nie auf der Befehlszeile, die ps zeigt).
@@ -38,7 +38,7 @@ printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nNTFY_KANAL=%s\nPARTNER=%s\nB
 chmod 600 /root/wachhund/env
 cat > /root/wachhund/wachhund.sh <<'SKRIPT'
 #!/bin/bash
-# Wachhund: /api/wache lokal + Partner -> Telegram und/oder ntfy bei Umschlag, alle 6 h bei Rot, einmal bei Gruen.
+# Wachhund: /api/wache lokal + Partner, Messdienst -> Telegram und/oder ntfy bei Umschlag, alle 6 h bei Rot, einmal bei Gruen.
 set -u
 TELEGRAM_BOT_TOKEN=""; TELEGRAM_CHAT_ID=""; NTFY_KANAL=""
 . /root/wachhund/env
@@ -63,6 +63,18 @@ pruefe() { # name url
 pruefe "$BOXNAME" "http://127.0.0.1:8080/api/wache"
 # Ohne Partner (nur ein Knoten) gibt es nichts zu fragen.
 if [ -n "${PARTNER:-}" ]; then pruefe "partner $PARTNER" "http://$PARTNER:8080/api/wache"; fi
+# Messdienst fuer Quantengeld (quanten-einrichten.sh --automatisch): Scheitert
+# er, wartet jemand vergeblich auf einen Token; scheitert die Kontopruefung,
+# geht der IBM-Zugang zu Ende. Ohne diese Dienste gibt es hier keinen Befund.
+offen=""
+messdienst() { # dienst text
+  case "$(systemctl is-active "$1" 2>/dev/null)" in
+    failed) rot="${rot}${BOXNAME}: Quantengeld: $2 (journalctl -u $1)"$'\n' ;;
+    activating) offen=1 ;; # laeuft gerade oder wartet auf den naechsten Versuch: Ergebnis steht aus
+  esac
+}
+messdienst aequitas-quanten.service "Die letzte Messung ist gescheitert"
+messdienst aequitas-quanten-konto.service "Das IBM-Konto traegt nicht mehr: Schluessel, Rechenzeit oder Zugang"
 vorher_status=gruen; vorher_alarm=0
 if [ -f "$STATE" ]; then . "$STATE"; fi
 senden() {
@@ -82,9 +94,11 @@ if [ -n "$rot" ]; then
     echo "$(date -Is) ROT gemeldet: $(printf '%s' "$rot" | tr '\n' ' ')" >> "$LOG"
   fi
   printf 'vorher_status=rot\nvorher_alarm=%s\n' "$vorher_alarm" > "$STATE"
+elif [ -n "$offen" ] && [ "$vorher_status" = "rot" ]; then
+  : # noch kein "wieder gruen": Der Messdienst versucht es gerade erneut
 else
   if [ "$vorher_status" = "rot" ]; then
-    senden "🟢 Aequitas ($BOXNAME): wieder gruen -- beide Knoten antworten, Tor zu, Coordinatoren da."
+    senden "🟢 Aequitas ($BOXNAME): wieder gruen -- alle Pruefungen bestanden."
     echo "$(date -Is) wieder GRUEN" >> "$LOG"
   fi
   printf 'vorher_status=gruen\nvorher_alarm=%s\n' "$vorher_alarm" > "$STATE"

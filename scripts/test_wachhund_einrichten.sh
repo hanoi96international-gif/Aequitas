@@ -25,7 +25,18 @@ case "$*" in
   *api/wache*) printf '{}\n200' ;;
 esac
 ATTRAPPE
-chmod +x "$T/bin/crontab" "$T/bin/curl"
+# Stand der Dienste: ATTRAPPE_FAILED und ATTRAPPE_ACTIVATING, sonst inactive.
+cat > "$T/bin/systemctl" <<'ATTRAPPE'
+#!/bin/bash
+[ "$1" = is-active ] || exit 1
+case "$2" in
+  "${ATTRAPPE_FAILED:-}") echo failed ;;
+  "${ATTRAPPE_ACTIVATING:-}") echo activating ;;
+  *) echo inactive ;;
+esac
+exit 3
+ATTRAPPE
+chmod +x "$T/bin/crontab" "$T/bin/curl" "$T/bin/systemctl"
 
 lauf() {
   rm -f "$T/cron" "$T/curl"
@@ -92,7 +103,27 @@ grep -q "Der angegebene ntfy-Kanal" "$T/aus" || fehl "Meldung nennt nicht den an
 abgewiesen "Befehl in angegebener Chat-ID" TOKEN=9:neu CHAT="@x;touch $T/ausgefuehrt" NTFY_KANAL=
 grep -q "Der angegebene Telegram-Kanal" "$T/aus" || fehl "Meldung nennt nicht das angegebene Telegram"
 
+# Messdienst: gescheitert heisst rot, jeder der beiden Dienste mit eigenem Grund;
+# danach wieder gruen. Ohne Fehlschlag bleibt alles still.
+hinterlegen "" "" "$K"
+rm -f "$W/state"
+lauf "${LEER[@]}" TESTEN=false || fehl "Lauf ohne Befund"
+[ ! -e "$T/curl" ] || ! grep -q "ntfy.sh" "$T/curl" || fehl "ohne Befund gemeldet"
+lauf "${LEER[@]}" TESTEN=false ATTRAPPE_FAILED=aequitas-quanten.service || fehl "Lauf mit gescheiterter Messung"
+grep -q "Die letzte Messung ist gescheitert" "$T/curl" || fehl "gescheiterte Messung nicht gemeldet"
+if grep -q "IBM-Konto" "$T/curl"; then fehl "Konto ohne Grund gemeldet"; fi
+# Der naechste Versuch laeuft: weder "wieder gruen" noch ein neuer Zustand.
+lauf "${LEER[@]}" TESTEN=false ATTRAPPE_ACTIVATING=aequitas-quanten.service || fehl "Lauf waehrend des naechsten Versuchs"
+if grep -q "ntfy.sh" "$T/curl"; then fehl "Meldung, obwohl der Versuch noch laeuft"; fi
+grep -q "vorher_status=rot" "$W/state" || fehl "Zustand waehrend des Versuchs nicht mehr rot"
+lauf "${LEER[@]}" TESTEN=false || fehl "Lauf nach der Stoerung"
+grep -q "wieder gruen" "$T/curl" || fehl "Ende der Stoerung nicht gemeldet"
+lauf "${LEER[@]}" TESTEN=false ATTRAPPE_FAILED=aequitas-quanten-konto.service || fehl "Lauf mit gescheiterter Kontopruefung"
+grep -q "Das IBM-Konto traegt nicht mehr" "$T/curl" || fehl "Ende des Kontos nicht gemeldet"
+grep -q "vorher_status=rot" "$W/state" || fehl "Zustand nicht rot"
+rm -f "$W/state"
+
 rm -f "$W/env"
 if lauf "${LEER[@]}"; then fehl "ohne hinterlegte Datei angenommen"; fi
 [ ! -e "$W/env" ] || fehl "Datei angelegt, obwohl kein Kanal da ist"
-echo "ok: Wachhund behaelt den hinterlegten Kanal, weist kaputte ab"
+echo "ok: Wachhund behaelt den hinterlegten Kanal, weist kaputte ab, meldet den Messdienst"

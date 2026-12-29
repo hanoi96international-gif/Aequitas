@@ -31,6 +31,7 @@ AGE="${AGE:-/usr/local/lib/aequitas-sicherung/age}"
 CONTAINER="${CONTAINER:-aequitas-node}"
 DIENST=aequitas-quanten
 NEU="$QS_SCHLUESSEL.neu"
+PAUSE="$QS_OPT/home/messungen-je-tag.json.pause"
 halt() { echo "ABBRUCH: $*" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || halt "als root starten"
@@ -40,15 +41,16 @@ halt() { echo "ABBRUCH: $*" >&2; exit 1; }
 # oeffentlich, und ein fremder Fehlertext koennte mehr nennen.
 # quanten-messen.sh faerbt seine Abbrueche; die Farbe faellt vor dem Vergleich weg.
 protokoll() {
-  journalctl -u "$DIENST.service" -n 400 -o cat --no-pager 2>/dev/null \
+  journalctl -u "$DIENST.service" -u "$DIENST-konto.service" -n 400 -o cat --no-pager 2>/dev/null \
     | sed 's/\x1b\[[0-9;]*m//g' \
-    | { grep -E '^(Vormerkung [0-9a-f]{16}\.\.\.:|Tagesgrenze [0-9]+ |Zaehler |Konto: |ABBRUCH: )' || true; } \
+    | { grep -E '^(Vormerkung ([0-9a-f]{16}\.\.\.|\(fremder Name\)):|Tagesgrenze [0-9]+ |Zaehler |Konto: |Messung gescheitert \([A-Za-z]+\)|Pause |ABBRUCH: )' || true; } \
     | tail -n 12 | cut -c1-300
 }
 
 stand() {
   echo "Timer: $(systemctl is-active "$DIENST.timer" 2>/dev/null || true), beim Start: $(systemctl is-enabled "$DIENST.timer" 2>/dev/null || true)"
   echo "Letzter Lauf: $(systemctl show "$DIENST.service" -p Result --value 2>/dev/null || true), beendet: $(systemctl show "$DIENST.service" -p ExecMainExitTimestamp --value 2>/dev/null || true)"
+  echo "Kontopruefung (einmal am Tag): $(systemctl show "$DIENST-konto.service" -p Result --value 2>/dev/null || true), beendet: $(systemctl show "$DIENST-konto.service" -p ExecMainExitTimestamp --value 2>/dev/null || true)"
   if [ -s "$QS_SCHLUESSEL" ]; then echo "IBM-Schluessel: liegt seit $(date -u -r "$QS_SCHLUESSEL" +%F)"; else echo "IBM-Schluessel: fehlt"; fi
   if [ -d "$QSD" ] && [ ! -L "$QSD" ]; then
     echo "Messverzeichnis: $(stat -c '%u %a' "$QSD") (erwartet 10001 700)"
@@ -58,9 +60,10 @@ stand() {
   else
     echo "Messverzeichnis: fehlt"
   fi
-  # Der Knotenbenutzer schreibt den Zaehler: nur die erwartete Form zeigen, und
-  # hoechstens 5 s darauf warten (eine FIFO an seiner Stelle hielte sonst auf).
+  # Der Knotenbenutzer schreibt beide Dateien: nur die erwartete Form zeigen, und
+  # hoechstens 5 s darauf warten (eine FIFO an ihrer Stelle hielte sonst auf).
   echo "Zaehler: $(timeout 5 head -c 200 "$QS_OPT/home/messungen-je-tag.json" 2>/dev/null | grep -oE '^\{"tag": "[0-9-]{10}", "messungen": [0-9]{1,3}\}$' || echo "noch keiner")"
+  echo "Pause nach Fehlversuchen: $(timeout 5 head -c 200 "$PAUSE" 2>/dev/null | grep -oE '^\{"fehler": [0-9]{1,6}, "bis": [0-9]{1,12}\}$' || echo keine)"
   if knoten_liest_messungen; then echo "Knoten: liest das Messverzeichnis"; else echo "Knoten: liest KEIN Messverzeichnis"; fi
   echo "Protokoll (letzte Meldungen):"
   protokoll | sed 's/^/  /'
@@ -101,6 +104,8 @@ einrichten() {
   QS_VERZEICHNIS="$QSD" QS_OPT="$QS_OPT" QS_SCHLUESSEL="$NEU" bash "$val/quanten-messen.sh" --konto </dev/null \
     || halt "IBM nimmt den Schluessel nicht an oder nennt keine freie Rechenzeit -- Schluessel und Timer bleiben, wie sie waren"
   mv -f -- "$NEU" "$QS_SCHLUESSEL"
+  # IBM nimmt den Schluessel an: Eine Pause aus der Zeit davor gilt nicht mehr.
+  rm -f -- "$PAUSE"
   QS_VERZEICHNIS="$QSD" QS_OPT="$QS_OPT" QS_SCHLUESSEL="$QS_SCHLUESSEL" QS_JE_TAG="$QS_JE_TAG" \
     bash "$val/quanten-einrichten.sh" --automatisch </dev/null
   flock -u 8
@@ -112,12 +117,17 @@ case "$MODUS" in
   stand) stand ;;
   einrichten) einrichten; stand ;;
   aus)
-    # Ohne eingerichteten Timer schlaegt disable fehl. Es zaehlt, dass er danach
-    # weder laeuft noch mit dem Server startet.
-    systemctl disable --now "$DIENST.timer" 2>/dev/null || true
-    if systemctl is-active -q "$DIENST.timer" || systemctl is-enabled -q "$DIENST.timer" 2>/dev/null; then
-      halt "der Timer laesst sich nicht anhalten"
-    fi
+    # Ohne eingerichteten Timer schlaegt disable fehl. Es zaehlt, dass systemd
+    # danach beide ausdruecklich als angehalten nennt und keiner mit dem Server
+    # startet; antwortet systemd nicht, ist nichts bewiesen.
+    for t in "$DIENST.timer" "$DIENST-konto.timer"; do
+      systemctl disable --now "$t" 2>/dev/null || true
+      laeuft="$(systemctl is-active "$t" 2>/dev/null || true)"
+      if [[ ! "$laeuft" =~ ^(inactive|failed)$ ]] || systemctl is-enabled -q "$t" 2>/dev/null; then
+        halt "$t laesst sich nicht anhalten"
+      fi
+    done
+    systemctl reset-failed "$DIENST.service" "$DIENST-konto.service" 2>/dev/null || true
     echo "Messdienst angehalten. Eine laufende Messung geht noch zu Ende."
     stand ;;
   *) halt "unbekannter Modus (stand, einrichten oder aus)" ;;

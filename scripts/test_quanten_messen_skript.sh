@@ -96,13 +96,16 @@ lauf halt "Warteschlange ohne Schluessel" --warteschlange -- QS_SCHLUESSEL="$D/e
 # --konto: fragt nur nach dem Konto, als Knotenbenutzer, Schluessel nur in der
 # Umgebung. Scheitert die Abfrage, scheitert auch das Skript.
 lauf ok "Konto" --konto --
-[ "$(cat "$D/args")" = "-I $D/opt/quantengeld/hardware_ibm.py --ibm --konto" ] || { echo "FEHLER: Aufruf: $(cat "$D/args")"; exit 1; }
+[ "$(cat "$D/args")" = "-I $D/opt/quantengeld/hardware_ibm.py --ibm --konto --mindest 1" ] || { echo "FEHLER: Aufruf: $(cat "$D/args")"; exit 1; }
 [ "$(cat "$D/setpriv")" = "--reuid 10001 --regid 10001 --clear-groups" ] \
   || { echo "FEHLER: Konto nicht als Knotenbenutzer: $(cat "$D/setpriv")"; exit 1; }
 [ "$(cat "$D/token")" = "$SCHLUESSEL" ] || { echo "FEHLER: Konto: Schluessel nicht in der Umgebung"; exit 1; }
 for f in args out err; do
   case "$(cat "$D/$f")" in *"$SCHLUESSEL"*) echo "FEHLER: Konto: Schluessel in $f"; exit 1 ;; esac
 done
+lauf ok "Konto, 60 s verlangt" --konto -- QS_KONTO_MINDEST=60
+[ "$(cat "$D/args")" = "-I $D/opt/quantengeld/hardware_ibm.py --ibm --konto --mindest 60" ] || { echo "FEHLER: Mindestrest nicht weitergegeben"; exit 1; }
+for m in 0 -1 abc "1 --ideal" 123456; do lauf halt "Konto, Mindestrest '$m'" --konto -- QS_KONTO_MINDEST="$m"; done
 lauf halt "Konto mit Argument" --konto 0101 --
 lauf halt "Konto nicht root" --konto -- UID_FAKE=1000
 lauf halt "Konto ohne Schluessel" --konto -- QS_SCHLUESSEL="$D/etc/fehlt"
