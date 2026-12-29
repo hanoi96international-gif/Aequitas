@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/crypto"
@@ -197,8 +199,8 @@ func TestNullifierOhneWallet_VorLesenImSpeicher(t *testing.T) {
 // Nullifier saehe gueltig aus.
 func TestNullifierOhneWallet_Auskuenfte(t *testing.T) {
 	cs := newTestState()
-	mensch, spaeter := distTestAddr(0x44b1), distTestAddr(0x44b2)
-	for _, w := range []string{mensch, spaeter} {
+	mensch, spaeter, keiner := distTestAddr(0x44b1), distTestAddr(0x44b2), distTestAddr(0x44b3)
+	for _, w := range []string{mensch, spaeter, keiner} {
 		cs.accounts.Set(w, &AccountState{Address: w, IsHuman: true})
 	}
 	cs.nullifiers = map[string]string{"21": snapshotNullifierPlatzhalter, "22": spaeter}
@@ -236,9 +238,19 @@ func TestNullifierOhneWallet_Auskuenfte(t *testing.T) {
 		{a.handleHumanityCredential, "/api/humanity/credential?wallet=" + mensch, 503, "is_human", nil},
 		{a.handleHumanityCredential, "/api/humanity/credential?wallet=" + spaeter, 200, "nullifier", "22"},
 	} {
-		if status, out := frage(f.h, f.pfad); status != f.status || out[f.feld] != f.wert {
+		status, out := frage(f.h, f.pfad)
+		if status != f.status || out[f.feld] != f.wert {
 			t.Errorf("%s: %d %v; erwartet %d, %s = %v", f.pfad, status, out, f.status, f.feld, f.wert)
 		}
+		if text := fmt.Sprint(out["error"]); status == 503 && !strings.HasSuffix(text, " not known on this node") {
+			t.Errorf("%s: Grund %q, erwartet die fehlende Zuordnung", f.pfad, text)
+		}
+	}
+	// Fehlt nirgends eine Wallet und hat der Mensch trotzdem keinen Nullifier
+	// (ein Umzug zwischen den beiden Abfragen), gibt es auch keinen Nachweis.
+	cs.nullifiers = map[string]string{"22": spaeter}
+	if status, out := frage(a.handleHumanityCredential, "/api/humanity/credential?wallet="+keiner); status != 503 || out["validator_signature"] != nil {
+		t.Errorf("Mensch ohne Nullifier: %d %v", status, out)
 	}
 	cs.nullifiers = map[string]string{"22": spaeter, "24": spaeter} // darf es nicht geben
 	if status, out := frage(a.handleHumanityCredential, "/api/humanity/credential?wallet="+spaeter); status != 503 || out["validator_signature"] != nil {
@@ -266,14 +278,30 @@ func TestNullifierOhneWallet_Auskunft_RealDB(t *testing.T) {
 			t.Errorf("%s: vorhanden %v, unbekannt %v; erwartet %v, %v", wer, i.NullifierExists, i.NullifierUnknown, da, unbekannt)
 		}
 	}
+	a := &APIServer{state: cs, blockchain: nachspielDAG(cs)}
+	// Die Zustandsanzeige nennt den Grund, warum Umzuege und Meldungen haengen.
+	anzeige := func(erwartet string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		a.handleCombinedHealth(rec, httptest.NewRequest(http.MethodGet, "/api/health/combined", nil))
+		for _, text := range []string{"does not know the wallet of at least one nullifier", "nullifiers could not be read"} {
+			if strings.Contains(rec.Body.String(), text) != (text == erwartet) {
+				t.Errorf("Zustandsanzeige: %q erwartet, %s", erwartet, rec.Body)
+			}
+		}
+	}
 	setzen(nA, anna)
+	anzeige("")
 	cs.nullifiers = map[string]string{nA: snapshotNullifierPlatzhalter}
 	if w, err := cs.GetWalletByNullifier(nA); err != nil || w != anna {
 		t.Errorf("Platzhalter im Zwischenspeicher, Wallet in der Tabelle: %q %v", w, err)
 	}
 	diagnose("Mensch", anna, true, false)
 	diagnose("kein Mensch", bert, false, false)
+	setzen(nB, "")
+	anzeige("does not know the wallet of at least one nullifier")
 	setzen(nB, snapshotNullifierPlatzhalter)
+	anzeige("does not know the wallet of at least one nullifier")
 	diagnose("Mensch neben einem Platzhalter", anna, true, false)
 	diagnose("vielleicht der hinter dem Platzhalter", bert, false, true)
 	cs.db.Close()
@@ -281,6 +309,18 @@ func TestNullifierOhneWallet_Auskunft_RealDB(t *testing.T) {
 		t.Errorf("Tabelle nicht abfragbar: %q %v", w, err)
 	}
 	diagnose("Tabelle nicht abfragbar", anna, false, true)
+	// Die Auskuenfte nennen das nicht „hier nicht bekannt“.
+	anzeige("nullifiers could not be read")
+	for pfad, h := range map[string]http.HandlerFunc{
+		"/api/umzug?n=" + nB: a.handleUmzugStand,
+		"/api/nullifier-passt?n=" + nB + "&wallet=" + anna: a.handleNullifierPasst,
+	} {
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest(http.MethodGet, pfad, nil))
+		if rec.Code != 503 || !strings.Contains(rec.Body.String(), "not readable right now") {
+			t.Errorf("%s: %d %s", pfad, rec.Code, rec.Body)
+		}
+	}
 }
 
 // Der Proof-Server bekommt nie den Platzhalter gemeldet und auch nicht die

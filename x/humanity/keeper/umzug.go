@@ -1411,7 +1411,7 @@ func (a *APIServer) handleUmzugStand(w http.ResponseWriter, r *http.Request) {
 		}
 		inhaber, err := a.state.GetWalletByNullifier(n)
 		if err != nil {
-			jsonError(w, "owner of this nullifier not known on this node", http.StatusServiceUnavailable)
+			nullifierNichtBekannt(w, err, "owner of this nullifier")
 			return
 		}
 		antwort["inhaber"] = inhaber

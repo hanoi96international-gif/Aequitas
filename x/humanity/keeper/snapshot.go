@@ -498,6 +498,11 @@ func fetchAndValidateSnapshot(peerURL, expectedSignerHex string) (*StateSnapshot
 	if err := pruefeSnapshotAlter(snap.Timestamp); err != nil {
 		return nil, err
 	}
+	if os.Getenv("SNAPSHOT_TOKEN") != "" {
+		if err := snapshotNenntWallets(snap.Nullifiers); err != nil {
+			return nil, err
+		}
+	}
 
 	// Signature verification is mandatory when BOOTSTRAP_SIGNER is configured.
 	if expectedSignerHex != "" {

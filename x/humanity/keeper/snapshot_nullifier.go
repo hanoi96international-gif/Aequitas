@@ -85,6 +85,32 @@ func nullifierInhaber(wallet string) (string, error) {
 	return wallet, nil
 }
 
+// snapshotNenntWallets: ein Fehler, wenn der Snapshot zu einem Nullifier keine
+// Wallet nennt. Verlangt nur ein Knoten mit SNAPSHOT_TOKEN: Er will den vollen
+// Stand. Passt der Token nicht zu dem der Quelle, liefert sie mit Status 200
+// den oeffentlichen; uebernaehme er den, wuerde aus einem vollen Knoten
+// unbemerkt einer ohne Zuordnung.
+func snapshotNenntWallets(nullifiers map[string]string) error {
+	for _, wallet := range nullifiers {
+		if _, err := nullifierInhaber(wallet); err != nil {
+			return errors.New("SNAPSHOT_TOKEN is set, but the snapshot does not name the wallet of every nullifier: either the token does not match the source's, or the source does not know them itself -- nothing imported")
+		}
+	}
+	return nil
+}
+
+// nullifierOhneWalletDa: ob in der Tabelle nullifiers mindestens eine Wallet
+// fehlt. Fuer die Zustandsanzeige; auf einem vollen Knoten ein Blick in den
+// Index.
+func (cs *ChainState) nullifierOhneWalletDa(ctx context.Context) (da bool, err error) {
+	if cs.db == nil {
+		return false, nil
+	}
+	err = cs.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM nullifiers WHERE lower(wallet_address) IN ('', $1))`,
+		snapshotNullifierPlatzhalter).Scan(&da)
+	return da, err
+}
+
 // nullifierStand: der Stand der Tabelle nullifiers fuer ExportSnapshot, mit
 // Datenbank. Die Tabelle ist dann die Quelle der Nullifier, nicht der
 // Zwischenspeicher cs.nullifiers. Der ist nur ein Ausschnitt: Ueber

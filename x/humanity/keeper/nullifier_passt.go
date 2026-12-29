@@ -50,8 +50,20 @@ func (a *APIServer) handleNullifierPasst(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err != nil {
-		jsonError(w, "owner of this nullifier not known on this node", http.StatusServiceUnavailable)
+		nullifierNichtBekannt(w, err, "owner of this nullifier")
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]bool{"passt": gehoert != "" && gehoert == wallet})
+}
+
+// nullifierNichtBekannt beantwortet eine Frage, die der Knoten nicht
+// beantworten kann: 503, nie ein falsches Nein. Der Text trennt, ob hier die
+// Zuordnung fehlt (Stand aus einem oeffentlichen Snapshot) oder ob sie sich
+// gerade nicht lesen laesst.
+func nullifierNichtBekannt(w http.ResponseWriter, err error, was string) {
+	grund := " not readable right now, try again shortly"
+	if errors.Is(err, errNullifierOhneWallet) {
+		grund = " not known on this node"
+	}
+	jsonError(w, was+grund, http.StatusServiceUnavailable)
 }

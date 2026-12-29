@@ -95,10 +95,16 @@ func (a *APIServer) handleHumanityCredential(w http.ResponseWriter, r *http.Requ
 
 	if isHuman {
 		// Nullifier for this wallet. Kennt der Knoten ihn nicht, unterschreibt
-		// er keinen Nachweis: Einer ohne Nullifier saehe gueltig aus.
+		// er keinen Nachweis: Einer ohne Nullifier saehe gueltig aus. Keiner,
+		// obwohl die Wallet eben noch ein Mensch war: Etwa ein Umzug, der
+		// zwischen den beiden Abfragen fertig wurde. Gleich noch einmal fragen.
 		nullifier, err := a.state.GetNullifierByWallet(wallet)
 		if err != nil {
-			jsonError(w, "nullifier of this wallet not known on this node", http.StatusServiceUnavailable)
+			nullifierNichtBekannt(w, err, "nullifier of this wallet")
+			return
+		}
+		if nullifier == "" {
+			jsonError(w, "no nullifier for this wallet right now, try again shortly", http.StatusServiceUnavailable)
 			return
 		}
 		cred.Nullifier = nullifier

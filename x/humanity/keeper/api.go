@@ -721,6 +721,20 @@ func (a *APIServer) healthBauen() map[string]interface{} {
 		}
 		notes = append(notes, "proof_server_sync_queue or evm_mirror_sync_queue could not be read — their counts below are not valid (see readable)")
 	}
+	// Fehlt zu einem Nullifier die Wallet, lehnt der Knoten Umzuege, Pfaender
+	// und Ausgaben ab, die sie brauchen, und Meldungen an den Proof-Server
+	// warten (errNullifierOhneWallet). Auf einem vollen Knoten darf das nie sein.
+	if ohne, err := a.state.nullifierOhneWalletDa(ctx); ohne || err != nil {
+		if status == "healthy" {
+			status = "warn"
+		}
+		if err != nil {
+			notes = append(notes, "nullifiers could not be read — unknown whether this node knows the wallet of each one")
+		} else {
+			notes = append(notes, "this node does not know the wallet of at least one nullifier (state from a public snapshot): it rejects "+
+				"moves, pledges and issuances that need it, and reports to the proof server wait; resync with SNAPSHOT_TOKEN from a node that knows them")
+		}
+	}
 	if proofQueue.tot > 0 {
 		if status == "healthy" {
 			status = "warn"
