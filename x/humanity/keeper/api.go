@@ -4422,10 +4422,11 @@ func (a *APIServer) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	snap := a.state.ExportSnapshotMitHoehe(a.blockchain.GetSigningKey(), a.blockchain.Height, includeSensitive)
 	if snap == nil {
-		// Konsenstabellen nicht lesbar, oder ein anderer Export las die
-		// Nullifier bis zum Ende der Frist (ExportSnapshot) -- lieber keiner
-		// als ein unvollstaendiger, unterschriebener.
-		jsonError(w, "snapshot unavailable: consensus tables not readable or another export still running", http.StatusServiceUnavailable)
+		// Konsenstabellen nicht lesbar, eine unmoegliche Wallet hinter einem
+		// Nullifier, oder ein anderer Export las die Nullifier bis zum Ende der
+		// Frist (ExportSnapshot) -- lieber keiner als ein unvollstaendiger oder
+		// falscher, unterschriebener. Den Grund nennt das Protokoll.
+		jsonError(w, "snapshot unavailable: consensus tables not readable or not valid, or another export still running (see this node's log)", http.StatusServiceUnavailable)
 		return
 	}
 	writeJSON(w)

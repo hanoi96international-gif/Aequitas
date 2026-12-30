@@ -114,7 +114,10 @@ func snapshotVollstaendig(snap *StateSnapshot) error {
 // Null-Adresse (V7 laese den Nullifier als frei) oder eine Wallet bei zwei
 // Nullifiern (sie gehoert zu hoechstens einem Menschen). Der Platzhalter ist
 // erlaubt, auch mehrfach: Er sagt, dass die Quelle die Wallet nicht kennt. Der
-// Knoten uebernimmt dann nichts, auch nicht den Rest des Snapshots.
+// Empfaenger uebernimmt bei einem Fehler nichts, auch nicht den Rest des
+// Snapshots. Die Quelle prueft dasselbe vor dem Unterschreiben und gibt dann
+// keinen heraus: So steht der Grund in ihrem Protokoll, nicht nur bei jedem
+// neuen Knoten.
 //
 // GRENZE: Zwei vertauschte Wallets findet das nicht. Die StateRoot enthaelt nur
 // den Nullifier, nicht seine Wallet; dafuer steht allein die Unterschrift der
@@ -129,10 +132,10 @@ func snapshotWalletsPruefen(nullifiers map[string]string) error {
 			continue
 		}
 		if !isValidWalletAddr(wallet) || strings.Trim(wallet[2:], "0") == "" {
-			return errors.New("snapshot names an invalid wallet for a nullifier -- nothing imported")
+			return errors.New("snapshot names an invalid wallet for a nullifier")
 		}
 		if gesehen[wallet] {
-			return errors.New("snapshot names one wallet for two nullifiers -- nothing imported")
+			return errors.New("snapshot names one wallet for two nullifiers")
 		}
 		gesehen[wallet] = true
 	}

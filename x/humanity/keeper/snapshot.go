@@ -308,6 +308,10 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 		}
 		snap.Nullifiers = gelesen
 	}
+	if err := snapshotWalletsPruefen(snap.Nullifiers); err != nil {
+		fmt.Printf("[SNAPSHOT] ✗ Nullifier ohne moegliche Wallet -- kein Snapshot: %v\n", err)
+		return nil
+	}
 
 	if signingKey != nil {
 		body, _ := json.Marshal(snap)
@@ -496,7 +500,7 @@ func fetchAndValidateSnapshot(peerURL, expectedSignerHex string) (*StateSnapshot
 		}
 	}
 	if err := snapshotWalletsPruefen(snap.Nullifiers); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w -- nothing imported", err)
 	}
 
 	// Signature verification is mandatory when BOOTSTRAP_SIGNER is configured.

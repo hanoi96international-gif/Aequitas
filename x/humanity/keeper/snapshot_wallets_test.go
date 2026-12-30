@@ -76,6 +76,35 @@ func TestSnapshotAbruf_FalscheWallet(t *testing.T) {
 	}
 }
 
+// Steht in der eigenen Tabelle eine Wallet, die es dort nicht geben kann, gibt
+// die Quelle in keiner Stufe einen Snapshot heraus, statt einen zu
+// unterschreiben, den jeder neue Knoten ablehnt. Eine leere Wallet wird zum
+// Platzhalter und haelt ihn nicht auf.
+func TestExportSnapshot_UnmoeglicheWallet_RealDB(t *testing.T) {
+	cs := exportKnoten(t)
+	exportEinfuegen(t, cs, 1)
+	for _, f := range []struct {
+		name, wallet string
+		gut          bool
+	}{
+		{"dieselbe Wallet", exportWallet(1), false},
+		{"keine Adresse", "unsinn", false},
+		{"Null-Adresse", "0x" + strings.Repeat("0", 40), false},
+		{"leer", "", true},
+		{"eigene", exportWallet(2), true},
+	} {
+		if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)
+			ON CONFLICT (nullifier) DO UPDATE SET wallet_address = EXCLUDED.wallet_address`, exportNullifierNr(2), f.wallet); err != nil {
+			t.Fatal(err)
+		}
+		for _, voll := range []bool{true, false} {
+			if snap := cs.ExportSnapshot(nil, 1, voll); (snap != nil) != f.gut {
+				t.Errorf("%s, voll %v: Snapshot %v, erwartet %v", f.name, voll, snap != nil, f.gut)
+			}
+		}
+	}
+}
+
 // Der ganze Weg des oeffentlichen Snapshots: Export, Abruf, Import und Resync in
 // die Datenbank, dann die Fragen, die ein Block stellt. Ein neuer Knoten kennt
 // danach zu jedem Nullifier die Wallet, seine Zustandsabfrage meldet nichts, und
