@@ -39,9 +39,10 @@ func TestCoordinatorWacheStand(t *testing.T) {
 		return s.URL
 	}
 	a, b := lebend(), lebend()
-	totSrv := httptest.NewServer(http.NotFoundHandler())
-	totURL := totSrv.URL
-	totSrv.Close()
+	// Port 1 vergibt das System nie von selbst. Den Port eines geschlossenen
+	// Testservers kann dagegen gleich der naechste bekommen: Dann antwortet
+	// unter der toten Adresse der Coordinator dieses Tests mit "ok".
+	const totURL = "http://127.0.0.1:1"
 
 	antwort := `{"status":"ok","quorum_size":2,"validator_urls":["` + a + `","` + b + `"]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,10 +85,7 @@ func TestCoordinatorWacheStand(t *testing.T) {
 	}
 
 	// Es gibt ihn, er antwortet nicht (Port zu): rot mit Grund, ohne Adresse.
-	tot := httptest.NewServer(http.NotFoundHandler())
-	url := tot.URL
-	tot.Close()
-	t.Setenv("AEQUITAS_WACHE_COORDINATOR_URL", url+"/health")
+	t.Setenv("AEQUITAS_WACHE_COORDINATOR_URL", totURL+"/health")
 	if stand, ok := coordinatorWacheStand(); ok || stand != "antwortet nicht" {
 		t.Fatalf("Verbindung verweigert muss rot sein: got %q %v", stand, ok)
 	}
