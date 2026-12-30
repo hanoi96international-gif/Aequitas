@@ -96,9 +96,10 @@ type SnapshotBioRegistration struct {
 // (snapshotNullifierWallet).
 //
 // includeSensitive (nur mit SNAPSHOT_TOKEN) nimmt bio_registrations dazu
-// (commitment und Wallet). Sie stehen nicht in der StateRoot; ohne sie bleiben
-// nur usedCommitments und commitmentOf im EVM-Spiegel des Knotens leer, wie bei
-// jedem Knoten aus einem oeffentlichen Snapshot. Die oeffentliche Stufe traegt
+// (commitment und Wallet). Sie stehen nicht in der StateRoot. Einem Knoten aus dem
+// oeffentlichen Snapshot fehlen sie fuer jede Registrierung darin: usedCommitments
+// und commitmentOf bleiben in seinem EVM-Spiegel leer, und /api/check-registration
+// antwortet dort zu ihrem Commitment registered: false. Die oeffentliche Stufe traegt
 // NullifiersRedacted: Der Name stammt aus der Zeit, als sie auch die Wallets
 // verschwieg; ein neues Feld kippte bei aelteren Knoten die Pruefung der
 // Unterschrift.
@@ -493,6 +494,9 @@ func fetchAndValidateSnapshot(peerURL, expectedSignerHex string) (*StateSnapshot
 		if err := snapshotVollstaendig(&snap); err != nil {
 			return nil, err
 		}
+	}
+	if err := snapshotWalletsPruefen(snap.Nullifiers); err != nil {
+		return nil, err
 	}
 
 	// Signature verification is mandatory when BOOTSTRAP_SIGNER is configured.

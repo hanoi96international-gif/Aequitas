@@ -109,6 +109,36 @@ func snapshotVollstaendig(snap *StateSnapshot) error {
 	return nil
 }
 
+// snapshotWalletsPruefen: ein Fehler, wenn der Snapshot hinter einem Nullifier
+// eine Wallet nennt, die es dort nicht geben kann: keine Adresse, leer, die
+// Null-Adresse (V7 laese den Nullifier als frei) oder eine Wallet bei zwei
+// Nullifiern (sie gehoert zu hoechstens einem Menschen). Der Platzhalter ist
+// erlaubt, auch mehrfach: Er sagt, dass die Quelle die Wallet nicht kennt. Der
+// Knoten uebernimmt dann nichts, auch nicht den Rest des Snapshots.
+//
+// GRENZE: Zwei vertauschte Wallets findet das nicht. Die StateRoot enthaelt nur
+// den Nullifier, nicht seine Wallet; dafuer steht allein die Unterschrift der
+// Quelle ein.
+//
+// Die Meldung nennt weder Nullifier noch Wallet.
+func snapshotWalletsPruefen(nullifiers map[string]string) error {
+	gesehen := make(map[string]bool, len(nullifiers))
+	for _, wallet := range nullifiers {
+		wallet = strings.ToLower(wallet)
+		if wallet == snapshotNullifierPlatzhalter {
+			continue
+		}
+		if !isValidWalletAddr(wallet) || strings.Trim(wallet[2:], "0") == "" {
+			return errors.New("snapshot names an invalid wallet for a nullifier -- nothing imported")
+		}
+		if gesehen[wallet] {
+			return errors.New("snapshot names one wallet for two nullifiers -- nothing imported")
+		}
+		gesehen[wallet] = true
+	}
+	return nil
+}
+
 // nullifierStatistik fuehrt nach Import und Resync die Statistik der Tabelle
 // nullifiers nach. Ohne sie liest Postgres bis zum naechsten Autovacuum die ganze
 // Tabelle statt des Index, wo eine Abfrage nach der Wallet sucht, auch im Block
