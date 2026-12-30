@@ -150,6 +150,9 @@ if [ "$AUTOMATISCH" = 1 ]; then
   # Ein alter Fehlschlag gilt nach dem Einrichten nicht mehr.
   systemctl reset-failed aequitas-quanten.service aequitas-quanten-konto.service 2>/dev/null || true
   systemctl enable --now aequitas-quanten.timer aequitas-quanten-konto.timer
+  # Das Konto gleich einmal pruefen: Sonst wuesste der Wachhund bis zur naechsten
+  # taeglichen Pruefung nicht, dass eine gemeldete Stoerung behoben ist.
+  systemctl start --no-block aequitas-quanten-konto.service
   gruen "Timer aequitas-quanten.timer laeuft (hoechstens $QS_JE_TAG Messungen am Tag). Protokoll: journalctl -u aequitas-quanten"
 fi
 

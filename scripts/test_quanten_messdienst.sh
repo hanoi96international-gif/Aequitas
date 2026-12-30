@@ -24,7 +24,6 @@ e="${*: -1}"  # der Timer, um den es geht
 T="${TIMER:-active}"; [ ! -e "$PROT.aus.$e" ] || T=inactive
 A="${TIMER_AN:-enabled}"; [ ! -e "$PROT.aus.$e" ] || A=disabled
 case "$1" in
-  reset-failed) ;;
   is-active) [ "${2:-}" = -q ] || echo "$T"; [ "$T" = active ] ;;
   is-enabled) [ "${2:-}" = -q ] || echo "$A"; [ "$A" = enabled ] ;;
   show) echo success ;;
@@ -156,7 +155,8 @@ pkill -P "$halter" 2>/dev/null || true; kill "$halter" 2>/dev/null || true; wait
 lauf ok "aus" aus
 [ "$(cat "$PROT")" = "systemctl disable --now aequitas-quanten.timer
 systemctl disable --now aequitas-quanten-konto.timer
-systemctl stop aequitas-quanten-konto.service" ] || fehler "aus: $(cat "$PROT")"
+systemctl stop aequitas-quanten-konto.service
+systemctl reset-failed aequitas-quanten.service aequitas-quanten-konto.service" ] || fehler "aus: $(cat "$PROT")"
 [ "$(cat "$QS_SCHLUESSEL")" = "$ALT" ] || fehler "aus: Schluessel weg"
 lauf ok "aus, noch kein Timer eingerichtet" aus -- DISABLE_KAPUTT=timer TIMER=inactive TIMER_AN=not-found
 grep -q "Messdienst angehalten" "$D/aus" && grep -q "^Timer: inactive" "$D/aus" || fehler "aus ohne Timer: stand fehlt"
@@ -169,4 +169,16 @@ lauf halt "aus, systemd antwortet nicht" aus -- SYSTEMD_TOT=1
 # Laeuft der Timer danach nicht, meldet das Einrichten keinen Erfolg.
 rm -f "$PROT".aus.*; : > "$PROT"; if TIMER=inactive bash deploy/quanten-messdienst.sh einrichten >"$D/aus" 2>&1; then fehler "Timer aus, trotzdem Erfolg"; fi
 echo "ok: Timer laeuft nicht -> halt"
+
+# quanten-einrichten.sh, Abschnitt Timer: alte Fehlschlaege vergessen (zaehlt auch
+# die Startversuche neu), dann Timer an, dann das Konto gleich einmal pruefen.
+sed -n '/^# 5\. Timer/,/^fi$/p' deploy/validator/quanten-einrichten.sh > "$D/timer.sh"
+mkdir -p "$D/systemd"; : > "$PROT"
+( gruen() { :; }; AUTOMATISCH=1 QS_JE_TAG=8 QS_SYSTEMD="$D/systemd"; set -e; . "$D/timer.sh" ) || fehler "Timer einrichten"
+[ "$(cat "$PROT")" = "systemctl daemon-reload
+systemctl reset-failed aequitas-quanten.service aequitas-quanten-konto.service
+systemctl enable --now aequitas-quanten.timer aequitas-quanten-konto.timer
+systemctl start --no-block aequitas-quanten-konto.service" ] || fehler "Timer einrichten: $(cat "$PROT")"
+[ "$(ls "$D/systemd" | wc -l)" = 4 ] || fehler "Dienste und Timer: $(ls "$D/systemd")"
+echo "ok: Timer einrichten"
 echo "alle Faelle ok"

@@ -1038,7 +1038,8 @@ def s_vormerkung_lesen(vdir: str, name: str) -> tuple[list[int], int] | None:
             st = os.lstat(name, dir_fd=v)
             if not stat.S_ISREG(st.st_mode) or st.st_size > S_VORMERK_DATEI_MAX:
                 return None
-            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=v)
+            # O_NONBLOCK: Eine FIFO, die eben erst dorthin kam, hielte den Lauf sonst auf.
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=v)
         with os.fdopen(fd, "rb") as fh:
             offen = os.fstat(fh.fileno())
             if (offen.st_dev, offen.st_ino) != (st.st_dev, st.st_ino):
@@ -1269,6 +1270,7 @@ def s_warteschlange_lauf(verzeichnis: str) -> None:
 def s_warteschlange_selbsttest() -> None:
     """Warteschlange ohne Quantenrechner: Gutfall, Missbrauch, Grenzen."""
     import io
+    import shutil
     import tempfile
     jetzt = 1_800_000_000.0
     gemessen_mit = []
@@ -1392,7 +1394,44 @@ def s_warteschlange_selbsttest() -> None:
             s_vormerkung_lesen = lesen
         assert sorted(os.listdir(heim)) == vorher and os.listdir(vdir) == [tausch]
         os.unlink(adir)
-        os.unlink(os.path.join(vdir, tausch))
+        # Kommt er erst beim Verschieben, landet sie im echten Verzeichnis.
+        os.mkdir(adir, 0o700)
+        verschieben, ansehen = os.replace, os.lstat
+
+        def verschieben_tauschen(*a, **kw):
+            os.rename(adir, adir + ".weg")
+            os.symlink(heim, adir)
+            return verschieben(*a, **kw)
+
+        try:
+            os.replace = verschieben_tauschen
+            assert s_warteschlange(d, z, 8, 4, messen, jetzt, log) == 0
+        finally:
+            os.replace = verschieben
+        assert sorted(os.listdir(heim)) == vorher and os.listdir(adir + ".weg") == [tausch] and os.listdir(vdir) == []
+        os.unlink(adir)
+        os.rename(adir + ".weg", adir)
+        # Zwischen Ansehen und Oeffnen kommt eine FIFO oder eine andere, gueltige Datei
+        # an die Stelle: beide abgewiesen, der Lauf haengt nicht.
+        roehre, andere = vormerken(vdir, "11100"), vormerken(vdir, "11101")
+        shutil.copy(os.path.join(vdir, andere), os.path.join(heim, "andere"))
+
+        def ansehen_tauschen(pfad, **kw):
+            st = ansehen(pfad, **kw)
+            if pfad == roehre:
+                os.unlink(pfad, **kw)
+                os.mkfifo(pfad, 0o600, **kw)
+            elif pfad == andere:
+                verschieben(os.path.join(heim, "andere"), pfad, dst_dir_fd=kw["dir_fd"])
+            return st
+
+        try:
+            os.lstat = ansehen_tauschen
+            assert s_warteschlange(d, z, 8, 4, messen, jetzt, log) == 0
+        finally:
+            os.lstat = ansehen
+        assert stat.S_ISFIFO(os.lstat(os.path.join(adir, roehre)).st_mode)
+        assert os.path.exists(os.path.join(adir, andere)) and os.listdir(vdir) == []
         # Verschwindet eine Vormerkung waehrend der Messung, zaehlt die Messung trotzdem.
         fluechtig = vormerken(vdir, "11111")
 

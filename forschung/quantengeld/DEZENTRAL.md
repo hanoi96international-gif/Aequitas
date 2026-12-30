@@ -627,7 +627,8 @@ messen. Bei mehreren Validatoren und jeder Ausgabe geht das nicht.
      länger (5, 15, 45, 90, dann 180 Minuten). Sonst wären die Versuche des Tages nach
      wenigen Minuten verbraucht. Solange etwas wartet, endet jeder Lauf mit Fehler,
      auch an der Tagesgrenze.
-   - Einmal am Tag fragt ein zweiter Timer nach dem Konto (`quanten-messen.sh --konto`).
+   - Einmal am Tag und gleich nach dem Einrichten fragt ein zweiter Dienst nach dem
+     Konto (`quanten-messen.sh --konto`).
      Beide Dienste scheitern sichtbar (`systemctl --failed`); der Wachhund meldet
      jeden für sich und getrennt vom Knoten, solange sein Timer läuft, und auch
      einen gescheiterten Timer.
