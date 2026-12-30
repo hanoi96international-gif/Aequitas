@@ -19,6 +19,12 @@
 # C1, dessen Fingerabdruck hier fest steht. Oeffnen kann ihn nur C1. Das
 # Chiffrat steht im oeffentlichen Protokoll; es ist klassisch verschluesselt
 # (X25519). Wird der IBM-Schluessel bei IBM geloescht, ist es wertlos.
+# Ebenso oeffentlich: freie Rechenzeit des Kontos, Name des Rechners und die
+# Nummern der Messauftraege.
+#
+# Nur auf main: Auf einem anderen Zweig liefen dessen Workflow und dessen
+# Skripte. Aeltere oder geaenderte Zweige begrenzen nur die Umgebungen und die
+# Freigabe.
 name: Quantengeld S -- Messdienst auf C1
 
 on:
@@ -48,7 +54,7 @@ env:
 
 jobs:
   schluessel:
-    if: inputs.modus == 'einrichten'
+    if: github.ref == 'refs/heads/main' && inputs.modus == 'einrichten'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: quantenhardware
@@ -89,7 +95,7 @@ jobs:
 
   c1:
     needs: schluessel
-    if: ${{ !cancelled() && (inputs.modus != 'einrichten' || needs.schluessel.result == 'success') }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.modus != 'einrichten' || needs.schluessel.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: produktion

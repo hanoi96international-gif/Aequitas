@@ -362,9 +362,15 @@ def selbsttest() -> None:
     # Konto: freie Rechenzeit, keine Grenze, aufgebraucht, unlesbar.
     assert konto_rest({"usage_consumed_seconds": 5, "usage_remaining_seconds": 594.6}) == 594
     assert konto_rest({"usage_consumed_seconds": 5}) is None
-    assert konto_rest({"usage_limit_reached": True, "usage_remaining_seconds": 9}) == 0
+    for leer in ({"usage_limit_reached": True, "usage_remaining_seconds": 9},
+                 {"usage_consumed_seconds": 5, "usage_limit_seconds": 0}, {"usage_allocation_seconds": 0},
+                 {"usage_consumed_seconds": 5, "usage_limit_ru": 3, "usage_remaining_ru": 0}):
+        assert konto_rest(leer) == 0, leer
+    # Eine Zuteilung von 0 neben einem genannten Rest zaehlt nicht.
+    assert konto_rest({"usage_allocation_seconds": 0, "usage_limit_seconds": 9, "usage_remaining_seconds": 4}) == 4
     assert konto_text("ibm_x", 594).endswith("noch 594 s Rechenzeit frei") and "keine Grenze" in konto_text("ibm_x", None)
-    for falsch in (None, [], {"usage_remaining_seconds": "594"}, {"usage_remaining_seconds": -1},
+    for falsch in (None, [], {}, {"errors": [{"code": "x"}]}, {"usage_consumed_seconds": "5"}, {"usage_remaining_ru": "0"},
+                   {"usage_remaining_seconds": "594"}, {"usage_remaining_seconds": -1},
                    {"usage_remaining_seconds": True}, {"usage_remaining_seconds": float("nan")}):
         try:
             konto_rest(falsch)
@@ -470,18 +476,29 @@ def ibm_dienst_und_rechner():
 
 def konto_rest(nutzung) -> int | None:
     """Freie Rechenzeit in ganzen Sekunden aus der Antwort von IBM
-    (QiskitRuntimeService.usage); None: Das Konto nennt keine Grenze.
+    (QiskitRuntimeService.usage); None: Das Konto nennt keine Grenze in Sekunden.
     Unlesbar: Abbruch, nie „genug“."""
     if not isinstance(nutzung, dict):
         raise SystemExit("Konto: Antwort von IBM unlesbar")
-    if nutzung.get("usage_limit_reached") is True:
+
+    def zahl_aus(feld):
+        w = nutzung.get(feld)
+        if w is not None and (type(w) not in (int, float) or not 0 <= w < 1e9):
+            raise SystemExit("Konto: Antwort von IBM unlesbar")
+        return w
+
+    if nutzung.get("usage_limit_reached") is True or zahl_aus("usage_remaining_ru") == 0:
         return 0
-    rest = nutzung.get("usage_remaining_seconds")
-    if rest is None:
-        return None
-    if type(rest) not in (int, float) or not 0 <= rest < 1e9:
+    rest = zahl_aus("usage_remaining_seconds")
+    if rest is not None:
+        return int(rest)
+    # Bei einer Grenze oder Zuteilung von 0 nennt die Bibliothek keinen Rest.
+    if zahl_aus("usage_limit_seconds") == 0 or zahl_aus("usage_allocation_seconds") == 0:
+        return 0
+    # „Keine Grenze“ nur aus einer Antwort, die den Verbrauch nennt.
+    if zahl_aus("usage_consumed_seconds") is None:
         raise SystemExit("Konto: Antwort von IBM unlesbar")
-    return int(rest)
+    return None
 
 
 def konto_text(rechner: str, rest: int | None) -> str:
@@ -489,7 +506,7 @@ def konto_text(rechner: str, rest: int | None) -> str:
     if rest is not None and rest < 1:
         raise SystemExit("Konto: keine Rechenzeit mehr frei")
     return f"Konto: IBM nimmt den Schluessel an, Rechner {rechner} bereit, " \
-        + ("keine Grenze genannt" if rest is None else f"noch {rest} s Rechenzeit frei")
+        + ("keine Grenze in Sekunden genannt" if rest is None else f"noch {rest} s Rechenzeit frei")
 
 
 def konto_lauf() -> None:
@@ -497,14 +514,19 @@ def konto_lauf() -> None:
     Rechenzeit ist frei? Schickt keinen Auftrag, kostet also keine Rechenzeit.
     Ein Fehler von IBM erscheint nur mit seiner Art: Sein Text koennte Angaben
     zum Konto enthalten, und das Protokoll des Workflows ist oeffentlich.
-    Aus demselben Grund schweigen die Meldungen der Pakete."""
+    Aus demselben Grund schweigen die Pakete: ihre Meldungen (logging), ihre
+    Warnungen (warnings) und was sie sonst auf stdout oder stderr schreiben."""
+    import contextlib
+    import io
     import logging
 
     logging.disable(logging.CRITICAL)
+    stumm = io.StringIO()
     try:
-        dienst, rechner = ibm_dienst_und_rechner()
-        nutzung = dienst.usage()
-        name = rechner.name
+        with contextlib.redirect_stdout(stumm), contextlib.redirect_stderr(stumm):
+            dienst, rechner = ibm_dienst_und_rechner()
+            nutzung = dienst.usage()
+            name = rechner.name
     except Exception as e:
         raise SystemExit(f"Konto: Abfrage bei IBM gescheitert ({type(e).__name__})")
     print(konto_text(name, konto_rest(nutzung)))
@@ -516,6 +538,7 @@ def konto_lauf_selbsttest() -> None:
     import contextlib
     import io
     import logging
+    import warnings
     from types import SimpleNamespace
 
     global ibm_dienst_und_rechner
@@ -525,10 +548,15 @@ def konto_lauf_selbsttest() -> None:
 
     def scheitert():
         logging.warning("crn:nie-zeigen")
+        # Wie api/auth.py der gepinnten Bibliothek; ihr Import setzt eigene Filter davor.
+        warnings.filterwarnings("always", message="crn:nie-zeigen, gefiltert")
+        warnings.warn("crn:nie-zeigen, gefiltert")
+        warnings.warn("crn:nie-zeigen")
+        print("crn:nie-zeigen", file=sys.stderr)
         raise ValueError("crn:nie-zeigen")
 
     try:
-        with contextlib.redirect_stdout(aus):
+        with warnings.catch_warnings(), contextlib.redirect_stdout(aus), contextlib.redirect_stderr(aus):
             ibm_dienst_und_rechner = lambda: (
                 SimpleNamespace(usage=lambda: {"usage_remaining_seconds": 7}), SimpleNamespace(name="ibm_x"))
             konto_lauf()

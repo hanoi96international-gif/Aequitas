@@ -19,10 +19,13 @@ echo "NODE_KEY=nie-zeigen"; echo "AEQUITAS_QS_MESSQUELLE=${MQ_FAKE-/data/quanten
 EOF
 faelschen "$D/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
+T="${TIMER:-active}"; [ ! -e "$PROT.aus" ] || T=inactive
+A="${TIMER_AN:-enabled}"; [ ! -e "$PROT.aus" ] || A=disabled
 case "$1" in
-  is-active) [ "${2:-}" = -q ] || echo "${TIMER:-active}"; [ "${TIMER:-active}" = active ] ;;
-  is-enabled) echo enabled ;;
+  is-active) [ "${2:-}" = -q ] || echo "$T"; [ "$T" = active ] ;;
+  is-enabled) [ "${2:-}" = -q ] || echo "$A"; [ "$A" = enabled ] ;;
   show) echo success ;;
+  disable) echo "systemctl $*" >> "$PROT"; [ "${DISABLE_KAPUTT:-}" != 1 ] || { echo "Failed to disable unit" >&2; exit 1; }; : > "$PROT.aus" ;;
   *) echo "systemctl $*" >> "$PROT" ;;
 esac
 EOF
@@ -69,7 +72,7 @@ lauf() { # erwartung beschreibung modus... [-- env...]
   local soll=$1 was=$2 args=() e; shift 2
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do args+=("$1"); shift; done
   [ $# -eq 0 ] || shift
-  : > "$PROT"; printf '%s' "$ALT" > "$QS_SCHLUESSEL"; rm -f "$QS_SCHLUESSEL.neu"
+  : > "$PROT"; printf '%s' "$ALT" > "$QS_SCHLUESSEL"; rm -f "$QS_SCHLUESSEL.neu" "$PROT.aus"
   if env "$@" bash deploy/quanten-messdienst.sh "${args[@]}" >"$D/aus" 2>&1; then e=ok; else e=halt; fi
   [ "$e" = "$soll" ] || fehler "$was -> $e, erwartet $soll"
   [ ! -e "$QS_SCHLUESSEL.neu" ] || fehler "$was: neuer Schluessel liegt noch daneben"
@@ -97,6 +100,10 @@ lauf ok "stand mit Zaehler" stand
 grep -qF 'Zaehler: {"tag": "2026-12-29", "messungen": 3}' "$D/aus" || fehler "Zaehler nicht gezeigt"
 echo '{"tag": "::error::nie-zeigen", "messungen": 3}' > "$D/opt/home/messungen-je-tag.json"
 lauf ok "stand, Zaehler mit fremdem Inhalt" stand
+mkfifo "$D/opt/home/fifo"; mv "$D/opt/home/fifo" "$D/opt/home/messungen-je-tag.json"
+SECONDS=0; lauf ok "stand, FIFO statt Zaehler" stand
+[ "$SECONDS" -lt 20 ] && grep -qx "Zaehler: noch keiner" "$D/aus" || fehler "stand: FIFO haelt auf"
+rm -f "$D/opt/home/messungen-je-tag.json"
 
 lauf ok "einrichten" einrichten -- QS_JE_TAG=5
 [ "$(cat "$PROT")" = "einrichten ibm-token.neu $NEU tag=5 
@@ -134,7 +141,11 @@ pkill -P "$halter" 2>/dev/null || true; kill "$halter" 2>/dev/null || true; wait
 lauf ok "aus" aus
 [ "$(cat "$PROT")" = "systemctl disable --now aequitas-quanten.timer" ] || fehler "aus: $(cat "$PROT")"
 [ "$(cat "$QS_SCHLUESSEL")" = "$ALT" ] || fehler "aus: Schluessel weg"
+lauf ok "aus, noch kein Timer eingerichtet" aus -- DISABLE_KAPUTT=1 TIMER=inactive TIMER_AN=not-found
+grep -q "Messdienst angehalten" "$D/aus" && grep -q "^Timer: inactive" "$D/aus" || fehler "aus ohne Timer: stand fehlt"
+lauf halt "aus, der Timer laeuft weiter" aus -- DISABLE_KAPUTT=1 TIMER_AN=disabled
+lauf halt "aus, der Timer startete wieder mit dem Server" aus -- DISABLE_KAPUTT=1 TIMER=inactive
 # Laeuft der Timer danach nicht, meldet das Einrichten keinen Erfolg.
-: > "$PROT"; if TIMER=inactive bash deploy/quanten-messdienst.sh einrichten >"$D/aus" 2>&1; then fehler "Timer aus, trotzdem Erfolg"; fi
+rm -f "$PROT.aus"; : > "$PROT"; if TIMER=inactive bash deploy/quanten-messdienst.sh einrichten >"$D/aus" 2>&1; then fehler "Timer aus, trotzdem Erfolg"; fi
 echo "ok: Timer laeuft nicht -> halt"
 echo "alle Faelle ok"

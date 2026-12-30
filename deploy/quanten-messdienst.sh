@@ -15,8 +15,10 @@
 #
 # Fail-closed: Der neue Schluessel gilt erst, wenn die Probe bestanden ist und
 # IBM ihn annimmt (quanten-messen.sh --konto, kostet keine Rechenzeit). Bis
-# dahin liegt er daneben, und der alte bleibt in Kraft. Der Schluessel steht
-# nie auf einer Befehlszeile und nie im Log.
+# dahin liegt er daneben, und der alte bleibt in Kraft. Das Messprogramm und
+# seine Pakete sind dann schon die neuen: Scheitert Probe oder Kontoabfrage,
+# laeuft ein bestehender Timer mit dem alten Schluessel und dem neuen Programm
+# weiter. Der Schluessel steht nie auf einer Befehlszeile und nie im Log.
 set -euo pipefail
 MODUS="${1:-}"
 QSD="${QS_VERZEICHNIS:-/srv/aequitas-quanten}"
@@ -56,8 +58,9 @@ stand() {
   else
     echo "Messverzeichnis: fehlt"
   fi
-  # Der Knotenbenutzer schreibt den Zaehler: nur die erwartete Form zeigen.
-  echo "Zaehler: $(head -c 200 "$QS_OPT/home/messungen-je-tag.json" 2>/dev/null | grep -oE '^\{"tag": "[0-9-]{10}", "messungen": [0-9]{1,3}\}$' || echo "noch keiner")"
+  # Der Knotenbenutzer schreibt den Zaehler: nur die erwartete Form zeigen, und
+  # hoechstens 5 s darauf warten (eine FIFO an seiner Stelle hielte sonst auf).
+  echo "Zaehler: $(timeout 5 head -c 200 "$QS_OPT/home/messungen-je-tag.json" 2>/dev/null | grep -oE '^\{"tag": "[0-9-]{10}", "messungen": [0-9]{1,3}\}$' || echo "noch keiner")"
   if knoten_liest_messungen; then echo "Knoten: liest das Messverzeichnis"; else echo "Knoten: liest KEIN Messverzeichnis"; fi
   echo "Protokoll (letzte Meldungen):"
   protokoll | sed 's/^/  /'
@@ -109,7 +112,12 @@ case "$MODUS" in
   stand) stand ;;
   einrichten) einrichten; stand ;;
   aus)
-    systemctl disable --now "$DIENST.timer"
+    # Ohne eingerichteten Timer schlaegt disable fehl. Es zaehlt, dass er danach
+    # weder laeuft noch mit dem Server startet.
+    systemctl disable --now "$DIENST.timer" 2>/dev/null || true
+    if systemctl is-active -q "$DIENST.timer" || systemctl is-enabled -q "$DIENST.timer" 2>/dev/null; then
+      halt "der Timer laesst sich nicht anhalten"
+    fi
     echo "Messdienst angehalten. Eine laufende Messung geht noch zu Ende."
     stand ;;
   *) halt "unbekannter Modus (stand, einrichten oder aus)" ;;
