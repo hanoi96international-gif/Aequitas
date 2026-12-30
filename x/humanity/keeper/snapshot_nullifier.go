@@ -46,33 +46,34 @@ var snapshotNullifierPlatz = make(chan struct{}, 1)
 // Nullifier, der nicht mehr in den Snapshot gehoert.
 var snapshotNachDerSperre = func() {}
 
-// snapshotNullifierPlatzhalter steht im oeffentlichen Snapshot
-// (includeSensitive false) statt der Wallet eines Nullifiers.
+// snapshotNullifierPlatzhalter steht im Snapshot statt der Wallet eines
+// Nullifiers, wenn die Quelle sie selbst nicht kennt. Der oeffentliche Snapshot
+// frueherer Fassungen nannte nur Platzhalter; ein Stand daraus kann noch in der
+// Tabelle stehen.
 const snapshotNullifierPlatzhalter = "0x0000000000000000000000000000000000000001"
 
-// snapshotNullifierWallet: die Wallet eines Nullifiers im Snapshot. Ohne
-// includeSensitive steht dort ein Platzhalter ungleich null (FIX P0-02): Der
-// Import schreibt ihn in die Tabelle, und die EVM-Migration macht daraus
-// einen Wert ungleich null, an dem V7 den Nullifier als benutzt erkennt. Eine
-// leere Wallet wurde dort zur Null-Adresse, die V7 als frei liest (doppelte
-// Registrierung). Fuer nullifierBenutzt zaehlt nur, dass die Zeile da ist. Wer
-// die Wallet selbst braucht, bekommt dort errNullifierOhneWallet.
-func snapshotNullifierWallet(wallet string, includeSensitive bool) string {
-	if includeSensitive {
-		return wallet
+// snapshotNullifierWallet: die Wallet eines Nullifiers im Snapshot. Eine
+// fehlende (leere) wird zum Platzhalter ungleich null (FIX P0-02): Der Import
+// schreibt ihn in die Tabelle, und die EVM-Migration macht daraus einen Wert
+// ungleich null, an dem V7 den Nullifier als benutzt erkennt. Eine leere Wallet
+// wurde dort zur Null-Adresse, die V7 als frei liest (doppelte Registrierung).
+// Fuer nullifierBenutzt zaehlt nur, dass die Zeile da ist. Wer die Wallet selbst
+// braucht, bekommt beim Platzhalter errNullifierOhneWallet.
+func snapshotNullifierWallet(wallet string) string {
+	if wallet == "" {
+		return snapshotNullifierPlatzhalter
 	}
-	return snapshotNullifierPlatzhalter
+	return wallet
 }
 
 // errNullifierOhneWallet: Hier fehlt zu mindestens einem Nullifier die Wallet
-// (Platzhalter, oder leer aus einem sehr alten Snapshot), der Stand kam also
-// aus einem oeffentlichen Snapshot. Was von dieser Wallet abhaengt (Umzug,
+// (Platzhalter, oder leer aus einem sehr alten Snapshot), der Stand kam also aus
+// einem Snapshot ohne diese Zuordnung. Was von dieser Wallet abhaengt (Umzug,
 // Pfand, der Mensch hinter einer Ausgabe), kann der Knoten nicht rechnen: Der
 // Zustand ist nicht lesbar, nie „kein Nullifier“ oder „gehoert einem anderen“.
-// Sonst kaeme er still zu einem anderen Ergebnis als das Netz. Ein Resync mit
-// SNAPSHOT_TOKEN behebt es, wenn die Quelle die Wallets selbst kennt: Wer aus
-// einem oeffentlichen Snapshot kommt, gibt auch mit Token nur Platzhalter weiter.
-var errNullifierOhneWallet = errors.New("nullifiers: zu einem Nullifier fehlt hier die Wallet (Stand aus einem oeffentlichen Snapshot); ein Resync mit SNAPSHOT_TOKEN von einem Knoten, der sie kennt, behebt es")
+// Sonst kaeme er still zu einem anderen Ergebnis als das Netz. Ein Resync
+// behebt es, wenn die Quelle die Wallets kennt und nennt.
+var errNullifierOhneWallet = errors.New("nullifiers: zu einem Nullifier fehlt hier die Wallet (Stand aus einem Snapshot ohne diese Zuordnung); ein Resync von einem Knoten, der sie kennt und nennt, behebt es")
 
 // nullifierInhaber: die Wallet aus einer vorhandenen Zeile der Tabelle (oder
 // der Map), klein geschrieben. Der Platzhalter und eine leere Wallet sind ein
@@ -85,18 +86,58 @@ func nullifierInhaber(wallet string) (string, error) {
 	return wallet, nil
 }
 
-// snapshotNenntWallets: ein Fehler, wenn der Snapshot zu einem Nullifier keine
-// Wallet nennt. Verlangt nur ein Knoten mit SNAPSHOT_TOKEN: Er will den vollen
-// Stand. Passt der Token nicht zu dem der Quelle, liefert sie mit Status 200
-// den oeffentlichen; uebernaehme er den, wuerde aus einem vollen Knoten
-// unbemerkt einer ohne Zuordnung. Dieselbe Variable schuetzt auch die eigenen
-// Betreiber-Endpunkte des Knotens: Wer sie nur dafuer setzt, braucht denselben
-// Wert wie die Quelle, oder keinen; der Text nennt beides.
-func snapshotNenntWallets(nullifiers map[string]string) error {
-	for _, wallet := range nullifiers {
+// snapshotVollstaendig: ein Fehler, wenn der Snapshot nicht der volle ist oder
+// zu einem Nullifier keine Wallet nennt. Verlangt nur ein Knoten mit
+// SNAPSHOT_TOKEN: Er will den vollen Stand. Passt der Token nicht zu dem der
+// Quelle, liefert sie mit Status 200 den oeffentlichen. Uebernaehme er den,
+// verloere ein voller Knoten beim Resync unbemerkt seine bio_registrations, bei
+// einer aelteren Quelle auch die Wallets. Ohne einen einzigen Nullifier fehlt
+// nichts. Dieselbe Variable schuetzt auch die eigenen Betreiber-Endpunkte des
+// Knotens: Wer sie nur dafuer setzt, braucht denselben Wert wie die Quelle, oder
+// keinen; der Text nennt beides.
+func snapshotVollstaendig(snap *StateSnapshot) error {
+	fehlt := snap.NullifiersRedacted && len(snap.Nullifiers) > 0
+	for _, wallet := range snap.Nullifiers {
 		if _, err := nullifierInhaber(wallet); err != nil {
-			return errors.New("SNAPSHOT_TOKEN is set, but the snapshot does not name the wallet of every nullifier: either the token does not match the source's, or the source does not know them itself -- nothing imported; set the source's token, or unset SNAPSHOT_TOKEN (it also guards this node's operator endpoints) to accept the public snapshot")
+			fehlt = true
+			break
 		}
+	}
+	if fehlt {
+		return errors.New("SNAPSHOT_TOKEN is set, but this is not the full snapshot: either the token does not match the source's, or the source itself does not know the wallet of every nullifier -- nothing imported; set the source's token, or unset SNAPSHOT_TOKEN (it also guards this node's operator endpoints) to accept the public snapshot")
+	}
+	return nil
+}
+
+// snapshotWalletsPruefen: ein Fehler, wenn der Snapshot hinter einem Nullifier
+// eine Wallet nennt, die es dort nicht geben kann: keine Adresse, leer, die
+// Null-Adresse (V7 laese den Nullifier als frei) oder eine Wallet bei zwei
+// Nullifiern (sie gehoert zu hoechstens einem Menschen). Der Platzhalter ist
+// erlaubt, auch mehrfach: Er sagt, dass die Quelle die Wallet nicht kennt. Der
+// Empfaenger uebernimmt bei einem Fehler nichts, auch nicht den Rest des
+// Snapshots. Die Quelle prueft dasselbe vor dem Unterschreiben und gibt dann
+// keinen heraus: So steht der Grund in ihrem Protokoll, nicht nur bei jedem
+// neuen Knoten.
+//
+// GRENZE: Zwei vertauschte Wallets findet das nicht. Die StateRoot enthaelt nur
+// den Nullifier, nicht seine Wallet; dafuer steht allein die Unterschrift der
+// Quelle ein.
+//
+// Die Meldung nennt weder Nullifier noch Wallet.
+func snapshotWalletsPruefen(nullifiers map[string]string) error {
+	gesehen := make(map[string]bool, len(nullifiers))
+	for _, wallet := range nullifiers {
+		wallet = strings.ToLower(wallet)
+		if wallet == snapshotNullifierPlatzhalter {
+			continue
+		}
+		if !isValidWalletAddr(wallet) || strings.Trim(wallet[2:], "0") == "" {
+			return errors.New("snapshot names an invalid wallet for a nullifier")
+		}
+		if gesehen[wallet] {
+			return errors.New("snapshot names one wallet for two nullifiers")
+		}
+		gesehen[wallet] = true
 	}
 	return nil
 }
@@ -214,9 +255,9 @@ func (n *nullifierStand) festlegen() error {
 }
 
 // lesen gibt jeden Nullifier des festgelegten Stands mit seiner Wallet
-// zurueck (ohne includeSensitive mit dem Platzhalter); ohne cs.mu. Bei einem
+// zurueck (fehlt sie, mit dem Platzhalter); ohne cs.mu. Bei einem
 // Fehler, auch in einer einzelnen Zeile, gibt es nichts zurueck.
-func (n *nullifierStand) lesen(includeSensitive bool) (map[string]string, error) {
+func (n *nullifierStand) lesen() (map[string]string, error) {
 	rows, err := n.tx.QueryContext(n.ctx, `SELECT nullifier, wallet_address FROM nullifiers`)
 	if err != nil {
 		return nil, err
@@ -228,7 +269,7 @@ func (n *nullifierStand) lesen(includeSensitive bool) (map[string]string, error)
 		if err := rows.Scan(&nullifier, &wallet); err != nil {
 			return nil, err
 		}
-		out[nullifier] = snapshotNullifierWallet(wallet, includeSensitive)
+		out[nullifier] = snapshotNullifierWallet(wallet)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

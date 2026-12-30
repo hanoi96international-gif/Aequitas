@@ -506,7 +506,7 @@ func (cs *ChainState) MigrateEVMFromGoState(contractAddr string) error {
 				fmt.Printf("[EVM] Warning: nullifier scan error in MigrateEVM: %v\n", scanErr)
 				continue
 			}
-			// FIX (P0-02): public snapshots store nullifiers with wallet_address = ''.
+			// FIX (P0-02): very old snapshots left nullifiers with wallet_address = ''.
 			// common.HexToAddress("") is the zero address, which the V7 contract
 			// interprets as "nullifier not used" — allowing double-registration.
 			// Use a non-zero sentinel instead so the slot is marked occupied.
@@ -1619,7 +1619,7 @@ func (cs *ChainState) nullifierBenutzt(nullifier string) (bool, error) {
 		return false, nil
 	}
 	// FIX (P0-02): use EXISTS so nullifiers imported with empty wallet
-	// (public snapshots, where wallet_address = '') are correctly treated as
+	// (very old snapshots, where wallet_address = '') are correctly treated as
 	// used. The old wallet != "" check returned false for those rows.
 	var exists bool
 	if err := cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE nullifier = $1)`, nullifier).Scan(&exists); err != nil {

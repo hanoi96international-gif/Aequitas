@@ -42,11 +42,12 @@ func TestSnapshotDial_OhneSchalterKeinLoopback(t *testing.T) {
 	}
 }
 
-// Mit SNAPSHOT_TOKEN nimmt der Knoten nur einen Snapshot, der zu jedem
+// Mit SNAPSHOT_TOKEN nimmt der Knoten nur den vollen Snapshot, der zu jedem
 // Nullifier die Wallet nennt (Nr. 220). Ein falscher Token bringt sonst mit
-// Status 200 den oeffentlichen, und aus einem vollen Knoten wuerde unbemerkt
-// einer ohne Zuordnung. Ohne Token gilt der oeffentliche wie bisher.
-func TestSnapshotAbruf_TokenVerlangtWallets(t *testing.T) {
+// Status 200 den oeffentlichen, und ein voller Knoten verloere beim Resync
+// unbemerkt seine bio_registrations. Ohne Token gilt der oeffentliche; er nennt
+// die Wallets auch (E44).
+func TestSnapshotAbruf_TokenVerlangtVollen(t *testing.T) {
 	alt := snapshotDialLokal.Load()
 	snapshotDialLokal.Store(true)
 	defer snapshotDialLokal.Store(alt)
@@ -81,6 +82,9 @@ func TestSnapshotAbruf_TokenVerlangtWallets(t *testing.T) {
 		}
 		if !f.gut && err != nil && !strings.Contains(err.Error(), "SNAPSHOT_TOKEN is set") {
 			t.Errorf("%s: Grund %v", f.name, err)
+		}
+		if f.gut {
+			pruefeSnapshotNullifier(t, f.name, snap, f.nullifier)
 		}
 	}
 }

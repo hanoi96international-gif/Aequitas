@@ -15,7 +15,7 @@ import (
 )
 
 // oeffentlicheNullifier: die Nullifier, die ein Knoten aus dem oeffentlichen
-// Snapshot von cs bekommt.
+// Snapshot von cs bekommt, mit ihren Wallets.
 func oeffentlicheNullifier(t *testing.T, cs *ChainState) map[string]string {
 	t.Helper()
 	snap := cs.ExportSnapshot(nil, 1, false)
@@ -25,7 +25,42 @@ func oeffentlicheNullifier(t *testing.T, cs *ChainState) map[string]string {
 	return snap.Nullifiers
 }
 
-// Zwei Knoten, einer aus dem oeffentlichen Snapshot: Er weiss nicht, welcher
+// verschwiegeneNullifier: dieselben Nullifier, wie der oeffentliche Snapshot
+// frueherer Fassungen sie nannte: mit dem Platzhalter statt der Wallet.
+func verschwiegeneNullifier(t *testing.T, cs *ChainState) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for n := range oeffentlicheNullifier(t, cs) {
+		out[n] = snapshotNullifierPlatzhalter
+	}
+	return out
+}
+
+// Ein Knoten aus dem oeffentlichen Snapshot kennt hinter jeder Ausgabe denselben
+// Menschen wie ein voller Knoten (E44): Er rechnet dieselben Bloecke.
+func TestOeffentlicherSnapshot_AusgabeWieVollerKnoten(t *testing.T) {
+	wurzelJeEintragAb(t, 1)
+	w := neueQsWelt(t, 64, 24)
+	w.nullifier(pfNAnna, w.praeger)
+	w.nach.nullifiers = oeffentlicheNullifier(t, w.cs)
+	for i, tx := range []Transaction{w.menschNote(1), w.menschToken(1)} {
+		for wer, cs := range map[string]*ChainState{"voll": w.cs, "aus dem oeffentlichen Snapshot": w.nach} {
+			cs.mu.Lock()
+			u, err := cs.quantenWBescheidLocked(context.Background(), &tx, qwT0+1)
+			cs.mu.Unlock()
+			if err != nil || u.regel != "" {
+				t.Errorf("Art %d, %s: %q %v", i, wer, u.regel, err)
+			}
+		}
+	}
+	w.nach.mu.Lock()
+	defer w.nach.mu.Unlock()
+	if n, _, err := w.nach.quantenSNullifierVonLocked(context.Background(), w.praeger); err != nil || n != pfNAnna {
+		t.Errorf("Mensch hinter der Wallet: %q %v, erwartet %q", n, err, pfNAnna)
+	}
+}
+
+// Zwei Knoten, einer aus einem Snapshot ohne Wallets: Er weiss nicht, welcher
 // Mensch hinter einer Ausgabe steht. Er meldet das als nicht lesbaren Zustand
 // und rechnet nicht still einen anderen Menschen als das Netz (Nr. 220). Fuer
 // eine Wallet, deren Nullifier er seither selbst gesehen hat, rechnet er gleich.
@@ -33,7 +68,7 @@ func TestNullifierOhneWallet_Ausgabe(t *testing.T) {
 	wurzelJeEintragAb(t, 1)
 	w := neueQsWelt(t, 64, 24)
 	w.nullifier(pfNAnna, w.praeger)
-	w.nach.nullifiers = oeffentlicheNullifier(t, w.cs)
+	w.nach.nullifiers = verschwiegeneNullifier(t, w.cs)
 	frage := func(cs *ChainState, tx Transaction) (string, error) {
 		cs.mu.Lock()
 		defer cs.mu.Unlock()
@@ -48,7 +83,7 @@ func TestNullifierOhneWallet_Ausgabe(t *testing.T) {
 			}
 			regel, err := frage(w.nach, tx)
 			if regel != "" || errors.Is(err, errNullifierOhneWallet) != unbekannt || (err != nil) != unbekannt {
-				t.Errorf("%s, Art %d, Knoten aus dem oeffentlichen Snapshot: Befund %q, Fehler %v", wer, i, regel, err)
+				t.Errorf("%s, Art %d, Knoten aus einem Snapshot ohne Wallets: Befund %q, Fehler %v", wer, i, regel, err)
 			}
 		}
 	}
@@ -145,7 +180,7 @@ func TestNullifierOhneWallet_RealDB(t *testing.T) {
 	frage("voll, ohne Nullifier", ohne, "", nil)
 	inhaber("voll", nA, anna, nil)
 
-	for n, wallet := range oeffentlicheNullifier(t, cs) {
+	for n, wallet := range verschwiegeneNullifier(t, cs) {
 		eintragen(n, wallet)
 	}
 	eintragen(nA, "") // sehr alter Snapshot
