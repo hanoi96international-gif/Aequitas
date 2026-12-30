@@ -3,7 +3,9 @@ package keeper
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -53,12 +55,77 @@ const snapshotNullifierPlatzhalter = "0x0000000000000000000000000000000000000001
 // Import schreibt ihn in die Tabelle, und die EVM-Migration macht daraus
 // einen Wert ungleich null, an dem V7 den Nullifier als benutzt erkennt. Eine
 // leere Wallet wurde dort zur Null-Adresse, die V7 als frei liest (doppelte
-// Registrierung). Fuer nullifierBenutzt zaehlt nur, dass die Zeile da ist.
+// Registrierung). Fuer nullifierBenutzt zaehlt nur, dass die Zeile da ist. Wer
+// die Wallet selbst braucht, bekommt dort errNullifierOhneWallet.
 func snapshotNullifierWallet(wallet string, includeSensitive bool) string {
 	if includeSensitive {
 		return wallet
 	}
 	return snapshotNullifierPlatzhalter
+}
+
+// errNullifierOhneWallet: Hier fehlt zu mindestens einem Nullifier die Wallet
+// (Platzhalter, oder leer aus einem sehr alten Snapshot), der Stand kam also
+// aus einem oeffentlichen Snapshot. Was von dieser Wallet abhaengt (Umzug,
+// Pfand, der Mensch hinter einer Ausgabe), kann der Knoten nicht rechnen: Der
+// Zustand ist nicht lesbar, nie „kein Nullifier“ oder „gehoert einem anderen“.
+// Sonst kaeme er still zu einem anderen Ergebnis als das Netz. Ein Resync mit
+// SNAPSHOT_TOKEN behebt es, wenn die Quelle die Wallets selbst kennt: Wer aus
+// einem oeffentlichen Snapshot kommt, gibt auch mit Token nur Platzhalter weiter.
+var errNullifierOhneWallet = errors.New("nullifiers: zu einem Nullifier fehlt hier die Wallet (Stand aus einem oeffentlichen Snapshot); ein Resync mit SNAPSHOT_TOKEN von einem Knoten, der sie kennt, behebt es")
+
+// nullifierInhaber: die Wallet aus einer vorhandenen Zeile der Tabelle (oder
+// der Map), klein geschrieben. Der Platzhalter und eine leere Wallet sind ein
+// Fehler. Ob es die Zeile gibt, klaert der Aufrufer vorher.
+func nullifierInhaber(wallet string) (string, error) {
+	wallet = strings.ToLower(wallet)
+	if wallet == "" || wallet == snapshotNullifierPlatzhalter {
+		return "", errNullifierOhneWallet
+	}
+	return wallet, nil
+}
+
+// snapshotNenntWallets: ein Fehler, wenn der Snapshot zu einem Nullifier keine
+// Wallet nennt. Verlangt nur ein Knoten mit SNAPSHOT_TOKEN: Er will den vollen
+// Stand. Passt der Token nicht zu dem der Quelle, liefert sie mit Status 200
+// den oeffentlichen; uebernaehme er den, wuerde aus einem vollen Knoten
+// unbemerkt einer ohne Zuordnung. Dieselbe Variable schuetzt auch die eigenen
+// Betreiber-Endpunkte des Knotens: Wer sie nur dafuer setzt, braucht denselben
+// Wert wie die Quelle, oder keinen; der Text nennt beides.
+func snapshotNenntWallets(nullifiers map[string]string) error {
+	for _, wallet := range nullifiers {
+		if _, err := nullifierInhaber(wallet); err != nil {
+			return errors.New("SNAPSHOT_TOKEN is set, but the snapshot does not name the wallet of every nullifier: either the token does not match the source's, or the source does not know them itself -- nothing imported; set the source's token, or unset SNAPSHOT_TOKEN (it also guards this node's operator endpoints) to accept the public snapshot")
+		}
+	}
+	return nil
+}
+
+// nullifierStatistik fuehrt nach Import und Resync die Statistik der Tabelle
+// nullifiers nach. Ohne sie liest Postgres bis zum naechsten Autovacuum die ganze
+// Tabelle statt des Index, wo eine Abfrage nach der Wallet sucht, auch im Block
+// unter cs.mu. Ein Fehler kostet nur diese Zeit. Ohne cs.mu aufrufen.
+func (cs *ChainState) nullifierStatistik() {
+	if cs.db == nil {
+		return
+	}
+	ctx, abbruch := context.WithTimeout(context.Background(), snapshotNullifierFrist)
+	defer abbruch()
+	if _, err := cs.db.ExecContext(ctx, `ANALYZE nullifiers`); err != nil {
+		fmt.Printf("[SNAPSHOT] ⚠ ANALYZE nullifiers: %v\n", err)
+	}
+}
+
+// nullifierOhneWalletDa: ob in der Tabelle nullifiers mindestens eine Wallet
+// fehlt. Fuer die Zustandsanzeige; auf einem vollen Knoten ein Blick in den
+// Index, sobald die Tabelle eine Statistik hat (nullifierStatistik).
+func (cs *ChainState) nullifierOhneWalletDa(ctx context.Context) (da bool, err error) {
+	if cs.db == nil {
+		return false, nil
+	}
+	err = cs.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM nullifiers WHERE lower(wallet_address) IN ('', $1))`,
+		snapshotNullifierPlatzhalter).Scan(&da)
+	return da, err
 }
 
 // nullifierStand: der Stand der Tabelle nullifiers fuer ExportSnapshot, mit

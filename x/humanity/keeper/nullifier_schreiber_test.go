@@ -443,6 +443,16 @@ func TestNullifierSchreiber_NebenNullifierBenutzt_RealDB(t *testing.T) {
 		}
 	}
 
+	// Import und Resync fuehren die Statistik der Tabelle nach, sonst liest
+	// Postgres sie danach ganz statt ueber den Index (nullifierStatistik).
+	statistik := func(schritt string, zeilen int) {
+		t.Helper()
+		var n float64
+		if err := cs.db.QueryRow(`SELECT reltuples FROM pg_class WHERE oid = 'nullifiers'::regclass`).Scan(&n); err != nil || int(n) != zeilen {
+			t.Errorf("%s: Statistik nennt %v Zeilen, %v, erwartet %d", schritt, n, err, zeilen)
+		}
+	}
+
 	// Beanspruchen und Freigeben: die geraden 0..62 bleiben.
 	for i := 0; i < 64; i++ {
 		if ok, err := cs.TryClaimNullifier(nullifierNr(i), distTestAddr(0x420000+i)); err != nil || !ok {
@@ -459,6 +469,7 @@ func TestNullifierSchreiber_NebenNullifierBenutzt_RealDB(t *testing.T) {
 		t.Fatalf("ImportSnapshotFromURL: %v", err)
 	}
 	pruefe("nach dem Import", []int{0, 33, 95}, []int{1, 31}, 80)
+	statistik("nach dem Import", 80)
 
 	// Import, der scheitert: nur 200..209 kommen wieder heraus.
 	nullifierEinfuegenSperren(t, cs, nullifierNr(200))
@@ -481,6 +492,7 @@ func TestNullifierSchreiber_NebenNullifierBenutzt_RealDB(t *testing.T) {
 		t.Fatalf("Resync: %v", err)
 	}
 	pruefe("nach dem Resync", []int{0, 1, 31}, []int{33, 95, 200}, 32)
+	statistik("nach dem Resync", 32)
 
 	leserAnhalten()
 	if abfragen.Load() == 0 || ausDemSpeicher.Load() == 0 {

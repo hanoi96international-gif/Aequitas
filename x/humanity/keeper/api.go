@@ -721,6 +721,20 @@ func (a *APIServer) healthBauen() map[string]interface{} {
 		}
 		notes = append(notes, "proof_server_sync_queue or evm_mirror_sync_queue could not be read — their counts below are not valid (see readable)")
 	}
+	// Fehlt zu einem Nullifier die Wallet, lehnt der Knoten Umzuege, Pfaender
+	// und Ausgaben ab, die sie brauchen, und Meldungen an den Proof-Server
+	// warten (errNullifierOhneWallet). Auf einem vollen Knoten darf das nie sein.
+	if ohne, err := a.state.nullifierOhneWalletDa(ctx); ohne || err != nil {
+		if status == "healthy" {
+			status = "warn"
+		}
+		if err != nil {
+			notes = append(notes, "nullifiers could not be read — unknown whether this node knows the wallet of each one")
+		} else {
+			notes = append(notes, "this node does not know the wallet of at least one nullifier (state from a public snapshot): it rejects "+
+				"moves, pledges and issuances that need it, and reports to the proof server wait; resync with SNAPSHOT_TOKEN from a node that knows them")
+		}
+	}
 	if proofQueue.tot > 0 {
 		if status == "healthy" {
 			status = "warn"
@@ -4280,6 +4294,7 @@ func (a *APIServer) handleRegistrationDebug(w http.ResponseWriter, r *http.Reque
 		"chain_is_human":          info.ChainIsHuman,
 		"chain_balance":           info.ChainBalance,
 		"nullifier_exists":        info.NullifierExists,
+		"nullifier_unknown":       info.NullifierUnknown,
 		"bio_registration_exists": info.BioRegistrationExists,
 		"bio_hash_exists":         info.BioHashExists,
 		"evm_is_human_slot":       info.EVMIsHumanSlot,
@@ -4388,8 +4403,9 @@ func (a *APIServer) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	// (unchanged from before, for authoritative resync/recovery); no
 	// token, or no SNAPSHOT_TOKEN configured on this node at all, serves
 	// the PUBLIC tier (no bio_registrations, nullifier keys but no wallet
-	// linkage) — still fully sufficient to bootstrap a correct, working
-	// node, with no admin contact needed.
+	// linkage), with no admin contact needed. A node from the public tier
+	// checks registrations correctly, but rejects every block that needs the
+	// wallet behind a nullifier (see ExportSnapshot).
 	token := os.Getenv("SNAPSHOT_TOKEN")
 	// P2-15: token in Authorization header (not URL query param that lands in logs).
 	authHeader := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")

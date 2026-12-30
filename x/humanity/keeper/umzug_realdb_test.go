@@ -76,8 +76,8 @@ func TestUmzug_UeberDieEndpunkte_RealDB(t *testing.T) {
 	if err := cs.db.QueryRow(`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, uzN).Scan(&inhaber); err != nil || inhaber != f.neu {
 		t.Fatalf("Nullifier in der Tabelle: %q %v", inhaber, err)
 	}
-	if got := strings.ToLower(cs.GetWalletByNullifier(uzN)); got != f.neu {
-		t.Fatalf("GetWalletByNullifier: %q", got)
+	if got, err := cs.GetWalletByNullifier(uzN); err != nil || got != f.neu {
+		t.Fatalf("GetWalletByNullifier: %q %v", got, err)
 	}
 	var altMensch, neuMensch, neuFaucet bool
 	cs.db.QueryRow(`SELECT is_human FROM chain_accounts WHERE address = $1`, f.alt).Scan(&altMensch)

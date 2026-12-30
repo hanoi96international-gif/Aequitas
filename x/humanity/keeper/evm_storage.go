@@ -1323,6 +1323,7 @@ type RegistrationDebugInfo struct {
 	ChainIsHuman          bool    `json:"chain_is_human"`
 	ChainBalance          float64 `json:"chain_balance"`
 	NullifierExists       bool    `json:"nullifier_exists"`
+	NullifierUnknown      bool    `json:"nullifier_unknown"` // nicht lesbar: NullifierExists sagt dann nichts
 	BioRegistrationExists bool    `json:"bio_registration_exists"`
 	BioHashExists         bool    `json:"bio_hash_exists"`
 	EVMIsHumanSlot        bool    `json:"evm_is_human_slot"`
@@ -1340,7 +1341,8 @@ func (cs *ChainState) GetRegistrationDebugInfo(wallet string) RegistrationDebugI
 	if cs.db == nil {
 		return info
 	}
-	cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM nullifiers WHERE lower(wallet_address) = $1)`, wallet).Scan(&info.NullifierExists)
+	n, mehrere, err := cs.nullifierVonVorLesen(wallet)
+	info.NullifierExists, info.NullifierUnknown = n != "" || mehrere, err != nil
 	cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM bio_registrations WHERE lower(wallet_address) = $1)`, wallet).Scan(&info.BioRegistrationExists)
 	cs.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM bio_hashes WHERE lower(wallet_address) = $1)`, wallet).Scan(&info.BioHashExists)
 	addrBytes := common.HexToAddress(wallet).Bytes()
@@ -1532,6 +1534,8 @@ type proofServerSyncQueueEntry struct {
 // kommen: Ein Mensch, den der Proof-Server nicht kennt, darf nicht so bleiben
 // (Nr. 228). Die Wallet kommt ueber bio_hashes aus nullifiers, das jeder
 // Umzug mitfuehrt; die der Warteschlange gilt nur, wenn dort nichts steht.
+// Fehlt dort nur die Wallet (errNullifierOhneWallet), wartet der Eintrag: Die
+// der Warteschlange kann durch einen Umzug ueberholt sein.
 func (cs *ChainState) LoadProofServerSyncQueue() []proofServerSyncQueueEntry {
 	if cs.db == nil {
 		return nil
@@ -1541,8 +1545,9 @@ func (cs *ChainState) LoadProofServerSyncQueue() []proofServerSyncQueueEntry {
 		 FROM proof_server_sync_queue q
 		 LEFT JOIN bio_hashes b ON b.hash = q.bio_hash_key
 		 LEFT JOIN nullifiers n ON n.nullifier = b.nullifier
-		 WHERE q.next_retry_at IS NULL OR q.next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint
-		 ORDER BY q.dead, q.created_at LIMIT 50`)
+		 WHERE (q.next_retry_at IS NULL OR q.next_retry_at <= EXTRACT(EPOCH FROM NOW())::bigint)
+		   AND (n.nullifier IS NULL OR lower(n.wallet_address) NOT IN ('', $1))
+		 ORDER BY q.dead, q.created_at LIMIT 50`, snapshotNullifierPlatzhalter)
 	if err != nil {
 		fmt.Printf("[REGISTER] Warning: could not load proof-server sync queue: %v\n", err)
 		return nil
@@ -1905,37 +1910,28 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 	}
 }
 
-// GetWalletByNullifier: der Inhaber eines Nullifiers (in kanonischer Form,
-// nullifier_canonical.go), zuerst aus dem Zwischenspeicher cs.nullifiers,
-// sonst aus der Tabelle; "" ohne Eintrag, bei einer nicht lesbaren Eingabe und
-// wenn die Tabelle nicht abfragbar ist. Nur fuer Auskuenfte: Ob ein Nullifier
-// belegt ist, sagt nullifierBenutzt (eine Zeile ohne Wallet ist belegt).
-func (cs *ChainState) GetWalletByNullifier(nullifier string) string {
+// GetWalletByNullifier: der Inhaber eines Nullifiers, klein geschrieben, aus dem
+// Zwischenspeicher cs.nullifiers, sonst aus der Tabelle; "" ohne Eintrag. Die
+// Tabelle zaehlt auch, wenn im Zwischenspeicher die Wallet fehlt: Ein Import
+// (ImportSnapshotFromURL) kann dort den Platzhalter eintragen und die Zeile mit
+// der Wallet stehen lassen. Fehler: kein Nullifier (errNullifierUnlesbar), die
+// Tabelle nicht abfragbar oder die Wallet hier nicht bekannt
+// (errNullifierOhneWallet). Nur fuer Auskuenfte: Ob ein Nullifier belegt ist,
+// sagt nullifierBenutzt (eine Zeile ohne Wallet ist belegt).
+func (cs *ChainState) GetWalletByNullifier(nullifier string) (string, error) {
 	canon, err := canonicalNullifier(nullifier)
 	if err != nil {
-		return ""
+		return "", fmt.Errorf("%w: %v", errNullifierUnlesbar, err)
 	}
-	nullifier = canon
-	w, ok := func() (string, bool) {
-		cs.mu.RLock()
+	w, err := func() (string, error) {
+		cs.mu.RLock() // nie den Stand mitten in einem Block
 		defer cs.mu.RUnlock()
-		// nullifiersMu: Der Schnellpfad der Registrierung schreibt die Map
-		// unter cs.mu.RLock (SaveNullifier). Ein Lesen ohne die Sperre
-		// daneben beendet den Prozess (concurrent map read and map write).
-		cs.nullifiersMu.Lock()
-		defer cs.nullifiersMu.Unlock()
-		w, ok := cs.nullifiers[nullifier]
-		return w, ok
+		return cs.nullifierInhaberAusMap(canon)
 	}()
-	if ok {
-		return w
+	if err == nil && w != "" {
+		return w, nil
 	}
-	if cs.db == nil {
-		return ""
-	}
-	var wallet string
-	cs.db.QueryRow(`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, nullifier).Scan(&wallet)
-	return wallet
+	return cs.nullifierInhaberVorLesen(canon)
 }
 
 // ─── PRICE HISTORY ───────────────────────────────────────────────────────────

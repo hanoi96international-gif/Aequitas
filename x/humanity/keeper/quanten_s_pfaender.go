@@ -157,14 +157,21 @@ func quantenSPraepEinPfandJeMensch(m map[string]quantenSPraep) error {
 
 // quantenSNullifierVonLocked: der Nullifier der Wallet ("" = keiner). mehrere:
 // die Wallet steht bei mehr als einem (darf nicht sein; der Aufrufer weist ab).
-// Fehler = Zustand nicht lesbar.
+// Fehler = Zustand nicht lesbar, auch wenn die Wallet hier bei keinem steht,
+// einem Nullifier aber die Wallet fehlt (errNullifierOhneWallet): Es koennte
+// ihrer sein.
 func (cs *ChainState) quantenSNullifierVonLocked(ctx context.Context, wallet string) (n string, mehrere bool, err error) {
 	wallet = strings.ToLower(wallet)
 	if cs.db == nil {
 		cs.nullifiersMu.Lock()
 		defer cs.nullifiersMu.Unlock()
+		var ohneWallet error
 		for x, w := range cs.nullifiers {
-			if strings.ToLower(w) != wallet {
+			inhaber, err := nullifierInhaber(w)
+			if err != nil {
+				ohneWallet = err
+			}
+			if err != nil || inhaber != wallet {
 				continue
 			}
 			if n != "" {
@@ -172,9 +179,12 @@ func (cs *ChainState) quantenSNullifierVonLocked(ctx context.Context, wallet str
 			}
 			n = x
 		}
+		if n == "" && ohneWallet != nil {
+			return "", false, ohneWallet
+		}
 		return n, false, nil
 	}
-	rows, err := cs.dbExecCtx(ctx).Query(nullifierVonSQL, wallet)
+	rows, err := cs.dbExecCtx(ctx).Query(nullifierVonSQL, wallet, snapshotNullifierPlatzhalter)
 	if err != nil {
 		return "", false, err
 	}
@@ -190,24 +200,35 @@ func (cs *ChainState) nullifierVonVorLesen(wallet string) (n string, mehrere boo
 	}
 	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
 	defer abbruch()
-	rows, err := cs.db.QueryContext(ctx, nullifierVonSQL, strings.ToLower(wallet))
+	rows, err := cs.db.QueryContext(ctx, nullifierVonSQL, strings.ToLower(wallet), snapshotNullifierPlatzhalter)
 	if err != nil {
 		return "", false, err
 	}
 	return nullifierAusZeilen(rows)
 }
 
-// nullifierVonSQL: die Nullifier zu einer Wallet, hoechstens zwei.
-const nullifierVonSQL = `SELECT nullifier FROM nullifiers WHERE lower(wallet_address) = $1 LIMIT 2`
+// nullifierVonSQL: die Nullifier zu einer Wallet ($1), hoechstens zwei, und eine
+// Zeile ohne Nullifier, wenn irgendwo die Wallet fehlt (der Platzhalter $2, oder
+// leer). Auf einem vollen Knoten geht beides ueber den Index auf
+// lower(wallet_address); steht der Platzhalter fast ueberall, darf Postgres die
+// Tabelle stattdessen bis zum ersten Treffer lesen.
+const nullifierVonSQL = `(SELECT nullifier, false FROM nullifiers WHERE lower(wallet_address) = $1 LIMIT 2)
+	UNION ALL (SELECT '', true FROM nullifiers WHERE lower(wallet_address) IN ($2, '') LIMIT 1)`
 
 // nullifierAusZeilen liest die Zeilen von nullifierVonSQL und schliesst rows.
 func nullifierAusZeilen(rows *sql.Rows) (n string, mehrere bool, err error) {
 	defer rows.Close()
 	var alle []string
+	ohneWallet := false
 	for rows.Next() {
 		var x string
-		if err := rows.Scan(&x); err != nil {
+		var platzhalter bool
+		if err := rows.Scan(&x, &platzhalter); err != nil {
 			return "", false, err
+		}
+		if platzhalter {
+			ohneWallet = true
+			continue
 		}
 		alle = append(alle, x)
 	}
@@ -216,6 +237,9 @@ func nullifierAusZeilen(rows *sql.Rows) (n string, mehrere bool, err error) {
 	}
 	switch len(alle) {
 	case 0:
+		if ohneWallet {
+			return "", false, errNullifierOhneWallet
+		}
 		return "", false, nil
 	case 1:
 		return alle[0], false, nil

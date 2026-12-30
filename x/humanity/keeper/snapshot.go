@@ -96,19 +96,21 @@ type SnapshotBioRegistration struct {
 // explorer API anyway). Bundling them into one bulk, anonymously-fetchable
 // export is a much more convenient mass-correlation target than scraping
 // the same associations one registration at a time out of historical
-// blocks — that's what SNAPSHOT_TOKEN actually protects, NOT data a new
-// node needs to function. A bootstrapping node doesn't need either field:
+// blocks — that's what SNAPSHOT_TOKEN actually protects. To check
+// registrations a bootstrapping node doesn't need either field:
 // nullifier UNIQUENESS depends on the key being present in the map — see
 // nullifierBenutzt (which does an EXISTS check, not wallet != ""). The
 // public snapshot uses a sentinel wallet address so importing nodes write
 // a non-zero value into the EVM usedNullifiers slot (the V7 contract
 // treats zero address as "not used"). bio_registrations is
-// explicitly non-consensus bookkeeping (doesn't affect StateRoot). So
-// includeSensitive=false still produces a fully correct, bootstrap-capable
-// snapshot — just without the two fields that have no legitimate
-// bootstrap use, served to anyone with no token and no admin contact
-// needed (see handleSnapshot). includeSensitive=true (token required)
-// keeps the original full export for authoritative resync/recovery.
+// explicitly non-consensus bookkeeping (doesn't affect StateRoot).
+//
+// Ein Knoten aus dem oeffentlichen Snapshot kennt aber zu keinem Nullifier
+// darin die Wallet. Registrierungen prueft er richtig; einen Block, der die
+// Wallet braucht (Umzug, Pfand, der Mensch hinter einer Ausgabe), kann er nicht
+// rechnen und nimmt ihn nicht an (errNullifierOhneWallet). includeSensitive=true
+// (token required) keeps the original full export for authoritative
+// resync/recovery.
 func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64, includeSensitive bool) *StateSnapshot {
 	return cs.ExportSnapshotMitHoehe(signingKey, func() int64 { return height }, includeSensitive)
 }
@@ -495,6 +497,11 @@ func fetchAndValidateSnapshot(peerURL, expectedSignerHex string) (*StateSnapshot
 
 	if err := pruefeSnapshotAlter(snap.Timestamp); err != nil {
 		return nil, err
+	}
+	if os.Getenv("SNAPSHOT_TOKEN") != "" {
+		if err := snapshotNenntWallets(snap.Nullifiers); err != nil {
+			return nil, err
+		}
 	}
 
 	// Signature verification is mandatory when BOOTSTRAP_SIGNER is configured.
@@ -884,6 +891,7 @@ func (cs *ChainState) ImportSnapshotFromURL(peerURL, expectedSignerHex string) (
 	// the next StateRoot is computed. Still under cs.mu.
 	cs.rebuildStateAccumulators()
 	sperre.entsperren()
+	cs.nullifierStatistik()
 
 	// FIX (audit 2026-06-28 recheck 5, P1-3): this used to only log the
 	// error and still return nil — a fresh or merging node could report a
@@ -1582,6 +1590,7 @@ func (cs *ChainState) wendeResyncSnapshotAn(g *resyncSnapshot) (err error) {
 	// point of the resync. Still under cs.mu.
 	cs.rebuildStateAccumulators()
 	sperre.entsperren()
+	cs.nullifierStatistik()
 
 	// FIX (audit recheck3, P0 #1): used to only log this and return success
 	// regardless — a resync could report "done" while the EVM mirror, which

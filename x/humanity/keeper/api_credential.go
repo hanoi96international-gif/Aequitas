@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -93,8 +94,19 @@ func (a *APIServer) handleHumanityCredential(w http.ResponseWriter, r *http.Requ
 	}
 
 	if isHuman {
-		// Nullifier for this wallet.
-		nullifier := a.state.GetNullifierByWallet(wallet)
+		// Nullifier for this wallet. Kennt der Knoten ihn nicht, unterschreibt
+		// er keinen Nachweis: Einer ohne Nullifier saehe gueltig aus. Keiner,
+		// obwohl die Wallet eben noch ein Mensch war: Etwa ein Umzug, der
+		// zwischen den beiden Abfragen fertig wurde. Gleich noch einmal fragen.
+		nullifier, err := a.state.GetNullifierByWallet(wallet)
+		if err != nil {
+			nullifierNichtBekannt(w, err, "nullifier of this wallet")
+			return
+		}
+		if nullifier == "" {
+			jsonError(w, "no nullifier for this wallet right now, try again shortly", http.StatusServiceUnavailable)
+			return
+		}
 		cred.Nullifier = nullifier
 
 		// ZK proof + block metadata from the registration block.
@@ -129,40 +141,27 @@ func (a *APIServer) handleHumanityCredential(w http.ResponseWriter, r *http.Requ
 	json.NewEncoder(w).Encode(cred)
 }
 
-// GetNullifierByWallet returns the nullifier hex string for a wallet, or "".
+// GetNullifierByWallet: der Nullifier einer Wallet, "" = keiner. Fehler: nicht
+// lesbar, hier nicht bekannt (errNullifierOhneWallet) oder mehrere, was nicht
+// sein darf.
 //
-// Mit Datenbank fragt es nur die Tabelle nullifiers ab (Index auf
-// lower(wallet_address)), nicht den Zwischenspeicher cs.nullifiers. Den
-// koennte es nur ganz durchsuchen, bis zu maxInMemNullifiers Eintraege, und
-// das unter nullifiersMu: Der Schnellpfad der Registrierung schreibt die Map
-// unter cs.mu.RLock mit dieser Sperre (SaveNullifier), und ein Zugriff ohne
-// sie neben einem Schreiben beendet den Prozess (concurrent map read and map
-// write). Eine solche Suche je Anfrage an einem oeffentlichen Endpunkt
-// hielte die Registrierungen auf. Ohne Datenbank ist die Map die Quelle und
-// wird unter cs.mu.RLock und nullifiersMu durchsucht.
-func (cs *ChainState) GetNullifierByWallet(wallet string) string {
-	wallet = strings.ToLower(wallet)
+// Mit Datenbank fragt es nur die Tabelle nullifiers ab, nicht den
+// Zwischenspeicher cs.nullifiers. Den koennte es nur ganz durchsuchen, bis zu
+// maxInMemNullifiers Eintraege, und das unter nullifiersMu, die auch der
+// Schnellpfad der Registrierung braucht (SaveNullifier). Eine solche Suche je
+// Anfrage an einem oeffentlichen Endpunkt hielte die Registrierungen auf. Ohne
+// Datenbank ist die Map die Quelle, gelesen unter cs.mu.RLock: nie der Stand
+// mitten in einem Block.
+func (cs *ChainState) GetNullifierByWallet(wallet string) (string, error) {
 	if cs.db == nil {
 		cs.mu.RLock()
 		defer cs.mu.RUnlock()
-		cs.nullifiersMu.Lock()
-		defer cs.nullifiersMu.Unlock()
-		for nullifier, w := range cs.nullifiers {
-			if w == wallet {
-				return nullifier
-			}
-		}
-		return ""
 	}
-	var nullifier string
-	row := cs.db.QueryRow(
-		`SELECT nullifier FROM nullifiers WHERE lower(wallet_address) = $1 LIMIT 1`,
-		wallet,
-	)
-	if err := row.Scan(&nullifier); err != nil {
-		return ""
+	n, mehrere, err := cs.nullifierVonVorLesen(wallet)
+	if mehrere {
+		return "", errors.New("nullifiers: mehrere Nullifier zu einer Wallet")
 	}
-	return nullifier
+	return n, err
 }
 
 // GetRegistrationProof finds the register_human transaction for wallet in

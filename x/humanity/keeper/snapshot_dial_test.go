@@ -1,10 +1,13 @@
 package keeper
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/ethereum/go-ethereum/crypto"
 )
 
 // TestSnapshotDial_OhneSchalterKeinLoopback: der Test-Schalter
@@ -36,5 +39,48 @@ func TestSnapshotDial_OhneSchalterKeinLoopback(t *testing.T) {
 	}
 	if erreicht != 0 {
 		t.Fatalf("der Loopback-Server wurde %d-mal erreicht", erreicht)
+	}
+}
+
+// Mit SNAPSHOT_TOKEN nimmt der Knoten nur einen Snapshot, der zu jedem
+// Nullifier die Wallet nennt (Nr. 220). Ein falscher Token bringt sonst mit
+// Status 200 den oeffentlichen, und aus einem vollen Knoten wuerde unbemerkt
+// einer ohne Zuordnung. Ohne Token gilt der oeffentliche wie bisher.
+func TestSnapshotAbruf_TokenVerlangtWallets(t *testing.T) {
+	alt := snapshotDialLokal.Load()
+	snapshotDialLokal.Store(true)
+	defer snapshotDialLokal.Store(alt)
+	k, err := crypto.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quelle := newTestState()
+	voll := map[string]string{"21": distTestAddr(0x44c1), "22": distTestAddr(0x44c2)}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(quelle.ExportSnapshot(k, 1, r.Header.Get("Authorization") == "Bearer richtig"))
+	}))
+	defer srv.Close()
+	unterzeichner := crypto.PubkeyToAddress(k.PublicKey).Hex()
+	for _, f := range []struct {
+		name, token string
+		nullifier   map[string]string
+		gut         bool
+	}{
+		{"richtiger Token", "richtig", voll, true},
+		{"falscher Token", "falsch", voll, false},
+		{"ohne Token", "", voll, true},
+		{"Quelle kennt eine Wallet selbst nicht", "richtig", map[string]string{"21": distTestAddr(0x44c1), "22": snapshotNullifierPlatzhalter}, false},
+		{"leere Wallet", "richtig", map[string]string{"21": ""}, false},
+		{"noch kein Mensch", "falsch", nil, true},
+	} {
+		quelle.nullifiers = f.nullifier
+		t.Setenv("SNAPSHOT_TOKEN", f.token)
+		snap, err := fetchAndValidateSnapshot(srv.URL, unterzeichner)
+		if (err == nil) != f.gut || (snap != nil) != f.gut {
+			t.Errorf("%s: %v", f.name, err)
+		}
+		if !f.gut && err != nil && !strings.Contains(err.Error(), "SNAPSHOT_TOKEN is set") {
+			t.Errorf("%s: Grund %v", f.name, err)
+		}
 	}
 }

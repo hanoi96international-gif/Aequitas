@@ -637,12 +637,11 @@ func (cs *ChainState) umzugRegisterSetzenLocked(ctx context.Context, r *umzugReg
 // ------------------------------------------------------------ Zustand
 
 // umzugNullifierInhaberLocked: wem der Nullifier im eigenen Zustand gehoert
-// (in der laufenden Datenbank-Transaktion). Fehler = nicht lesbar.
+// (in der laufenden Datenbank-Transaktion). Fehler = nicht lesbar, auch wenn
+// der Knoten die Wallet nicht kennt (errNullifierOhneWallet).
 func (cs *ChainState) umzugNullifierInhaberLocked(ctx context.Context, n string) (string, error) {
 	if cs.db == nil {
-		cs.nullifiersMu.Lock()
-		defer cs.nullifiersMu.Unlock()
-		return cs.nullifiers[n], nil
+		return cs.nullifierInhaberAusMap(n)
 	}
 	var w string
 	err := cs.dbExecCtx(ctx).QueryRow(`SELECT wallet_address FROM nullifiers WHERE nullifier = $1`, n).Scan(&w)
@@ -652,7 +651,19 @@ func (cs *ChainState) umzugNullifierInhaberLocked(ctx context.Context, n string)
 	if err != nil {
 		return "", err
 	}
-	return strings.ToLower(w), nil
+	return nullifierInhaber(w)
+}
+
+// nullifierInhaberAusMap: der Inhaber aus cs.nullifiers, "" ohne Eintrag. Ohne
+// Datenbank ist die Map die Quelle.
+func (cs *ChainState) nullifierInhaberAusMap(n string) (string, error) {
+	cs.nullifiersMu.Lock()
+	defer cs.nullifiersMu.Unlock()
+	w, da := cs.nullifiers[n]
+	if !da {
+		return "", nil
+	}
+	return nullifierInhaber(w)
 }
 
 // nullifierInhaberVorLesen: wie umzugNullifierInhaberLocked, fuer Aufrufer
@@ -664,9 +675,7 @@ func (cs *ChainState) umzugNullifierInhaberLocked(ctx context.Context, n string)
 // kontoAnsichtFrist lang. Fehler = nicht lesbar ("" und der Fehler).
 func (cs *ChainState) nullifierInhaberVorLesen(n string) (string, error) {
 	if cs.db == nil {
-		cs.nullifiersMu.Lock()
-		defer cs.nullifiersMu.Unlock()
-		return cs.nullifiers[n], nil
+		return cs.nullifierInhaberAusMap(n)
 	}
 	ctx, abbruch := context.WithTimeout(context.Background(), kontoAnsichtFrist)
 	defer abbruch()
@@ -678,26 +687,14 @@ func (cs *ChainState) nullifierInhaberVorLesen(n string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.ToLower(w), nil
+	return nullifierInhaber(w)
 }
 
-// umzugHatNullifierLocked: hat die Wallet schon einen Nullifier?
+// umzugHatNullifierLocked: hat die Wallet schon einen Nullifier? Fehler = nicht
+// lesbar (quantenSNullifierVonLocked).
 func (cs *ChainState) umzugHatNullifierLocked(ctx context.Context, w string) (bool, error) {
-	if cs.db == nil {
-		cs.nullifiersMu.Lock()
-		defer cs.nullifiersMu.Unlock()
-		for _, x := range cs.nullifiers {
-			if x == w {
-				return true, nil
-			}
-		}
-		return false, nil
-	}
-	var anzahl int
-	if err := cs.dbExecCtx(ctx).QueryRow(`SELECT count(*) FROM nullifiers WHERE wallet_address = $1 OR lower(wallet_address) = $1`, w).Scan(&anzahl); err != nil {
-		return false, err
-	}
-	return anzahl > 0, nil
+	n, mehrere, err := cs.quantenSNullifierVonLocked(ctx, w)
+	return n != "" || mehrere, err
 }
 
 // umzugZielTauglichLocked: darf w2 das Menschsein aufnehmen? "" = ja, sonst
@@ -1391,7 +1388,9 @@ func (a *APIServer) handleUmzugWiderruf(w http.ResponseWriter, r *http.Request) 
 // handleUmzugStand: GET ?wallet= -- fuer die App: ist ein Code hinterlegt,
 // ist ein Umzug offen (als alte oder neue Wallet)? Oeffentlich wie alles
 // auf der Kette; der Code-Hash wird nicht ausgegeben.
-// GET ?n= -- wem der Nullifier gehoert (fuer den Coordinator).
+// GET ?n= -- wem der Nullifier gehoert (fuer den Coordinator), "" = niemandem.
+// Weiss der Knoten es nicht, antwortet er 503: Der Coordinator liest "" als
+// „nicht registriert“ und sagte das sonst einem registrierten Menschen.
 func (a *APIServer) handleUmzugStand(w http.ResponseWriter, r *http.Request) {
 	writeJSONCORS(w)
 	if r.Method != http.MethodGet {
@@ -1410,7 +1409,12 @@ func (a *APIServer) handleUmzugStand(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "n must be a decimal nullifier", http.StatusBadRequest)
 			return
 		}
-		antwort["inhaber"] = strings.ToLower(a.state.GetWalletByNullifier(n))
+		inhaber, err := a.state.GetWalletByNullifier(n)
+		if err != nil {
+			nullifierNichtBekannt(w, err, "owner of this nullifier")
+			return
+		}
+		antwort["inhaber"] = inhaber
 		json.NewEncoder(w).Encode(antwort)
 		return
 	}

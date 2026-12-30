@@ -11,6 +11,8 @@ package keeper
 // Antrag unterschrieben hat? Nur dann wird reaktiviert.
 //
 // GET /api/nullifier-passt?n=<nullifier>&wallet=<wallet> -> {"passt": bool}
+// Weiss der Knoten nicht, wem der Nullifier gehoert, antwortet er 503, nie
+// {"passt": false}.
 //
 // Kein Aufzaehlen: ohne beide Werte gibt es keine Antwort, und die Antwort ist
 // nur ja/nein. Die Verbindung selbst steht ohnehin in jedem Block
@@ -19,6 +21,7 @@ package keeper
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 )
@@ -41,6 +44,26 @@ func (a *APIServer) handleNullifierPasst(w http.ResponseWriter, r *http.Request)
 		jsonError(w, "too many requests from this address", http.StatusTooManyRequests)
 		return
 	}
-	gehoert := strings.ToLower(a.state.GetWalletByNullifier(n))
+	gehoert, err := a.state.GetWalletByNullifier(n)
+	if errors.Is(err, errNullifierUnlesbar) {
+		jsonError(w, "n is not a nullifier", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		nullifierNichtBekannt(w, err, "owner of this nullifier")
+		return
+	}
 	json.NewEncoder(w).Encode(map[string]bool{"passt": gehoert != "" && gehoert == wallet})
+}
+
+// nullifierNichtBekannt beantwortet eine Frage, die der Knoten nicht
+// beantworten kann: 503, nie ein falsches Nein. Der Text trennt, ob hier die
+// Zuordnung fehlt (Stand aus einem oeffentlichen Snapshot) oder ob sie sich
+// gerade nicht lesen laesst.
+func nullifierNichtBekannt(w http.ResponseWriter, err error, was string) {
+	grund := " not readable right now, try again shortly"
+	if errors.Is(err, errNullifierOhneWallet) {
+		grund = " not known on this node"
+	}
+	jsonError(w, was+grund, http.StatusServiceUnavailable)
 }
