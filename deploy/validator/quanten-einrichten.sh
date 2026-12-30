@@ -44,8 +44,8 @@ gruen() { printf '\033[32m%s\033[0m\n' "$*"; }
 
 [ "$(id -u)" = 0 ] || { rot "ABBRUCH: als root starten"; exit 2; }
 command -v setpriv >/dev/null || { rot "ABBRUCH: setpriv fehlt (Paket util-linux)"; exit 2; }
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
-  || { rot "ABBRUCH: Python 3.10 oder neuer noetig"; exit 2; }
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' \
+  || { rot "ABBRUCH: Python 3.12 oder neuer noetig (die gepinnten Pakete gibt es nicht fuer aeltere)"; exit 2; }
 if [ "$AUTOMATISCH" = 1 ]; then
   [[ "$QS_JE_TAG" =~ ^[0-9]{1,2}$ ]] && [ "$QS_JE_TAG" -ge 1 ] && [ "$QS_JE_TAG" -le 64 ] \
     || { rot "ABBRUCH: QS_JE_TAG 1 bis 64"; exit 2; }
@@ -120,5 +120,10 @@ if [ "$AUTOMATISCH" = 1 ]; then
   gruen "Timer aequitas-quanten.timer laeuft (hoechstens $QS_JE_TAG Messungen am Tag). Protokoll: journalctl -u aequitas-quanten"
 fi
 
-gruen "Fertig. Knoten neu starten:"
-echo "  docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build"
+if [ "$(docker inspect aequitas-node --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
+  | grep -cx 'AEQUITAS_QS_MESSQUELLE=/data/quanten')" = 1 ]; then
+  gruen "Fertig. Der Knoten liest das Messverzeichnis schon."
+else
+  gruen "Fertig. Knoten neu starten:"
+  echo "  docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build"
+fi

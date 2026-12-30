@@ -224,7 +224,8 @@ docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build
 angezeigt und erscheint nie im Log) und legt an:
 - das Messverzeichnis `/srv/aequitas-quanten`, nur für den Knotenbenutzer (0700,
   Benutzer 10001);
-- eine Python-Umgebung unter `/opt/aequitas-quanten` mit fest gepinnten Paketen
+- eine Python-Umgebung (Python 3.12 oder neuer, wie in Ubuntu 24.04) unter
+  `/opt/aequitas-quanten` mit fest gepinnten Paketen
   (`pip --require-hashes`) und den Messskripten; ändern kann beides nur root;
 - die Schlüsseldatei `/etc/aequitas-quanten/ibm-token`, nur für root lesbar.
 
@@ -240,6 +241,8 @@ Deckung). Ein Timer sieht jede Minute nach und misst. Dafür gelten feste Grenze
 - Dein Knoten nimmt höchstens 8 wartende Vormerkungen an, je Ausgeber 8 (ab dem
   Stichtag je Mensch, über alle seine Adressen) und insgesamt 32 am Tag.
 - Was der Timer getan hat: `journalctl -u aequitas-quanten`.
+- Ob IBM deinen Schlüssel annimmt und wie viel Rechenzeit dein Konto noch hat:
+  `bash quanten-messen.sh --konto` (misst nichts, kostet nichts).
 
 Ohne `--automatisch` misst du von Hand, entweder alles Vorgemerkte
 (`bash quanten-messen.sh --warteschlange`, mit derselben Tagesgrenze) oder die Basen,
