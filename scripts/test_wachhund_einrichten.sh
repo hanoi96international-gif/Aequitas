@@ -22,10 +22,32 @@ printf '%s\n' "$*" >> "$ATTRAPPE_T/curl"
 case "$*" in
   *ntfy.sh/*) echo '{"id":"x"}' ;;
   *telegram*) echo '{"ok":true}' ;;
-  *api/wache*) printf '{}\n200' ;;
+  *api/wache*) if [ -n "${ATTRAPPE_KNOTEN_ROT:-}" ]; then printf '{"befunde":["Knoten steht"]}\n503'; else printf '{}\n200'; fi ;;
 esac
 ATTRAPPE
-chmod +x "$T/bin/crontab" "$T/bin/curl"
+# Stand der Dienste: ATTRAPPE_FAILED und ATTRAPPE_ACTIVATING, sonst inactive.
+# Die Timer laufen, ausser mit ATTRAPPE_TIMER_AUS=inactive oder failed.
+# ATTRAPPE_HAENGT: Keine Antwort; ATTRAPPE_STUMM: nur zu den Timern eine.
+# ATTRAPPE_LAUF: letzter Lauf aus Sicht von systemd, sonst geglueckt.
+cat > "$T/bin/systemctl" <<'ATTRAPPE'
+#!/bin/bash
+[ -z "${ATTRAPPE_HAENGT:-}" ] || exec sleep 60
+if [ "$1" = show ]; then
+  lauf=(${ATTRAPPE_LAUF:-success 0 81234567})
+  printf 'Result=%s\nExecMainStatus=%s\nExecMainExitTimestampMonotonic=%s\n' "${lauf[@]}"
+  exit 0
+fi
+[ "$1" = is-active ] || exit 1
+case "$2" in
+  *.timer) echo "${ATTRAPPE_TIMER_AUS:-active}" ;;
+  *) [ -z "${ATTRAPPE_STUMM:-}" ] || exit 1 ;;&
+  "${ATTRAPPE_FAILED:-}") echo failed ;;
+  "${ATTRAPPE_ACTIVATING:-}") echo activating ;;
+  *) echo inactive ;;
+esac
+exit 3
+ATTRAPPE
+chmod +x "$T/bin/crontab" "$T/bin/curl" "$T/bin/systemctl"
 
 lauf() {
   rm -f "$T/cron" "$T/curl"
@@ -92,7 +114,68 @@ grep -q "Der angegebene ntfy-Kanal" "$T/aus" || fehl "Meldung nennt nicht den an
 abgewiesen "Befehl in angegebener Chat-ID" TOKEN=9:neu CHAT="@x;touch $T/ausgefuehrt" NTFY_KANAL=
 grep -q "Der angegebene Telegram-Kanal" "$T/aus" || fehl "Meldung nennt nicht das angegebene Telegram"
 
+# Messdienst: gescheitert heisst rot, jeder der beiden Dienste mit eigenem Grund;
+# danach wieder gruen. Ohne Fehlschlag bleibt alles still.
+M=aequitas-quanten.service; MK=aequitas-quanten-konto.service
+runde() { lauf "${LEER[@]}" TESTEN=false "$@" || { cat "$T/aus"; fehl "Lauf mit $*"; }; }
+kam() { grep "ntfy.sh" "$T/curl" | grep -q "$1" || fehl "$2"; }
+still() { if grep "ntfy.sh" "$T/curl" | grep -q "$1"; then fehl "$2"; fi; }
+vergessen() { rm -f "$W"/state*; }
+hinterlegen "" "" "$K"
+vergessen
+runde; still . "ohne Befund gemeldet"
+runde ATTRAPPE_FAILED=$M
+kam "Die letzte Messung ist gescheitert" "gescheiterte Messung nicht gemeldet"
+still "IBM-Konto" "Konto ohne Grund gemeldet"
+runde ATTRAPPE_FAILED=$M; still . "dieselbe Stoerung nach fuenf Minuten noch einmal gemeldet"
+sed -i 's/^vorher_alarm=.*/vorher_alarm=1/' "$W/state-aequitas-quanten"
+runde ATTRAPPE_FAILED=$M; kam "gescheitert" "nach sechs Stunden nicht erinnert"
+# Der naechste Versuch laeuft: weder "kein Fehler mehr" noch ein neuer Zustand.
+runde ATTRAPPE_ACTIVATING=$M; still . "Meldung, obwohl der Versuch noch laeuft"
+grep -q "vorher_status=rot" "$W/state-aequitas-quanten" || fehl "Zustand waehrend des Versuchs nicht mehr rot"
+# Waehrenddessen scheitert die Kontopruefung: Sie wird eigens gemeldet.
+runde ATTRAPPE_ACTIVATING=$M ATTRAPPE_FAILED=$MK
+kam "Das IBM-Konto traegt nicht mehr" "Ende des Kontos nicht gemeldet"
+# systemd antwortet gar nicht oder nur zu den Timern: kein "kein Fehler mehr".
+# Der Knoten wird trotzdem gemeldet, und der Lauf endet.
+SECONDS=0
+runde ATTRAPPE_HAENGT=1 ATTRAPPE_KNOTEN_ROT=1
+kam "Knoten steht" "Knoten nicht gemeldet, weil systemd haengt"
+still "Quantengeld" "Meldung, obwohl systemd nicht antwortet"
+[ "$SECONDS" -lt 20 ] || fehl "der Wachhund wartet zu lange auf systemd ($SECONDS s)"
+runde ATTRAPPE_STUMM=1; still "Quantengeld" "Meldung, obwohl systemd zum Dienst nichts sagt"
+# Nach einem Neustart des Servers (nie gelaufen) oder reset-failed (Status 1)
+# ist nichts bewiesen: keine Entwarnung.
+for l in "success 0 0" "success 1 81234567" "exit-code 0 81234567"; do
+  runde ATTRAPPE_LAUF="$l"; still "Quantengeld" "Entwarnung ohne geglueckten Lauf ($l)"
+done
+runde
+kam "aequitas-quanten meldet keinen Fehler mehr" "Ende der Stoerung nicht gemeldet"
+kam "aequitas-quanten-konto meldet keinen Fehler mehr" "Ende der Stoerung beim Konto nicht gemeldet"
+
+# Messdienst und Knoten verdecken einander nicht (M1 der Pruefung von #897).
+vergessen
+runde ATTRAPPE_FAILED=$M
+runde ATTRAPPE_FAILED=$M ATTRAPPE_KNOTEN_ROT=1
+kam "Knoten steht" "Ausfall des Knotens verschluckt, weil der Messdienst schon rot war"
+still "Quantengeld" "Messdienst noch einmal gemeldet"
+runde ATTRAPPE_KNOTEN_ROT=1
+kam "keinen Fehler mehr" "Ende der Stoerung des Messdienstes nicht gemeldet"
+still "beide Knoten antworten" "Knoten als gruen gemeldet, obwohl er steht"
+runde ATTRAPPE_ACTIVATING=$M; kam "beide Knoten antworten" "Knoten wieder da, aber nicht gemeldet: Messung laeuft"
+runde ATTRAPPE_ACTIVATING=$M ATTRAPPE_KNOTEN_ROT=1; kam "Knoten steht" "zweiter Ausfall des Knotens verschluckt"
+
+# Abgeschaltet: Ein alter Fehlschlag meldet nichts mehr.
+vergessen
+runde ATTRAPPE_FAILED=$M ATTRAPPE_TIMER_AUS=inactive; still . "abgeschalteter Messdienst gemeldet"
+# Abgeschaltet nach einer Meldung: Entwarnung. Ein gescheiterter Timer ist keine.
+runde ATTRAPPE_FAILED=$M
+runde ATTRAPPE_TIMER_AUS=failed; still "keinen Fehler mehr" "gescheiterter Timer als Entwarnung gemeldet"
+runde ATTRAPPE_FAILED=$M ATTRAPPE_TIMER_AUS=inactive; kam "keinen Fehler mehr" "Abschalten nicht gemeldet"
+runde ATTRAPPE_TIMER_AUS=failed; kam "aequitas-quanten.timer ist gescheitert" "gescheiterter Timer nicht gemeldet"
+vergessen
+
 rm -f "$W/env"
 if lauf "${LEER[@]}"; then fehl "ohne hinterlegte Datei angenommen"; fi
 [ ! -e "$W/env" ] || fehl "Datei angelegt, obwohl kein Kanal da ist"
-echo "ok: Wachhund behaelt den hinterlegten Kanal, weist kaputte ab"
+echo "ok: Wachhund behaelt den hinterlegten Kanal, weist kaputte ab, meldet den Messdienst"

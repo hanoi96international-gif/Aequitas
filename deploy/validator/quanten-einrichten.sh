@@ -16,6 +16,8 @@
 #   5. nur mit --automatisch: ein systemd-Timer misst jede Minute, was
 #      Ausgeber beim Knoten vorgemerkt haben (quanten-messen.sh
 #      --warteschlange), hoechstens QS_JE_TAG (Standard 8) Abschnitte am Tag.
+#      Ein zweiter Timer fragt einmal am Tag, ob das Konto noch traegt
+#      (quanten-messen.sh --konto).
 #      Ohne --automatisch misst du von Hand (bash quanten-messen.sh BASEN
 #      oder bash quanten-messen.sh --warteschlange).
 #
@@ -114,9 +116,43 @@ if [ "$AUTOMATISCH" = 1 ]; then
     "" \
     "[Install]" \
     "WantedBy=timers.target" > "$QS_SYSTEMD/aequitas-quanten.timer"
-  chmod 0644 "$QS_SYSTEMD/aequitas-quanten.service" "$QS_SYSTEMD/aequitas-quanten.timer"
+  # Einmal am Tag nach dem Konto fragen: Laeuft der Schluessel ab oder geht die
+  # Rechenzeit zu Ende, scheitert dieser Dienst, bevor jemand vergeblich wartet.
+  # Drei Versuche im Abstand von 30 Minuten: Eine kurze Stoerung ist kein Befund.
+  printf '%s\n' \
+    "[Unit]" \
+    "Description=Aequitas Quantengeld: IBM-Konto pruefen (misst nichts)" \
+    "After=network-online.target" \
+    "Wants=network-online.target" \
+    "StartLimitIntervalSec=6h" \
+    "StartLimitBurst=3" \
+    "" \
+    "[Service]" \
+    "Type=oneshot" \
+    "Environment=QS_VERZEICHNIS=$QS_VERZEICHNIS QS_OPT=$QS_OPT QS_SCHLUESSEL=$QS_SCHLUESSEL QS_KONTO_MINDEST=60" \
+    "ExecStart=/bin/bash $QS_OPT/quanten-messen.sh --konto" \
+    "TimeoutStartSec=10min" \
+    "Restart=on-failure" \
+    "RestartSec=30min" > "$QS_SYSTEMD/aequitas-quanten-konto.service"
+  printf '%s\n' \
+    "[Unit]" \
+    "Description=Aequitas Quantengeld: einmal am Tag das IBM-Konto pruefen" \
+    "" \
+    "[Timer]" \
+    "OnCalendar=daily" \
+    "RandomizedDelaySec=6h" \
+    "Persistent=true" \
+    "" \
+    "[Install]" \
+    "WantedBy=timers.target" > "$QS_SYSTEMD/aequitas-quanten-konto.timer"
+  chmod 0644 "$QS_SYSTEMD"/aequitas-quanten.{service,timer} "$QS_SYSTEMD"/aequitas-quanten-konto.{service,timer}
   systemctl daemon-reload
-  systemctl enable --now aequitas-quanten.timer
+  # Ein alter Fehlschlag gilt nach dem Einrichten nicht mehr.
+  systemctl reset-failed aequitas-quanten.service aequitas-quanten-konto.service 2>/dev/null || true
+  systemctl enable --now aequitas-quanten.timer aequitas-quanten-konto.timer
+  # Das Konto gleich einmal pruefen: Sonst wuesste der Wachhund bis zur naechsten
+  # taeglichen Pruefung nicht, dass eine gemeldete Stoerung behoben ist.
+  systemctl start --no-block aequitas-quanten-konto.service
   gruen "Timer aequitas-quanten.timer laeuft (hoechstens $QS_JE_TAG Messungen am Tag). Protokoll: journalctl -u aequitas-quanten"
 fi
 

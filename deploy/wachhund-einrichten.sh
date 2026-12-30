@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Wachhund auf einer Box einrichten: /api/wache lokal und beim Partner alle
-# 5 min, Meldung ueber Telegram und/oder ntfy. Laeuft ueber
+# Wachhund auf einer Box einrichten: /api/wache lokal und beim Partner sowie
+# den Messdienst fuer Quantengeld alle 5 min, Meldung ueber Telegram und/oder ntfy. Laeuft ueber
 # .github/workflows/wachhund-telegram-installieren.yml; TOKEN, CHAT,
 # NTFY_KANAL, PARTNER, BOXNAME und TESTEN kommen als export-Zeilen vor dem
 # Skript ueber stdin (nie auf der Befehlszeile, die ps zeigt).
@@ -38,7 +38,7 @@ printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nNTFY_KANAL=%s\nPARTNER=%s\nB
 chmod 600 /root/wachhund/env
 cat > /root/wachhund/wachhund.sh <<'SKRIPT'
 #!/bin/bash
-# Wachhund: /api/wache lokal + Partner -> Telegram und/oder ntfy bei Umschlag, alle 6 h bei Rot, einmal bei Gruen.
+# Wachhund: /api/wache lokal + Partner, Messdienst -> Telegram und/oder ntfy bei Umschlag, alle 6 h bei Rot, einmal bei Gruen.
 set -u
 TELEGRAM_BOT_TOKEN=""; TELEGRAM_CHAT_ID=""; NTFY_KANAL=""
 . /root/wachhund/env
@@ -63,8 +63,6 @@ pruefe() { # name url
 pruefe "$BOXNAME" "http://127.0.0.1:8080/api/wache"
 # Ohne Partner (nur ein Knoten) gibt es nichts zu fragen.
 if [ -n "${PARTNER:-}" ]; then pruefe "partner $PARTNER" "http://$PARTNER:8080/api/wache"; fi
-vorher_status=gruen; vorher_alarm=0
-if [ -f "$STATE" ]; then . "$STATE"; fi
 senden() {
   if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
     curl -s --max-time 20 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
@@ -75,20 +73,57 @@ senden() {
       --data-binary "$1" "https://ntfy.sh/${NTFY_KANAL}" >/dev/null 2>&1 || true
   fi
 }
-if [ -n "$rot" ]; then
-  if [ "$vorher_status" != "rot" ] || [ $((jetzt - vorher_alarm)) -ge 21600 ]; then
-    senden "🔴 Aequitas ($BOXNAME): $(printf '%s' "$rot")"
-    vorher_alarm=$jetzt
-    echo "$(date -Is) ROT gemeldet: $(printf '%s' "$rot" | tr '\n' ' ')" >> "$LOG"
+# Meldet den Umschlag eines Zustands, bei Rot alle 6 h erneut. Jede Quelle hat
+# ihre eigene Zustandsdatei: Sonst ginge ein Ausfall des Knotens unter, waehrend
+# der Messdienst schon rot ist.
+melden() { # zustandsdatei befund text-bei-gruen
+  local vorher_status=gruen vorher_alarm=0
+  if [ -f "$1" ]; then . "$1"; fi
+  if [ -n "$2" ]; then
+    if [ "$vorher_status" != "rot" ] || [ $((jetzt - vorher_alarm)) -ge 21600 ]; then
+      senden "🔴 Aequitas ($BOXNAME): $2"
+      vorher_alarm=$jetzt
+      echo "$(date -Is) ROT gemeldet: $(printf '%s' "$2" | tr '\n' ' ')" >> "$LOG"
+    fi
+    printf 'vorher_status=rot\nvorher_alarm=%s\n' "$vorher_alarm" > "$1"
+  else
+    if [ "$vorher_status" = "rot" ]; then
+      senden "🟢 Aequitas ($BOXNAME): $3"
+      echo "$(date -Is) wieder GRUEN: $3" >> "$LOG"
+    fi
+    printf 'vorher_status=gruen\nvorher_alarm=%s\n' "$vorher_alarm" > "$1"
   fi
-  printf 'vorher_status=rot\nvorher_alarm=%s\n' "$vorher_alarm" > "$STATE"
-else
-  if [ "$vorher_status" = "rot" ]; then
-    senden "🟢 Aequitas ($BOXNAME): wieder gruen -- beide Knoten antworten, Tor zu, Coordinatoren da."
-    echo "$(date -Is) wieder GRUEN" >> "$LOG"
-  fi
-  printf 'vorher_status=gruen\nvorher_alarm=%s\n' "$vorher_alarm" > "$STATE"
-fi
+}
+melden "$STATE" "${rot%$'\n'}" "wieder gruen -- beide Knoten antworten, Tor zu, Coordinatoren da."
+
+# Messdienst fuer Quantengeld (quanten-einrichten.sh --automatisch), erst nach
+# der Meldung ueber den Knoten: Haengt systemd, verzoegert es sie nicht.
+# Scheitert er, wartet jemand vergeblich auf einen Token; scheitert die
+# Kontopruefung, geht der IBM-Zugang zu Ende. Entwarnt wird erst, wenn der Dienst
+# wirklich durchgelaufen ist, oder wenn sein Timer aus ist (nie eingerichtet oder
+# abgeschaltet). Sonst bleibt der Zustand, wie er ist: systemd antwortet nicht, der
+# Dienst laeuft gerade oder wartet auf den naechsten Versuch (activating), oder er
+# lief seit dem Neustart des Servers noch nicht.
+messdienst() { # dienst text
+  local befund="" lauf
+  case "$(timeout 5 systemctl is-active "$1.timer" 2>/dev/null)" in
+    active)
+      case "$(timeout 5 systemctl is-active "$1.service" 2>/dev/null)" in
+        failed) befund="Quantengeld: $2 (journalctl -u $1)" ;;
+        inactive)
+          lauf="$(timeout 5 systemctl show "$1.service" -p Result -p ExecMainStatus -p ExecMainExitTimestampMonotonic 2>/dev/null)"
+          grep -qx 'Result=success' <<<"$lauf" && grep -qx 'ExecMainStatus=0' <<<"$lauf" \
+            && grep -qx 'ExecMainExitTimestampMonotonic=[1-9][0-9]*' <<<"$lauf" || return 0 ;;
+        *) return 0 ;;
+      esac ;;
+    failed) befund="Quantengeld: Der Timer $1.timer ist gescheitert, es laeuft nichts mehr (journalctl -u $1.timer)" ;;
+    inactive) ;;
+    *) return 0 ;;
+  esac
+  melden "$STATE-$1" "$befund" "Quantengeld: $1 meldet keinen Fehler mehr (geglueckt, niemand wartet mehr, oder abgeschaltet)."
+}
+messdienst aequitas-quanten "Die letzte Messung ist gescheitert"
+messdienst aequitas-quanten-konto "Das IBM-Konto traegt nicht mehr: Schluessel, Rechenzeit oder Zugang"
 SKRIPT
 chmod 700 /root/wachhund/wachhund.sh
 # Cron-Eintrag (idempotent).
