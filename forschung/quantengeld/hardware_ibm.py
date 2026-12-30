@@ -1042,7 +1042,8 @@ def s_vormerkung_lesen(vdir: str, name: str) -> tuple[list[int], int] | None:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=v)
         with os.fdopen(fd, "rb") as fh:
             offen = os.fstat(fh.fileno())
-            if (offen.st_dev, offen.st_ino) != (st.st_dev, st.st_ino):
+            # Die Nummer allein reicht nicht: Eine neue Datei kann die einer geloeschten bekommen.
+            if not stat.S_ISREG(offen.st_mode) or (offen.st_dev, offen.st_ino) != (st.st_dev, st.st_ino):
                 return None
             roh = fh.read(S_VORMERK_DATEI_MAX + 1)
         if len(roh) > S_VORMERK_DATEI_MAX:
@@ -1412,15 +1413,22 @@ def s_warteschlange_selbsttest() -> None:
         os.unlink(adir)
         os.rename(adir + ".weg", adir)
         # Zwischen Ansehen und Oeffnen kommt eine FIFO oder eine andere, gueltige Datei
-        # an die Stelle: beide abgewiesen, der Lauf haengt nicht.
-        roehre, andere = vormerken(vdir, "11100"), vormerken(vdir, "11101")
+        # an die Stelle: alle abgewiesen, der Lauf haengt nicht. Die zweite FIFO hat die
+        # Nummer der alten Datei und einen offenen Schreiber, der nichts schickt.
+        roehre, offene, andere = (vormerken(vdir, b) for b in ("11100", "10010", "11101"))
         shutil.copy(os.path.join(vdir, andere), os.path.join(heim, "andere"))
+
+        schreiber = []
 
         def ansehen_tauschen(pfad, **kw):
             st = ansehen(pfad, **kw)
-            if pfad == roehre:
+            if pfad in (roehre, offene):
                 os.unlink(pfad, **kw)
                 os.mkfifo(pfad, 0o600, **kw)
+            if pfad == offene:
+                schreiber.append(os.open(pfad, os.O_RDWR | os.O_NONBLOCK, **kw))
+                neu = ansehen(pfad, **kw)
+                return os.stat_result((st.st_mode, neu.st_ino, neu.st_dev, *tuple(st)[3:]))
             elif pfad == andere:
                 verschieben(os.path.join(heim, "andere"), pfad, dst_dir_fd=kw["dir_fd"])
             return st
@@ -1430,7 +1438,9 @@ def s_warteschlange_selbsttest() -> None:
             assert s_warteschlange(d, z, 8, 4, messen, jetzt, log) == 0
         finally:
             os.lstat = ansehen
-        assert stat.S_ISFIFO(os.lstat(os.path.join(adir, roehre)).st_mode)
+            for fd in schreiber:
+                os.close(fd)
+        assert all(stat.S_ISFIFO(os.lstat(os.path.join(adir, x)).st_mode) for x in (roehre, offene))
         assert os.path.exists(os.path.join(adir, andere)) and os.listdir(vdir) == []
         # Verschwindet eine Vormerkung waehrend der Messung, zaehlt die Messung trotzdem.
         fluechtig = vormerken(vdir, "11111")
