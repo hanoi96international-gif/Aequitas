@@ -1000,7 +1000,9 @@ S_VORMERK_DATEI_MAX = 64 * 1024
 S_VORMERK_LESEN_MAX = 64          # so viele Vormerkungen liest ein Lauf hoechstens
 S_VORMERK_SEHEN_MAX = 4096        # so viele Dateinamen sieht ein Lauf hoechstens an
 # Abgewiesene Vormerkungen liegen in <Messverzeichnis>/abgewiesen/ zum Ansehen,
-# nicht in vorgemerkt/: Dort zaehlte der Knoten sie als wartend.
+# nicht in vorgemerkt/: Dort zaehlte der Knoten sie als wartend. Weg kommt eine
+# Datei, deren letzte Aenderung laenger als S_ABGEWIESEN_BLEIBT her ist; ein
+# Verzeichnis oder eine Datei mit einer Zeit in der Zukunft bleibt liegen.
 S_ABGEWIESEN_VERZEICHNIS = "abgewiesen"
 S_ABGEWIESEN_BLEIBT = 7 * 86400
 S_VORMERK_VERALTET = 6 * 3600     # aelter: nicht mehr messen (das Werkzeug wartet hoechstens 4 h)
@@ -1076,8 +1078,9 @@ def s_altes_weg(e: os.DirEntry, vor: float) -> None:
 
 def s_pause_lesen(pfad: str, jetzt: float) -> tuple[int, float]:
     """Fehlversuche in Folge und bis wann gewartet wird; unlesbar: Abbruch wie
-    beim Zaehler. Nie laenger als die laengste Pause, auch wenn die Uhr beim
-    Schreiben vorging."""
+    beim Zaehler. Nie laenger als die laengste Pause: Ging die Uhr beim Schreiben
+    vor, gilt die laengste ab jetzt, und so steht es danach in der Datei (sonst
+    wanderte die Grenze mit jedem Lauf weiter)."""
     try:
         with open(pfad) as fh:
             d = json.load(fh)
@@ -1088,7 +1091,11 @@ def s_pause_lesen(pfad: str, jetzt: float) -> tuple[int, float]:
     if not isinstance(d, dict) or set(d) != {"fehler", "bis"} or type(d["fehler"]) is not int or type(d["bis"]) is not int \
             or d["fehler"] < 1 or d["bis"] < 0:
         raise SystemExit(f"Pause {pfad} unlesbar -- nichts gemessen (Datei ansehen oder entfernen)")
-    return d["fehler"], min(d["bis"], jetzt + S_PAUSEN[-1])
+    grenze = int(jetzt) + S_PAUSEN[-1]
+    if d["bis"] > grenze:
+        d["bis"] = grenze
+        s_datei_ersetzen(pfad, d)
+    return d["fehler"], d["bis"]
 
 
 def s_pause_setzen(pfad: str, fehler: int, jetzt: float) -> int:
@@ -1127,9 +1134,10 @@ def s_warteschlange(verzeichnis: str, zaehler: str, je_tag: int, je_lauf: int, m
     Tages nach wenigen Minuten verbraucht, und nach dem Ende der Stoerung
     wuerde bis zum naechsten Tag nichts gemessen. Die Pause steht schon vor
     der Messung in der Datei und gilt so auch, wenn der Prozess dabei endet.
-    Der Fehlversuch und jeder Lauf in der Pause enden mit Abbruch, solange
-    etwas wartet: So sieht die Ueberwachung den Dienst als gescheitert, bis
-    wieder gemessen wird."""
+    Der Fehlversuch und danach jeder Lauf enden mit Abbruch, solange etwas
+    wartet, auch an der Tagesgrenze: So sieht die Ueberwachung den Dienst als
+    gescheitert, bis wieder gemessen wird oder niemand mehr wartet (eine
+    Vormerkung veraltet nach S_VORMERK_VERALTET)."""
     anfang = time.monotonic()
     if os.path.islink(verzeichnis) or not os.path.isdir(verzeichnis):
         raise SystemExit(f"{verzeichnis}: kein Verzeichnis")
@@ -1157,26 +1165,30 @@ def s_warteschlange(verzeichnis: str, zaehler: str, je_tag: int, je_lauf: int, m
             for _, e in zip(range(S_VORMERK_SEHEN_MAX), it):
                 s_altes_weg(e, jetzt - S_ABGEWIESEN_BLEIBT)
 
-    def abweisen(name: str) -> None:
-        if not os.path.isdir(adir):
-            os.mkdir(adir, 0o700)
-        os.replace(os.path.join(vdir, name), os.path.join(adir, name))
+    def abweisen(name: str, grund: str) -> None:
+        # Den Namen waehlt, wer in vorgemerkt/ schreiben kann; im Protokoll steht
+        # er nur in der Form des Knotens, sonst faelschte er Zeilen.
+        wer = name[:16] + "..." if re.fullmatch(r"[0-9a-f]{64}" + re.escape(S_VORMERK_ENDUNG), name) else "(fremder Name)"
+        try:
+            if not os.path.isdir(adir):
+                os.mkdir(adir, 0o700)
+            os.replace(os.path.join(vdir, name), os.path.join(adir, name))
+        except FileNotFoundError:
+            return                           # inzwischen weg
+        except OSError as e:                 # haelt die anderen Vormerkungen nicht auf
+            grund += f", laesst sich nicht wegraeumen ({type(e).__name__})"
+        print(f"Vormerkung {wer}: {grund}", file=log)
 
     wartend = []
     for name in sorted(namen):
         pfad = os.path.join(vdir, name)
         gelesen = s_vormerkung_lesen(vdir, name)
         if gelesen is None:
-            abweisen(name)
-            # Den Namen waehlt, wer in vorgemerkt/ schreiben kann; im Protokoll
-            # steht er nur in der Form des Knotens, sonst faelschte er Zeilen.
-            wer = name[:16] + "..." if re.fullmatch(r"[0-9a-f]{64}" + re.escape(S_VORMERK_ENDUNG), name) else "(fremder Name)"
-            print(f"Vormerkung {wer}: abgewiesen (liegt in {S_ABGEWIESEN_VERZEICHNIS}/)", file=log)
+            abweisen(name, f"abgewiesen (kommt nach {S_ABGEWIESEN_VERZEICHNIS}/)")
             continue
         y, zeit = gelesen
         if zeit > jetzt + 3600:
-            abweisen(name)
-            print(f"Vormerkung {name[:16]}...: Zeit in der Zukunft, abgewiesen", file=log)
+            abweisen(name, "Zeit in der Zukunft, abgewiesen")
             continue
         if jetzt - zeit > S_VORMERK_VERALTET:
             os.unlink(pfad)
@@ -1194,7 +1206,10 @@ def s_warteschlange(verzeichnis: str, zaehler: str, je_tag: int, je_lauf: int, m
         if gemessen >= je_lauf:
             break
         if heute >= je_tag:
-            print(f"Tagesgrenze {je_tag} Messungen erreicht -- {name[:16]}... wartet bis morgen (UTC)", file=log)
+            grenze = f"Tagesgrenze {je_tag} Messungen erreicht -- {name[:16]}... wartet bis morgen (UTC)"
+            if fehler:
+                raise SystemExit(f"{grenze}, Fehlversuch {fehler} in Folge")
+            print(grenze, file=log)
             break
         if jetzt < bis:
             raise SystemExit(f"Pause bis {s_uhrzeit(bis)} nach Fehlversuch {fehler} in Folge -- {name[:16]}... wartet")
@@ -1292,7 +1307,7 @@ def s_warteschlange_selbsttest() -> None:
         assert gemessen_mit == ["0110"], gemessen_mit
         # Ein Dateiname faelscht keine Zeile im Protokoll.
         zeilen = log.getvalue().splitlines()
-        assert len([x for x in zeilen if x.startswith("Vormerkung (fremder Name): abgewiesen")]) == 2, zeilen
+        assert len([x for x in zeilen if x == "Vormerkung (fremder Name): abgewiesen (kommt nach abgewiesen/)"]) == 2, zeilen
         assert all(x.startswith("Vormerkung ") for x in zeilen) and "FREMD" not in log.getvalue(), zeilen
         with open(os.path.join(d, s_messquelle_name("0110"))) as fh:
             assert json.load(fh)["y"] == "0110"
@@ -1314,6 +1329,40 @@ def s_warteschlange_selbsttest() -> None:
             for _ in range(20):
                 assert s_warteschlange(d, z, 8, 4, messen, jetzt, log) == 0 and sorted(os.listdir(adir)) == soll
         assert os.path.exists(ziel)
+        # Laesst sich eine nicht wegraeumen (dort liegt ein Verzeichnis gleichen
+        # Namens) oder ist sie schon weg, wird die naechste trotzdem gemessen.
+        # `lesen` steht fuer den Augenblick zwischen Auflisten und Lesen.
+        fest, fort = vormerken(vdir, "11000", inhalt="{"), vormerken(vdir, "11001", inhalt="{")
+        os.mkdir(os.path.join(adir, fest))
+        vormerken(vdir, "11010")
+        global s_vormerkung_lesen
+        lesen = s_vormerkung_lesen
+
+        def lesen_weg(v, name):
+            if name == fort:
+                os.unlink(os.path.join(v, name))
+            return lesen(v, name)
+
+        log.truncate(0)
+        try:
+            s_vormerkung_lesen = lesen_weg
+            assert s_warteschlange(d, os.path.join(heim, "z-fest"), 8, 4, messen, jetzt, log) == 1
+        finally:
+            s_vormerkung_lesen = lesen
+        assert gemessen_mit.pop() == "11010" and os.listdir(vdir) == [fest] and fort[:16] not in log.getvalue()
+        assert f"Vormerkung {fest[:16]}...: abgewiesen (kommt nach abgewiesen/), laesst sich nicht wegraeumen (IsADirectoryError)" in log.getvalue()
+        os.unlink(os.path.join(vdir, fest))
+        os.rmdir(os.path.join(adir, fest))
+        # Ein Verweis statt abgewiesen/: Abbruch, dahinter bleibt alles stehen.
+        os.rmdir(adir)
+        os.symlink(heim, adir)
+        try:
+            s_warteschlange(d, z, 8, 4, messen, jetzt + 10**8, log)
+            raise AssertionError("Verweis statt abgewiesen/ angenommen")
+        except SystemExit:
+            pass
+        assert os.path.exists(ziel) and os.path.exists(z)
+        os.unlink(adir)
         # Halb geschriebene Dateien verdraengen keine Vormerkung.
         for i in range(S_VORMERK_LESEN_MAX):
             with open(os.path.join(vdir, f".neu-{i}"), "w"):
@@ -1398,9 +1447,22 @@ def s_warteschlange_selbsttest() -> None:
         # Wartet nichts, ist die Pause kein Fehler.
         os.unlink(os.path.join(vdir, hashlib.sha256(b"10101").hexdigest() + S_VORMERK_ENDUNG))
         assert s_warteschlange(d, zp, 64, 8, messen, uhr + 60, log) == 0
-        # Eine Pause weit in der Zukunft (falsche Uhr) gilt hoechstens so lange wie die laengste.
+        # Eine Pause weit in der Zukunft (falsche Uhr) gilt hoechstens so lange wie
+        # die laengste, gezaehlt ab dem ersten Lauf, der sie sieht.
         s_datei_ersetzen(zp + ".pause", {"fehler": 1, "bis": int(uhr) + 10**8})
-        assert s_pause_lesen(zp + ".pause", uhr) == (1, uhr + S_PAUSEN[-1])
+        vormerken(vdir, "10110", zeit=int(uhr))
+        for spaeter in (0, 60, S_PAUSEN[-1] - 60):
+            assert f"Pause bis {s_uhrzeit(uhr + S_PAUSEN[-1])}" in abbruch(messen, uhr + spaeter)
+        assert s_warteschlange(d, zp, 64, 8, messen, uhr + S_PAUSEN[-1], log) == 1 and gemessen_mit.pop() == "10110"
+        # An der Tagesgrenze: nach einem Fehlversuch ein Abbruch, sonst keiner.
+        vormerken(vdir, "10111", zeit=int(uhr))
+        s_zaehler_schreiben(zp, time.strftime("%Y-%m-%d", time.gmtime(uhr)), 64)
+        assert s_warteschlange(d, zp, 64, 8, messen, uhr, log) == 0
+        s_datei_ersetzen(zp + ".pause", {"fehler": 3, "bis": int(uhr)})
+        assert "Tagesgrenze 64 Messungen erreicht" in abbruch(messen, uhr)
+        # Wartet niemand mehr (veraltet), ist es keiner.
+        assert s_warteschlange(d, zp, 64, 8, messen, uhr + S_VORMERK_VERALTET + 1, log) == 0
+        s_zaehler_schreiben(zp, "2027-01-01", 0)
         # Unlesbare Pause: Abbruch, nichts gemessen.
         vormerken(vdir, "10101", zeit=int(uhr))
         for kaputt in ("kaputt", "[]", '{"fehler": 0, "bis": 1}', '{"fehler": 1, "bis": -1}', '{"fehler": true, "bis": 1}', '{"fehler": 1}'):

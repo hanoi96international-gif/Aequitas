@@ -127,6 +127,9 @@ case "$MODUS" in
         halt "$t laesst sich nicht anhalten"
       fi
     done
+    # Die Kontopruefung wartet nach einem Fehlschlag auf ihren naechsten Versuch;
+    # den gaebe es sonst noch. Eine Messung laeuft zu Ende: Sie ist bezahlt.
+    systemctl stop "$DIENST-konto.service" 2>/dev/null || true
     systemctl reset-failed "$DIENST.service" "$DIENST-konto.service" 2>/dev/null || true
     echo "Messdienst angehalten. Eine laufende Messung geht noch zu Ende."
     stand ;;

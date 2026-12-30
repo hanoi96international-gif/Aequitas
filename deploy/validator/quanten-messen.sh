@@ -85,7 +85,7 @@ fi
 if [ "${1:-}" = "--konto" ]; then
   [ $# -eq 1 ] || { rot "ABBRUCH: --konto ohne weitere Argumente"; exit 2; }
   M="${QS_KONTO_MINDEST:-1}"
-  [[ "$M" =~ ^[0-9]{1,5}$ ]] && [ "$M" -ge 1 ] || { rot "ABBRUCH: QS_KONTO_MINDEST 1 bis 86400"; exit 2; }
+  [[ "$M" =~ ^[0-9]{1,5}$ ]] && [ "$M" -ge 1 ] && [ "$M" -le 86400 ] || { rot "ABBRUCH: QS_KONTO_MINDEST 1 bis 86400"; exit 2; }
   schluessel_laden
   # Haengt die Leitung zu IBM, endet die Frage nach fuenf Minuten.
   HOME="$QS_OPT/home" timeout 300 setpriv --reuid "$QS_UID" --regid "$QS_UID" --clear-groups -- "$PY" -I "$SKRIPT" --ibm --konto --mindest "$M"

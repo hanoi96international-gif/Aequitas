@@ -155,7 +155,8 @@ pkill -P "$halter" 2>/dev/null || true; kill "$halter" 2>/dev/null || true; wait
 
 lauf ok "aus" aus
 [ "$(cat "$PROT")" = "systemctl disable --now aequitas-quanten.timer
-systemctl disable --now aequitas-quanten-konto.timer" ] || fehler "aus: $(cat "$PROT")"
+systemctl disable --now aequitas-quanten-konto.timer
+systemctl stop aequitas-quanten-konto.service" ] || fehler "aus: $(cat "$PROT")"
 [ "$(cat "$QS_SCHLUESSEL")" = "$ALT" ] || fehler "aus: Schluessel weg"
 lauf ok "aus, noch kein Timer eingerichtet" aus -- DISABLE_KAPUTT=timer TIMER=inactive TIMER_AN=not-found
 grep -q "Messdienst angehalten" "$D/aus" && grep -q "^Timer: inactive" "$D/aus" || fehler "aus ohne Timer: stand fehlt"

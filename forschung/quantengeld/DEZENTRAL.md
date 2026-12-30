@@ -614,18 +614,22 @@ messen. Bei mehreren Validatoren und jeder Ausgabe geht das nicht.
        Inode); eine FIFO würde sonst die Warteschlange blockieren;
      - höchstens 64 KiB, genau drei Felder;
      - der Name passt zu y, Ausgeber und Zeit sind wohlgeformt.
-   - Abgewiesene kommen nach `<Messverzeichnis>/abgewiesen/` (sieben Tage zum
-     Ansehen); in `vorgemerkt/` zählte der Knoten sie weiter als wartend. Veraltete (über 6 h), solche aus der Zukunft (über 1 h) und schon gemessene werden
-     nicht gemessen.
+   - Abgewiesene kommen nach `<Messverzeichnis>/abgewiesen/`; Dateien, die älter
+     als sieben Tage sind, löscht dort jeder Lauf. In `vorgemerkt/` zählte der Knoten
+     sie weiter als wartend. Lässt sich eine nicht wegräumen, hält sie die anderen
+     nicht auf. Veraltete (über 6 h), solche aus der Zukunft (über 1 h) und schon
+     gemessene werden nicht gemessen.
    - Die älteste zuerst, höchstens 4 je Lauf und `QS_JE_TAG` (Standard 8) am Tag.
    - Der Tageszähler liegt im HOME des Knotenbenutzers, außerhalb des Verzeichnisses,
      das der Knoten beschreiben kann. Ein übernommener Knoten kann ihn also nicht
      zurücksetzen. Gezählt wird vor der Messung; ein kaputter Zähler bricht ab.
    - Nach einem Fehlversuch wartet die Warteschlange, je Fehlversuch in Folge
      länger (5, 15, 45, 90, dann 180 Minuten). Sonst wären die Versuche des Tages nach
-     wenigen Minuten verbraucht.
+     wenigen Minuten verbraucht. Solange etwas wartet, endet jeder Lauf mit Fehler,
+     auch an der Tagesgrenze.
    - Einmal am Tag fragt ein zweiter Timer nach dem Konto (`quanten-messen.sh --konto`).
-     Beide Dienste scheitern sichtbar (`systemctl --failed`); der Wachhund meldet es.
+     Beide Dienste scheitern sichtbar (`systemctl --failed`); der Wachhund meldet
+     jeden für sich und getrennt vom Knoten, solange sein Timer läuft.
 3. **Warten im Werkzeug** (`aequitasd quanten-s-ausgabe --messen-warten DAUER`,
    höchstens 4 h):
    - Ohne Basen in der Eingabe (`{"n": …, "basen": []}`) zieht das Werkzeug y selbst; es

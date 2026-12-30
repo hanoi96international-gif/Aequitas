@@ -105,7 +105,7 @@ for f in args out err; do
 done
 lauf ok "Konto, 60 s verlangt" --konto -- QS_KONTO_MINDEST=60
 [ "$(cat "$D/args")" = "-I $D/opt/quantengeld/hardware_ibm.py --ibm --konto --mindest 60" ] || { echo "FEHLER: Mindestrest nicht weitergegeben"; exit 1; }
-for m in 0 -1 abc "1 --ideal" 123456; do lauf halt "Konto, Mindestrest '$m'" --konto -- QS_KONTO_MINDEST="$m"; done
+for m in 0 -1 abc "1 --ideal" 86401 123456; do lauf halt "Konto, Mindestrest '$m'" --konto -- QS_KONTO_MINDEST="$m"; done
 lauf halt "Konto mit Argument" --konto 0101 --
 lauf halt "Konto nicht root" --konto -- UID_FAKE=1000
 lauf halt "Konto ohne Schluessel" --konto -- QS_SCHLUESSEL="$D/etc/fehlt"

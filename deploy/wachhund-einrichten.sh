@@ -63,20 +63,6 @@ pruefe() { # name url
 pruefe "$BOXNAME" "http://127.0.0.1:8080/api/wache"
 # Ohne Partner (nur ein Knoten) gibt es nichts zu fragen.
 if [ -n "${PARTNER:-}" ]; then pruefe "partner $PARTNER" "http://$PARTNER:8080/api/wache"; fi
-# Messdienst fuer Quantengeld (quanten-einrichten.sh --automatisch): Scheitert
-# er, wartet jemand vergeblich auf einen Token; scheitert die Kontopruefung,
-# geht der IBM-Zugang zu Ende. Ohne diese Dienste gibt es hier keinen Befund.
-offen=""
-messdienst() { # dienst text
-  case "$(systemctl is-active "$1" 2>/dev/null)" in
-    failed) rot="${rot}${BOXNAME}: Quantengeld: $2 (journalctl -u $1)"$'\n' ;;
-    activating) offen=1 ;; # laeuft gerade oder wartet auf den naechsten Versuch: Ergebnis steht aus
-  esac
-}
-messdienst aequitas-quanten.service "Die letzte Messung ist gescheitert"
-messdienst aequitas-quanten-konto.service "Das IBM-Konto traegt nicht mehr: Schluessel, Rechenzeit oder Zugang"
-vorher_status=gruen; vorher_alarm=0
-if [ -f "$STATE" ]; then . "$STATE"; fi
 senden() {
   if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
     curl -s --max-time 20 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
@@ -87,22 +73,50 @@ senden() {
       --data-binary "$1" "https://ntfy.sh/${NTFY_KANAL}" >/dev/null 2>&1 || true
   fi
 }
-if [ -n "$rot" ]; then
-  if [ "$vorher_status" != "rot" ] || [ $((jetzt - vorher_alarm)) -ge 21600 ]; then
-    senden "🔴 Aequitas ($BOXNAME): $(printf '%s' "$rot")"
-    vorher_alarm=$jetzt
-    echo "$(date -Is) ROT gemeldet: $(printf '%s' "$rot" | tr '\n' ' ')" >> "$LOG"
+# Meldet den Umschlag eines Zustands, bei Rot alle 6 h erneut. Jede Quelle hat
+# ihre eigene Zustandsdatei: Sonst ginge ein Ausfall des Knotens unter, waehrend
+# der Messdienst schon rot ist.
+melden() { # zustandsdatei befund text-bei-gruen
+  local vorher_status=gruen vorher_alarm=0
+  if [ -f "$1" ]; then . "$1"; fi
+  if [ -n "$2" ]; then
+    if [ "$vorher_status" != "rot" ] || [ $((jetzt - vorher_alarm)) -ge 21600 ]; then
+      senden "🔴 Aequitas ($BOXNAME): $2"
+      vorher_alarm=$jetzt
+      echo "$(date -Is) ROT gemeldet: $(printf '%s' "$2" | tr '\n' ' ')" >> "$LOG"
+    fi
+    printf 'vorher_status=rot\nvorher_alarm=%s\n' "$vorher_alarm" > "$1"
+  else
+    if [ "$vorher_status" = "rot" ]; then
+      senden "🟢 Aequitas ($BOXNAME): $3"
+      echo "$(date -Is) wieder GRUEN: $3" >> "$LOG"
+    fi
+    printf 'vorher_status=gruen\nvorher_alarm=%s\n' "$vorher_alarm" > "$1"
   fi
-  printf 'vorher_status=rot\nvorher_alarm=%s\n' "$vorher_alarm" > "$STATE"
-elif [ -n "$offen" ] && [ "$vorher_status" = "rot" ]; then
-  : # noch kein "wieder gruen": Der Messdienst versucht es gerade erneut
-else
-  if [ "$vorher_status" = "rot" ]; then
-    senden "🟢 Aequitas ($BOXNAME): wieder gruen -- alle Pruefungen bestanden."
-    echo "$(date -Is) wieder GRUEN" >> "$LOG"
-  fi
-  printf 'vorher_status=gruen\nvorher_alarm=%s\n' "$vorher_alarm" > "$STATE"
-fi
+}
+melden "$STATE" "${rot%$'\n'}" "wieder gruen -- beide Knoten antworten, Tor zu, Coordinatoren da."
+
+# Messdienst fuer Quantengeld (quanten-einrichten.sh --automatisch), erst nach
+# der Meldung ueber den Knoten: Haengt systemd, verzoegert es sie nicht.
+# Scheitert er, wartet jemand vergeblich auf einen Token; scheitert die
+# Kontopruefung, geht der IBM-Zugang zu Ende. Ein Dienst, dessen Timer nicht
+# laeuft (nie eingerichtet oder abgeschaltet), zaehlt nicht. Antwortet systemd
+# nicht oder steht das Ergebnis noch aus (activating: Er laeuft gerade oder wartet
+# auf den naechsten Versuch), bleibt der Zustand, wie er ist.
+messdienst() { # dienst text
+  local befund=""
+  case "$(timeout 5 systemctl is-active "$1.timer" 2>/dev/null)" in
+    active)
+      case "$(timeout 5 systemctl is-active "$1.service" 2>/dev/null)" in
+        failed) befund="Quantengeld: $2 (journalctl -u $1)" ;;
+        activating|"") return 0 ;;
+      esac ;;
+    "") return 0 ;;
+  esac
+  melden "$STATE-$1" "$befund" "Quantengeld: $1 meldet keinen Fehler mehr (geglueckt, niemand wartet mehr, oder abgeschaltet)."
+}
+messdienst aequitas-quanten "Die letzte Messung ist gescheitert"
+messdienst aequitas-quanten-konto "Das IBM-Konto traegt nicht mehr: Schluessel, Rechenzeit oder Zugang"
 SKRIPT
 chmod 700 /root/wachhund/wachhund.sh
 # Cron-Eintrag (idempotent).
