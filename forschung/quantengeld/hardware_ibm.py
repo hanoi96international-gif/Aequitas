@@ -78,6 +78,7 @@ Aufruf: python3 -I hardware_ibm.py --ideal | --rauschen FakeTorino | --ibm
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -519,7 +520,6 @@ def konto_lauf(mindest: int) -> None:
     zum Konto enthalten, und das Protokoll des Workflows ist oeffentlich.
     Aus demselben Grund schweigen die Pakete: ihre Meldungen (logging), ihre
     Warnungen (warnings) und was sie sonst auf stdout oder stderr schreiben."""
-    import contextlib
     import io
     import logging
 
@@ -538,7 +538,6 @@ def konto_lauf(mindest: int) -> None:
 def konto_lauf_selbsttest() -> None:
     """konto_lauf mit einer nachgestellten Anmeldung: Der Gutfall nennt nur
     Rechner und Rest; Text und Meldungen eines Fehlers bleiben draussen."""
-    import contextlib
     import io
     import logging
     import warnings
@@ -1014,17 +1013,32 @@ S_JE_LAUF_STANDARD = 4
 S_PAUSEN = (300, 900, 2700, 5400, 10800)
 
 
+@contextlib.contextmanager
+def s_ordner(pfad: str):
+    """Haelt ein Verzeichnis unter dem Messverzeichnis offen; alles darin geht
+    ueber diesen Griff. Ein Verweis an seiner Stelle bricht ab, auch wenn der
+    Knoten ihn erst waehrend des Laufs dorthin legt."""
+    try:
+        fd = os.open(pfad, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise SystemExit(f"{pfad}: kein Verzeichnis") from None
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def s_vormerkung_lesen(vdir: str, name: str) -> tuple[list[int], int] | None:
     """Liest EINE Vormerkung streng: gewoehnliche Datei (kein Verweis, beim
     Oeffnen dieselbe), hoechstens S_VORMERK_DATEI_MAX, genau die drei Felder,
     Name = sha256(basen), Basen nur 0/1 in erlaubter Laenge. None: abgewiesen.
     Die Datei schreibt der Knoten; was von dort kommt, gilt als feindlich."""
-    pfad = os.path.join(vdir, name)
     try:
-        st = os.lstat(pfad)
-        if not stat.S_ISREG(st.st_mode) or st.st_size > S_VORMERK_DATEI_MAX:
-            return None
-        fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW)
+        with s_ordner(vdir) as v:
+            st = os.lstat(name, dir_fd=v)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > S_VORMERK_DATEI_MAX:
+                return None
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=v)
         with os.fdopen(fd, "rb") as fh:
             offen = os.fstat(fh.fileno())
             if (offen.st_dev, offen.st_ino) != (st.st_dev, st.st_ino):
@@ -1067,11 +1081,11 @@ def s_zaehler_schreiben(pfad: str, tag: str, messungen: int) -> None:
     s_datei_ersetzen(pfad, {"tag": tag, "messungen": messungen})
 
 
-def s_altes_weg(e: os.DirEntry, vor: float) -> None:
+def s_altes_weg(ordner: int, e: os.DirEntry, vor: float) -> None:
     """Entfernt eine Datei, die vor `vor` geschrieben wurde. Folgt keinem Verweis."""
     try:
         if e.stat(follow_symlinks=False).st_mtime < vor:
-            os.unlink(e.path)
+            os.unlink(e.name, dir_fd=ordner)
     except OSError:
         pass
 
@@ -1144,44 +1158,44 @@ def s_warteschlange(verzeichnis: str, zaehler: str, je_tag: int, je_lauf: int, m
     vdir = os.path.join(verzeichnis, S_VORMERK_VERZEICHNIS)
     if not os.path.lexists(vdir):
         return 0
-    if os.path.islink(vdir) or not os.path.isdir(vdir):
-        raise SystemExit(f"{vdir}: kein Verzeichnis")
     tag = time.strftime("%Y-%m-%d", time.gmtime(jetzt))
     heute = s_zaehler_lesen(zaehler, tag)
     namen = []
-    with os.scandir(vdir) as it:
+    with s_ordner(vdir) as v, os.scandir(v) as it:
         for i, e in enumerate(it):
             if i >= S_VORMERK_SEHEN_MAX or len(namen) >= S_VORMERK_LESEN_MAX:
                 break
             if e.name.startswith("."):       # halb geschrieben; zaehlt nicht mit
-                s_altes_weg(e, jetzt - 3600)
+                s_altes_weg(v, e, jetzt - 3600)
             elif e.name.endswith(S_VORMERK_ENDUNG):
                 namen.append(e.name)
     adir = os.path.join(verzeichnis, S_ABGEWIESEN_VERZEICHNIS)
     if os.path.lexists(adir):
-        if os.path.islink(adir) or not os.path.isdir(adir):
-            raise SystemExit(f"{adir}: kein Verzeichnis")
-        with os.scandir(adir) as it:
+        with s_ordner(adir) as a, os.scandir(a) as it:
             for _, e in zip(range(S_VORMERK_SEHEN_MAX), it):
-                s_altes_weg(e, jetzt - S_ABGEWIESEN_BLEIBT)
+                s_altes_weg(a, e, jetzt - S_ABGEWIESEN_BLEIBT)
 
     def abweisen(name: str, grund: str) -> None:
         # Den Namen waehlt, wer in vorgemerkt/ schreiben kann; im Protokoll steht
         # er nur in der Form des Knotens, sonst faelschte er Zeilen.
         wer = name[:16] + "..." if re.fullmatch(r"[0-9a-f]{64}" + re.escape(S_VORMERK_ENDUNG), name) else "(fremder Name)"
         try:
-            if not os.path.isdir(adir):
+            if not os.path.lexists(adir):
                 os.mkdir(adir, 0o700)
-            os.replace(os.path.join(vdir, name), os.path.join(adir, name))
+            with s_ordner(vdir) as v, s_ordner(adir) as a:
+                os.replace(name, name, src_dir_fd=v, dst_dir_fd=a)
         except FileNotFoundError:
             return                           # inzwischen weg
         except OSError as e:                 # haelt die anderen Vormerkungen nicht auf
             grund += f", laesst sich nicht wegraeumen ({type(e).__name__})"
         print(f"Vormerkung {wer}: {grund}", file=log)
 
+    def erledigt(name: str) -> None:
+        with s_ordner(vdir) as v, contextlib.suppress(FileNotFoundError):   # inzwischen weg
+            os.unlink(name, dir_fd=v)
+
     wartend = []
     for name in sorted(namen):
-        pfad = os.path.join(vdir, name)
         gelesen = s_vormerkung_lesen(vdir, name)
         if gelesen is None:
             abweisen(name, f"abgewiesen (kommt nach {S_ABGEWIESEN_VERZEICHNIS}/)")
@@ -1191,17 +1205,16 @@ def s_warteschlange(verzeichnis: str, zaehler: str, je_tag: int, je_lauf: int, m
             abweisen(name, "Zeit in der Zukunft, abgewiesen")
             continue
         if jetzt - zeit > S_VORMERK_VERALTET:
-            os.unlink(pfad)
+            erledigt(name)
             print(f"Vormerkung {name[:16]}...: veraltet, nicht gemessen", file=log)
             continue
         wartend.append((zeit, name, y))
     gemessen, pause = 0, zaehler + ".pause"
     fehler, bis = s_pause_lesen(pause, jetzt)
     for zeit, name, y in sorted(wartend):
-        pfad = os.path.join(vdir, name)
         bits = "".join(map(str, y))
         if os.path.lexists(os.path.join(verzeichnis, s_messquelle_name(bits))):
-            os.unlink(pfad)
+            erledigt(name)
             continue
         if gemessen >= je_lauf:
             break
@@ -1231,7 +1244,7 @@ def s_warteschlange(verzeichnis: str, zaehler: str, je_tag: int, je_lauf: int, m
                                                "x": "".join(map(str, xs)), "wo": wo, "job": job_id})
         except FileExistsError:
             pass
-        os.unlink(pfad)
+        erledigt(name)
         gemessen += 1
         print(f"Vormerkung {name[:16]}...: gemessen, {len(y)} Qubits in {len(kreise)} Schaltkreisen auf {wo}"
               + (f", Job {job_id}" if job_id else "") + f", {s_fehler_text(y, u, t, xs, x1)} "
@@ -1363,6 +1376,31 @@ def s_warteschlange_selbsttest() -> None:
             pass
         assert os.path.exists(ziel) and os.path.exists(z)
         os.unlink(adir)
+        # Der Verweis kommt erst waehrend des Laufs: Abbruch, dahinter landet nichts.
+        def lesen_tauschen(v, name):
+            os.symlink(heim, adir)
+            return lesen(v, name)
+
+        tausch, vorher = vormerken(vdir, "11011", inhalt="{"), sorted(os.listdir(heim))
+        try:
+            s_vormerkung_lesen = lesen_tauschen
+            s_warteschlange(d, z, 8, 4, messen, jetzt, log)
+            raise AssertionError("Verweis waehrend des Laufs angenommen")
+        except SystemExit as e:
+            assert "kein Verzeichnis" in str(e), e
+        finally:
+            s_vormerkung_lesen = lesen
+        assert sorted(os.listdir(heim)) == vorher and os.listdir(vdir) == [tausch]
+        os.unlink(adir)
+        os.unlink(os.path.join(vdir, tausch))
+        # Verschwindet eine Vormerkung waehrend der Messung, zaehlt die Messung trotzdem.
+        fluechtig = vormerken(vdir, "11111")
+
+        def messen_weg(y):
+            os.unlink(os.path.join(vdir, fluechtig))
+            return messen(y)
+
+        assert s_warteschlange(d, os.path.join(heim, "z-weg"), 8, 4, messen_weg, jetzt, log) == 1 and gemessen_mit.pop() == "11111"
         # Halb geschriebene Dateien verdraengen keine Vormerkung.
         for i in range(S_VORMERK_LESEN_MAX):
             with open(os.path.join(vdir, f".neu-{i}"), "w"):

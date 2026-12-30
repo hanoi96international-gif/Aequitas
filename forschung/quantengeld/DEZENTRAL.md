@@ -629,7 +629,8 @@ messen. Bei mehreren Validatoren und jeder Ausgabe geht das nicht.
      auch an der Tagesgrenze.
    - Einmal am Tag fragt ein zweiter Timer nach dem Konto (`quanten-messen.sh --konto`).
      Beide Dienste scheitern sichtbar (`systemctl --failed`); der Wachhund meldet
-     jeden für sich und getrennt vom Knoten, solange sein Timer läuft.
+     jeden für sich und getrennt vom Knoten, solange sein Timer läuft, und auch
+     einen gescheiterten Timer.
 3. **Warten im Werkzeug** (`aequitasd quanten-s-ausgabe --messen-warten DAUER`,
    höchstens 4 h):
    - Ohne Basen in der Eingabe (`{"n": …, "basen": []}`) zieht das Werkzeug y selbst; es

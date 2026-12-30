@@ -99,19 +99,26 @@ melden "$STATE" "${rot%$'\n'}" "wieder gruen -- beide Knoten antworten, Tor zu, 
 # Messdienst fuer Quantengeld (quanten-einrichten.sh --automatisch), erst nach
 # der Meldung ueber den Knoten: Haengt systemd, verzoegert es sie nicht.
 # Scheitert er, wartet jemand vergeblich auf einen Token; scheitert die
-# Kontopruefung, geht der IBM-Zugang zu Ende. Ein Dienst, dessen Timer nicht
-# laeuft (nie eingerichtet oder abgeschaltet), zaehlt nicht. Antwortet systemd
-# nicht oder steht das Ergebnis noch aus (activating: Er laeuft gerade oder wartet
-# auf den naechsten Versuch), bleibt der Zustand, wie er ist.
+# Kontopruefung, geht der IBM-Zugang zu Ende. Entwarnt wird erst, wenn der Dienst
+# wirklich durchgelaufen ist, oder wenn sein Timer aus ist (nie eingerichtet oder
+# abgeschaltet). Sonst bleibt der Zustand, wie er ist: systemd antwortet nicht, der
+# Dienst laeuft gerade oder wartet auf den naechsten Versuch (activating), oder er
+# lief seit dem Neustart des Servers noch nicht.
 messdienst() { # dienst text
-  local befund=""
+  local befund="" lauf
   case "$(timeout 5 systemctl is-active "$1.timer" 2>/dev/null)" in
     active)
       case "$(timeout 5 systemctl is-active "$1.service" 2>/dev/null)" in
         failed) befund="Quantengeld: $2 (journalctl -u $1)" ;;
-        activating|"") return 0 ;;
+        inactive)
+          lauf="$(timeout 5 systemctl show "$1.service" -p Result -p ExecMainStatus -p ExecMainExitTimestampMonotonic 2>/dev/null)"
+          grep -qx 'Result=success' <<<"$lauf" && grep -qx 'ExecMainStatus=0' <<<"$lauf" \
+            && grep -qx 'ExecMainExitTimestampMonotonic=[1-9][0-9]*' <<<"$lauf" || return 0 ;;
+        *) return 0 ;;
       esac ;;
-    "") return 0 ;;
+    failed) befund="Quantengeld: Der Timer $1.timer ist gescheitert, es laeuft nichts mehr (journalctl -u $1.timer)" ;;
+    inactive) ;;
+    *) return 0 ;;
   esac
   melden "$STATE-$1" "$befund" "Quantengeld: $1 meldet keinen Fehler mehr (geglueckt, niemand wartet mehr, oder abgeschaltet)."
 }
