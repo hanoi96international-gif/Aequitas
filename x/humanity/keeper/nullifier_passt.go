@@ -58,7 +58,7 @@ func (a *APIServer) handleNullifierPasst(w http.ResponseWriter, r *http.Request)
 
 // nullifierNichtBekannt beantwortet eine Frage, die der Knoten nicht
 // beantworten kann: 503, nie ein falsches Nein. Der Text trennt, ob hier die
-// Zuordnung fehlt (Stand aus einem oeffentlichen Snapshot) oder ob sie sich
+// Zuordnung fehlt (Stand aus einem Snapshot ohne Wallets) oder ob sie sich
 // gerade nicht lesen laesst.
 func nullifierNichtBekannt(w http.ResponseWriter, err error, was string) {
 	grund := " not readable right now, try again shortly"

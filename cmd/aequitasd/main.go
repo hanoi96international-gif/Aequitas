@@ -80,7 +80,8 @@ import (
 //                          SNAPSHOT_TOKEN has two uses: it guards this node's
 //                          own operator endpoints, and it is sent to the
 //                          snapshot source. If set, it must match the source's
-//                          token: a snapshot without wallets is then refused.
+//                          token: the public snapshot (without
+//                          bio_registrations) is then refused.
 //   PEER_SECRET, ALLOW_PEER_SECRET_BYPASS, ALLOW_SIGN_VALIDATOR_CHALLENGE
 //                          Legacy/manual peer-auth fallbacks; the automatic
 //                          signature-based flow covers normal operation.

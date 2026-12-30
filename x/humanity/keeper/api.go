@@ -731,8 +731,8 @@ func (a *APIServer) healthBauen() map[string]interface{} {
 		if err != nil {
 			notes = append(notes, "nullifiers could not be read — unknown whether this node knows the wallet of each one")
 		} else {
-			notes = append(notes, "this node does not know the wallet of at least one nullifier (state from a public snapshot): it rejects "+
-				"moves, pledges and issuances that need it, and reports to the proof server wait; resync with SNAPSHOT_TOKEN from a node that knows them")
+			notes = append(notes, "this node does not know the wallet of at least one nullifier (state from a snapshot without them): it rejects "+
+				"moves, pledges and issuances that need it, and reports to the proof server wait; resync from a node that knows and names them")
 		}
 	}
 	if proofQueue.tot > 0 {
@@ -4396,16 +4396,12 @@ func (a *APIServer) handleSnapshot(w http.ResponseWriter, r *http.Request) {
 	// matched — meaning a brand-new, honest node operator had to contact
 	// the network operator just to get the value needed to bootstrap at
 	// all. That doesn't scale for a project whose whole point is
-	// permissionless node operation. The actual thing worth gating is the
-	// nullifier→wallet and bio_registrations linkage data (see
-	// ExportSnapshot's doc comment) — not the ability to bootstrap a node
-	// in the first place. So: a valid token now grants the FULL snapshot
-	// (unchanged from before, for authoritative resync/recovery); no
-	// token, or no SNAPSHOT_TOKEN configured on this node at all, serves
-	// the PUBLIC tier (no bio_registrations, nullifier keys but no wallet
-	// linkage), with no admin contact needed. A node from the public tier
-	// checks registrations correctly, but rejects every block that needs the
-	// wallet behind a nullifier (see ExportSnapshot).
+	// permissionless node operation. So: a valid token grants the full
+	// snapshot; no token, or no SNAPSHOT_TOKEN configured on this node at
+	// all, serves the public tier, with no admin contact needed. It leaves
+	// out only bio_registrations, which no StateRoot covers. It does name
+	// the wallet of every nullifier: a node needs it to compute moves,
+	// pledges and issuances (see ExportSnapshot).
 	token := os.Getenv("SNAPSHOT_TOKEN")
 	// P2-15: token in Authorization header (not URL query param that lands in logs).
 	authHeader := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")

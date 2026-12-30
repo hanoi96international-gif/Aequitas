@@ -3,8 +3,10 @@ package keeper
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -104,8 +106,8 @@ func exportAmHakenAnhalten(t *testing.T) (ersterDrin <-chan struct{}, freigeben 
 //   - 3 kommt nach dem Freigeben der Sperre in die Tabelle: nicht in diesem
 //     Snapshot, im naechsten.
 //
-// Die oeffentliche Stufe nennt statt der Wallet den Platzhalter. Die Hoehe
-// fragt der Export erst, wenn er Platz und Verbindung hat.
+// Die oeffentliche Stufe nennt dieselben Wallets, aber keine bio_registrations.
+// Die Hoehe fragt der Export erst, wenn er Platz und Verbindung hat.
 func TestExportSnapshot_NullifierAusDerTabelle_RealDB(t *testing.T) {
 	cs := exportKnoten(t)
 	exportEinfuegen(t, cs, 1)
@@ -159,12 +161,57 @@ func TestExportSnapshot_NullifierAusDerTabelle_RealDB(t *testing.T) {
 		t.Fatal("kein oeffentlicher Snapshot")
 	}
 	if !oeffentlich.NullifiersRedacted {
-		t.Error("oeffentliche Stufe nicht als geschwaerzt markiert")
+		t.Error("oeffentliche Stufe nicht als solche markiert")
 	}
 	pruefeSnapshotNullifier(t, "oeffentlich", oeffentlich, map[string]string{
-		exportNullifierNr(1): snapshotNullifierPlatzhalter,
+		exportNullifierNr(1): exportWallet(1),
+		exportNullifierNr(3): exportWallet(3),
+		exportNullifierNr(4): exportWallet(4),
+	})
+}
+
+// Ohne Token verlaesst nur die Zuordnung Nullifier und Wallet den Knoten, nicht
+// bio_registrations. Kennt er eine Wallet selbst nicht (leer oder Platzhalter),
+// nennt er in beiden Stufen den Platzhalter, nie eine leere (V7 laese den
+// Nullifier als frei); mit SNAPSHOT_TOKEN nimmt ihn dann niemand an, ebenso wenig
+// die oeffentliche Stufe.
+func TestExportSnapshot_WasDieOeffentlicheStufeNennt_RealDB(t *testing.T) {
+	cs := exportKnoten(t)
+	exportEinfuegen(t, cs, 1)
+	if _, err := cs.db.Exec(`INSERT INTO bio_registrations (commitment, wallet_address, tx_hash, bio_hash) VALUES ('e44-probe', $1, 'tx', 'e44-geheim')`, exportWallet(1)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cs.db.Exec(`DELETE FROM bio_registrations WHERE commitment = 'e44-probe'`) })
+	stufen := func(luecke bool, erwartet map[string]string) {
+		t.Helper()
+		for _, voll := range []bool{true, false} {
+			snap := cs.ExportSnapshot(nil, 1, voll)
+			if snap == nil {
+				t.Fatal("kein Snapshot")
+			}
+			pruefeSnapshotNullifier(t, fmt.Sprintf("voll %v", voll), snap, erwartet)
+			if abgelehnt := snapshotVollstaendig(snap) != nil; abgelehnt != (luecke || !voll) {
+				t.Errorf("voll %v, Luecke %v: mit Token abgelehnt %v", voll, luecke, abgelehnt)
+			}
+			text, err := json.Marshal(snap)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(text), "e44-probe") != voll || strings.Contains(string(text), "e44-geheim") {
+				t.Errorf("voll %v: bio_registrations %v", voll, snap.BioRegistrations)
+			}
+		}
+	}
+	stufen(false, map[string]string{exportNullifierNr(1): exportWallet(1)})
+	for n, wallet := range map[int]string{2: "", 3: snapshotNullifierPlatzhalter} {
+		if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, exportNullifierNr(n), wallet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stufen(true, map[string]string{
+		exportNullifierNr(1): exportWallet(1),
+		exportNullifierNr(2): snapshotNullifierPlatzhalter,
 		exportNullifierNr(3): snapshotNullifierPlatzhalter,
-		exportNullifierNr(4): snapshotNullifierPlatzhalter,
 	})
 }
 
@@ -406,7 +453,7 @@ func TestExportSnapshot_HaengendeDatenbankUnterDerSperre_RealDB(t *testing.T) {
 }
 
 // Ohne Datenbank ist die Map cs.nullifiers die Quelle, im Stand unter der
-// Schreibsperre; die oeffentliche Stufe nennt den Platzhalter.
+// Schreibsperre; die oeffentliche Stufe nennt dieselben Wallets.
 func TestExportSnapshot_OhneDatenbank_NullifierAusDemSpeicher(t *testing.T) {
 	cs := newAccumTestState()
 	if ok, err := cs.TryClaimNullifier(exportNullifierNr(1), exportWallet(1)); err != nil || !ok {
@@ -435,10 +482,10 @@ func TestExportSnapshot_OhneDatenbank_NullifierAusDemSpeicher(t *testing.T) {
 		t.Fatal("kein oeffentlicher Snapshot")
 	}
 	if !oeffentlich.NullifiersRedacted {
-		t.Error("oeffentliche Stufe nicht als geschwaerzt markiert")
+		t.Error("oeffentliche Stufe nicht als solche markiert")
 	}
 	pruefeSnapshotNullifier(t, "oeffentlich", oeffentlich, map[string]string{
-		exportNullifierNr(1): snapshotNullifierPlatzhalter,
-		exportNullifierNr(2): snapshotNullifierPlatzhalter,
+		exportNullifierNr(1): exportWallet(1),
+		exportNullifierNr(2): exportWallet(2),
 	})
 }

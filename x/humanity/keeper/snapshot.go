@@ -45,8 +45,8 @@ type StateSnapshot struct {
 	Height             int64                     `json:"height"`
 	Accounts           []*AccountState           `json:"accounts"`
 	Pool               *PoolState                `json:"pool"`
-	Nullifiers         map[string]string         `json:"nullifiers"`          // nullifier → wallet (sentinel 0x01 if wallet redacted)
-	NullifiersRedacted bool                      `json:"nullifiers_redacted"` // true when wallet addresses replaced with sentinel (public tier)
+	Nullifiers         map[string]string         `json:"nullifiers"`          // nullifier → wallet (sentinel 0x01 if the source does not know it)
+	NullifiersRedacted bool                      `json:"nullifiers_redacted"` // true in the public tier: bio_registrations left out (older versions also hid the wallets)
 	BioRegistrations   []SnapshotBioRegistration `json:"bio_registrations"`
 	ChainConfig        map[string]string         `json:"chain_config,omitempty"` // critical timing keys for secondary state sync
 	// Unternehmensregister (wirtschaft.go) -- Konsens, weil es die
@@ -87,30 +87,21 @@ type SnapshotBioRegistration struct {
 // like everything else in the snapshot) — see StateSnapshot.Height's
 // comment for why the importer needs this cutoff.
 //
-// includeSensitive controls whether nullifier→wallet linkages and
-// bio_registrations (commitment↔wallet↔txHash) are included.
+// Jeder Snapshot nennt zu jedem Nullifier die Wallet, auch der oeffentliche
+// (Entscheidung des Betreibers vom 30.12.2026, E44). Die Zuordnung steht ohnehin
+// in jedem Block mit einer Registrierung. Ein neuer Knoten braucht sie: Ohne sie
+// kann er keinen Block rechnen, der die Wallet braucht (Umzug, Pfand, der Mensch
+// hinter einer Ausgabe), und nimmt ihn nicht an (errNullifierOhneWallet). Kennt
+// dieser Knoten selbst eine Wallet nicht, steht dort der Platzhalter
+// (snapshotNullifierWallet).
 //
-// FIX (2026-06-28, SNAPSHOT_TOKEN redesign): these two fields are the only
-// part of a snapshot that isn't already public-by-design (account
-// balances, pool state, and config timing are all visible via the regular
-// explorer API anyway). Bundling them into one bulk, anonymously-fetchable
-// export is a much more convenient mass-correlation target than scraping
-// the same associations one registration at a time out of historical
-// blocks — that's what SNAPSHOT_TOKEN actually protects. To check
-// registrations a bootstrapping node doesn't need either field:
-// nullifier UNIQUENESS depends on the key being present in the map — see
-// nullifierBenutzt (which does an EXISTS check, not wallet != ""). The
-// public snapshot uses a sentinel wallet address so importing nodes write
-// a non-zero value into the EVM usedNullifiers slot (the V7 contract
-// treats zero address as "not used"). bio_registrations is
-// explicitly non-consensus bookkeeping (doesn't affect StateRoot).
-//
-// Ein Knoten aus dem oeffentlichen Snapshot kennt aber zu keinem Nullifier
-// darin die Wallet. Registrierungen prueft er richtig; einen Block, der die
-// Wallet braucht (Umzug, Pfand, der Mensch hinter einer Ausgabe), kann er nicht
-// rechnen und nimmt ihn nicht an (errNullifierOhneWallet). includeSensitive=true
-// (token required) keeps the original full export for authoritative
-// resync/recovery.
+// includeSensitive (nur mit SNAPSHOT_TOKEN) nimmt bio_registrations dazu
+// (commitment und Wallet). Sie stehen nicht in der StateRoot; ohne sie bleiben
+// nur usedCommitments und commitmentOf im EVM-Spiegel des Knotens leer, wie bei
+// jedem Knoten aus einem oeffentlichen Snapshot. Die oeffentliche Stufe traegt
+// NullifiersRedacted: Der Name stammt aus der Zeit, als sie auch die Wallets
+// verschwieg; ein neues Feld kippte bei aelteren Knoten die Pruefung der
+// Unterschrift.
 func (cs *ChainState) ExportSnapshot(signingKey *ecdsa.PrivateKey, height int64, includeSensitive bool) *StateSnapshot {
 	return cs.ExportSnapshotMitHoehe(signingKey, func() int64 { return height }, includeSensitive)
 }
@@ -210,7 +201,7 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 		}
 		nullifiers = make(map[string]string, len(cs.nullifiers))
 		for k, v := range cs.nullifiers {
-			nullifiers[k] = snapshotNullifierWallet(v, includeSensitive)
+			nullifiers[k] = snapshotNullifierWallet(v)
 		}
 	}()
 	snapshotNachDerSperre()
@@ -308,7 +299,7 @@ func (cs *ChainState) ExportSnapshotMitHoehe(signingKey *ecdsa.PrivateKey, hoehe
 	// oben (Treuhand, Register, chain_config) sehen den jeweils letzten Stand
 	// ihrer Tabellen und kommen so frueh nach der Sperre wie vorher.
 	if stand != nil {
-		gelesen, err := stand.lesen(includeSensitive)
+		gelesen, err := stand.lesen()
 		stand.schliessen()
 		if err != nil {
 			fmt.Printf("[SNAPSHOT] ✗ Nullifier-Tabelle nicht lesbar -- kein Snapshot: %v\n", err)
@@ -499,7 +490,7 @@ func fetchAndValidateSnapshot(peerURL, expectedSignerHex string) (*StateSnapshot
 		return nil, err
 	}
 	if os.Getenv("SNAPSHOT_TOKEN") != "" {
-		if err := snapshotNenntWallets(snap.Nullifiers); err != nil {
+		if err := snapshotVollstaendig(&snap); err != nil {
 			return nil, err
 		}
 	}

@@ -484,8 +484,8 @@ func (a *APIServer) handleRegister(w http.ResponseWriter, r *http.Request) {
 // Registrierung, mit diesem Grund.
 //
 // FIX (P0-02): nullifierBenutzt (EXISTS check) rather than
-// GetWalletByNullifier != "" — public snapshots store nullifiers with a
-// placeholder wallet, and GetWalletByNullifier names no wallet for those rows.
+// GetWalletByNullifier != "" — a snapshot that does not know a wallet
+// carries a placeholder, and GetWalletByNullifier names no wallet for those rows.
 func (a *APIServer) nullifierFuerRegistrierungFrei(nullifier string) error {
 	benutzt, err := a.state.nullifierBenutzt(nullifier)
 	if err != nil {
