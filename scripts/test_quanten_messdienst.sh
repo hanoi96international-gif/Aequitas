@@ -30,6 +30,7 @@ faelschen "$D/bin/journalctl" <<'EOF'
 #!/usr/bin/env bash
 echo "Vormerkung 0123456789abcdef...: gemessen, 1104 Qubits"
 echo "Traceback: crn:v1:konto-nie-zeigen"
+printf '\033[31m%s\033[0m\n' "ABBRUCH: kein IBM-Schluessel (/etc/x)" "Fehler: crn:v1:rot-nie-zeigen"
 echo "Vormerkung crn:v1:auch-nie-zeigen"
 echo "Konto: IBM nimmt den Schluessel an, Rechner ibm_x bereit, noch 594 s Rechenzeit frei"
 EOF
@@ -83,6 +84,7 @@ lauf() { # erwartung beschreibung modus... [-- env...]
 lauf ok "stand" stand
 [ ! -s "$PROT" ] || fehler "stand hat etwas geaendert: $(cat "$PROT")"
 grep -qx "Vorgemerkt, noch nicht gemessen: 1" "$D/aus" && grep -qx "Gemessen, noch nicht verwendet: 1" "$D/aus" || fehler "stand: Zahlen"
+grep -qx "  ABBRUCH: kein IBM-Schluessel (/etc/x)" "$D/aus" || fehler "stand: Abbruch von quanten-messen.sh fehlt"
 grep -q "Vormerkung 0123456789abcdef" "$D/aus" && grep -q "noch 594 s" "$D/aus" || fehler "stand: Protokoll fehlt"
 grep -qx "Zaehler: noch keiner" "$D/aus" || fehler "stand: Zaehler"
 mkdir -m 700 "$D/mq-neu"

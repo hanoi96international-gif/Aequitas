@@ -36,8 +36,10 @@ halt() { echo "ABBRUCH: $*" >&2; exit 1; }
 
 # Nur feste Zeilen des Messwerkzeugs: Das Protokoll des Workflows ist
 # oeffentlich, und ein fremder Fehlertext koennte mehr nennen.
+# quanten-messen.sh faerbt seine Abbrueche; die Farbe faellt vor dem Vergleich weg.
 protokoll() {
   journalctl -u "$DIENST.service" -n 400 -o cat --no-pager 2>/dev/null \
+    | sed 's/\x1b\[[0-9;]*m//g' \
     | { grep -E '^(Vormerkung [0-9a-f]{16}\.\.\.:|Tagesgrenze [0-9]+ |Zaehler |Konto: |ABBRUCH: )' || true; } \
     | tail -n 12 | cut -c1-300
 }
