@@ -325,7 +325,8 @@ func (e *quantenWNote) offenlegen(K string, ab int, offen []quantenWOffenStelle,
 
 // frist: beendet eine Anfrage, deren Frist abgelaufen ist (quanten_w_frist;
 // die Spezifikation ruft sie vor jeder Aktion).
-//   - Zufall unvollstaendig: KEINE Frist -- die Anfrage wartet (siehe oben).
+//   - Zufall unvollstaendig: KEINE Frist -- die Anfrage wartet (siehe oben),
+//     hoechstens bis die Note ablaeuft (quanten_w_laufzeit.go).
 //   - Keine Antwort: durchgefallen (Pruefen wie Einloesen).
 //   - Antwort da, aber die Validatoren legen nicht offen: Pfand zurueck.
 func (e *quantenWNote) frist(zeit int64) (bool, quantenWBuchung) {

@@ -32,6 +32,9 @@ package keeper
 //     Pruefsummen beweisen sie. Urteil und Buchungen rechnet jeder Knoten.
 //   - quanten_w_frist (ohne Wallet): beendet eine Anfrage nach ihrer Frist.
 //
+// Dazu quanten_w_ablauf ab dem Stichtag der Wurzel je Eintrag: Eine Note oder ein
+// Token laeuft ab, der Wert geht an den Ausgeber (quanten_w_laufzeit.go).
+//
 // GELD
 //
 // W-Topf: Deckung der Noten, je Note Anteile wie im Quantengeld-Topf
@@ -199,7 +202,7 @@ func quantenWStatus() map[string]interface{} {
 }
 
 func istQuantenWTxArt(t string) bool {
-	if istQuantenWSTxArt(t) || istQuantenSPraepTxArt(t) || istQuantenSBestellTxArt(t) || istQuantenSPfandTxArt(t) || istQuantenSIPfandTxArt(t) || istQuantenSFaelschungTxArt(t) || istQuantenS3TxArt(t) {
+	if istQuantenWSTxArt(t) || istQuantenSPraepTxArt(t) || istQuantenSBestellTxArt(t) || istQuantenSPfandTxArt(t) || istQuantenSIPfandTxArt(t) || istQuantenSFaelschungTxArt(t) || istQuantenS3TxArt(t) || t == quantenWAblaufTxArt {
 		return true
 	}
 	switch t {
@@ -365,6 +368,9 @@ func quantenWNurEigeneFelder(tx *Transaction) bool {
 		}
 		if istQuantenS3TxArt(tx.Type) {
 			return quantenS3NurEigeneFelder(tx, q)
+		}
+		if tx.Type == quantenWAblaufTxArt {
+			return quantenWAblaufNurEigeneFelder(tx, q)
 		}
 		return false
 	}
@@ -844,7 +850,7 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 	}
 	for i, t := range f.Tote {
 		if !istHash64(t.K) || (i > 0 && t.K <= f.Tote[i-1].K) || r.Noten.hole(t.K) != nil || r.Token.hole(t.K) != nil || t.Zeit <= 0 ||
-			!quantenWUrteilGueltig(t.Ende, t.Urteil) {
+			!quantenWUrteilGueltig(t.Ende, t.Urteil, t.Mensch) {
 			return nil, fmt.Errorf("quanten_w: tote Note %d", i)
 		}
 		r.Tote.setze(t.K, quantenWTot{Zeit: t.Zeit, Ende: t.Ende, Urteil: t.Urteil, Mensch: t.Mensch})
@@ -1117,7 +1123,7 @@ func quantenWZeitGueltig(tx *Transaction, blockZeit int64) bool {
 		z := tx.DistributionAt
 		return z > 0 && z <= sattAdd(blockZeit, quantenWVoraus) && blockZeit-z <= quantenWAlt
 	case quantenSLosenTxArt, quantenSBestellFristTxArt, quantenSPfandZurueckTxArt, quantenSIPfandZurueckTxArt,
-		quantenSFaelschungAnmeldenTxArt, quantenSFaelschungOffenlegenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt:
+		quantenSFaelschungAnmeldenTxArt, quantenSFaelschungOffenlegenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt, quantenWAblaufTxArt:
 		return tx.DistributionAt == 0
 	case quantenSPraepMeldenTxArt, quantenSPraepAbmeldenTxArt:
 		// Abmelden ohne Wallet (Aufraeumen) traegt keine Zeit.
@@ -1175,6 +1181,12 @@ func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *T
 	}
 	reg := cs.quantenWJetzt()
 	wallet := strings.ToLower(strings.TrimSpace(tx.Wallet))
+	if u := reg.abgelaufenBefund(tx.Type, q.K, blockZeit); u.regel != "" {
+		return u, nil
+	}
+	if tx.Type == quantenWAblaufTxArt {
+		return cs.quantenWAblaufBescheidLocked(ctx, q.K, reg, blockZeit)
+	}
 	if tx.Type == quantenWPraegenTxArt {
 		return cs.quantenWPraegenBescheidLocked(ctx, tx, wallet, reg, blockZeit)
 	}
@@ -1660,6 +1672,18 @@ func (cs *ChainState) quantenWVorabKonten(tx *Transaction) []string {
 			}
 		}
 	}
+	// QK2: das Ablaufen zahlt an die Wallet des Menschen, der ausgegeben hat.
+	if tx.Type == quantenWAblaufTxArt {
+		if e, da := cs.quantenWJetzt().lebend(q.K, nowUnix()); da && e.mensch != "" {
+			konto, n := quantenWMenschKonto(e.mensch)
+			if n != "" {
+				konto, _ = cs.nullifierInhaberVorLesen(n)
+			}
+			if konto != "" {
+				konten = append(konten, konto)
+			}
+		}
+	}
 	// S3: die Frist zahlt die Deckung an den Ausgeber der Vormerkung oder an
 	// die Wallet seines Nullifiers (beide vorher sperren, wie P2/P3).
 	if istQuantenS3TxArt(tx.Type) {
@@ -1832,11 +1856,13 @@ func (cs *ChainState) quantenWNoteAnsichtLocked(k string, topfVorab kontostandVo
 		if err != nil {
 			return nil, err
 		}
-		return map[string]interface{}{"k": k, "n": e.note.N, "t": e.note.T, "validatoren": e.note.Validatoren,
+		v := map[string]interface{}{"k": k, "n": e.note.N, "t": e.note.T, "validatoren": e.note.Validatoren,
 			"tol": e.note.Tol, "k_note": e.note.KNote,
 			"frei": e.note.N - len(e.note.Benutzt), "fehl": e.note.Fehl, "gesperrt": e.note.Gesperrt, "zaehl": e.note.Zaehl,
 			"wert_mikro": quantenWert(e.Anteile, topf, reg.summeAnteile()),
-			"anfrage":    e.note.Anfrage}, nil
+			"anfrage":    e.note.Anfrage}
+		quantenWAblaufAnsicht(e.Mensch, e.Zeit, v)
+		return v, nil
 	}
 	if reg.Token.hole(k) != nil {
 		topf, err := cs.quantenWMikroAnsichtLocked(quantenWTopfAddr, topfVorab)
@@ -1849,7 +1875,7 @@ func (cs *ChainState) quantenWNoteAnsichtLocked(k string, topfVorab kontostandVo
 		return quantenS3Ansicht(k, v), nil
 	}
 	if t, tot := reg.Tote.lies(k); tot {
-		// "tot" heisst hier: beendet (eingeloest oder tot). Das Urteil steht
+		// "tot" heisst hier: beendet (eingeloest, tot oder abgelaufen). Das Urteil steht
 		// ab dem Stichtag dabei (quanten_w_urteil.go); fehlt es, ist es offen.
 		v := map[string]interface{}{"k": k, "tot": true}
 		if t.Urteil != "" {

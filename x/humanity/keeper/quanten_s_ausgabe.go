@@ -623,6 +623,8 @@ func quantenSUrteilLesen(nach map[string]interface{}, fehl int, letzter bool) (s
 			return "eingeloest", nil
 		case quantenWUrteilTot:
 			return "tot", nil
+		case quantenWUrteilAbgelaufen:
+			return "", errors.New("der Token ist abgelaufen, bevor ein Urteil feststand; der Wert ging an den Ausgeber zurueck")
 		case "":
 		default:
 			return "", fmt.Errorf("Urteil der Kette unbekannt: %q", u)
