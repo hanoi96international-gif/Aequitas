@@ -6,7 +6,10 @@ Deploy, 11.12.2026):
   - deploy-c1.sh und rueckrollen-c1.sh laufen nur ueber .github/neustart/fern.sh
     (nie als ssh ... bash -s < Skript), deploy-c1.sh immer mit
     SOLL=$GITHUB_SHA;
-  - der Job c1 laeuft nur auf main;
+  - deploy-c1.yml gibt beiden dieselbe Nummer des Laufs mit (DEPLOY_LAUF):
+    Zurueckgenommen wird nur auf ein Image, das sich dieser Lauf gemerkt hat;
+  - der Job c1 laeuft nur auf main und endet, bevor die BREMSE des Waechters
+    fuer "Wurzel je Eintrag" ablaeuft;
   - die Ausnahme ohne Schutz gegen Rueckschritt ist eine Eingabe nur fuer den
     Start von Hand (ja/nein, Vorgabe nein), kommt als Umgebung in den Schritt
     und steht im Namen des Laufs;
@@ -18,6 +21,7 @@ Deploy, 11.12.2026):
     am Schritt noch am Job), und die Ruecknahme haengt nicht an ihm.
 """
 import pathlib
+import re
 import sys
 
 import yaml
@@ -47,6 +51,10 @@ an = d.get("on", d.get(True)) or {}
 c1 = d["jobs"]["c1"]
 pruefe(c1.get("if") == "github.ref == 'refs/heads/main'", "deploy-c1.yml: Job c1 ohne if: github.ref == 'refs/heads/main'")
 pruefe(c1.get("environment") == "produktion", "deploy-c1.yml: Job c1 nicht in der Umgebung produktion")
+waechter = (WURZEL / ".github/neustart/quanten-w-je-eintrag-nicht-verpasst.sh").read_text()
+bremse = int((re.findall(r"^BREMSE=(\d+)$", waechter, re.M) or ["0"])[0])
+pruefe(0 < int(c1.get("timeout-minutes") or 0) * 60 < bremse,
+       "deploy-c1.yml: der Job c1 darf laenger dauern als die BREMSE vor dem Stichtag Wurzel je Eintrag")
 eingabe = ((an.get("workflow_dispatch") or {}).get("inputs") or {}).get("ohne_rueckschritt_schutz") or {}
 pruefe(eingabe.get("type") == "choice" and eingabe.get("options") == ["nein", "ja"] and eingabe.get("default") == "nein",
        "deploy-c1.yml: Eingabe ohne_rueckschritt_schutz nicht choice [nein, ja] mit Vorgabe nein")
@@ -55,15 +63,17 @@ pruefe("inputs.ohne_rueckschritt_schutz == 'ja'" in name and "OHNE Schutz gegen 
        "deploy-c1.yml: run-name nennt die Ausnahme nicht")
 st = {s.get("id"): s for _, s in schritte(d) if s.get("id")}
 aus = st.get("ausrollen") or {}
-pruefe('fern.sh "$C1" "SOLL=$GITHUB_SHA OHNE_RUECKSCHRITT_SCHUTZ=$A" deploy/deploy-c1.sh' in aus.get("run", ""),
-       "deploy-c1.yml: ausrollen ruft deploy-c1.sh nicht mit SOLL und Ausnahme ueber fern.sh")
+pruefe('fern.sh "$C1" "SOLL=$GITHUB_SHA OHNE_RUECKSCHRITT_SCHUTZ=$A DEPLOY_LAUF=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" deploy/deploy-c1.sh' in aus.get("run", ""),
+       "deploy-c1.yml: ausrollen ruft deploy-c1.sh nicht mit SOLL, Ausnahme und Nummer des Laufs ueber fern.sh")
 pruefe((aus.get("env") or {}).get("AUSNAHME") == "${{ inputs.ohne_rueckschritt_schutz }}" and "${{" not in aus.get("run", ""),
        "deploy-c1.yml: die Ausnahme kommt nicht als Umgebung in den Schritt (oder ein Ausdruck steht im Skript)")
 pruefe('if [ "$AUSNAHME" = ja ]; then A=ja; else A=nein; fi' in aus.get("run", ""),
        "deploy-c1.yml: die Ausnahme wird nicht auf ja oder nein abgebildet")
 pruefe((st.get("hoehe") or {}).get("run", "").strip() == 'bash deploy/pruefe-knoten.sh http://$C1:8080 "$GITHUB_SHA"',
        "deploy-c1.yml: die Nachkontrolle prueft den Stand nicht mit $GITHUB_SHA")
-pruefe("fern.sh" in (st.get("zurueck") or {}).get("run", ""), "deploy-c1.yml: Ruecknahme nicht ueber fern.sh")
+pruefe((st.get("zurueck") or {}).get("run", "").strip()
+       == 'bash .github/neustart/fern.sh "$C1" "DEPLOY_LAUF=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" deploy/rueckrollen-c1.sh',
+       "deploy-c1.yml: Ruecknahme nicht ueber fern.sh mit der Nummer dieses Laufs")
 proxy = st.get("proxy") or {}
 pruefe(proxy.get("run", "").strip() == 'bash .github/neustart/fern.sh "$C1" "" deploy/proxy-aufloesbar.sh',
        "deploy-c1.yml: kein Schritt proxy, der deploy/proxy-aufloesbar.sh ueber fern.sh ausfuehrt")

@@ -160,7 +160,7 @@ jobs:
           AUSNAHME: ${{ inputs.ohne_rueckschritt_schutz }}
         run: |
           if [ "$AUSNAHME" = ja ]; then A=ja; else A=nein; fi
-          bash .github/neustart/fern.sh "$C1" "SOLL=$GITHUB_SHA OHNE_RUECKSCHRITT_SCHUTZ=$A" deploy/deploy-c1.sh
+          bash .github/neustart/fern.sh "$C1" "SOLL=$GITHUB_SHA OHNE_RUECKSCHRITT_SCHUTZ=$A DEPLOY_LAUF=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" deploy/deploy-c1.sh
       - name: C1 lebt, die Hoehe steigt, der Stand ist der dieses Laufs
         id: hoehe
         run: bash deploy/pruefe-knoten.sh http://$C1:8080 "$GITHUB_SHA"
@@ -177,13 +177,15 @@ jobs:
       # die Hoehe nicht oder meldet der Knoten einen anderen Stand, laeuft
       # wieder das Image, das VOR diesem Deploy lief (deploy-c1.sh merkt es
       # sich als aequitas-node:vorher, vor jeder seiner Pruefungen; nach einem
-      # Abbruch dort ist das dasselbe Image, das schon laeuft).
+      # Abbruch dort ist das dasselbe Image, das schon laeuft). Kam
+      # deploy-c1.sh gar nicht an, passt die Nummer des Laufs nicht: Dann
+      # bricht die Ruecknahme ab, und der Knoten laeuft weiter wie vorher.
       # Der Job bleibt rot -- die Ursache muss trotzdem geklaert werden --,
       # aber die Kette steht nicht still, bis jemand eingreift.
       - name: C1 zurueck auf das vorige Image
         id: zurueck
         if: failure() && (steps.ausrollen.outcome == 'failure' || steps.hoehe.outcome == 'failure')
-        run: bash .github/neustart/fern.sh "$C1" "" deploy/rueckrollen-c1.sh
+        run: bash .github/neustart/fern.sh "$C1" "DEPLOY_LAUF=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" deploy/rueckrollen-c1.sh
       - name: C1 lebt nach der Ruecknahme
         if: failure() && steps.zurueck.outcome == 'success'
         run: |
