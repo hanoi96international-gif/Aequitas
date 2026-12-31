@@ -23,10 +23,14 @@ package keeper
 //     (darfEinreichen).
 //
 // Faellt die Messung durch, reicht der Dienst nichts ein: Die Kette wiese es ab.
-// Nach der Frist reicht er weiter ein, denn dann geht der Wert zurueck.
+// Nach der Frist reicht er weiter ein, denn dann geht der Wert zurueck. Damit hat es
+// keine Eile mehr: Solche Zahlungen kommen nach allen anderen dran (reihenfolge) und
+// nach jedem Fehlschlag seltener (zahlungRuht).
 //
-// Die Offenlegung liegt nur im Speicher. Nach einem Neustart meldet der Stand sie
-// als fehlend, und die App schickt sie noch einmal.
+// Die Offenlegung und die Hoehe, auf der dieser Dienst die Vorlage zuerst sah, liegen
+// nur im Speicher. Nach einem Neustart gilt die Vorlage erst wieder als endgueltig,
+// wenn die Kette noch einmal so weit gewachsen ist; bis dahin gibt es keine Anteile.
+// Der Stand meldet beides, und die App wartet und schickt sie dann noch einmal.
 
 import (
 	"context"
@@ -163,6 +167,26 @@ func (d *quantenWDienst) anteileZahlung(K string, t *quantenSToken, index, ab in
 	return QuantenWAnteilAusgabe{K: K, X: e.X, Y: e.Anteile}, nil
 }
 
+// quantenSZahlungRuheHoechstens: So lange ruht eine Zahlung nach ihrer Frist hoechstens
+// zwischen zwei Versuchen (Sekunden).
+const quantenSZahlungRuheHoechstens int64 = 3600
+
+// quantenSZahlungSpaet: so viele Sekunden ist die Frist dieser Vorlage vorbei; 0 =
+// der Empfaenger kann noch bezahlt werden.
+func quantenSZahlungSpaet(v *quantenSVorlage, jetzt int64) int64 {
+	return max(0, jetzt-v.Zeit-quantenWFristOffen)
+}
+
+// zahlungRuht: Nach der Frist folgt auf einen Fehlschlag eine Pause, ein Achtel der
+// Zeit seit dem Ende der Frist. Sonst belegte eine Zahlung, zu der die Anteile fehlen,
+// bis zum Ende ihrer Laufzeit in jedem Takt die Nachbarn.
+func (d *quantenWDienst) zahlungRuht(K string, v *quantenSVorlage, jetzt int64) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	m, da := d.gescheitert[K]
+	return da && jetzt < m.zeit+min(quantenSZahlungSpaet(v, jetzt)/8, quantenSZahlungRuheHoechstens)
+}
+
 // taktZahlung: ein Token fuer Zahlungen. Liegt die Offenlegung zu seiner
 // endgueltigen Vorlage hier, reicht der Dienst die Zahlung ein, hoechstens einmal
 // je Takt.
@@ -176,7 +200,7 @@ func (d *quantenWDienst) taktZahlung(ctx context.Context, K string, e *quantenWT
 	if !d.reif(sicht) || o == nil || o.durchgefallen {
 		return
 	}
-	if !d.darfEinreichen(K, e, 0, 0, 1, jetzt, gesehen) || d.schonGesendet(K, 0, 0, jetzt, gesehen) || ctx.Err() != nil || !d.nochFrei() {
+	if !d.darfEinreichen(K, e, 0, 0, 1, jetzt, gesehen) || d.schonGesendet(K, 0, 0, jetzt, gesehen) || d.zahlungRuht(K, t.Vorlage, jetzt) || ctx.Err() != nil || !d.nochFrei() {
 		return
 	}
 	err := d.zahlungEinreichen(ctx, K, e, t, o)

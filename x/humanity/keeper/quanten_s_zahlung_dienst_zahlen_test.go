@@ -1,12 +1,15 @@
 package keeper
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Zahlen ueber den Dienst der Validatoren (quanten_s_zahlung_dienst.go): Stand,
@@ -355,7 +358,7 @@ func TestQuantenSZahlungDienst_BlockFaelltHeraus(t *testing.T) {
 		t.Fatalf("nicht noch einmal eingereicht: %v", arten)
 	}
 
-	// Dieselbe Vorlage in einem anderen Block muss von vorn endgueltig werden:
+	// Dieselbe Vorlage mit einer anderen Buchzeit muss von vorn endgueltig werden:
 	// Ihre Frist ist eine andere.
 	reg := a.w.cs.quantenWJetzt().kopie()
 	e := reg.Token.hole(a.K).tiefeKopie()
@@ -419,6 +422,241 @@ func TestQuantenSZahlungDienst_Folge(t *testing.T) {
 	delete(d.eintraege, a.K)
 	if folge := d.reihenfolge(reg, a.qsDienste.zeit); !slices.Equal(folge, []string{ks[3], ks[1], ks[2], ks[0]}) {
 		t.Errorf("Folge: %v", folge)
+	}
+}
+
+// zahlOhneAnteile: noch n Zahlungen im Stand und im Tresor von d, mit einer Vorlage von
+// vor alter Sekunden und ihrer Offenlegung. Anteile dazu hat nur d.
+func (a *qsaWelt) zahlOhneAnteile(t *testing.T, d *quantenWDienst, n int, alter int64) (ks []string) {
+	t.Helper()
+	reg := a.w.cs.quantenWJetzt().kopie()
+	muster := reg.Token.hole(a.K)
+	e, _, err := d.laden(a.K)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		K := fmt.Sprintf("%064x", 1000+i)
+		tok := muster.tiefeKopie()
+		v := *tok.token.Vorlage
+		v.Zeit = a.qsDienste.zeit - alter
+		tok.token.Vorlage = &v
+		reg.Token.setze(K, tok)
+		neu := *e
+		neu.K = K
+		roh, err := d.versiegeln(&neu)
+		if err == nil {
+			err = d.ablage.setzen(K, roh)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.eintraege[K] = quantenWKopfVon(&neu, roh)
+		if d.zahlungen == nil {
+			d.zahlungen = map[string]*quantenSOffenlegung{}
+		}
+		d.zahlungen[K] = &quantenSOffenlegung{bindung: v.Bindung}
+		ks = append(ks, K)
+	}
+	a.w.cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+	return ks
+}
+
+// haengen: Ein Nachbar von d antwortet nie; d wartet je Eintrag bis zur Frist auf ihn,
+// solange die Schwelle nicht beisammen ist, und schafft im Takt nur wenige.
+func (a *qsaWelt) haengen(t *testing.T, d *quantenWDienst) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(srv.Close)
+	d.peers[0] = srv.URL
+	d.peerZeit, d.nachlauf, d.taktZeit = 300*time.Millisecond, 5*time.Millisecond, 900*time.Millisecond
+}
+
+// MISSBRAUCH: Zahlungen, zu denen die Anteile fehlen, bleiben nach ihrer Frist bis zum
+// Ende der Laufzeit stehen. Eine neue ehrliche Zahlung kommt trotzdem gleich dran, auch
+// wenn ein Nachbar haengt, und im naechsten Takt sind andere von ihnen an der Reihe.
+func TestQuantenSZahlungDienst_UnerfuellbareStehenNichtImWeg(t *testing.T) {
+	a, _, q := zahlVorgelegt(t, nil)
+	d := a.zustaendig(t, 0)
+	ks := a.zahlOhneAnteile(t, d, 7, 90*60)
+	a.haengen(t, d)
+	var eingereicht []string
+	d.einreichen = func(_ string, q QuantenWAngaben) error { eingereicht = append(eingereicht, q.K); return nil }
+	takt := func() {
+		d.takt(context.Background())
+		a.qsDienste.zeit += quantenWStaffelWarten
+	}
+	takt() // wer dafuer zustaendig ist, versucht es
+	a.qsDienste.zeit += int64(len(a.d)) * quantenWStaffelWarten
+	takt()
+	if len(d.gescheitert) == 0 {
+		t.Fatal("keine ist gescheitert")
+	}
+	if _, err := d.offenlegungAnnehmen(q); err != nil {
+		t.Fatal(err)
+	}
+	if takt(); !slices.Equal(eingereicht, []string{a.K}) {
+		t.Fatalf("die ehrliche Zahlung kam nicht dran: %v", eingereicht)
+	}
+	for range 10 {
+		takt()
+	}
+	for _, K := range ks {
+		if _, da := d.gescheitert[K]; !da {
+			t.Errorf("%s kam nie an die Reihe", K)
+		}
+	}
+}
+
+// Nach der Frist: laufende Zahlungen zuerst, auch solche, auf die der Knoten nicht
+// antwortete, und die Fristen anderer Token; dann die spaeten, und wer von ihnen
+// scheiterte, hinter die anderen.
+func TestQuantenSZahlungDienst_FolgeNachDerFrist(t *testing.T) {
+	a, _, _ := zahlVorgelegt(t, nil)
+	d := a.d[0]
+	spaet := a.zahlOhneAnteile(t, d, 3, quantenWFristOffen+500)
+	reg, jetzt := a.w.cs.quantenWJetzt(), a.qsDienste.zeit
+	d.zahlungen[a.K] = &quantenSOffenlegung{bindung: a.token().token.Vorlage.Bindung}
+	folge := func() []string { return d.reihenfolge(reg, jetzt) }
+	vorn := func() (ks []string) {
+		for _, K := range spaet {
+			kopf := *d.eintraege[K]
+			kopf.Validatoren, kopf.X = kopf.Validatoren[:1], 1 // jeder Rang 0
+			d.eintraege[K] = &kopf
+		}
+		return folge()
+	}()
+	if vorn[0] != a.K || !slices.Equal(vorn[1:], spaet) {
+		t.Fatalf("Folge: %v", vorn)
+	}
+	d.stumm[a.K] = 1
+	if f := folge(); f[0] != a.K {
+		t.Errorf("eine laufende, auf die der Knoten nicht antwortete, steht hinter den spaeten: %v", f)
+	}
+	d.ausgangMerken(context.Background(), spaet[0], 0, 0, 1, false, jetzt, errQuantenWAnteileFehlen)
+	if f := folge(); !slices.Equal(f, []string{a.K, spaet[1], spaet[2], spaet[0]}) {
+		t.Errorf("nach einem Fehlschlag: %v", f)
+	}
+	// Genau am Ende der Frist laeuft sie noch, eine Sekunde spaeter nicht mehr.
+	v := a.token().token.Vorlage
+	if quantenSZahlungSpaet(v, v.Zeit+quantenWFristOffen) != 0 || quantenSZahlungSpaet(v, v.Zeit+quantenWFristOffen+1) != 1 {
+		t.Error("die Grenze der Frist")
+	}
+}
+
+// Nach der Frist folgen die Versuche einer Zahlung ohne Anteile immer seltener
+// aufeinander, hoechstens eine Stunde auseinander; vorher gilt nur die Pause der
+// Staffel. Kommen die Anteile doch noch, geht der Wert zurueck.
+func TestQuantenSZahlungDienst_Pausen(t *testing.T) {
+	a, laden, q := zahlVorgelegt(t, nil)
+	d := a.zustaendig(t, 0)
+	if _, err := d.offenlegungAnnehmen(q); err != nil {
+		t.Fatal(err)
+	}
+	for x := range a.w.val {
+		a.falsch[x+1] = a.d[x] != d
+	}
+	beginn := a.qsDienste.zeit
+	versuche := func(ab, bis, schritt int64) (n int64) {
+		vorher := d.Zaehlerstand()["nachbar_abfragen"]
+		for a.qsDienste.zeit = beginn + ab; a.qsDienste.zeit <= beginn+bis; a.qsDienste.zeit += schritt {
+			d.takt(context.Background())
+		}
+		return d.Zaehlerstand()["nachbar_abfragen"] - vorher
+	}
+	if n := versuche(0, 200, quantenWStaffelWarten); n != 200/quantenWStaffelWarten+1 {
+		t.Errorf("in der Frist %d Versuche in 200 s", n)
+	}
+	// Eine Stunde nach der Frist: alle 450 s und laenger; ein Tag danach: jede Stunde.
+	if n := versuche(quantenWFristOffen+3600, quantenWFristOffen+2*3600, 20); n < 5 || n > 8 {
+		t.Errorf("in der zweiten Stunde nach der Frist %d Versuche", n)
+	}
+	if n := versuche(quantenWFristOffen+86400, quantenWFristOffen+86400+5*3600, 300); n != 6 {
+		t.Errorf("nach einem Tag in fuenf Stunden %d Versuche", n)
+	}
+	clear(a.falsch)
+	vorher := a.w.stand(a.w.cs, a.w.praeger)
+	if versuche(quantenWFristOffen+86400+5*3600, quantenWFristOffen+86400+6*3600, 300); a.token() != nil || a.w.stand(a.w.cs, laden) != 0 || a.w.stand(a.w.cs, a.w.praeger) != vorher+zahlWert {
+		t.Error("mit den Anteilen ging der Wert nicht zurueck")
+	}
+}
+
+// Was nicht an der Zahlung liegt, zaehlt nicht als Fehlschlag: Ohne freie Einreichung
+// fragt der Dienst die Nachbarn nicht, und antworten sie nur anderen, versucht er es im
+// naechsten Takt ohne Pause noch einmal. Weist der Knoten sie ab, rueckt sie nach hinten.
+func TestQuantenSZahlungDienst_NichtGescheitert(t *testing.T) {
+	a, laden, q := zahlVorgelegt(t, nil)
+	d := a.zustaendig(t, 0)
+	if _, err := d.offenlegungAnnehmen(q); err != nil {
+		t.Fatal(err)
+	}
+	einzeln := func() {
+		d.taktZahlung(context.Background(), a.K, d.eintrag(a.K), a.token().token, a.qsDienste.zeit, map[string]bool{})
+	}
+	unberuehrt := func(was string) {
+		t.Helper()
+		if a.token() == nil || len(d.gescheitert) != 0 || len(d.gesendet) != 0 || d.Zaehlerstand()["nachbar_abfragen"] != 0 {
+			t.Errorf("%s: gescheitert %v, gesendet %v, gefragt %d", was, d.gescheitert, d.gesendet, d.Zaehlerstand()["nachbar_abfragen"])
+		}
+	}
+	d.jeFenster, d.gebucht = 1, []time.Time{time.Now()}
+	einzeln()
+	unberuehrt("keine Einreichung frei")
+	d.jeFenster, d.gebucht = 0, nil
+
+	d.voll, d.vollZuerst = map[string]bool{}, 0
+	for _, p := range d.peers {
+		d.voll[p] = true
+	}
+	einzeln()
+	unberuehrt("die Nachbarn antworteten nur anderen")
+
+	d.voll, d.vollZuerst = map[string]bool{}, -1
+	echt := d.einreichen
+	d.einreichen = func(string, QuantenWAngaben) error { return errors.New("abgewiesen") }
+	einzeln()
+	if m, da := d.gescheitert[a.K]; !da || m.zeit != a.qsDienste.zeit || d.Zaehlerstand()["abgewiesen"] != 1 || len(d.gesendet) != 1 {
+		t.Errorf("abgewiesen: gescheitert %v, gesendet %v", d.gescheitert, d.gesendet)
+	}
+	d.einreichen = echt
+	a.qsDienste.zeit += quantenWStaffelWarten
+	if einzeln(); a.token() != nil || a.w.stand(a.w.cs, laden) != zahlBetrag || len(d.gescheitert) != 0 {
+		t.Errorf("danach nicht bezahlt, gescheitert %v", d.gescheitert)
+	}
+}
+
+// Nach einem Neustart fehlt mit der Offenlegung auch die Hoehe, auf der der Dienst die
+// Vorlage sah: Sie muss noch einmal endgueltig werden, bevor er etwas herausgibt oder
+// annimmt.
+func TestQuantenSZahlungDienst_Neustart(t *testing.T) {
+	a, laden, q := zahlVorgelegt(t, nil)
+	a.hoehe.Store(10)
+	a.final.Store(10)
+	d := a.zustaendig(t, 0)
+	if st, err := d.offenlegungAnnehmen(q); err != nil || !st.Offengelegt {
+		t.Fatalf("Offenlegung: %+v, %v", st, err)
+	}
+	neu, err := neuerQuantenWDienst(a.w.cs, d.key, d.ablage, d.peers, a.einreichen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	neu.jetzt, neu.hoehe, neu.final = d.jetzt, a.hoehe.Load, a.final.Load
+	a.hoehe.Store(15) // die Kette ist weiter, endgueltig ist erst 10
+	if st, err := neu.zahlungStand(a.K); err != nil || st.Endgueltig || st.Offengelegt {
+		t.Errorf("Stand nach dem Neustart: %+v, %v", st, err)
+	}
+	if _, err := neu.offenlegungAnnehmen(q); err == nil {
+		t.Error("Offenlegung angenommen, bevor die Vorlage wieder endgueltig ist")
+	}
+	if _, err := neu.anteile(a.K, 0, 0); err == nil {
+		t.Error("Anteile, bevor die Vorlage wieder endgueltig ist")
+	}
+	a.final.Store(15)
+	if _, err := neu.offenlegungAnnehmen(q); err != nil {
+		t.Fatal(err)
+	}
+	if neu.takt(context.Background()); a.w.stand(a.w.cs, laden) != zahlBetrag {
+		t.Error("nach dem Neustart nicht bezahlt")
 	}
 }
 

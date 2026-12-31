@@ -314,11 +314,17 @@ bisherige Art Token bleibt daneben bestehen.
    Reihenfolge ab: Hat nur ein späterer die Offenlegung, wartet er, bis er an der Reihe ist. Haben sie
    alle, reicht der erste gleich ein.
 3. Weiter nachfragen, bis die Kette gebucht hat. Meldet ein Dienst `offengelegt: false`, wurde er neu
-   gestartet; dann noch einmal schicken. Meldet er `durchgefallen`, hat die Messung nicht bestanden, und
-   der Wert kommt erst am Ende der Laufzeit zurück.
+   gestartet. Dann zählt er auch die Endgültigkeit von vorn: warten, bis er wieder `endgueltig` meldet,
+   und noch einmal schicken. `durchgefallen` von einem einzelnen Dienst ist nur ein Hinweis, er kann
+   lügen; die App schickt und fragt dann weiter. Erst wenn es so viele melden wie in Schritt 1, zeigt sie
+   an, dass die Messung nicht bestanden hat und der Wert am Ende der Laufzeit zurückkommt. Vorher mit
+   einem anderen Token noch einmal zu zahlen, hieße womöglich doppelt zu zahlen.
 
-Auf vier Knoten mit 1.760 Stellen war eine Vorlage nach 6 Sekunden endgültig und die Zahlung nach
-weiteren 15 bis 24 Sekunden gebucht, auch wenn ein Validator ausfiel.
+**Dauer.** Endgültig ist auf der echten Kette erst, was 300 Blöcke tief liegt: bei einem Block je Sekunde
+nach etwa **fünf Minuten** (gemessen am 31.12.). So lange muss die App warten, bevor sie y, x und das Salz
+herausgibt (OFFEN Nr. 253). Im Testnetz mit vier Knoten und 1.760 Stellen entstehen Blöcke schneller; dort
+war eine Vorlage nach 6 Sekunden endgültig und die Zahlung nach weiteren 15 bis 35 Sekunden gebucht, auch
+wenn ein Validator ausfiel (Messwerte, keine Obergrenze).
 
 **Noch zu lösen, bevor es für alle läuft:** Je Mensch gibt es 32 Einträge, und beendete zählen gut acht
 Tage mit. Das sind im Schnitt etwa vier Zahlungen am Tag (OFFEN Nr. 247).
