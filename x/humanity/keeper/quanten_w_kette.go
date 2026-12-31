@@ -33,7 +33,9 @@ package keeper
 //   - quanten_w_frist (ohne Wallet): beendet eine Anfrage nach ihrer Frist.
 //
 // Dazu quanten_w_ablauf ab dem Stichtag der Wurzel je Eintrag: Eine Note oder ein
-// Token laeuft ab, der Wert geht an den Ausgeber (quanten_w_laufzeit.go).
+// Token laeuft ab, der Wert geht an den Ausgeber (quanten_w_laufzeit.go). Und
+// quanten_w_s_vorlegen und quanten_w_s_bezahlen: Zahlen mit einem Token fuer
+// Zahlungen (quanten_s_zahlung_buchen.go, schlafend).
 //
 // GELD
 //
@@ -142,7 +144,8 @@ func quantenWBuchSpielFuer(art string) int64 {
 	// S3: die Meldezeit bestimmt die Runde, die zieht
 	// (quanten_s3_vormerkung.go) -- wie beim Bestellen.
 	// Zahlungen: Zurueckdatiert laege eine verspaetete Offenlegung in der Frist
-	// (quanten_s_zahlung_buchen.go).
+	// (quanten_s_zahlung_buchen.go). Ganz verhindert es die Grenze nicht: Der Block
+	// selbst darf vor seinen Eltern liegen (zeitstempelRueckdatiert).
 	if art == quantenSBestellenTxArt || istQuantenS3TxArt(art) || istQuantenSZahlungTxArt(art) {
 		return quantenSBestellBuchSpiel
 	}
@@ -287,10 +290,12 @@ type QuantenWAngaben struct {
 	Werte   string `json:"werte,omitempty"`
 	Y       string `json:"y,omitempty"`
 	Salz    string `json:"salz,omitempty"`
-	// Unterschrift der Wallet (Praegen, Anfrage, Antwort): EIP-191 ODER ML-DSA.
+	// Unterschrift der Wallet (Praegen, Anfrage, Antwort, Vorlage einer Zahlung):
+	// EIP-191 ODER ML-DSA.
 	WalletSig string   `json:"wallet_sig,omitempty"`
 	PQ        *PQKonto `json:"pq,omitempty"`
-	// Vom Erzeuger gerechnet, jeder Knoten rechnet nach (Mikro-AEQ).
+	// Vom Erzeuger gerechnet, jeder Knoten rechnet nach (Mikro-AEQ). Beim Bezahlen
+	// sind Pfand und PfandAn das Wechselgeld und seine Adresse.
 	Anteile int64  `json:"anteile,omitempty"`
 	Pfand   int64  `json:"pfand,omitempty"`
 	PfandAn string `json:"pfand_an,omitempty"` // "" = Grundeinkommen

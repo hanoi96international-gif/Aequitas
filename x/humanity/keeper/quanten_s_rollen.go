@@ -491,6 +491,8 @@ func quantenSBeendet(st map[string]interface{}) error {
 		return errors.New("der Token ist schon eingeloest")
 	case quantenWUrteilAbgelaufen:
 		return errors.New("der Token ist abgelaufen; sein Wert ging an den Ausgeber zurueck")
+	case quantenWUrteilZurueck:
+		return errors.New("die Zahlung mit dem Token kam zu spaet; sein Wert ging an den Ausgeber zurueck")
 	case quantenWUrteilTot:
 		return errors.New("der Token ist tot; sein Wert ging an das Grundeinkommen")
 	}

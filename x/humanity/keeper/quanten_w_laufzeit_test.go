@@ -556,7 +556,7 @@ func TestQuantenSBeendet(t *testing.T) {
 	mensch := w.q.w.cs.quantenWJetzt().Token.hole(p.K).Mensch
 	for urteil, teil := range map[string]string{
 		quantenWUrteilEingeloest: "schon eingeloest", quantenWUrteilAbgelaufen: "an den Ausgeber zurueck",
-		quantenWUrteilTot: "an das Grundeinkommen", "": "ist beendet",
+		quantenWUrteilTot: "an das Grundeinkommen", quantenWUrteilZurueck: "kam zu spaet", "": "ist beendet",
 	} {
 		reg := cs.quantenWJetzt().kopie()
 		reg.Token.loesche(p.K)

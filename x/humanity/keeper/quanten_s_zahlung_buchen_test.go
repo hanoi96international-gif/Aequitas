@@ -108,6 +108,161 @@ func TestQuantenSZahlen_Vektor(t *testing.T) {
 	}
 }
 
+// Das Urteil rechnet mit der Toleranz des Tokens, nicht mit einer festen.
+func TestQuantenSZahlen_Toleranz(t *testing.T) {
+	w := zahlWelt(t)
+	tok := *w.cs.quantenWJetzt().Token.hole(w.p.K).token
+	y, x := w.gemessen()
+	treffer, falsch := 0, 0
+	for i := range w.p.n {
+		if w.messbasen[i] == w.p.basen[i] {
+			if treffer++; treffer <= 5 {
+				x, falsch = umkehren(x, i), falsch+1
+			}
+		}
+	}
+	v := &quantenSVorlage{An: w.anna, Betrag: 1, Wechsel: w.praeger, Beginn: qwT0}
+	v.Bindung = quantenSBindung(w.p.K, v, y, x, zahlSalz)
+	tok.Vorlage = v
+	besteht := map[bool]int{}
+	for tok.Tol = 0; tok.Tol <= 100; tok.Tol++ {
+		u := tok.messungPruefen(w.bezahlenTx(y, x).QuantenW)
+		if soll := falsch*100 <= tok.Tol*treffer; soll != (u.regel == "") {
+			t.Fatalf("%d %% bei %d von %d falsch: %q", tok.Tol, falsch, treffer, u.regel)
+		}
+		besteht[u.regel == ""]++
+	}
+	if besteht[true] == 0 || besteht[false] < 3 {
+		t.Fatalf("Testaufbau: %v", besteht)
+	}
+}
+
+// Eine Inhaberin mit quantensicherem Schluessel (ML-DSA) zahlt genauso.
+func TestQuantenSZahlen_MLDSA(t *testing.T) {
+	umzugPQAktivFuerTest(t)
+	w := zahlWelt(t)
+	y, x := w.gemessen()
+	laden, p, fremd := zahlLaden(t), neuerPQKontoSchluessel(t, 0x71), neuerPQKontoSchluessel(t, 0x72)
+	w.fwSetzen(func(r *quantenWRegister) {
+		e := r.Token.hole(w.p.K).tiefeKopie()
+		e.token.Inhaber = p.addr
+		r.Token.setze(w.p.K, e)
+	})
+	bau := func(k pqKontoSchluessel, betrag int64) Transaction {
+		tx := w.vorlegenTx(laden, 2_500_000, qwT0+100, y, x) // dazu die alte Unterschrift
+		v := &quantenSVorlage{An: laden, Betrag: betrag, Wechsel: w.praeger, Beginn: qwT0 + 100, Bindung: tx.QuantenW.Bindung}
+		tx.QuantenW.PQ = pqKonto(t, k, quantenSVorlageNachricht(w.p.K, v))
+		return tx
+	}
+	ohneAlte := func(tx Transaction) Transaction { tx.QuantenW.WalletSig = ""; return tx }
+	for name, tx := range map[string]Transaction{
+		"beide Unterschriften": bau(p, 2_500_000), "fremder Schluessel": ohneAlte(bau(fremd, 2_500_000)),
+		"anderer Betrag": ohneAlte(bau(p, 2_400_000)), "nur EIP-191": w.vorlegenTx(laden, 2_500_000, qwT0+100, y, x),
+	} {
+		if r := w.regel(tx, qwT0+110); r != "quanten_w_unterschrift" {
+			t.Errorf("%s: %q", name, r)
+		}
+	}
+	w.annehmen(ohneAlte(bau(p, 2_500_000)), qwT0+110)
+	if g := w.annehmen(w.bezahlenTx(y, x), qwT0+120).QuantenW; g.Wert != 2_500_000 || g.WertAn != laden || w.stand(w.nach, laden) != 2_500_000 {
+		t.Fatalf("Bezahlen: %+v", g.gerechnet())
+	}
+}
+
+// Mit Datenbank: Die Vorlage und das Ergebnis ueberstehen je einen Neustart,
+// puenktlich wie verspaetet.
+func TestQuantenSZahlen_Neustart_RealDB(t *testing.T) {
+	for _, spaet := range []bool{false, true} {
+		t.Run(fmt.Sprintf("spaet=%v", spaet), func(t *testing.T) {
+			truncateDistTestTables(t)
+			w := zahlWelt(t)
+			quantenWAbOverride.Store(1)
+			quantenSPfaenderAbOverride.Store(1)
+			K, laden := w.p.K, zahlLaden(t)
+			y, x := w.gemessen()
+			vor := nowUnix() - 5
+			if spaet {
+				vor -= quantenWFristOffen
+			}
+			w.fwSetzen(func(r *quantenWRegister) {
+				e := r.Token.hole(K).tiefeKopie()
+				e.Zeit = vor - 100
+				r.Token.setze(K, e)
+			})
+			knoten := func(n int) *ChainState {
+				cs := testKnoten(t, fmt.Sprintf("unused-quanten-s-zahlen-realdb-test-%d.json", n))
+				if !cs.useDB {
+					t.Fatal("erwartet eine echte PostgreSQL-Verbindung")
+				}
+				return cs
+			}
+			cs := knoten(1)
+			neu := distTestAddr(0x5a13) // nach einem Umzug
+			praegerZeile(t, cs, neu, 5, true)
+			praegerZeile(t, cs, quantenWTopfAddr, 10, false)
+			t.Cleanup(func() { cs.db.Exec(`DELETE FROM nullifiers WHERE nullifier = $1`, pfNBert) })
+			if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, pfNBert, neu); err != nil {
+				t.Fatal(err)
+			}
+			vorlage := w.vorlegenTx(laden, 2_500_000, vor, y, x)
+			if spaet { // die Kette hat sie vor gut einer halben Stunde gebucht
+				w.annehmen(vorlage, vor)
+			}
+			if err := qwtSetzen(t, cs, context.Background(), w.cs.quantenWJetzt().kopie()); err != nil {
+				t.Fatal(err)
+			}
+			if !spaet {
+				if _, err := cs.quantenWAnnehmen(vorlage); err != nil {
+					t.Fatalf("Vorlage: %v", err)
+				}
+			}
+
+			wieder := knoten(2)
+			e := wieder.quantenWJetzt().Token.hole(K)
+			if e == nil || e.token.Vorlage == nil || !reflect.DeepEqual(e, cs.quantenWJetzt().Token.hole(K)) || wieder.quantenWWurzel() != cs.quantenWWurzel() {
+				t.Fatalf("Vorlage nach dem Neustart: %+v", e)
+			}
+			if _, err := wieder.quantenWAnnehmen(w.vorlegenTx(neu, 1, nowUnix(), y, x)); err == nil {
+				t.Error("zweite Vorlage nach dem Neustart angenommen")
+			}
+			fertig, err := wieder.quantenWAnnehmen(w.bezahlenTx(y, x))
+			if err != nil {
+				t.Fatalf("Bezahlen: %v", err)
+			}
+			soll := map[string]int64{laden: 2_500_000, w.praeger: 7_500_000, neu: 5_000_000, quantenWTopfAddr: 0}
+			urteil := quantenWUrteilEingeloest
+			if spaet {
+				soll = map[string]int64{laden: 0, w.praeger: 0, neu: 15_000_000, quantenWTopfAddr: 0}
+				urteil = quantenWUrteilZurueck
+			}
+			if fertig.QuantenW.Urteil != urteil {
+				t.Errorf("Urteil: %+v", fertig.QuantenW.gerechnet())
+			}
+
+			danach := knoten(3)
+			tot, da := danach.quantenWJetzt().Tote.lies(K)
+			if !da || tot.Urteil != urteil || tot.Mensch != pfNBert || danach.quantenWJetzt().Token.hole(K) != nil || danach.quantenWWurzel() != wieder.quantenWWurzel() {
+				t.Errorf("nach dem zweiten Neustart: %v %+v", da, tot)
+			}
+			for a, mikro := range soll {
+				konto, err := danach.kontostandVorLesen(context.Background(), a)
+				if err != nil {
+					t.Fatal(err)
+				}
+				danach.mu.RLock()
+				stand, err := danach.quantenWMikroAnsichtLocked(a, konto)
+				danach.mu.RUnlock()
+				if err != nil || stand != mikro {
+					t.Errorf("%s: %d statt %d, %v", kurzAdresse(a), stand, mikro, err)
+				}
+			}
+			if _, err := danach.quantenWAnnehmen(w.bezahlenTx(y, x)); err == nil {
+				t.Error("nach dem Neustart noch einmal bezahlt")
+			}
+		})
+	}
+}
+
 // Gutfall: Der Betrag geht an den Empfaenger, der Rest an die Adresse des
 // Wechselgelds. Die Vorlage steht im Register und in der Ansicht.
 func TestQuantenSZahlen_Gutfall(t *testing.T) {

@@ -180,8 +180,8 @@ passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist
    Bindung und die Wurzel der Ausgabe neu.
 3. **Urteil.** Bestanden: Betrag an den Empfänger, Rest als Wechselgeld.
 4. **Frist.** Kommt die Offenlegung später als 30 Minuten nach der Vorlage und besteht sie, geht der
-   ganze Wert an die Inhaberin zurück. Ist die Kette bis gut zwei Minuten nach der Frist endgültig,
-   weiß der Empfänger so, dass nichts mehr kommt (siehe „Buchzeit“ unten).
+   ganze Wert an die Inhaberin zurück. Dass nichts mehr kommt, ist erst sicher, wenn der Token auf der
+   Kette beendet ist, nicht schon, wenn die Frist auf der Uhr vorbei ist (siehe „Buchzeit“ unten).
 5. **Nicht bestanden oder nie offengelegt:** Es geschieht nichts. Der Token ist verbraucht, und sein Wert
    geht am Ende der Laufzeit an die Wallet, die der Mensch dann hat (Ablaufen, QK2, unverändert).
 
@@ -277,7 +277,13 @@ bisherige Art Token bleibt daneben bestehen.
   Erneuern (an die eigene Wallet zahlen, neu ausgeben) liegt er dort kurz auch; die App hält den Abstand
   klein.
 - **Buchzeit:** Bei Vorlage und Offenlegung darf sie nur zwei Minuten vor dem Block liegen (sonst gut
-  sieben Tage). Sonst könnte, wer den Block erzeugt, eine verspätete Offenlegung in die Frist legen.
+  sieben Tage). Sonst könnte, wer den Block erzeugt, jede verspätete Offenlegung in die Frist legen.
+  Um Minuten kann er es weiter: Ein Block darf selbst bis zwei Minuten vor seinem jüngsten Elternblock
+  liegen, auch mehrmals hintereinander, und die Buchzeit bis eine Minute nach dem Block. So kann er eine
+  Zahlung kurz nach der Frist noch als pünktlich buchen und eine in der letzten Minute als verspätet.
+  Mehr als den unterschriebenen Betrag bekommt niemand. App und Dienst richten sich darum nach dem Urteil
+  der Kette und legen früh offen. Noch einmal zahlt nur, wer sieht, dass der Token beendet ist
+  („zurueck“ oder „abgelaufen“).
 - **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
   Bestätigungen, die höchstens einen Tag gelten.
 - **Form der Offenlegung:** die Werte als ein Text, 32 Hex-Zeichen je Stelle ohne Trennzeichen; y und x

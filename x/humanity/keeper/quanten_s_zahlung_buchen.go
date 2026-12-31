@@ -20,6 +20,9 @@ package keeper
 //     Empfaenger, der Rest an die Adresse des Wechselgelds.
 //   - Bestanden, aber spaeter: der ganze Wert zurueck an die Wallet, die der
 //     Mensch hinter dem Ausgeber jetzt hat.
+//     Am Ende der Frist verschiebt der Erzeuger des Blocks die Buchzeit um Minuten
+//     (quantenWBuchZeit, zeitstempelRueckdatiert): Es gilt das Urteil der Kette,
+//     nicht die Uhr. App und Dienst legen darum frueh offen.
 //   - Nicht bestanden: Die Transaktion ist abgewiesen, nichts geschieht. Der
 //     Token bleibt liegen, und sein Wert geht am Ende der Laufzeit zurueck
 //     (quanten_w_laufzeit.go).
@@ -78,7 +81,9 @@ func quantenSVorlageZeitOk(beginn, zeit int64) bool {
 	return beginn > 0 && beginn <= sattAdd(zeit, quantenWVoraus) && zeit <= sattAdd(beginn, quantenSVorlageGilt)
 }
 
-// gueltig: Form und Adressen; den Betrag nach oben begrenzt der Wert des Tokens.
+// gueltig: Form und Adressen. Den Betrag nach oben begrenzt erst der Wert des
+// Tokens. Ob die Vorlage vor der Ausgabe des Tokens gebucht ist, prueft niemand;
+// ihre Frist endet dann nur frueher.
 func (v *quantenSVorlage) gueltig() bool {
 	for _, a := range []string{v.An, v.Wechsel} {
 		if !kanonischeAdresse(a) || istSystemAdresse(a) {
