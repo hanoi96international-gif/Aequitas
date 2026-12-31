@@ -28,7 +28,8 @@ ABLAUF
      mit x_i != t_i (Fehler). Bestanden: Der Betrag geht an den Empfaenger, der
      Rest an die Adresse des Wechselgelds, und der Token ist weg.
   5. Bestanden, aber erst nach der Frist: Der ganze Wert geht an die Inhaberin
-     zurueck. Der Empfaenger weiss so nach der Frist, dass nichts mehr kommt.
+     zurueck. Ist die Kette bis gut zwei Minuten nach der Frist endgueltig, weiss
+     der Empfaenger so, dass nichts mehr kommt.
   6. Nicht bestanden oder nie offengelegt: Es geschieht nichts. Der Token bleibt
      verbraucht liegen, und sein Wert geht am Ende der Laufzeit an die Wallet, die
      der Mensch dann hat (Ablaufen, QK2, unveraendert).
@@ -57,8 +58,8 @@ WARUM EIN FEHLSCHLAG NICHTS SOFORT ZURUECKZAHLT
   Die Rueckgabe geht in die Wallet, und die oeffnet derselbe Schluessel. Kaeme sie
   sofort, legte der Dieb lauter Nullen vor, fiele absichtlich durch und haette den
   Wert als Guthaben. So bekommt nur sofort etwas heraus, wer gemessen hat. Der
-  fremde Versuch steht auf der Kette: Die Inhaberin sieht ihn und zieht auf eine
-  neue Wallet um, ehe die Laufzeit endet.
+  fremde Versuch steht auf der Kette: Die Inhaberin sieht ihn, zahlt ihre uebrigen
+  Token an eine neue Wallet und zieht um, ehe die Laufzeit endet.
 
 WARUM INHABERIN IST, WER AUSGIBT
   Der Wert geht nach einem Fehlschlag an den Menschen zurueck, der ausgegeben hat.
@@ -82,8 +83,11 @@ WAS DIE PRUEFUNG LEISTET, UND WAS NICHT (ehrlich)
     umgezogen ist. Der Umzug dauert mit Wiederherstellungscode einen Augenblick, ohne
     ihn 14 Tage, nach einem Widerruf 30 (umzug.go).
   - Wer den Schluessel hat, kann einen Token verbrauchen, ehe die Inhaberin ihn
-    benutzt. Dann liegt der Wert bis zum Ende der Laufzeit fest. Dasselbe geschieht,
-    wenn ein Validator falsche Ergebnisse liefert oder zu viele schweigen.
+    benutzt. Dann liegt der Wert bis zum Ende der Laufzeit fest, und der Token belegt
+    einen Eintrag des Menschen. Dasselbe geschieht, wenn ein Validator falsche
+    Ergebnisse liefert oder zu viele schweigen.
+  - Wer den Schluessel hat und nur abwartet, faellt nicht auf. Darum soll am Ende
+    der Laufzeit kein Token mehr liegen (UMSTELLUNG.md, 3.4).
   - Vor doppeltem Ausgeben schuetzt die KETTE (K genau einmal), nicht die Physik.
     Das ist bei jedem Token so, den die Kette bucht.
   - Die Pruefgroessen sind fuer den Kloner gerechnet, der zwei Stellen beliefert

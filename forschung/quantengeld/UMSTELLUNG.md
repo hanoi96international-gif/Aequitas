@@ -179,7 +179,8 @@ passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist
    Bindung und die Wurzel der Ausgabe neu.
 3. **Urteil.** Bestanden: Betrag an den Empfänger, Rest als Wechselgeld.
 4. **Frist.** Kommt die Offenlegung später als 30 Minuten nach der Vorlage und besteht sie, geht der
-   ganze Wert an die Inhaberin zurück. Der Empfänger weiß so nach der Frist, dass nichts mehr kommt.
+   ganze Wert an die Inhaberin zurück. Ist die Kette bis gut zwei Minuten nach der Frist endgültig,
+   weiß der Empfänger so, dass nichts mehr kommt (siehe „Buchzeit“ unten).
 5. **Nicht bestanden oder nie offengelegt:** Es geschieht nichts. Der Token ist verbraucht, und sein Wert
    geht am Ende der Laufzeit an die Wallet, die der Mensch dann hat (Ablaufen, QK2, unverändert).
 
@@ -193,13 +194,16 @@ auch nicht: Er zahlt nichts zurück. Sonst käme der Wert in die Wallet, und die
 liegt oder dort ankommt: Guthaben, Wechselgeld, eine verspätete Rückgabe und am Ende der Laufzeit den
 Wert eines liegen gebliebenen Tokens. Dagegen hilft der **Umzug** auf eine neue Wallet: mit
 Wiederherstellungscode sofort, nur mit dem Gesicht nach 14 Tagen, nach einem Widerruf nach 30. Danach
-gehen alle Rückgaben an die neue Wallet. Den Versuch des Diebs sieht die App auf der Kette. Endet die
-Laufzeit, bevor der Umzug fertig ist, bekommt der Dieb den Wert (OFFEN Nr. 248).
+gehen alle Rückgaben an die neue Wallet. Endet die Laufzeit, bevor der Umzug fertig ist, bekommt der
+Dieb den Wert (OFFEN Nr. 248). Wer keinen Nullifier hat, kann nicht umziehen; heute gibt es niemanden
+ohne. Legt der Dieb etwas vor, sieht die App es auf der Kette. Wartet er nur ab, fällt er nicht auf; darum
+lässt die App keinen Token bis zum Ende liegen.
 
 **Der Preis:** Fällt eine Zahlung durch, liegt der Wert bis zum Ende der Laufzeit fest, höchstens 90
-Tage. Das kann ein Dieb mit dem Schlüssel auslösen, ein Validator mit falschen Ergebnissen, oder es
-schweigen so viele, dass die Schwelle fehlt. Von selbst geschieht es etwa einmal in 70.000 Zahlungen
-(siehe unten).
+Tage. Der Token belegt so lange und gut acht Tage danach einen der 32 Einträge des Menschen; genug
+davon sperren neue Ausgaben. Das kann ein Dieb mit dem Schlüssel auslösen, ein Validator mit falschen
+Ergebnissen, oder es schweigen so viele, dass die Schwelle fehlt. Von selbst geschieht es etwa einmal in
+70.000 Zahlungen (siehe unten).
 
 **Abweichungen vom Plan:**
 
@@ -261,7 +265,11 @@ bisherige Art Token bleibt daneben bestehen.
 - **Ablaufen:** wie bei QK2, nie vor dem Ende der Laufzeit. Eine Zahlung, die kurz vorher begonnen hat,
   behält ihre 30 Minuten. Eine abgewiesene Transaktion ändert nichts.
 - **Fremde Vorlage:** Steht zu einem eigenen Token eine Vorlage auf der Kette, die nicht von dieser App
-  kommt, warnt die App vor einem gestohlenen Schlüssel und führt zum Umzug.
+  kommt, warnt die App vor einem gestohlenen Schlüssel. Die übrigen Token zahlt sie sofort an eine neue
+  Wallet mit eigenem Schlüssel. Das kann nur, wer gemessen hat, und es geht schneller als der Umzug, zu
+  dem sie danach führt.
+- **Ende der Laufzeit:** Die App verbraucht die ältesten Token zuerst und erneuert, was vor dem Ende
+  übrig ist. Am Ende fiele der Wert sonst in die Wallet, und die schützt nur der Schlüssel.
 - **Buchzeit:** Bei Vorlage und Offenlegung darf sie nur zwei Minuten vor dem Block liegen (sonst gut
   sieben Tage). Sonst könnte, wer den Block erzeugt, eine verspätete Offenlegung in die Frist legen.
 - **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
