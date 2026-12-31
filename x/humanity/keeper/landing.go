@@ -796,7 +796,7 @@ section{padding:64px 16px}
       <p class="section-sub" data-i18n="fn-sub">Every money has to do three things. Aequitas does all three, and does them for every person equally.</p>
     </div>
     <div class="fn3">
-      <div class="fn reveal"><div class="fn-ico"><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg></div><div class="fn-n">1</div><h3 data-i18n="fn-1-h">Means of payment</h3><p data-i18n="fn-1-p">Pay in seconds, anywhere in the world, without card fees. The first 1,000 AEQ you spend each month are free of fees, and the shop receives the full price.</p></div>
+      <div class="fn reveal"><div class="fn-ico"><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg></div><div class="fn-n">1</div><h3 data-i18n="fn-1-h">Means of payment</h3><p data-i18n="fn-1-p">Pay anywhere in the world, without card fees. The first 1,000 AEQ you spend each month are free of fees, and the shop receives the full price.</p></div>
       <div class="fn reveal"><div class="fn-ico"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg></div><div class="fn-n">2</div><h3 data-i18n="fn-2-h">Store of value</h3><p data-i18n="fn-2-p">New money only comes into being with a new person, 1,000 AEQ each — so there are always exactly 1,000 AEQ per person, and nobody can dilute that. Up to 5,000 AEQ your savings pay no levy.</p></div>
       <div class="fn reveal"><div class="fn-ico"><svg class="ico" aria-hidden="true"><use href="#i-scale"/></svg></div><div class="fn-n">3</div><h3 data-i18n="fn-3-h">Unit of account</h3><p data-i18n="fn-3-p">One fair share is always 1,000 AEQ: what the average person holds. Every rule is a multiple of it, understandable in every country.</p></div>
     </div>
@@ -876,7 +876,7 @@ section{padding:64px 16px}
       <div class="ben">
         <div class="ben-item"><span class="ben-ico"><svg class="ico" aria-hidden="true"><use href="#i-nocard"/></svg></span><div><h3 data-i18n="biz-b1-h">No card fees</h3><p data-i18n="biz-b1-p">A payment costs the business nothing. Customers spend their first 1,000 AEQ each month without any fee.</p></div></div>
         <div class="ben-item"><span class="ben-ico"><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg></span><div><h3 data-i18n="biz-b2-h">Fee-free wages</h3><p data-i18n="biz-b2-p">Wages paid in AEQ cost nothing. Everyone can exchange up to 3,000 AEQ a month into euros or dollars without a levy.</p></div></div>
-        <div class="ben-item"><span class="ben-ico"><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg></span><div><h3 data-i18n="biz-b4-h">Paid in seconds</h3><p data-i18n="biz-b4-p">Money arrives in seconds. No chargebacks, no waiting for settlement.</p></div></div>
+        <div class="ben-item"><span class="ben-ico"><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg></span><div><h3 data-i18n="biz-b4-h">No chargebacks</h3><p data-i18n="biz-b4-p">Once a payment is final on the chain, nobody can take it back. In the beta, preparing one still takes minutes to hours.</p></div></div>
       </div>
       <div class="band-btns">
         <a href="/business" class="btn-primary" data-i18n="fb-btn">Everything for businesses →</a>
@@ -1196,7 +1196,7 @@ section{padding:64px 16px}
       <div class="biz-card"><span class="card-ico"><svg class="ico" aria-hidden="true"><use href="#i-nocard"/></svg></span><h3 data-i18n="biz-b1-h">No card fees</h3><p data-i18n="biz-b1-p">A payment costs the business nothing. Customers spend their first 1,000 AEQ each month without any fee.</p></div>
       <div class="biz-card"><span class="card-ico"><svg class="ico" aria-hidden="true"><use href="#i-wallet"/></svg></span><h3 data-i18n="biz-b2-h">Fee-free wages</h3><p data-i18n="biz-b2-p">Wages paid in AEQ cost nothing. Everyone can exchange up to 3,000 AEQ a month into euros or dollars without a levy.</p></div>
       <div class="biz-card"><span class="card-ico"><svg class="ico" aria-hidden="true"><use href="#i-trend"/></svg></span><h3 data-i18n="biz-b3-h">No growth cap</h3><p data-i18n="biz-b3-p">People can hold at most 25,000 AEQ; businesses have no fixed limit. Up to one and a half months' turnover never costs anything.</p></div>
-      <div class="biz-card"><span class="card-ico"><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg></span><h3 data-i18n="biz-b4-h">Paid in seconds</h3><p data-i18n="biz-b4-p">Money arrives in seconds. No chargebacks, no waiting for settlement.</p></div>
+      <div class="biz-card"><span class="card-ico"><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg></span><h3 data-i18n="biz-b4-h">No chargebacks</h3><p data-i18n="biz-b4-p">Once a payment is final on the chain, nobody can take it back. In the beta, preparing one still takes minutes to hours.</p></div>
     </div>
   </div>
 </section>
@@ -1208,7 +1208,7 @@ section{padding:64px 16px}
     <p class="section-sub" data-i18n="jn-sub">What a bakery, a café or a workshop can do today, without a business account and without risk.</p>
     <div class="steps steps-4">
       <div class="step"><div class="step-num">1</div><div class="step-ico"><svg class="ico" aria-hidden="true"><use href="#i-store"/></svg></div><h3 data-i18n="jn-1-h">Register as a person</h3><p data-i18n="jn-1-p">The owner registers like everyone else. At first, payments go to their own account. No business account is needed for that.</p></div>
-      <div class="step"><div class="step-num">2</div><div class="step-ico"><svg class="ico" aria-hidden="true"><use href="#i-qr"/></svg></div><h3 data-i18n="shop-1-h">Show your QR code</h3><p data-i18n="shop-1-p">In the app, tap Receive. The customer scans the code and enters the amount. The money arrives in seconds, and receiving costs the shop nothing.</p></div>
+      <div class="step"><div class="step-num">2</div><div class="step-ico"><svg class="ico" aria-hidden="true"><use href="#i-qr"/></svg></div><h3 data-i18n="shop-1-h">Show your QR code</h3><p data-i18n="shop-1-p">In the app, tap Receive. The customer scans the code and enters the amount. Both must be registered. In the beta it takes minutes to hours until the money is there; receiving costs the shop nothing.</p></div>
       <div class="step"><div class="step-num">3</div><div class="step-ico"><svg class="ico" aria-hidden="true"><use href="#i-handshake"/></svg></div><h3 data-i18n="jn-3-h">Set your own limit</h3><p data-i18n="jn-3-p">You decide how much you accept, for example up to 20 % of a purchase or up to 500 AEQ a month, and you set your AEQ prices yourself.</p></div>
       <div class="step"><div class="step-num">4</div><div class="step-ico"><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg></div><h3 data-i18n="shop-2-h">Business account when it pays off</h3><p data-i18n="shop-2-p">If AEQ takes off for you, a business account follows: no fixed limit, wages free of charge, reserves free up to one and a half months' turnover.</p></div>
     </div>

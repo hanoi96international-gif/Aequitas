@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"database/sql/driver"
@@ -4469,7 +4470,20 @@ func (a *APIServer) handleDapp(w http.ResponseWriter, r *http.Request) {
 	setHSTS(w, r)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-	http.ServeContent(w, r, "aequitas-dapp.html", fi.ModTime(), f)
+	// Die Seite nennt ihr Skript mit einer Version aus dem Inhalt. Damit beide auch
+	// gleich nach einem Deploy zusammenpassen, fragt der Browser jedes Mal nach
+	// (no-cache), und zwar nach dem Inhalt (ETag): Nach einem Rueckfall auf ein
+	// aelteres Image ist die Datei aelter, und nach dem Datum allein behielte er die
+	// neue Seite mit dem alten Skript. Schwach (W/), denn gzipMiddleware liefert
+	// dieselbe Seite auch gepackt.
+	inhalt, err := io.ReadAll(f)
+	if err != nil {
+		http.Error(w, "dapp not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`W/"%x"`, sha256.Sum256(inhalt)))
+	http.ServeContent(w, r, "aequitas-dapp.html", fi.ModTime(), bytes.NewReader(inhalt))
 }
 
 func (a *APIServer) handleDappJS(w http.ResponseWriter, r *http.Request) {

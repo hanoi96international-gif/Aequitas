@@ -129,11 +129,11 @@ describe("explorer.js: V8-Registrierung (EIP-712)", () => {
     assert.throws(() => V8.v8TypedData(KENNUNG, ALICE.address, SIGNALE, 0, CID));
   });
 
-  it("Vertragsversion: fehlend = v7, unbekannt = null; Frist unter einem Tag", () => {
-    assert.equal(V8.v8RegisterVertrag({}), "v7");
-    assert.equal(V8.v8RegisterVertrag({ register_vertrag: "v8" }), "v8");
-    assert.equal(V8.v8RegisterVertrag({ register_vertrag: "v9" }), null);
-    assert.equal(V8.v8RegisterVertrag(null), null);
+  it("Vertragsversion: nur v8 wird unterschrieben; Frist unter einem Tag", () => {
+    assert.equal(V8.v8RegisterVertrag({ register_vertrag: "v8" }), true);
+    for (const s of [{}, { register_vertrag: "v7" }, { register_vertrag: "v9" }, { register_vertrag: ["v8"] }, { register_vertrag: null }, "v8", null]) {
+      assert.equal(V8.v8RegisterVertrag(s), false, JSON.stringify(s));
+    }
     assert.ok(V8.V8_FRIST_S > 15 * 60 && V8.V8_FRIST_S < 24 * 60 * 60);
   });
 
