@@ -4,7 +4,7 @@ package keeper
 //
 // Solange ein Token lebt, ist seine Praeparation geheim: Wer die Werte kennt
 // und zugleich Inhaberin ist, koennte an beiden Stellen bestehen. Ist er
-// eingeloest oder tot und ist dieses Ende final, gibt es nichts Geheimes mehr.
+// eingeloest, tot oder abgelaufen und ist dieses Ende final, gibt es nichts Geheimes mehr.
 // Dann legt jeder Validator seinen Abschnitt offen, unterschrieben:
 //
 //   - die gesalzenen Werte w (daraus Basis u, Wert t und Stellen-Bit jeder

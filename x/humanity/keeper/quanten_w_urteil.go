@@ -15,8 +15,9 @@ package keeper
 // ausgegeben").
 //
 // AB DEM STICHTAG schreibt jeder Knoten beim Ende selbst, aus dem Block, den
-// er nachrechnet: Urteil ("eingeloest" oder "tot") und Zeit des Endes, im
-// Eintrag unter Tote -- immer, auch nach langer Laufzeit. Aufgeraeumt wird
+// er nachrechnet: Urteil ("eingeloest", "tot" oder "abgelaufen",
+// quanten_w_laufzeit.go) und Zeit des Endes, im Eintrag unter Tote --
+// immer, auch nach langer Laufzeit. Aufgeraeumt wird
 // er quantenWToteBehalten nach dem spaeteren von Ausgabe und Ende. Vor dem
 // Stichtag bleibt alles byte-gleich (die Felder fehlen, die StateRoot ist
 // dieselbe). Konsensaenderung: ein aelterer Knoten rechnete nach dem

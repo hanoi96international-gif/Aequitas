@@ -2,6 +2,8 @@ package keeper
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -218,6 +220,42 @@ func TestQuantenWLaufzeit_Stichtag(t *testing.T) {
 	}
 }
 
+// MISSBRAUCH: Der Erzeuger datiert eine Ausgabe nach dem Stichtag um Tage zurueck.
+// Sie haette keinen Menschen und liefe nie ab; 16 solche Noten sperrten das Praegen
+// fuer immer. Jeder Nachspielende weist den Block ab, und der Erzeuger nimmt sie
+// nur in einen Block vor dem Stichtag.
+func TestQuantenWLaufzeit_NieUeberDenStichtagZurueckdatiert(t *testing.T) {
+	for _, art := range []string{"Note", "Token"} {
+		t.Run(art, func(t *testing.T) {
+			w := neueQsWelt(t, 64, 24)
+			ab := qwT0 + 1000
+			wurzelJeEintragAb(t, ab)
+			tx := w.menschNote(1)
+			if art == "Token" {
+				tx = w.menschToken(1)
+			}
+			u := w.bescheid(w.cs, tx, ab-10)
+			if u.regel != "" {
+				t.Fatal(u.regel)
+			}
+			q := *tx.QuantenW
+			q.Anteile = u.felder.Anteile
+			tx.QuantenW, tx.BuchAt = &q, ab-10
+			for _, block := range []int64{ab, ab + 10, ab + 6*86400} {
+				if err := w.nachspielen(tx, block); err == nil || !strings.Contains(err.Error(), "gebucht um") {
+					t.Errorf("Block %d s nach dem Stichtag: %v", block-ab, err)
+				}
+			}
+			if f := auftragsFenster(&tx, ab+10); f.bis != ab-1 {
+				t.Errorf("Fenster bis %d, erwartet %d", f.bis, ab-1)
+			}
+			if err := w.nachspielen(tx, ab-5); err != nil {
+				t.Errorf("Block vor dem Stichtag: %v", err)
+			}
+		})
+	}
+}
+
 // MISSBRAUCH: Den Empfaenger und den Wert rechnet jeder Knoten selbst; ein Block,
 // der etwas anderes nennt, ist falsch. Zusaetzliche Felder werden abgewiesen.
 func TestQuantenWLaufzeit_Missbrauch(t *testing.T) {
@@ -403,9 +441,9 @@ func TestQuantenWLaufzeit_Dienst(t *testing.T) {
 	q.zeit = qwT0 + quantenWLaufzeit
 	takt() // am letzten Tag nichts
 	q.zeit += 100
-	d.jeFenster, d.gebucht = 4, slices.Repeat([]time.Time{time.Now()}, 3)
-	takt() // mehr als halb voll
-	d.gebucht = d.gebucht[:2]
+	d.jeFenster, d.gebucht = 4, slices.Repeat([]time.Time{time.Now()}, 2)
+	takt() // halb voll
+	d.gebucht = d.gebucht[:1]
 	takt(ks[0]) // abgewiesen: keine Wallet
 	d.jeFenster, d.gebucht = 0, nil
 	takt(ks[1])
@@ -425,5 +463,92 @@ func TestQuantenWLaufzeit_Dienst(t *testing.T) {
 	takt()
 	if len(d.ablaufVersucht) != 0 {
 		t.Errorf("gemerkt bleibt %v", d.ablaufVersucht)
+	}
+}
+
+// Viele Eintraege, deren Ausgeber keine Wallet hat, halten einen spaeteren nicht
+// auf: Zuerst kommt, was noch nie versucht wurde. Gemerkt wird nur, was noch im
+// Register steht.
+func TestQuantenWLaufzeit_DienstVieleHaengende(t *testing.T) {
+	reg := &quantenWRegister{}
+	K := func(i int) string { return fmt.Sprintf("%064x", i) }
+	const haengend = 800
+	for i := 0; i <= haengend; i++ {
+		reg.Token.setze(K(i), &quantenWSEintrag{Anteile: 1, Zeit: int64(1000 + i), Mensch: pfNBert, token: &quantenSToken{}})
+	}
+	versuche := map[string]int{}
+	d := &quantenWDienst{stumm: map[string]int{}, einreichen: func(_ string, q QuantenWAngaben) error {
+		versuche[q.K]++
+		return errors.New("quanten_w_empfaenger")
+	}}
+	jetzt := 1000 + haengend + quantenWLaufzeit + 1
+	for range haengend + 1 {
+		d.ablaufEinreichen(context.Background(), reg, jetzt)
+		jetzt += 5
+	}
+	if len(versuche) != haengend+1 || versuche[K(haengend)] != 1 {
+		t.Fatalf("%d von %d Eintraegen versucht, der spaeteste %d-mal", len(versuche), haengend+1, versuche[K(haengend)])
+	}
+	for i := 1; i <= haengend; i++ {
+		reg.Token.loesche(K(i))
+	}
+	d.ablaufEinreichen(context.Background(), reg, jetzt)
+	if len(d.ablaufVersucht) != 1 || versuche[K(0)] != 2 {
+		t.Errorf("gemerkt %d, der letzte Eintrag %d-mal versucht", len(d.ablaufVersucht), versuche[K(0)])
+	}
+}
+
+// Ein Fenster fuer eine Einreichung laesst das Ablaufen zu, wenn es leer ist.
+func TestQuantenWLaufzeit_HalbFrei(t *testing.T) {
+	for _, f := range []struct {
+		fenster, gebucht int
+		frei             bool
+	}{{0, 9, true}, {1, 0, true}, {1, 1, false}, {20, 9, true}, {20, 10, false}} {
+		d := &quantenWDienst{jeFenster: f.fenster, gebucht: make([]time.Time, f.gebucht)}
+		for i := range d.gebucht {
+			d.gebucht[i] = time.Now()
+		}
+		if d.halbFrei() != f.frei {
+			t.Errorf("%d von %d gebucht: frei %v", f.gebucht, f.fenster, !f.frei)
+		}
+	}
+}
+
+// Jede Art des Quantengelds ist an den zwei Stellen eingetragen, die sonst still
+// fehlen: den Konten, die ein Block vor dem Buchen festhaelt, und der API.
+func TestQuantenW_JedeArtEingetragen(t *testing.T) {
+	mux := newRoutingTestServer().buildMux()
+	zahl := 0
+	for _, art := range ersetzbareKonstanten {
+		if !istQuantenWTxArt(art) {
+			continue
+		}
+		zahl++
+		tx := Transaction{Type: art, QuantenW: &QuantenWAngaben{K: strings.Repeat("a", 64), WertAn: "0x" + strings.Repeat("b", 40), PfandAn: "0x" + strings.Repeat("c", 40)}}
+		konten, _ := blockTouchedAddresses(&Block{Transactions: []Transaction{tx}})
+		for _, a := range []string{quantenWTopfAddr, quantenWPfandAddr, tx.QuantenW.WertAn, tx.QuantenW.PfandAn} {
+			if !slices.Contains(konten, a) {
+				t.Errorf("%s: %s wird vor dem Block nicht festgehalten", art, a)
+			}
+		}
+		pfad := "/api/quanten-w/" + strings.TrimPrefix(art, "quanten_w_")
+		if _, muster := mux.Handler(httptest.NewRequest(http.MethodPost, pfad, nil)); muster != pfad {
+			t.Errorf("%s: %s fuehrt zu %q", art, pfad, muster)
+		}
+	}
+	if zahl < 25 {
+		t.Fatalf("nur %d Arten geprueft", zahl)
+	}
+}
+
+// Die Meldung der Werkzeuge nennt, was aus dem Wert wurde.
+func TestQuantenSBeendet(t *testing.T) {
+	for urteil, teil := range map[string]string{
+		quantenWUrteilEingeloest: "schon eingeloest", quantenWUrteilAbgelaufen: "an den Ausgeber zurueck",
+		quantenWUrteilTot: "an das Grundeinkommen", "": "ist beendet",
+	} {
+		if err := quantenSBeendet(map[string]interface{}{"tot": true, "urteil": urteil}); err == nil || !strings.Contains(err.Error(), teil) {
+			t.Errorf("%q: %v", urteil, err)
+		}
 	}
 }

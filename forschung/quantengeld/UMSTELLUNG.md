@@ -137,11 +137,13 @@ Grenze der Physik.
    eigener Schritt.
 5. **Laufzeit** (Abschnitt 2, QK2, `quanten_w_laufzeit.go`): Verlorene Token geben ihren Platz frei.
    - **90 Tage** ab der Ausgabe, für Noten und Token, ab demselben Stichtag wie Punkt 1. Älteres
-     kennt den Menschen hinter dem Ausgeber nicht und läuft nicht ab.
+     kennt den Menschen hinter dem Ausgeber nicht und läuft nicht ab. Über den Stichtag hinweg
+     zurückdatieren lässt sich eine Ausgabe nicht (`quanten_s_pfaender_grenze.go`).
    - Danach beginnt nichts Neues mehr: keine Bindung, Wahl, Anmeldung oder Anfrage. Eine
-     Einlösung, die vorher begonnen hat, läuft zu Ende.
+     Einlösung, die vorher begonnen hat, läuft zu Ende. Grenze: Wer Blöcke erzeugt, kann eine
+     Anmeldung kurz vor dem Ende zurückdatieren und so um den Wert bringen (OFFEN Nr. 64, E10).
    - Dann löst jeder das Ablaufen aus, der Dienst jedes Validators von selbst (ein Schritt je
-     Takt, höchstens das halbe Sendefenster). Der Wert geht an die Wallet, die der Mensch hinter
+     Takt, höchstens das halbe Sendefenster; zuerst, was er noch nie versucht hat). Der Wert geht an die Wallet, die der Mensch hinter
      dem Ausgeber dann hat, auch nach einem Umzug. Hat er keine, wartet der Eintrag.
    - Wer einen Token annimmt, muss ihn vorher einlösen; die Ansicht nennt das Ende (`laeuft_ab`).
      Die App löst beim Empfang sofort ein und soll Token kurz vor dem Ende nicht mehr annehmen.
@@ -187,6 +189,10 @@ den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die 
   kennen; der Wächter prüft das. Vor dem Stichtag vergleicht er außerdem das Register mit einer
   zweiten Quelle (die StateRoot eines anderen Knotens oder ein Nachspielen der Blöcke): Fehlt im alten Format
   eine Zeile, lädt der Start still, was da ist, und Tabelle und Speicher sind dann beide falsch.
+  Unmittelbar vor dem Stichtag außerdem prüfen, dass keine Note und kein Token mehr lebt
+  (`/api/quanten-w/stand`: `noten_w` und `token_s` = 0): Was dann noch lebt, kennt keinen Menschen,
+  läuft nie ab und belegt seinen Platz, bis es eingelöst ist. Lebt noch etwas, den Stichtag mit
+  einer neuen Fassung verschieben.
 - **QK2:** Laufzeit von 90 Tagen; nach Ablauf geht der Wert an die Ausgeber-Wallet (3.3, Punkt 5).
   Gleicher Stichtag wie QK1d.
 - **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die

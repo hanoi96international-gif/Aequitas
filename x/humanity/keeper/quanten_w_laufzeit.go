@@ -2,7 +2,6 @@ package keeper
 
 import (
 	"context"
-	"maps"
 	"math"
 	"reflect"
 	"sort"
@@ -18,13 +17,14 @@ import (
 //
 // WANN SIE GILT: fuer jeden Eintrag, der seinen Menschen kennt
 // (quanten_w_mensch.go), also fuer alles, was ab dem Stichtag der Wurzel je
-// Eintrag ausgegeben wird. Einen eigenen Stichtag braucht sie nicht. Das
-// Register speichert nichts dazu: Das Ende folgt aus der Ausgabezeit. Aeltere
-// Eintraege kennen keinen Menschen und laufen nicht ab.
+// Eintrag ausgegeben wird; ueber ihn hinweg zurueckdatieren laesst sich eine
+// Ausgabe nicht (quanten_s_pfaender_grenze.go). Einen eigenen Stichtag braucht die
+// Laufzeit nicht. Das Register speichert nichts dazu: Das Ende folgt aus der
+// Ausgabezeit. Aeltere Eintraege kennen keinen Menschen und laufen nicht ab.
 //
 // NACH DEM ENDE DER LAUFZEIT beginnt nichts Neues mehr: keine Anfrage, Bindung,
 // Wahl oder Anmeldung (abgelaufenBefund). Eine Einloesung, die vorher begonnen
-// hat, laeuft zu Ende, mit ihren eigenen Fristen. Nur die Anfrage an eine Note,
+// hat, laeuft zu Ende, mit ihren eigenen Fristen (Grenze: ZEIT). Nur die Anfrage an eine Note,
 // zu der die Validatoren den Zufall nicht liefern, hat keine: Sie haelt das
 // Ablaufen hoechstens quantenWAblaufNachlauf auf, und wer angefragt hat, bekommt
 // dann sein Pfand zurueck. Danach darf jeder das Ablaufen
@@ -48,7 +48,12 @@ import (
 // ZEIT: "fruehestens nach dem Ende". Eine zurueckdatierte Buchzeit macht das
 // Ablaufen nur spaeter moeglich. Wer Bloecke erzeugt, kann mit ihr eine Anmeldung
 // noch bis zu quantenWBuchSpiel nach dem Ende aufnehmen, solange der Eintrag steht;
-// doppelt gezahlt wird dadurch nichts.
+// doppelt gezahlt wird dadurch nichts. Er kann aber auch eine Anmeldung kurz vor dem
+// Ende so weit zurueckdatieren, dass ihre Frist (quantenWFristOffen) sofort vorbei
+// ist: Neu anmelden geht nach dem Ende nicht mehr, und der Wert geht an den Ausgeber
+// statt an die Stelle (OFFEN Nr. 64). Die Buchzeit darf auch 60 s nach dem Block
+// liegen: Um so viel frueher kann die Frist einer Anmeldung enden und das Ablaufen
+// beginnen.
 
 const (
 	quantenWAblaufTxArt = "quanten_w_ablauf"
@@ -181,6 +186,8 @@ type quantenWAblaufSchritt struct {
 	q   QuantenWAngaben
 }
 
+func (s quantenWAblaufSchritt) name() string { return s.art + "|" + s.q.K }
+
 // abgelaufene: die naechsten Schritte zu allen Eintraegen, deren Laufzeit zur
 // Zeit jetzt vorbei ist; die aeltesten zuerst. Was noch laeuft, fehlt.
 func (r *quantenWRegister) abgelaufene(jetzt int64) []quantenWAblaufSchritt {
@@ -219,36 +226,44 @@ func (r *quantenWRegister) abgelaufene(jetzt int64) []quantenWAblaufSchritt {
 
 // ablaufEinreichen: Der Dienst loest das Ablaufen aus, auch fuer Eintraege, die
 // nicht in seinem Tresor liegen: einen Schritt je Takt, und nur solange das
-// Sendefenster hoechstens halb voll ist. Die andere Haelfte bleibt den
+// Sendefenster nicht halb voll ist. Die andere Haelfte bleibt den
 // Einloesungen, auch wenn viele Eintraege auf einmal ablaufen. Sind mehrere
 // Validatoren gleich schnell, bucht die Kette einen und weist die uebrigen ab.
-// Denselben Schritt versucht er erst nach quantenWAblaufNochmal wieder: Was nicht
-// geht (der Ausgeber hat keine Wallet), haelt so die anderen nicht auf.
+// Denselben Schritt versucht er erst nach quantenWAblaufNochmal wieder, und zuerst
+// kommt, was er noch nie oder am laengsten nicht versucht hat: Was nicht geht (der
+// Ausgeber hat keine Wallet), haelt so die anderen nicht auf, auch wenn es viele
+// sind. Gemerkt ist nur, was noch im Register steht.
 func (d *quantenWDienst) ablaufEinreichen(ctx context.Context, reg *quantenWRegister, jetzt int64) {
-	maps.DeleteFunc(d.ablaufVersucht, func(_ string, t int64) bool { return jetzt >= sattAdd(t, quantenWAblaufNochmal) })
 	if ctx.Err() != nil || !d.halbFrei() {
 		return
 	}
+	versucht := map[string]int64{}
+	var dran quantenWAblaufSchritt
+	var zuletzt int64
 	for _, s := range reg.abgelaufene(jetzt) {
-		schritt := s.art + "|" + s.q.K
-		if _, da := d.ablaufVersucht[schritt]; da {
-			continue
+		t, da := d.ablaufVersucht[s.name()]
+		if da {
+			versucht[s.name()] = t
+		} else {
+			t = math.MinInt64
 		}
-		if d.ablaufVersucht == nil {
-			d.ablaufVersucht = map[string]int64{}
+		if (!da || jetzt >= sattAdd(t, quantenWAblaufNochmal)) && (dran.art == "" || t < zuletzt) {
+			dran, zuletzt = s, t
 		}
-		d.ablaufVersucht[schritt] = jetzt
-		_ = d.senden(ctx, s.art, s.q)
-		return
+	}
+	d.ablaufVersucht = versucht
+	if dran.art != "" {
+		versucht[dran.name()] = jetzt
+		_ = d.senden(ctx, dran.art, dran.q)
 	}
 }
 
-// halbFrei: Es darf gesendet werden, und das Fenster ist hoechstens halb voll.
+// halbFrei: Es darf gesendet werden, und das Fenster ist noch nicht halb voll.
 func (d *quantenWDienst) halbFrei() bool {
 	if !d.nochFrei() {
 		return false
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.jeFenster <= 0 || len(d.gebucht) <= d.jeFenster/2
+	return d.jeFenster <= 0 || 2*len(d.gebucht) < d.jeFenster
 }

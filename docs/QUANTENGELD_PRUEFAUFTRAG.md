@@ -49,7 +49,10 @@ prüft die folgenden Punkte. Das Ergebnis wird veröffentlicht.
     `quantenWBuchSpiel` (7 Tage + 60 s) vor dem Block liegen. Ein Erzeuger kann so die Frist
     des Nachweises (P4) schließen, bevor die andere Stelle sie nutzen kann.
   - B2: Die kurzen Fristen von W und S (600 s für die Antwort, 30 min für die Offenlegung)
-    beginnen ebenfalls bei solchen Buchzeiten.
+    beginnen ebenfalls bei solchen Buchzeiten. Mit der Laufzeit (ab dem Stichtag „Wurzel je
+    Eintrag“) wiegt das bei S schwerer: Datiert ein Erzeuger eine Anmeldung kurz vor dem Ende der
+    90 Tage um 30 Minuten zurück, ist ihre Frist sofort vorbei, neu anmelden geht nicht mehr, und
+    der Wert geht an den Ausgeber statt an die Annahmestelle.
   - B3: Die 16 Plätze für lebende Noten und Token laufen nie ab.
   - **Bitte prüfen:** Gibt es weitere Stellen, an denen eine Frist bei einer Buchzeit
     beginnt oder endet? Reicht ein kurzes Buchspiel für diese Arten als Abhilfe?

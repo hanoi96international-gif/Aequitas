@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -41,66 +42,97 @@ func TestQuantenSPfaenderGrenze_ZurueckdatiertUeberDenStichtag(t *testing.T) {
 	}
 }
 
-// Die Grenze selbst: nur "Buchzeit davor, Block danach" ist falsch; schlafend
-// gilt sie nie.
-func TestQuantenSPfaenderGrenze_Regel(t *testing.T) {
-	t.Cleanup(func() { quantenSPfaenderAbOverride.Store(0) })
-	ab := int64(1_900_000_000)
-	quantenSPfaenderAbOverride.Store(ab)
-	faelle := []struct {
-		buch, block int64
-		ok          bool
+// stichtageMitGrenze: Tests setzen je einen der Stichtage aus quantenWStichtage;
+// der andere schlaeft.
+func stichtageMitGrenze(t *testing.T, f func(t *testing.T, ab *atomic.Int64)) {
+	for _, s := range []struct {
+		name       string
+		ab, andere *atomic.Int64
 	}{
-		{ab - 1, ab - 1, true},
-		{ab - 1, ab, false},
-		{ab - 7*86400, ab + 1, false},
-		{ab, ab, true},
-		{ab + 30, ab - 30, true}, // Buchzeit bis 60 s nach dem Block: echte Annahme danach
-		{ab + 100, ab + 200, true},
-	}
-	for _, f := range faelle {
-		if got := quantenSPfaenderGrenzeOk(f.buch, f.block); got != f.ok {
-			t.Errorf("Buchzeit %d, Block %d: %v, erwartet %v", f.buch-ab, f.block-ab, got, f.ok)
-		}
-	}
-	quantenSPfaenderAbOverride.Store(math.MaxInt64)
-	if !quantenSPfaenderGrenzeOk(1, math.MaxInt64-1) {
-		t.Error("schlafend: Grenze greift")
-	}
-	var f zeitFenster = offenesFenster()
-	quantenSPfaenderFenster(&Transaction{BuchAt: 5}, &f)
-	if f != offenesFenster() {
-		t.Error("schlafend: Fenster eingeengt")
+		{"Pfaender", &quantenSPfaenderAbOverride, &quantenWJeEintragAbOverride},
+		{"Wurzel je Eintrag", &quantenWJeEintragAbOverride, &quantenSPfaenderAbOverride},
+	} {
+		t.Run(s.name, func(t *testing.T) {
+			a, b := s.ab.Load(), s.andere.Swap(math.MaxInt64)
+			defer func() { s.ab.Store(a); s.andere.Store(b) }()
+			f(t, s.ab)
+		})
 	}
 }
 
-// Annahme: quantenSPfaenderPause vor dem Stichtag nimmt der Knoten keine
+// Die Grenze selbst: nur "Buchzeit davor, Block danach" ist falsch; schlafend
+// gilt sie nie.
+func TestQuantenSPfaenderGrenze_Regel(t *testing.T) {
+	stichtageMitGrenze(t, func(t *testing.T, stichtag *atomic.Int64) {
+		ab := int64(1_900_000_000)
+		stichtag.Store(ab)
+		faelle := []struct {
+			buch, block int64
+			ok          bool
+		}{
+			{ab - 1, ab - 1, true},
+			{ab - 1, ab, false},
+			{ab - 7*86400, ab + 1, false},
+			{ab, ab, true},
+			{ab + 30, ab - 30, true}, // Buchzeit bis 60 s nach dem Block: echte Annahme danach
+			{ab + 100, ab + 200, true},
+		}
+		for _, f := range faelle {
+			if got := quantenWStichtagGrenzeOk(f.buch, f.block); got != f.ok {
+				t.Errorf("Buchzeit %d, Block %d: %v, erwartet %v", f.buch-ab, f.block-ab, got, f.ok)
+			}
+		}
+		f := offenesFenster()
+		quantenWStichtagFenster(&Transaction{BuchAt: ab - 1}, &f)
+		if f.bis != ab-1 {
+			t.Errorf("Fenster bis %d, erwartet %d", f.bis, ab-1)
+		}
+		f = offenesFenster()
+		quantenWStichtagFenster(&Transaction{BuchAt: ab}, &f)
+		if f != offenesFenster() {
+			t.Error("ab dem Stichtag: Fenster eingeengt")
+		}
+		stichtag.Store(math.MaxInt64)
+		if !quantenWStichtagGrenzeOk(1, math.MaxInt64-1) {
+			t.Error("schlafend: Grenze greift")
+		}
+		quantenWStichtagFenster(&Transaction{BuchAt: 5}, &f)
+		if f != offenesFenster() {
+			t.Error("schlafend: Fenster eingeengt")
+		}
+	})
+}
+
+// Annahme: quantenWStichtagPause vor dem Stichtag nimmt der Knoten keine
 // W-Transaktion an (wiederholbar); davor und ab dem Stichtag wieder.
 func TestQuantenSPfaenderGrenze_Pause(t *testing.T) {
-	t.Cleanup(func() { quantenSPfaenderAbOverride.Store(0) })
-	ab := int64(1_900_000_000)
-	quantenSPfaenderAbOverride.Store(ab)
-	for _, jetzt := range []int64{ab - quantenSPfaenderPause, ab - 1} {
-		err := quantenSPfaenderPausePruefen(jetzt)
-		if !errors.Is(err, ErrAnnahmePausiert) || !istWiederholbareAnnahmeAblehnung(err) {
-			t.Errorf("%d s vor dem Stichtag: %v", ab-jetzt, err)
+	stichtageMitGrenze(t, func(t *testing.T, stichtag *atomic.Int64) {
+		ab := int64(1_900_000_000)
+		stichtag.Store(ab)
+		for _, jetzt := range []int64{ab - quantenWStichtagPause, ab - 1} {
+			err := quantenWStichtagPausePruefen(jetzt)
+			if !errors.Is(err, ErrAnnahmePausiert) || !istWiederholbareAnnahmeAblehnung(err) {
+				t.Errorf("%d s vor dem Stichtag: %v", ab-jetzt, err)
+			}
 		}
-	}
-	for _, jetzt := range []int64{ab - quantenSPfaenderPause - 1, ab, ab + 1} {
-		if err := quantenSPfaenderPausePruefen(jetzt); err != nil {
-			t.Errorf("%d: %v", jetzt-ab, err)
+		for _, jetzt := range []int64{ab - quantenWStichtagPause - 1, ab, ab + 1} {
+			if err := quantenWStichtagPausePruefen(jetzt); err != nil {
+				t.Errorf("%d: %v", jetzt-ab, err)
+			}
 		}
-	}
-	quantenSPfaenderAbOverride.Store(math.MaxInt64)
-	if err := quantenSPfaenderPausePruefen(math.MaxInt64 - 1); err != nil {
-		t.Errorf("schlafend: %v", err)
-	}
+		stichtag.Store(math.MaxInt64)
+		if err := quantenWStichtagPausePruefen(math.MaxInt64 - 1); err != nil {
+			t.Errorf("schlafend: %v", err)
+		}
+	})
 
-	// Ueber den echten Annahmeweg.
-	w := neueIPfandWelt(t, false)
-	quantenSPfaenderAbOverride.Store(nowUnix() + 60)
-	_, err := w.cs.quantenWAnnehmen(ipZurueckTx(w.p.K))
-	if !errors.Is(err, ErrAnnahmePausiert) {
-		t.Fatalf("Annahme kurz vor dem Stichtag: %v", err)
-	}
+	stichtageMitGrenze(t, func(t *testing.T, stichtag *atomic.Int64) {
+		// Ueber den echten Annahmeweg.
+		w := neueIPfandWelt(t, false)
+		stichtag.Store(nowUnix() + 60)
+		_, err := w.cs.quantenWAnnehmen(ipZurueckTx(w.p.K))
+		if !errors.Is(err, ErrAnnahmePausiert) {
+			t.Fatalf("Annahme kurz vor dem Stichtag: %v", err)
+		}
+	})
 }
