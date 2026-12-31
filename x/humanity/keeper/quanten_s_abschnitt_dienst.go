@@ -11,10 +11,12 @@ package keeper
 //     API), zieht Salz und Stellen-Bit, teilt jede Stelle t-von-v und
 //     antwortet mit den Blaettern, x verschluesselt fuer die Inhaberin und je
 //     anderem Validator einem verschluesselten, unterschriebenen Buendel. Er
-//     legt den Eintrag WARTEND ab (gilt als offener Auftrag).
+//     legt den Eintrag WARTEND ab (gilt als offener Auftrag). Bei Stichprobe v2
+//     und bei einem Token fuer Zahlungen nennt er auch die Zaehlung.
 //  2. OEFFNUNG (GET /api/quanten-w/validator/oeffnung?k=&b=): die Werte
 //     seines Abschnitts mit Stellen-Bit b, verschluesselt fuer die
-//     Annahmestelle b aus dem Auftrag -- nur sie kann sie lesen.
+//     Annahmestelle b aus dem Auftrag -- nur sie kann sie lesen. Ein Token fuer
+//     Zahlungen hat keine Annahmestellen: Der Schritt entfaellt.
 //  3. BESTAETIGEN (wie bisher, mit Buendeln statt Anteilen): Buendel der
 //     anderen pruefen und oeffnen, Anteile aller Stellen zusammensetzen,
 //     Blaetter gegen die Wurzel, dann dieselbe Bestaetigung wie immer.
@@ -75,7 +77,8 @@ type quantenSAbschnittStand struct {
 	AuftragHash       string     `json:"auftrag_hash"`
 	// Stichprobe v2 (quanten_s_probe_v2.go, DEZENTRAL.md 16): je Annahmestelle
 	// b das Salz (geheim bis zur Oeffnung), der Teil-Hash und die Zaehlung
-	// (Treffer, Fehler) dieses Abschnitts -- bei der Praeparation fest, damit
+	// (Treffer, Fehler) dieses Abschnitts. Token fuer Zahlungen: nur die
+	// Zaehlung, eine fuer den ganzen Abschnitt. Bei der Praeparation fest, damit
 	// eine Wiederholung dasselbe liefert.
 	ProbeArt int      `json:"probe_art,omitempty"`
 	Salze    []string `json:"salze,omitempty"`
@@ -109,7 +112,8 @@ type QuantenSAbschnittAnfrage struct {
 	PraegerSig          string   `json:"praeger_sig"`
 	// ProbeArt 2: Stichprobe erst nach der Bindung (DEZENTRAL.md 16). Der
 	// Validator meldet Teil-Hash und Zaehlung statt die Stichprobe vor der
-	// Ausgabe zu oeffnen. 0 = wie bisher.
+	// Ausgabe zu oeffnen. 3: Token fuer Zahlungen, ohne Annahmestellen und
+	// Stichproben (quanten_s_zahlung.go), nur mit Zaehlung. 0 = wie bisher.
 	ProbeArt int `json:"probe_art,omitempty"`
 	// mensch: hinter dem Ausgeber; setzt quantenSAbschnittPruefen, nie der Auftrag.
 	mensch string
@@ -127,8 +131,9 @@ type QuantenSAbschnittAntwort struct {
 	BuendelSig    []string `json:"buendel_sig"`
 	Validator     string   `json:"validator"`
 	Sig           string   `json:"sig"`
-	// Nur bei ProbeArt 2: je Annahmestelle der Teil-Hash (hex) und die
-	// Zaehlung (Treffer, Fehler) dieses Abschnitts.
+	// Bei ProbeArt 2 je Annahmestelle der Teil-Hash (hex) und die Zaehlung
+	// (Treffer, Fehler) dieses Abschnitts; bei ProbeArt 3 nur eine Zaehlung ueber
+	// alle seine Stellen.
 	Teile    []string `json:"teile,omitempty"`
 	Zaehlung [][2]int `json:"zaehlung,omitempty"`
 	// BasenHash: Hash des geoeffneten Chiffrats (nur bei verschluesselten
@@ -171,7 +176,7 @@ func quantenSAbschnittAntwortNachrichtAus(K string, x, von, bis int, blaetterHas
 	hf := sha256.Sum256([]byte(fuerInhaberin))
 	m := fmt.Sprintf("%s|chain:%d|%s|%d|%d|%d|%s|%x|%s|%s", quantenSDomAbschnittAntwort, eingefroreneChainID, K, x, von, bis,
 		blaetterHash, hf, buendelHash, buendelSigHash)
-	if teile != nil || zaehlung != nil { // nur bei ProbeArt 2
+	if teile != nil || zaehlung != nil { // nur bei ProbeArt 2 und 3
 		z := make([]string, 0, 2*len(zaehlung))
 		for _, p := range zaehlung {
 			z = append(z, strconv.Itoa(p[0]), strconv.Itoa(p[1]))
@@ -380,7 +385,11 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		return 0, 0, "", quantenWFehler("war schon ausgegeben")
 	}
 	v := len(q.Validatoren)
-	if len(q.Schluessel) != v || len(q.Stellen) != 2 || len(q.StellenSchluessel) != 2 {
+	zahlung, stellen := q.ProbeArt == quantenSProbeKeine, 2
+	if zahlung {
+		stellen = 0
+	}
+	if len(q.Schluessel) != v || len(q.Stellen) != stellen || len(q.StellenSchluessel) != stellen {
 		return 0, 0, "", quantenWFehler("Zahl der Schluessel oder Annahmestellen")
 	}
 	gesehen := map[string]bool{}
@@ -403,8 +412,7 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 	if _, err := quantenSSchluesselPruefen(q.InhaberinSchluessel, q.Inhaberin); err != nil {
 		return 0, 0, "", quantenWFehler("Inhaberin: %v", err)
 	}
-	for b := 0; b < 2; b++ {
-		s := q.Stellen[b]
+	for b, s := range q.Stellen {
 		if !kanonischeAdresse(s) || s == q.Inhaberin || (b == 1 && s == q.Stellen[0]) {
 			return 0, 0, "", quantenWFehler("Annahmestelle %d", b)
 		}
@@ -428,7 +436,23 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		}
 		klein += (b - a) / 2
 	}
-	if kn <= 0 || klein < kn {
+	if zahlung {
+		// Wie die Kette bei der Ausgabe: Was sie aus diesen Gruenden abwiese,
+		// verbraucht hier keine Messung. Die Bindung der Validatoren, den Platz im
+		// Register und die Hoehe der Deckung prueft erst die Kette.
+		if !quantenSZahlungAktiv(d.jetzt()) {
+			return 0, 0, "", quantenWFehler("Token fuer Zahlungen sind noch nicht aktiv")
+		}
+		if !quantenSZahlungGroesse(q.N, q.Tol, q.T, v) {
+			return 0, 0, "", quantenWFehler("n = %d: mindestens %d und hoechstens %d", q.N, kn, quantenSZahlungStellen)
+		}
+		if reg.Best[q.K] != nil || reg.S3[q.K] != nil {
+			return 0, 0, "", quantenWFehler("K ist bestellt oder vorgemerkt")
+		}
+		if _, da := reg.IPfand.lies(q.K); da {
+			return 0, 0, "", quantenWFehler("zu K liegt noch das Pfand einer Inhaberin")
+		}
+	} else if kn <= 0 || klein < kn {
 		return 0, 0, "", quantenWFehler("zu wenige Stellen je Annahmestelle (%d, verlangt %d)", klein, kn)
 	}
 	von, bis, _ = quantenSAbschnitt(q.N, v, q.X)
@@ -445,10 +469,13 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 			return 0, 0, "", quantenWFehler("Basen: nur 0 und 1")
 		}
 	}
-	if q.ProbeArt != 0 && q.ProbeArt != 2 {
+	if q.ProbeArt != 0 && q.ProbeArt != 2 && !zahlung {
 		return 0, 0, "", quantenWFehler("Art der Stichprobe %d", q.ProbeArt)
 	}
 	q.Praeger = strings.ToLower(strings.TrimSpace(q.Praeger))
+	if zahlung && q.Inhaberin != q.Praeger {
+		return 0, 0, "", quantenWFehler("Inhaberin ist nicht der Ausgeber")
+	}
 	if !kanonischeAdresse(q.Praeger) || !kanonischeSignatur(q.PraegerSig) ||
 		verifyPersonalSign(quantenSAbschnittAuftragNachricht(*q), q.PraegerSig, q.Praeger) != nil {
 		return 0, 0, "", quantenWFehler("Auftrag nicht vom Ausgeber unterschrieben")
@@ -525,10 +552,17 @@ func (d *quantenWDienst) abschnittPraeparieren(q QuantenSAbschnittAnfrage) (Quan
 		}
 		st.Koeff = append(st.Koeff, koeff)
 	}
-	if q.ProbeArt == 2 {
+	switch q.ProbeArt {
+	case 2:
 		if err := st.probeV2(q.K, q.X, y, u, tw, x, werte); err != nil {
 			return QuantenSAbschnittAntwort{}, err
 		}
+	case quantenSProbeKeine:
+		z, err := quantenSZaehlung(y, u, tw, x)
+		if err != nil {
+			return QuantenSAbschnittAntwort{}, err
+		}
+		st.ProbeArt, st.Zaehlung = quantenSProbeKeine, [][2]int{z}
 	}
 	e := &quantenWTresorEintrag{K: q.K, N: q.N, T: q.T, Tol: q.Tol, X: q.X, Validatoren: slices.Clone(q.Validatoren), Zeit: q.Zeit,
 		Praeger: q.Praeger, Mensch: q.mensch, Art: "s", Wartend: true, Abschnitt: st}
@@ -684,9 +718,7 @@ func (d *quantenWDienst) abschnittAntwort(e *quantenWTresorEintrag) (QuantenSAbs
 		}
 		a.Buendel, a.BuendelSig = append(a.Buendel, ch), append(a.BuendelSig, sg)
 	}
-	if st.ProbeArt == 2 {
-		a.Teile, a.Zaehlung = slices.Clone(st.Teile), slices.Clone(st.Zaehlung)
-	}
+	a.Teile, a.Zaehlung = slices.Clone(st.Teile), slices.Clone(st.Zaehlung) // beide leer bei ProbeArt 0
 	a.BasenHash = st.BasenHash
 	a.Sig, err = quantenSUnterschreiben(d.key, quantenSAbschnittAntwortNachricht(a))
 	return a, err
@@ -729,6 +761,25 @@ func (st *quantenSAbschnittStand) probeV2(K string, xv int, y, u, tw, x []int, w
 	return nil
 }
 
+// quantenSZaehlung: (Treffer, Fehler) ueber alle Stellen eines Abschnitts, fuer einen
+// Token fuer Zahlungen. Der Ausgeber zaehlt daraus vor der Ausgabe zusammen, ob seine
+// Messung bestehen wird: Einen Token, der nicht besteht, bekommt er erst am Ende
+// der Laufzeit zurueck.
+func quantenSZaehlung(y, u, tw, x []int) (z [2]int, err error) {
+	if len(u) != len(y) || len(tw) != len(y) || len(x) != len(y) {
+		return z, errors.New("Zaehlung: Laengen")
+	}
+	for i := range y {
+		if y[i] == u[i] {
+			z[0]++
+			if x[i] != tw[i] {
+				z[1]++
+			}
+		}
+	}
+	return z, nil
+}
+
 // quantenSFuerInhaberinOeffnen: die Inhaberin liest x ihres Abschnitts.
 func quantenSFuerInhaberinOeffnen(schl *ecdsa.PrivateKey, chiffrat, K string, von, bis int) ([]int, error) {
 	if len(chiffrat) == 0 || len(chiffrat) > 2*(quantenWNMax+4096) || !kleinHex(chiffrat) {
@@ -769,6 +820,9 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 	kopf := d.eintrag(K)
 	if kopf == nil || !kopf.Abschnitt {
 		return "", quantenWFehler("kein Abschnitt zu diesem K")
+	}
+	if kopf.ProbeArt == quantenSProbeKeine {
+		return "", quantenWFehler("ein Token fuer Zahlungen hat keine Annahmestellen")
 	}
 	// Stichprobe v2: erst, wenn Bindung d und Wahl c auf der Kette stehen --
 	// vorher weiss die Stelle nichts, was sie der Inhaberin verraten koennte
@@ -836,8 +890,9 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 // Antwort, die Buendel fuer die anderen Validatoren nur als Hashes. x steht
 // nur fuer die Inhaberin verschluesselt darin; Blaetter, Teil-Hashes und
 // Zaehlungen sind Bindungen ohne Geheimnis. Erst, wenn der Token auf der
-// Kette steht, und nur bei Stichprobe v2 (sonst kennen die Stellen ihre
-// Stichprobe schon aus der Ausgabe).
+// Kette steht, und nur bei Stichprobe v2: Bei der bisherigen Art kennen die
+// Stellen ihre Stichprobe schon aus der Ausgabe, ein Token fuer Zahlungen hat
+// keine Stellen.
 func (d *quantenWDienst) abschnittFuerInhaberin(K string) (QuantenSPaketAbschnitt, error) {
 	// Zuerst die Kette: vor der Ausgabe dieselbe Antwort, ob ein Abschnitt im
 	// Tresor liegt oder nicht -- der Endpunkt verraet nicht, was vorbereitet ist.
@@ -967,9 +1022,14 @@ func (d *quantenWDienst) bestaetigenAbschnitt(q QuantenWBestaetigenAnfrage) (str
 		!slices.Equal(q.Validatoren, e.Validatoren) || len(q.Buendel) != v || len(q.BuendelSig) != v || len(q.Blaetter) != q.N {
 		return "", "", quantenWFehler("Abschnitt: passt nicht zum Auftrag")
 	}
+	// Bei einem Token fuer Zahlungen gibt es keine Stichproben. Ein Auftrag mit
+	// leerer Liste gilt darum nur fuer ihn, und seiner fuer keinen anderen.
 	var proben [2][32]byte
 	ok := len(q.Proben) == 2
-	for i := 0; ok && i < 2; i++ {
+	if e.Abschnitt.ProbeArt == quantenSProbeKeine {
+		ok = len(q.Proben) == 0
+	}
+	for i := 0; ok && i < len(q.Proben); i++ {
 		proben[i], ok = quantenWHex32(q.Proben[i])
 	}
 	wurzel, okW := quantenWHex32(q.Wurzel)
@@ -984,7 +1044,7 @@ func (d *quantenWDienst) bestaetigenAbschnitt(q QuantenWBestaetigenAnfrage) (str
 		if e.Wurzel != q.Wurzel || !slices.Equal(e.Blaetter, q.Blaetter) || !slices.Equal(e.Proben, q.Proben) {
 			return "", "", quantenWFehler("Abschnitt: schon bestaetigt (anderer Auftrag)")
 		}
-		return d.bestaetigungSUnterschreiben(q, wurzel, proben)
+		return d.bestaetigungSUnterschreiben(q, wurzel, proben, e.Abschnitt.ProbeArt)
 	}
 	blaetter := make([][32]byte, q.N)
 	for i, h := range q.Blaetter {
@@ -1059,7 +1119,7 @@ func (d *quantenWDienst) bestaetigenAbschnitt(q QuantenWBestaetigenAnfrage) (str
 	if err := d.abschnittVollenden(kopf, &neu, roh); err != nil {
 		return "", "", err
 	}
-	return d.bestaetigungSUnterschreiben(q, wurzel, proben)
+	return d.bestaetigungSUnterschreiben(q, wurzel, proben, st.ProbeArt)
 }
 
 // ------------------------------------------------------------ Endpunkte

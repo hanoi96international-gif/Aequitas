@@ -164,8 +164,10 @@ Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein ei
 ### 3.4 Zahlung an irgendwen, mit Wechselgeld (QK3)
 
 Entwurf vom 31.12.2026. Regeln, Begründung, Selbsttest mit Angriffen und die Rechnung stehen in
-`s_zahlung.py`. Im Knoten stehen davon die Ausgabe (QK3b, `quanten_s_zahlung.go`) und die Zahlung
-selbst (QK3c, `quanten_s_zahlung_buchen.go`), beide schlafend. Es fehlt der Dienst der Validatoren (QK3d).
+`s_zahlung.py`. Im Knoten stehen davon die Ausgabe (QK3b, `quanten_s_zahlung.go`), die Zahlung
+selbst (QK3c, `quanten_s_zahlung_buchen.go`) und im Dienst der Validatoren das Messen und Bestätigen
+(QK3d Teil 1, `quanten_s_abschnitt_dienst.go`), alles schlafend. Es fehlt das Zahlen über den Dienst
+(QK3d Teil 2).
 
 **Neue Art Token** neben der bisherigen: ohne Annahmestellen und ohne geheime Stichproben. Darum
 passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist immer, wer ausgibt.
@@ -251,6 +253,13 @@ bisherige Art Token bleibt daneben bestehen.
   Bestätigung für einen bisherigen Token gilt nicht für diesen, und umgekehrt. Die Bestätigung nennt
   auch den Ausgeber: Sonst gäbe jemand, der die Ausgabe vor dem Block sieht, dasselbe K zuerst selbst
   aus, und die Messung wäre verloren (H1 der Prüfung von #907; bei den bisherigen Token Nr. 249).
+- **Zählung vor der Ausgabe:** Jeder Validator nennt dem Ausgeber, an wie vielen Stellen seines Abschnitts
+  die Basis passt und wie viele Ergebnisse davon falsch sind, und unterschreibt es. Die App zählt vor der
+  Ausgabe zusammen. Bestünde die Messung nicht, gibt sie den Token nicht aus: Bis dahin ist kein
+  Guthaben gebunden, danach läge der Wert bis zum Ende der Laufzeit fest. Der Auftrag belegt aber bei
+  jedem Validator einen von vier offenen Plätzen dieses Menschen, bis die Kette dieselbe Ausgabe nicht
+  mehr annähme (gut acht Tage). Mehr als diese zwei Zahlen erfährt die App über die Werte nicht. Gegen
+  einen Validator, der lügt, hilft das nicht.
 - **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
   Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim
   Ausgeber.
