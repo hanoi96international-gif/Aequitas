@@ -37,6 +37,7 @@ echo "== Ordner mit Stichtag"
 hier "$T"
 lauf "$(netz "$T")" ok
 lauf "$(netz $((T + 1)))" halt "git pull"                 # verschoben
+lauf "$(netz $((T + 1)))" halt "neuer als das Netz"      # hilft git pull nicht: warten
 lauf "$SCHLAFEND" ok                                      # Netz rollt noch aus
 hier $((J + 21600)); lauf "$SCHLAFEND" ok                 # genau der Vorlauf
 hier $((J + 21599)); lauf "$SCHLAFEND" halt "noch nicht"  # eine Sekunde zu wenig
@@ -60,7 +61,7 @@ head -c 2000000 /dev/zero | tr '\0' ' ' > "$D/netz/api/status"; printf '%s' "$SC
 if bash "$D/repo/deploy/validator/stichtag-pruefen.sh" "http://127.0.0.1:$PORT" "$J" 2>/dev/null; then echo "FEHLER: 2 MB erlaubt"; exit 1; fi
 echo "ok: Antwort ueber 1 MB -> halt"
 printf '%s' "$SCHLAFEND" > "$D/netz/api/status"
-for z in '' 'const quantenWJeEintragAbUnix int64 = 0' 'const quantenWJeEintragAbUnix int64 = 17e9' "const quantenWJeEintragAbUnix int64 = $T
+for z in '' 'const quantenWJeEintragAbUnix int64 = 0' 'const quantenWJeEintragAbUnix int64 = 17e9' "// const quantenWJeEintragAbUnix int64 = $T" "const quantenWJeEintragAbUnix int64 = $T
 const quantenWJeEintragAbUnix int64 = $T"; do
   printf '%s\n' "$z" > "$WURZEL"; lauf "$SCHLAFEND" halt "in diesem Ordner"
 done
@@ -72,4 +73,11 @@ B=$(grep -n 'docker compose build$' deploy/validator/einrichten.sh | head -1 | c
 [ -n "$P" ] && [ -n "$B" ] && [ "$P" -lt "$B" ] || { echo "FEHLER: einrichten.sh baut, ohne vorher zu pruefen"; exit 1; }
 grep -q '^set -euo pipefail$' deploy/validator/einrichten.sh || { echo "FEHLER: einrichten.sh liefe nach einem Halt weiter"; exit 1; }
 echo "ok: Pruefung in Zeile $P, Bauen in Zeile $B"
+# Jeder Befehl der Anleitung und der Skripte, der einen Validator baut, prueft
+# vorher.
+BAUT=$(grep -rnE 'docker compose .*up -d --build' deploy/validator docs/VALIDATOR_EINRICHTEN.md || true)
+[ "$(wc -l <<<"$BAUT")" -ge 5 ] || { echo "FEHLER: Befehle zum Bauen nicht gefunden: $BAUT"; exit 1; }
+OHNE=$(grep -v 'bash stichtag-pruefen.sh && docker compose' <<<"$BAUT" || true)
+[ -z "$OHNE" ] || { echo "FEHLER: baut ohne Pruefung: $OHNE"; exit 1; }
+echo "ok: alle $(wc -l <<<"$BAUT") Befehle zum Bauen pruefen vorher"
 echo "ALLE FAELLE OK"

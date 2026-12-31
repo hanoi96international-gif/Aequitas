@@ -1,4 +1,4 @@
-# Ein Aequitas-Validator in einem Befehl: `docker compose up -d --build`
+# Ein Aequitas-Validator. Einrichten und Aktualisieren: docs/VALIDATOR_EINRICHTEN.md
 #
 # Zwei Container: Postgres (die Datenbank dieses Knotens, nur intern
 # erreichbar) und der Knoten (gebaut aus dem Quelltext dieses Repos, wie auf

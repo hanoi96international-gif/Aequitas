@@ -5,7 +5,7 @@
 # Nur zusammen mit docker-compose.yml, und erst nach `bash quanten-einrichten.sh`
 # (das legt das Messverzeichnis mit den richtigen Rechten an):
 #
-#   docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build
+#   bash stichtag-pruefen.sh && docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build
 #
 # Der Knoten (Benutzer 10001) liest im Verzeichnis je Messung genau eine Datei
 # und entfernt sie, bevor er sie verwendet (quanten_s_messverzeichnis.go).
