@@ -198,6 +198,7 @@ func quantenWStatus() map[string]interface{} {
 	quantenSPfaenderStatus(m)    // P2, Pfand je Praeparatorin (quanten_s_pfaender.go)
 	quantenS3Status(m)           // Weg C, S3 (quanten_s3_vormerkung.go)
 	quantenWJeEintragStatus(m)   // Wurzel je Eintrag (quanten_w_wurzel.go)
+	quantenSZahlungStatus(m)     // Token fuer Zahlungen (quanten_s_zahlung.go)
 	return m
 }
 
@@ -257,6 +258,7 @@ type QuantenWAngaben struct {
 	Vorlage string   `json:"vorlage,omitempty"`
 	// Stichprobe v2 (quanten_s_probe_v2.go, schlafend bis zum Stichtag):
 	// ProbeArt 2 bei der Ausgabe; beim Anmelden je Abschnitt das Salz (hex).
+	// ProbeArt 3: Token fuer Zahlungen (quanten_s_zahlung.go), ohne Annahme und Proben.
 	ProbeArt int      `json:"probe_art,omitempty"`
 	Salze    []string `json:"salze,omitempty"`
 	// Weg B (quanten_s_bestellung.go, aktiv seit quantenSWegBAbUnix): Bestellen mit v
