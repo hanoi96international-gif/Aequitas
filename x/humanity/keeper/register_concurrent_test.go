@@ -218,6 +218,7 @@ func TestRegisterHumanConcurrent_ConcurrentDistinctRegistrationsAllSucceed(t *te
 	gotHumans := cs.humanCountLocked()
 	gotAcctXOR := cs.accountSetXOR
 	wantAcctXOR := referenceAccountXOR(cs)
+	inhaberWieNeuBerechnet(t, cs)
 	gotNullXOR := cs.nullifierSetXOR
 	wantNullXOR := referenceNullifierXOR(cs)
 	cs.mu.RUnlock()

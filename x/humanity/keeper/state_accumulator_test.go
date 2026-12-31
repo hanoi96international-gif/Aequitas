@@ -55,6 +55,7 @@ func TestStateRootAccumulator_MatchesFullRecompute(t *testing.T) {
 		if cs.nullifierSetXOR != referenceNullifierXOR(cs) {
 			t.Fatalf("%s: nullifierSetXOR diverged from full recompute", label)
 		}
+		inhaberWieNeuBerechnet(t, cs)
 	}
 
 	assertMatch("empty")

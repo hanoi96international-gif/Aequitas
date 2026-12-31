@@ -539,7 +539,7 @@ type schnellStand struct {
 func schnellStandMerken(cs *ChainState) schnellStand {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
-	konten, null := cs.wurzelSummenLocked()
+	konten, null, _ := cs.wurzelSummenLocked()
 	return schnellStand{kontenXOR: konten, nullXOR: null, menschen: cs.humanCountLocked()}
 }
 
@@ -564,6 +564,7 @@ func schnellWieVorher(t *testing.T, cs *ChainState, f schnellFall, vorher schnel
 	if nachher.nullXOR != vorher.nullXOR {
 		t.Fatal("nullifierSetXOR nicht zurueckgenommen -- der StateRoot zaehlte einen Nullifier, den die Datenbank nicht traegt")
 	}
+	inhaberWieNeuBerechnet(t, cs)
 	if nullifierBelegt(t, cs, schnellNullifier) {
 		t.Fatal("der Nullifier gilt als benutzt, steht aber nicht in der Datenbank -- die Person wuerde bis zum Neustart abgewiesen")
 	}

@@ -313,6 +313,7 @@ func TestNachspielen_KopfFehltGibtNullifierFrei_RealDB(t *testing.T) {
 	if summeNachher != summeVorher {
 		t.Fatal("nullifierSetXOR steht nach dem zurueckgerollten Block anders als vorher")
 	}
+	inhaberWieNeuBerechnet(t, cs)
 	if cs.IsHuman(wallet) {
 		t.Fatal("Wallet ist ein Mensch, obwohl der Block zurueckgerollt ist")
 	}

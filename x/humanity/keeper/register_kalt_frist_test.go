@@ -31,6 +31,7 @@ func summen(cs *ChainState) ([32]byte, [32]byte, int64) {
 // chain_accounts und nullifiers).
 func wieAusDB(t *testing.T, cs *ChainState) {
 	t.Helper()
+	inhaberWieNeuBerechnet(t, cs)
 	k, n, m := summen(cs)
 	cs.mu.Lock()
 	cs.rebuildStateAccumulators()

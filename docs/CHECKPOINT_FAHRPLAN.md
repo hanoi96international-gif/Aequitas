@@ -214,7 +214,10 @@ kann Checkpoints so sofort prüfen.
    Liste mit `AUTHORIZED_VALIDATORS_HASH` festgeschrieben, `AEQUITAS_LEITUNG=an`.
 2. Auf allen `AEQUITAS_CHECKPOINTS=an` und beobachten:
    `/api/health/combined` → `checkpoint` (Zertifikate steigen je Minute).
-3. Erst wenn das stabil läuft: `checkpointTxAbUnix` in `checkpoint_tx.go`
+3. Vorher muss `docs/OFFEN.md` Nr. 242 behoben sein: Die StateRoot fasst die
+   Konten als XOR-Summe zusammen, und die lässt sich fälschen. Unterschriften
+   unter einer solchen StateRoot beweisen einen Snapshot nicht.
+4. Erst wenn das stabil läuft: `checkpointTxAbUnix` in `checkpoint_tx.go`
    per PR auf einen Zeitpunkt einige Stunden in der Zukunft setzen, auf
    allen Validatoren ausrollen, bevor er erreicht ist.
 
