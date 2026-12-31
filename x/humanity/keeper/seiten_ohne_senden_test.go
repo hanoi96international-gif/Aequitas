@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 const dappSeite = "../../../aequitas-dapp.html"
@@ -19,13 +22,14 @@ const dappSeite = "../../../aequitas-dapp.html"
 func seitenDesKnotens(t *testing.T) map[string]string {
 	t.Helper()
 	inhalt := map[string]string{}
+	html := regexp.MustCompile(`(?i)<script|<!doctype|<a |text/html`)
 	lesen := func(d string, nurMitHTML bool) {
 		roh, err := os.ReadFile(d)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s := string(roh); !nurMitHTML || strings.Contains(s, "<script") || strings.Contains(s, "<!DOCTYPE") {
-			inhalt[d] = s
+		if !nurMitHTML || html.Match(roh) {
+			inhalt[d] = string(roh)
 		}
 	}
 	lesen(dappSeite, false)
@@ -36,7 +40,8 @@ func seitenDesKnotens(t *testing.T) map[string]string {
 		if e.IsDir() && d == filepath.Join("assets", "vendor") {
 			return filepath.SkipDir
 		}
-		if n := e.Name(); strings.HasSuffix(n, ".js") || strings.HasSuffix(n, ".html") {
+		switch strings.ToLower(filepath.Ext(d)) {
+		case ".js", ".mjs", ".cjs", ".html", ".htm":
 			lesen(d, false)
 		}
 		return nil
@@ -77,7 +82,7 @@ func TestSeiten_KeinKlassischesSenden(t *testing.T) {
 		"eth_signTypedData_v4": true, // Registrierung (V8)
 	}
 	methode := regexp.MustCompile(`\b(?:(?:eth|personal)_[A-Za-z]\w*|wallet_[a-z]+[A-Z]\w*)`)
-	senden := regexp.MustCompile(`(?i)send(?:Raw|Unchecked)?Transaction|signTransaction|sendAsync|app\.link/send|\bethereum:(?:pay-)?0x|\bethereum:\$|['"` + "`" + `]ethereum:`)
+	senden := regexp.MustCompile(`(?i)send(?:Raw|Unchecked)?Transaction|signTransaction|sendAsync|(?:app\.link|metamask\.io)/send|\bethereum:(?:pay-)?0x|\bethereum:\$|['"` + "`" + `]ethereum:`)
 	gefunden := map[string]bool{}
 	for d, text := range seitenDesKnotens(t) {
 		for _, m := range methode.FindAllString(text, -1) {
@@ -124,7 +129,8 @@ func TestDappSeite_SkriptUndHinweis(t *testing.T) {
 }
 
 // Die Texte versprechen kein klassisches Senden und kein Bezahlen in Sekunden: Ein
-// Token vorzubereiten dauert heute Minuten bis Stunden (UMSTELLUNG.md, 2).
+// Token vorzubereiten dauert heute Minuten bis Stunden (UMSTELLUNG.md, 2). Geprueft
+// sind nur die genannten Schluessel und Woerter, nicht jeder Text der Seiten.
 func TestSeiten_VersprechenKeinSenden(t *testing.T) {
 	seiten := seitenDesKnotens(t)
 	texte := func(datei, schluessel string, zahl int) []string {
@@ -172,5 +178,43 @@ func TestSeiten_VersprechenKeinSenden(t *testing.T) {
 				t.Errorf("%s: %s hat im HTML einen anderen Text", fall.html, k)
 			}
 		}
+	}
+}
+
+// Nach einem Rueckfall auf ein aelteres Image ist die Datei der Wallet-Seite aelter
+// als die im Browser. Der Knoten antwortet trotzdem mit ihr, nicht mit 304: Sonst
+// bliebe die neue Seite stehen und liefe mit dem alten Skript.
+func TestDappSeite_RueckfallAufAelteresImage(t *testing.T) {
+	t.Chdir(t.TempDir())
+	holen := func(inhalt string, stand time.Time, kopf http.Header) *httptest.ResponseRecorder {
+		t.Helper()
+		if err := os.WriteFile("aequitas-dapp.html", []byte(inhalt), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes("aequitas-dapp.html", stand, stand); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodGet, "/dapp", nil)
+		// Was der Browser beim Nachfragen mitschickt.
+		if e := kopf.Get("ETag"); e != "" {
+			r.Header.Set("If-None-Match", e)
+		}
+		if m := kopf.Get("Last-Modified"); m != "" {
+			r.Header.Set("If-Modified-Since", m)
+		}
+		w := httptest.NewRecorder()
+		(&APIServer{}).handleDapp(w, r)
+		return w
+	}
+	heute := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	neu := holen("neu", heute, http.Header{})
+	if neu.Code != http.StatusOK || neu.Body.String() != "neu" || neu.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("erster Aufruf: %d, %q, %v", neu.Code, neu.Body, neu.Header())
+	}
+	if w := holen("neu", heute.Add(time.Hour), neu.Header()); w.Code != http.StatusNotModified {
+		t.Errorf("gleicher Inhalt: %d statt 304", w.Code)
+	}
+	if w := holen("alt", heute.Add(-48*time.Hour), neu.Header()); w.Code != http.StatusOK || w.Body.String() != "alt" {
+		t.Errorf("aeltere Datei mit anderem Inhalt: %d, %q", w.Code, w.Body)
 	}
 }

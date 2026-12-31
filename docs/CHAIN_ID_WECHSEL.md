@@ -142,8 +142,8 @@ das Lesen der Antwort umfasst.
   live). In der Pause vor dem Stichtag keine Überweisung (Hinweis).
 - **Web:** `assets/dapp.js` (Netz in der Wallet einrichten; seit QA3c Teil 3e
   ohne Überweisung),
-  `assets/explorer.js` (MetaMask/WalletConnect beide IDs, V7/V8 mit der live
-  gemeldeten ID, Texte über `.aeq-cid`), `explorer.html`,
+  `assets/explorer.js` (MetaMask/WalletConnect beide IDs, V8 mit der live
+  gemeldeten ID, seit QA3c Teil 3e ohne V7; Texte über `.aeq-cid`), `explorer.html`,
   `aequitas-dapp.html`; `landing.js`/`landing.go` neutral ohne ID.
   Prüfvektor für 19260930: `TestV8_GoldenVektorNeueChainID` (Go),
   `test/Explorer_registerV8.ts`, App `registerV8.test.ts`.
