@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
@@ -46,16 +45,9 @@ func leiterDerBucht(t *testing.T, stumm bool) (url string, gebucht *atomic.Int64
 	return srv.URL, gebucht
 }
 
-// ohneLeiter: eine Adresse, an der niemand lauscht.
-func ohneLeiter(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return "http://" + l.Addr().String()
-}
+// ohneLeiter ist eine Adresse, an der niemand lauscht: Port 1 vergibt das
+// System nie von selbst, einen eben freigegebenen Port dagegen schon.
+const ohneLeiter = "http://127.0.0.1:1"
 
 func TestWeiterleitungUnklar_RESTFordertNichtZumWiederholenAuf(t *testing.T) {
 	for _, stumm := range []bool{true, false} {
@@ -242,7 +234,7 @@ func TestWeiterleitung_AusgangNachAntwort(t *testing.T) {
 // lehnt wiederholbar ab.
 func TestWeiterleitungNichtAngekommen_BearbeitetSelbst(t *testing.T) {
 	gerufen := 0
-	h, cs := zumLeiterMitLeiter(t, ohneLeiter(t), func(w http.ResponseWriter, r *http.Request) {
+	h, cs := zumLeiterMitLeiter(t, ohneLeiter, func(w http.ResponseWriter, r *http.Request) {
 		gerufen++
 		b, _ := io.ReadAll(r.Body)
 		if string(b) != "x" {

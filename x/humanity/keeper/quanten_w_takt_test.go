@@ -780,8 +780,8 @@ func TestQuantenWDienst_Einreicher(t *testing.T) {
 	if err := einreichen(quantenWSFristTxArt, QuantenWAngaben{}); !errors.Is(err, errQuantenWSpaeter) {
 		t.Fatalf("Status 429: %v", err)
 	}
-	srv.Close()
-	if err := einreichen(quantenWSFristTxArt, QuantenWAngaben{}); !errors.Is(err, errQuantenWNichtAngekommen) {
+	weg := quantenWEinreicher(srv.Client(), "http://127.0.0.1:1") // dort lauscht nie jemand
+	if err := weg(quantenWSFristTxArt, QuantenWAngaben{}); !errors.Is(err, errQuantenWNichtAngekommen) {
 		t.Fatalf("Knoten weg: %v", err)
 	}
 }

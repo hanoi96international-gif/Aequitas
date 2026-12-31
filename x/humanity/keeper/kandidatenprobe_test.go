@@ -94,9 +94,9 @@ func TestKandidatenprobe_ZuLangsamFaelltDurch(t *testing.T) {
 func TestKandidatenprobe_UnerreichbarFaelltDurch(t *testing.T) {
 	mitKlient(t)
 	pruefer, _ := probeParteien(t)
-	srv := httptest.NewServer(http.NotFoundHandler())
-	srv.Close()
-	if e := pruefer.kandidatProben(srv.URL); e.Status != "nicht_bestanden" {
+	// Port 1 vergibt das System nie von selbst; der eines geschlossenen
+	// Testservers kann gleich wieder vergeben sein.
+	if e := pruefer.kandidatProben("http://127.0.0.1:1"); e.Status != "nicht_bestanden" {
 		t.Fatalf("Status %q, erwartet nicht_bestanden", e.Status)
 	}
 }
