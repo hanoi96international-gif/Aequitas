@@ -49,9 +49,12 @@ cd Aequitas/deploy/validator && bash einrichten.sh"""
 BEFEHLE_LAEUFT = """curl -s http://localhost:8080/api/status | grep -oE '"height":[0-9]+'
 curl -s https://aequitas.digital/api/status | grep -oE '"height":[0-9]+'
 docker compose logs -f node"""
-BEFEHL_AKTUALISIEREN = "cd ~/Aequitas && git pull && cd deploy/validator && docker compose up -d --build"
+# Zeilenumbruch nach &&, sonst bricht das PDF die Zeile mitten in "-d" um.
+BEFEHL_AKTUALISIEREN = """cd ~/Aequitas && git pull && cd deploy/validator && bash stichtag-pruefen.sh &&
+docker compose up -d --build"""
 BEFEHLE_QUANTEN = """cd ~/Aequitas/deploy/validator
 bash quanten-einrichten.sh --automatisch
+bash stichtag-pruefen.sh &&
 docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build"""
 
 # Je Sprache: Texte. {kerne} {ram} {platz} {sig} {ms} werden ersetzt.
@@ -60,7 +63,7 @@ T = {}
 
 T["de"] = dict(
     titel="Einen Aequitas-Validator betreiben",
-    unter="Anleitung für Betreiber · Stand 21.11.2026 · aequitas.digital/network/node",
+    unter="Anleitung für Betreiber · Stand 31.12.2026 · aequitas.digital/network/node",
     was_h="Worum es geht",
     was="Ein Validator ist ein Rechner, der die Kette mitführt, jeden Block selbst nachprüft und selbst Blöcke erzeugt. Dafür bekommt der Mensch, dem er gehört, jeden Tag einen gleichen Anteil am Validator-Topf. Ein Mensch kann genau einen Validator betreiben; mehr Rechenleistung bringt keine zusätzliche Stimme.",
     brauchst_h="Was du brauchst",
@@ -124,7 +127,7 @@ T["de"] = dict(
 
 T["en"] = dict(
     titel="Running an Aequitas validator",
-    unter="Operator guide · as of 21 Nov 2026 · aequitas.digital/network/node",
+    unter="Operator guide · as of 31 Dec 2026 · aequitas.digital/network/node",
     was_h="What it is",
     was="A validator is a computer that keeps the chain, checks every block itself and produces blocks itself. In return, the human who owns it receives an equal daily share of the validator pool. One human can run exactly one validator; more computing power gives no extra vote.",
     brauchst_h="What you need",
@@ -197,7 +200,7 @@ def _fehler(hilfen):
 
 T["es"] = dict(
     titel="Operar un validador de Aequitas",
-    unter="Guía para operadores · estado 21/11/2026 · aequitas.digital/network/node",
+    unter="Guía para operadores · estado 31/12/2026 · aequitas.digital/network/node",
     was_h="De qué se trata",
     was="Un validador es un ordenador que lleva la cadena, comprueba cada bloque por sí mismo y produce bloques. A cambio, la persona a la que pertenece recibe cada día una parte igual del fondo de validadores. Una persona puede operar exactamente un validador; más potencia de cálculo no da ningún voto adicional.",
     brauchst_h="Qué necesitas",
@@ -261,7 +264,7 @@ T["es"] = dict(
 
 T["fr"] = dict(
     titel="Exploiter un validateur Aequitas",
-    unter="Guide de l’opérateur · état au 21/11/2026 · aequitas.digital/network/node",
+    unter="Guide de l’opérateur · état au 31/12/2026 · aequitas.digital/network/node",
     was_h="De quoi il s’agit",
     was="Un validateur est un ordinateur qui tient la chaîne, vérifie lui-même chaque bloc et produit des blocs. En échange, la personne à qui il appartient reçoit chaque jour une part égale du fonds des validateurs. Une personne peut exploiter exactement un validateur ; plus de puissance de calcul ne donne aucune voix de plus.",
     brauchst_h="Ce qu’il te faut",
@@ -325,7 +328,7 @@ T["fr"] = dict(
 
 T["it"] = dict(
     titel="Gestire un validatore Aequitas",
-    unter="Guida per gestori · aggiornata al 21/11/2026 · aequitas.digital/network/node",
+    unter="Guida per gestori · aggiornata al 31/12/2026 · aequitas.digital/network/node",
     was_h="Di che cosa si tratta",
     was="Un validatore è un computer che tiene la catena, verifica da sé ogni blocco e produce blocchi. In cambio la persona a cui appartiene riceve ogni giorno una quota uguale del fondo dei validatori. Una persona può gestire esattamente un validatore; più potenza di calcolo non dà alcun voto in più.",
     brauchst_h="Che cosa ti serve",
@@ -389,7 +392,7 @@ T["it"] = dict(
 
 T["pt"] = dict(
     titel="Operar um validador Aequitas",
-    unter="Guia para operadores · atualizado a 21/11/2026 · aequitas.digital/network/node",
+    unter="Guia para operadores · atualizado a 31/12/2026 · aequitas.digital/network/node",
     was_h="Do que se trata",
     was="Um validador é um computador que mantém a cadeia, verifica ele próprio cada bloco e produz blocos. Em troca, a pessoa a quem pertence recebe todos os dias uma parte igual do fundo dos validadores. Uma pessoa pode operar exatamente um validador; mais poder de cálculo não dá nenhum voto adicional.",
     brauchst_h="O que precisas",
@@ -453,7 +456,7 @@ T["pt"] = dict(
 
 T["tr"] = dict(
     titel="Bir Aequitas doğrulayıcısı işletmek",
-    unter="İşletmeci kılavuzu · 21.11.2026 itibarıyla · aequitas.digital/network/node",
+    unter="İşletmeci kılavuzu · 31.12.2026 itibarıyla · aequitas.digital/network/node",
     was_h="Ne olduğu",
     was="Doğrulayıcı, zinciri tutan, her bloğu kendisi kontrol eden ve kendisi blok üreten bir bilgisayardır. Karşılığında sahibi olan insan her gün doğrulayıcı havuzundan eşit bir pay alır. Bir insan tam olarak bir doğrulayıcı işletebilir; daha fazla işlem gücü ek oy getirmez.",
     brauchst_h="Neye ihtiyacın var",
@@ -517,7 +520,7 @@ T["tr"] = dict(
 
 T["id"] = dict(
     titel="Menjalankan validator Aequitas",
-    unter="Panduan operator · per 21/11/2026 · aequitas.digital/network/node",
+    unter="Panduan operator · per 31/12/2026 · aequitas.digital/network/node",
     was_h="Tentang apa",
     was="Validator adalah komputer yang menyimpan rantai, memeriksa sendiri setiap blok, dan menghasilkan blok sendiri. Sebagai gantinya, manusia pemiliknya menerima bagian yang sama dari dana validator setiap hari. Satu manusia hanya dapat menjalankan satu validator; daya komputasi lebih besar tidak memberi suara tambahan.",
     brauchst_h="Yang kamu butuhkan",
@@ -581,7 +584,7 @@ T["id"] = dict(
 
 T["ru"] = dict(
     titel="Как запустить валидатор Aequitas",
-    unter="Руководство для операторов · по состоянию на 21.11.2026 · aequitas.digital/network/node",
+    unter="Руководство для операторов · по состоянию на 31.12.2026 · aequitas.digital/network/node",
     was_h="О чём речь",
     was="Валидатор — это компьютер, который ведёт цепочку, сам проверяет каждый блок и сам производит блоки. За это человек, которому он принадлежит, каждый день получает равную долю из фонда валидаторов. Один человек может держать ровно один валидатор; больше вычислительной мощности не даёт дополнительного голоса.",
     brauchst_h="Что нужно",
@@ -645,7 +648,7 @@ T["ru"] = dict(
 
 T["zh"] = dict(
     titel="运行 Aequitas 验证者节点",
-    unter="运营者指南 · 截至 2026 年 11 月 21 日 · aequitas.digital/network/node",
+    unter="运营者指南 · 截至 2026 年 12 月 31 日 · aequitas.digital/network/node",
     was_h="这是什么",
     was="验证者是一台保存整条链、自行检查每个区块并自行产生区块的计算机。作为回报，拥有它的人每天从验证者奖池中获得同等的一份。一个人只能运行一个验证者；更多算力不会带来额外的投票权。",
     brauchst_h="你需要什么",
@@ -709,7 +712,7 @@ T["zh"] = dict(
 
 T["ar"] = dict(
     titel="تشغيل مدقق Aequitas",
-    unter="دليل المشغّل · بحسب حالة 21 نوفمبر 2026 · aequitas.digital/network/node",
+    unter="دليل المشغّل · بحسب حالة 31 ديسمبر 2026 · aequitas.digital/network/node",
     was_h="ما هو",
     was="المدقق حاسوب يحفظ السلسلة ويتحقق من كل كتلة بنفسه وينتج الكتل بنفسه. وفي المقابل يحصل الإنسان الذي يملكه كل يوم على حصة متساوية من صندوق المدققين. يستطيع الإنسان تشغيل مدقق واحد فقط؛ ولا تمنح قدرة حوسبة أكبر أي صوت إضافي.",
     brauchst_h="ما تحتاجه",
@@ -773,7 +776,7 @@ T["ar"] = dict(
 
 T["hi"] = dict(
     titel="Aequitas वैलिडेटर चलाना",
-    unter="संचालक गाइड · 21.11.2026 की स्थिति · aequitas.digital/network/node",
+    unter="संचालक गाइड · 31.12.2026 की स्थिति · aequitas.digital/network/node",
     was_h="यह क्या है",
     was="वैलिडेटर एक कंप्यूटर है जो चेन रखता है, हर ब्लॉक को ख़ुद जाँचता है और ख़ुद ब्लॉक बनाता है। बदले में, जिस इंसान का यह है उसे हर दिन वैलिडेटर कोष से बराबर हिस्सा मिलता है। एक इंसान ठीक एक वैलिडेटर चला सकता है; ज़्यादा कंप्यूटिंग शक्ति से कोई अतिरिक्त वोट नहीं मिलता।",
     brauchst_h="तुम्हें क्या चाहिए",

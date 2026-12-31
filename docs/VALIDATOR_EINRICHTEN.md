@@ -161,11 +161,21 @@ Anzeige, der Knoten läuft weiter.
 ## Aktualisieren
 
 ```bash
-cd ~/Aequitas && git pull && cd deploy/validator && docker compose up -d --build
+cd ~/Aequitas && git pull && cd deploy/validator && bash stichtag-pruefen.sh && docker compose up -d --build
 ```
 
 Der Knoten kommt nach einem Neustart von allein zurück und holt auf, was er
 verpasst hat.
+
+`stichtag-pruefen.sh` vergleicht vor dem Bauen den Stichtag des Quantengelds im
+Ordner mit dem des Netzes. Passt er nicht, wird nicht gebaut, denn ein solcher
+Knoten bliebe am Stichtag stehen. Der laufende Knoten läuft weiter. Auch
+`einrichten.sh` prüft das vor dem Bauen. Hält es dort an, erst
+`cd ~/Aequitas && git pull`, dann `einrichten.sh` noch einmal starten.
+
+Ändert `git pull` nichts, ist der Ordner neuer als das Netz: Der Stichtag wurde
+gerade geändert, und das Netz läuft noch mit dem alten. Dann später noch einmal
+versuchen und nicht ohne die Prüfung bauen.
 
 ## Was wo liegt
 
@@ -190,6 +200,7 @@ wie es war. Ohne sie ist es ein neuer Knoten: neu binden, neu aufnehmen lassen.
 |---|---|---|
 | `NODE_OPERATOR_WALLET is not a registered human` | die Wallet ist nicht registriert | erst in der App registrieren |
 | `operator_binding_signature missing or invalid` | die Bindung fehlt oder passt nicht | `bash einrichten.sh` erneut starten und den QR-Code scannen |
+| „Dieser Ordner passt nicht zum Netz“ | der Ordner ist älter als das Netz, selten neuer | `cd ~/Aequitas && git pull`, dann noch einmal starten; ändert das nichts, später noch einmal |
 | `einrichten.sh`: „Keine Bestätigung aus der App angekommen“ | Anfrage in der App nicht bestätigt | `bash einrichten.sh` noch einmal starten und in der App unter „Knoten“ bestätigen |
 | App: „Dieser Code wurde für eine andere Wallet erzeugt“ | beim Einrichten eine andere Adresse eingegeben | in `.env` `NODE_OPERATOR_WALLET` korrigieren oder neu einrichten |
 | `AUTHORIZED_VALIDATORS ist leer` (Knoten startet nicht) | die Produzentenliste fehlt; ohne sie glaubte der Knoten jedem registrierten Menschen Blöcke | `bash einrichten.sh` erneut starten (liest die Liste vom Netz und fragt nach), oder `produzenten` und `validator_liste_hash` aus `/api/status` eines bestehenden Validators von Hand in `.env` eintragen |
@@ -217,7 +228,7 @@ Anfang, er hat eine begrenzte Rechenzeit im Monat) und dessen API-Schlüssel.
 ```bash
 cd ~/Aequitas/deploy/validator
 bash quanten-einrichten.sh --automatisch
-docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build
+bash stichtag-pruefen.sh && docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build
 ```
 
 `quanten-einrichten.sh` fragt einmal nach dem API-Schlüssel (er wird beim Tippen nicht

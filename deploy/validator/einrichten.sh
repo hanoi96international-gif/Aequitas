@@ -150,6 +150,9 @@ if ! grep -qE '^AUTHORIZED_VALIDATORS=0x' .env; then
 fi
 
 schritt "4/6 Bauen und starten (dauert beim ersten Mal etwa 10 Minuten)"
+# Ein alter Ordner baut einen alten Knoten; der bliebe am naechsten Stichtag
+# des Quantengelds stehen (Einzelheiten: stichtag-pruefen.sh).
+bash ./stichtag-pruefen.sh "${AEQUITAS_NETZ:-https://aequitas.digital}"
 GIT_COMMIT="$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)" docker compose build
 
 # Eigene Schluessel des Knotens dauerhaft machen, VOR dem ersten Start: ohne

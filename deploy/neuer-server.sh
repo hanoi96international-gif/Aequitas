@@ -79,6 +79,8 @@ EOF
 fi
 set -a; . "$VAL_ENV"; set +a
 cd "$REPO/deploy/validator"
+# Passt der Stichtag nicht zum Netz, haelt es vor dem Bauen an.
+bash ./stichtag-pruefen.sh
 GIT_COMMIT="$(git -C "$REPO" rev-parse --short HEAD)" docker compose build
 bash ./schluessel-eintragen.sh "$VAL_ENV"
 GIT_COMMIT="$(git -C "$REPO" rev-parse --short HEAD)" docker compose up -d

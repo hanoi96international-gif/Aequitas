@@ -22,7 +22,7 @@
 #      oder bash quanten-messen.sh --warteschlange).
 #
 # Danach den Knoten mit der Zusatzdatei starten:
-#   docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build
+#   bash stichtag-pruefen.sh && docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -161,5 +161,5 @@ if [ "$(docker inspect aequitas-node --format '{{range .Config.Env}}{{println .}
   gruen "Fertig. Der Knoten liest das Messverzeichnis schon."
 else
   gruen "Fertig. Knoten neu starten:"
-  echo "  docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build"
+  echo "  bash stichtag-pruefen.sh && docker compose -f docker-compose.yml -f docker-compose.quanten.yml up -d --build"
 fi
