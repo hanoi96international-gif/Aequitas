@@ -161,6 +161,134 @@ Grenze der Physik.
 passt das in die Kette. Gemessen sind 90 Token je Lauf in 5 s, also zwölf Läufe und rund eine Minute
 Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein einziger, größerer Lauf.
 
+### 3.4 Zahlung an irgendwen, mit Wechselgeld (QK3)
+
+Entwurf vom 31.12.2026, noch nicht im Knoten. Regeln, Begründung, Selbsttest mit Angriffen und
+die Rechnung stehen in `s_zahlung.py`.
+
+**Neue Art Token** neben der bisherigen: ohne Annahmestellen und ohne geheime Stichproben. Darum
+passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist immer, wer ausgibt.
+
+1. **Vorlage.** Die Inhaberin unterschreibt K, Empfänger, Betrag, Adresse des Wechselgelds, Beginn
+   (die Kette nimmt sie von fünf Minuten davor bis eine Stunde danach an) und eine **Bindung**: den
+   gesalzenen Hash über all das und über ihre Basen y und Ergebnisse x. y und x selbst nennt sie nicht.
+   Einreichen darf die Vorlage jeder: Eine Kopie zahlt nur dasselbe an denselben Empfänger. Je Token
+   gibt es genau eine Vorlage, für immer.
+2. **Offenlegung.** Ist die Vorlage endgültig, geben die Validatoren ihre Anteile heraus und die
+   Inhaberin y, x und das Salz. Alles geht in einer Transaktion ein, und die Kette rechnet daraus die
+   Bindung und die Wurzel der Ausgabe neu.
+3. **Urteil.** Bestanden: Betrag an den Empfänger, Rest als Wechselgeld.
+4. **Frist.** Kommt die Offenlegung später als 30 Minuten nach der Vorlage und besteht sie, geht der
+   ganze Wert an die Inhaberin zurück. Ist die Kette bis gut zwei Minuten nach der Frist endgültig,
+   weiß der Empfänger so, dass nichts mehr kommt (siehe „Buchzeit“ unten).
+5. **Nicht bestanden oder nie offengelegt:** Es geschieht nichts. Der Token ist verbraucht, und sein Wert
+   geht am Ende der Laufzeit an die Wallet, die der Mensch dann hat (Ablaufen, QK2, unverändert).
+
+**Der Schlüssel allein öffnet keinen Token.** Wer ihn stiehlt oder die Unterschrift mit einem
+Quantenrechner fälscht, kennt y und x nicht und fällt durch. Auch während einer ehrlichen Zahlung hilft
+er nicht: y und x werden erst bekannt, wenn die eine Vorlage des Tokens endgültig feststeht, und eine
+kopierte Bindung öffnet nur die Zahlung, für die sie gemacht ist. Ein absichtlicher Fehlschlag hilft
+auch nicht: Er zahlt nichts zurück. Sonst käme der Wert in die Wallet, und die öffnet derselbe Schlüssel.
+
+**Die Messung schützt den Token, nicht die Wallet.** Wer den Schlüssel hat, hat auch, was in der Wallet
+liegt oder dort ankommt: Guthaben, Wechselgeld, eine verspätete Rückgabe und am Ende der Laufzeit den
+Wert eines liegen gebliebenen Tokens. Dagegen hilft der **Umzug** auf eine neue Wallet: mit
+Wiederherstellungscode sofort, nur mit dem Gesicht nach 14 Tagen, nach einem Widerruf nach 30. Danach
+gehen alle Rückgaben an die neue Wallet. Endet die Laufzeit, bevor der Umzug fertig ist, bekommt der
+Dieb den Wert (OFFEN Nr. 248). Wer keinen Nullifier hat, kann nicht umziehen; heute gibt es niemanden
+ohne. Legt der Dieb etwas vor, sieht die App es auf der Kette. Wartet er nur ab, fällt er nicht auf; darum
+lässt die App keinen Token bis zum Ende liegen.
+
+**Der Preis:** Fällt eine Zahlung durch, liegt der Wert bis zum Ende der Laufzeit fest, höchstens 90
+Tage. Der Token belegt so lange und gut acht Tage danach einen der 32 Einträge des Menschen; genug
+davon sperren neue Ausgaben. Das kann ein Dieb mit dem Schlüssel auslösen, ein Validator mit falschen
+Ergebnissen, oder es schweigen so viele, dass die Schwelle fehlt. Von selbst geschieht es etwa einmal in
+70.000 Zahlungen (siehe unten).
+
+**Abweichungen vom Plan:**
+
+- **Alle Stellen statt einer Stichprobe.** Der Plan sah eine Stichprobe aus einem Zufall vor, der erst
+  nach der Vorlage feststeht. Sie sollte verhindern, dass jemand die geprüften Stellen vorher kennt.
+  Werden alle geprüft, gibt es nichts vorher zu kennen. Das spart den Zufall und das Warten darauf. Der
+  Preis: Jeder Token hat nur einen Versuch.
+- **Kein Pfand der Inhaberin.** Es entschädigt eine zweite Annahmestelle, die in gutem Glauben
+  angenommen hat. Hier gibt es keine, und bezahlt ist erst, wer die Buchung endgültig auf der Kette
+  sieht. Das beantwortet die Pfandfrage von QK5.
+
+**Zahlen** (2 % Toleranz, `s_zahlung.py --tabelle`):
+
+| | bisher | QK3 |
+|---|---|---|
+| Stellen je Token | 1.104 bis 3.520 | 552 bis 1.760 |
+| Transaktionen für die Offenlegung | 9 bis 28 | 1 (19 bis 59 KiB) |
+
+Die Weiterleitung an den Leiter nimmt 64 KiB. Dafür sind 1.760 Stellen die Grenze: der größte Eintrag
+der Tabelle bei 2 % Toleranz. Bei 3 % reicht die Tabelle bis 2.880 Stellen, bei 4 % bis 5.200. Mit
+einem einzigen Validator passen auch sie (672 und 840), mit fünf und der Schwelle drei nicht mehr (2.144
+und 3.472). Dort geht es nur bei 2 % (ab 1.408 Stellen).
+
+**Wie oft eine ehrliche Zahlung durchfällt**, hängt am Fehler der Messung. Bei 552 Stellen und 0,18 %
+Fehlern (gemessen als Mehrheit aus fünf Schüssen, Nr. 112 in `docs/OFFEN.md`) ist es etwa eine von
+70.000. Mit einem einzigen Schuss (1,2 bis 1,8 %) wären es 12 bis 38 %. Die Mehrheit aus fünf Schüssen
+ist darum Bedingung.
+
+Es bleibt bei den Prüfgrößen der Kette (`quantenWKTabelle`). Sie sind für einen anderen Angriff
+gerechnet: Jemand kopiert einen Token und will damit zwei Stellen beliefern; das gelingt höchstens mit
+2⁻⁴⁰. Hier bucht die Kette jeden Token nur einmal, eine Kopie bringt also nichts. Es bleibt, wer gar
+nicht gemessen hat: Er besteht höchstens mit 2⁻²⁰⁶. Dafür reichten rechnerisch viel weniger Stellen (104
+bis 264 für 2⁻⁴⁰); das wird nicht genutzt, solange niemand die Rechnung von außen geprüft hat. Mit einer
+Transaktion je Token schafft ein Validator an der heutigen Grenze (20 je Minute) 20 Token je Minute
+statt etwa zwei (OFFEN Nr. 233).
+
+**Was das nicht leistet:** Vor doppeltem Ausgeben schützt die Kette, nicht die Physik. Bezahlen geht nur
+mit Netz. Wer genug Validatoren für die Schwelle hat, kennt die Werte und braucht keine Messung. Die
+bisherige Art Token bleibt daneben bestehen.
+
+**Festlegungen für den Bau:**
+
+- **Art des Tokens:** Der Ausgeber und jeder Validator unterschreiben sie mit (`|probe:3`). Eine
+  Bestätigung für einen bisherigen Token gilt nicht für diesen, und umgekehrt.
+- **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
+  Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim
+  Ausgeber.
+- **Unterschrift der Vorlage:** dieselbe wie bei jeder Transaktion der Wallet (`quantenWUnterschrift`:
+  EIP-191, bei einer PQ-Adresse ML-DSA). Den Token schützt nicht sie, sondern die Messung.
+- **Wer offenlegt:** Die App schickt y, x und das Salz an die Dienste der Validatoren, sobald die Vorlage
+  endgültig ist. Ab da sind sie kein Geheimnis mehr, denn die Bindung legt alles fest. Ein Dienst, der
+  genug Anteile hat, reicht alles in einer Transaktion ein; einer genügt.
+- **Die App braucht dafür noch einen Moment nach der Vorlage.** Sie merkt sich y, x und das Salz im
+  Gerät, bis die Kette gebucht hat, macht im Hintergrund und beim nächsten Öffnen weiter und sagt, solange
+  noch nicht offengelegt ist, dass man sie offen lassen soll. Kommt sie erst nach der Frist wieder, legt
+  sie trotzdem offen: Dann ist die Zahlung hinfällig, und der Wert kommt sofort zurück.
+- **Rückgabe:** an die Wallet, die der Mensch hinter dem Ausgeber gerade hat. Hat er keine, weist die
+  Kette die Buchung ab, und der Token wartet, wie beim Ablaufen (QK2).
+- **Ablaufen:** wie bei QK2, nie vor dem Ende der Laufzeit. Eine Zahlung, die kurz vorher begonnen hat,
+  behält ihre 30 Minuten. Eine abgewiesene Transaktion ändert nichts.
+- **Fremde Vorlage:** Steht zu einem eigenen Token eine Vorlage auf der Kette, die nicht von dieser App
+  kommt, warnt die App vor einem gestohlenen Schlüssel. Die übrigen Token zahlt sie sofort an eine neue
+  Wallet mit eigenem Schlüssel. Das kann nur, wer gemessen hat, und es geht schneller als der Umzug, zu
+  dem sie danach führt.
+- **Ende der Laufzeit:** Die App verbraucht die ältesten Token zuerst und erneuert, was vor dem Ende
+  übrig ist. Am Ende fiele der Wert sonst in die Wallet, und die schützt nur der Schlüssel.
+- **Buchzeit:** Bei Vorlage und Offenlegung darf sie nur zwei Minuten vor dem Block liegen (sonst gut
+  sieben Tage). Sonst könnte, wer den Block erzeugt, eine verspätete Offenlegung in die Frist legen.
+- **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
+  Bestätigungen, die höchstens einen Tag gelten.
+- **Form der Offenlegung:** die Werte als ein Text, 32 Hex-Zeichen je Stelle ohne Trennzeichen; y und x
+  als „0101…“; das Salz mit 64 Zeichen. Als JSON-Liste wäre der größte Token zu lang.
+- **Endgültigkeit:** Validatoren und App geben erst etwas heraus, wenn die Vorlage endgültig ist (der
+  Dienst hat dafür `reif`). Die App prüft vorher, dass es ihre eigene Vorlage ist.
+- **Umlaufabgabe:** Sinkt der Wert zwischen Vorlage und Buchung unter den Betrag, bekommt der Empfänger
+  etwas weniger. Die App lässt darum eine kleine Reserve (wie bei Nr. 221).
+
+**Noch zu lösen, bevor es für alle läuft:** Je Mensch gibt es 32 Einträge, und beendete zählen gut acht
+Tage mit. Das sind im Schnitt etwa vier Zahlungen am Tag (OFFEN Nr. 247).
+
+**Bauschritte im Kern, alle schlafend:** **QK3b** die neue Art im Register und ihre Ausgabe (Weg A),
+frühestens mit dem Stichtag von QK1d, denn erst ab dort kennt ein Token den Menschen hinter dem
+Ausgeber; **QK3c** Vorlage, Offenlegung und Auszahlung; **QK3d** der Dienst der Validatoren mit
+dem Rest von OFFEN Nr. 233. Danach die App. Weg B (Präparatorin) folgt später.
+
 ## 4. Schritte
 
 Die Schritte heißen QA (App) und QK (Kern), damit sie nicht mit A1 bis A3 der Betreiberliste,
@@ -202,10 +330,11 @@ den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die 
     bis zum Umstellen gelten die alten Grenzen. Ihre Zahl kommt in `docs/OFFEN.md`.
 - **QK2:** Laufzeit von 90 Tagen; nach Ablauf geht der Wert an die Ausgeber-Wallet (3.3, Punkt 5).
   Gleicher Stichtag wie QK1d.
-- **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die
-  Stichprobe kommt aus einem Zufall, der erst nach der Vorlage feststeht.
+- **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Geprüft
+  werden alle Stellen statt einer Stichprobe (3.4). In Schritten: **QK3a** Entwurf und Spezifikation,
+  **QK3b** bis **QK3d** im Kern.
 - **QK4:** Sammelläufe: Werkzeug der Validatoren und Kette (ein Lauf für viele Bestellungen).
-- **QK5:** Startguthaben als Token.
+- **QK5:** Startguthaben als Token, ohne Pfand (3.4).
 - **QK6:** Tresor für alle (F5): Grundeinkommen, Prüfer, Wächter, Treuhand, Unternehmen.
 - **QK7:** Website.
 - **QK8:** Stichtag: Zwischen Menschen geht nur noch Quantengeld. Das Datum setzt der Betreiber.

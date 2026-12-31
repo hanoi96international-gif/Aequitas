@@ -250,6 +250,8 @@ Fälschungen 3,7× teurer als die volle (`schwache_pruefung.py`).
   Fenster (HEUTE.md 3.3).
 - `s_kette.py`: Variante S – Quanten-Token ohne Quantenspeicher (S-money nach Kent u. a.
   2022) mit Stichproben-Annahmestellen, die ohne Netz prüfen (ANALYSE.md 5b).
+- `s_zahlung.py`: Entwurf zu QK3 – die Zahlung nennt Empfänger und Betrag, der Rest kommt als
+  Wechselgeld zurück, die Kette prüft alle Stellen (UMSTELLUNG.md 3.4). Noch nicht im Knoten.
 - `wiesner_verteilt.py`: Simulation der Variante W – Shamir-Anteile bei den Validatoren,
   klassische Prüfung gemeinsam auf den Anteilen (Beaver), Angriffe A1–A7 mit Gegenproben.
 - `BRUECKE.md` und `bruecke.py`: der Entwurf der Brücke AEQ ↔ Quanten-Note.
