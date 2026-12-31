@@ -77,6 +77,14 @@ func TestQuantenSZahlungK_KennungNurDort(t *testing.T) {
 		if !quantenSZahlungKFremd(&vor, qwT0) || w.regel(vor, qwT0) != "quanten_w_form" {
 			t.Errorf("%s vor dem Stichtag unterschrieben, danach eingereicht: erlaubt", name)
 		}
+		// Auch nicht mit einer zurueckdatierten Buchzeit.
+		vor.BuchAt = qwT0 - 1
+		if _, ok := quantenWBuchZeitTx(&vor, qwT0-1); !ok {
+			t.Errorf("%s im letzten Block vor dem Stichtag: abgewiesen", name)
+		}
+		if _, ok := quantenWBuchZeitTx(&vor, qwT0); ok {
+			t.Errorf("%s nach dem Stichtag, davor gebucht: erlaubt", name)
+		}
 		q.K = strings.Repeat("ab", 32)
 		if tx.QuantenW = &q; quantenSZahlungKFremd(&tx, qwT0) {
 			t.Errorf("%s ohne Kennung: abgewiesen", name)

@@ -302,7 +302,8 @@ bisherige Art Token bleibt daneben bestehen.
   Zufallszahl, und die Kette rechnet nach. Wer K vor dem Block sieht, kann es darum weder selbst ausgeben
   noch bestellen, vormerken oder für eine andere Art nehmen (OFFEN Nr. 250). Auch die Dienste der
   Validatoren nehmen unter so einem K nichts anderes an. Ab dem Stichtag gilt das für jede unterschriebene
-  Zeit, und die Ausgabe selbst darf nicht vor ihm unterschrieben sein.
+  Zeit, und die Ausgabe selbst darf nicht vor ihm unterschrieben sein. Über ihn hinweg zurückdatieren
+  lässt sich nichts (`quanten_s_pfaender_grenze.go`, mit der GRENZE dort für die ersten Minuten).
 - **K genau einmal:** Eine Ausgabe gilt nur eine Stunde ab ihrer unterschriebenen Zeit, und ihre Buchzeit
   liegt höchstens zwei Minuten vor dem Block. Darum genügt es, einen beendeten Token gut zwei Stunden zu
   behalten (`quantenSZahlungBehalten`) statt gut acht Tage wie die bisherigen. So passen 32 Zahlungen in

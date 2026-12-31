@@ -131,7 +131,7 @@ const (
 // (Anfrage-, Zufall-, Antwortzeit) und damit die StateRoot sind gleich.
 func quantenWBuchZeit(art string, buchAt, blockZeit int64) (int64, bool) {
 	ok := buchAt > 0 && buchAt <= sattAdd(blockZeit, 60) && buchAt >= blockZeit-quantenWBuchSpielFuer(art)
-	// Nie ueber den Stichtag der Pfaender oder der Wurzel je Eintrag hinweg zurueckdatiert
+	// Nie ueber einen der Stichtage aus quantenWStichtage hinweg zurueckdatiert
 	// (quanten_s_pfaender_grenze.go).
 	ok = ok && quantenWStichtagGrenzeOk(buchAt, blockZeit)
 	return buchAt, ok

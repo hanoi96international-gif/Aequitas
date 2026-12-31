@@ -43,19 +43,21 @@ func TestQuantenSPfaenderGrenze_ZurueckdatiertUeberDenStichtag(t *testing.T) {
 }
 
 // stichtageMitGrenze: Tests setzen je einen der Stichtage aus quantenWStichtage;
-// der andere schlaeft.
+// die anderen schlafen.
 func stichtageMitGrenze(t *testing.T, f func(t *testing.T, ab *atomic.Int64)) {
-	for _, s := range []struct {
-		name       string
-		ab, andere *atomic.Int64
-	}{
-		{"Pfaender", &quantenSPfaenderAbOverride, &quantenWJeEintragAbOverride},
-		{"Wurzel je Eintrag", &quantenWJeEintragAbOverride, &quantenSPfaenderAbOverride},
-	} {
-		t.Run(s.name, func(t *testing.T) {
-			a, b := s.ab.Load(), s.andere.Swap(math.MaxInt64)
-			defer func() { s.ab.Store(a); s.andere.Store(b) }()
-			f(t, s.ab)
+	alle := map[string]*atomic.Int64{
+		"Pfaender": &quantenSPfaenderAbOverride, "Wurzel je Eintrag": &quantenWJeEintragAbOverride, "Zahlungen": &quantenSZahlungAbOverride,
+	}
+	if len(alle) != len(quantenWStichtage()) {
+		t.Fatalf("%d Stichtage im Test, %d im Code", len(alle), len(quantenWStichtage()))
+	}
+	for name, ab := range alle {
+		t.Run(name, func(t *testing.T) {
+			for _, s := range alle {
+				alt := s.Swap(math.MaxInt64)
+				defer s.Store(alt)
+			}
+			f(t, ab)
 		})
 	}
 }
