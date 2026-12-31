@@ -12,8 +12,9 @@
 # nicht an (etwa weil die SSH-Verbindung scheiterte), ist :vorher das Image von
 # vor einem frueheren Deploy. Es zu starten, waere ein Rueckschritt, und einem
 # Stand ohne den Stichtag "Wurzel je Eintrag" fehlt danach der Weg zurueck
-# (.github/neustart/quanten-w-je-eintrag-nicht-verpasst.sh). Der Knoten laeuft
-# in dem Fall noch, also bleibt er, wie er ist.
+# (.github/neustart/quanten-w-je-eintrag-nicht-verpasst.sh). Der Knoten bleibt
+# in dem Fall, wie er ist: In der Regel laeuft er noch; steht er, von Hand
+# starten (docker start aequitas-node auf C1).
 # Von Hand nur bewusst: DEPLOY_LAUF="$(cat /root/Aequitas-vorher-lauf)", und
 # nach einem Stichtag nur, wenn das Image ihn schon kennt.
 #
