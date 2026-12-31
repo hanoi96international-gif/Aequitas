@@ -247,7 +247,9 @@ bisherige Art Token bleibt daneben bestehen.
 **Festlegungen für den Bau:**
 
 - **Art des Tokens:** Der Ausgeber und jeder Validator unterschreiben sie mit (`|probe:3`). Eine
-  Bestätigung für einen bisherigen Token gilt nicht für diesen, und umgekehrt.
+  Bestätigung für einen bisherigen Token gilt nicht für diesen, und umgekehrt. Die Bestätigung nennt
+  auch den Ausgeber: Sonst gäbe jemand, der die Ausgabe vor dem Block sieht, dasselbe K zuerst selbst
+  aus, und die Messung wäre verloren (H1 der Prüfung von #907; bei den bisherigen Token Nr. 249).
 - **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
   Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim
   Ausgeber.

@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"encoding/json"
 	"math"
 	"reflect"
@@ -38,7 +39,7 @@ func (w *qsWelt) zahlungTx(aendern func(q *QuantenWAngaben)) Transaction {
 		w.t.Fatal("Wurzel")
 	}
 	for x := range q.Validatoren {
-		q.Bestaetigungen[x] = personalSign(w.t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(q.K, wurzel, q.N, q.T, q.Validatoren, x+1, [2][32]byte{}, qwT0, q.Tol, q.ProbeArt))
+		q.Bestaetigungen[x] = personalSign(w.t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(q.K, wurzel, q.N, q.T, q.Validatoren, x+1, [2][32]byte{}, qwT0, q.Tol, q.ProbeArt, w.praeger))
 	}
 	q.WalletSig = personalSign(w.t, w.keys[w.praeger], quantenWSAusgabeNachrichtArt(w.praeger, q.K, q.N, q.T, q.Wurzel, q.Validatoren, q.Proben, q.Annahme, q.Inhaber, q.Deckung, qwT0, q.Tol, q.ProbeArt))
 	return tx
@@ -122,9 +123,16 @@ func TestQuantenSZahlung_AusgabeMissbrauch(t *testing.T) {
 		"Art 0 ohne Stichproben":   {func(q *QuantenWAngaben) { q.ProbeArt, q.Annahme = 0, []string{w.stelle[0], w.stelle[1]} }, "quanten_w_form"},
 		"Art 2 ohne Stichproben":   {func(q *QuantenWAngaben) { q.ProbeArt, q.Annahme = 2, []string{w.stelle[0], w.stelle[1]} }, "quanten_w_form"},
 		"Art 0 ohne Annahmestelle": {func(q *QuantenWAngaben) { q.ProbeArt, q.Proben = 0, []string{fremd, fremd} }, "quanten_w_form"},
-		"ohne Aenderung":           {func(q *QuantenWAngaben) {}, ""},
-		"genau die Pruefgroesse":   {func(q *QuantenWAngaben) { q.N = 64 }, ""},
-		"genau die Obergrenze":     {func(q *QuantenWAngaben) { q.N = quantenSZahlungStellen }, ""},
+		// Mit beidem scheitert Art 0 erst an den Bestaetigungen, die Stichproben aus Nullen nennen.
+		"Art 0 mit beidem": {func(q *QuantenWAngaben) {
+			q.ProbeArt, q.Proben, q.Annahme = 0, []string{fremd, fremd}, []string{w.stelle[0], w.stelle[1]}
+		}, "quanten_w_bestaetigung"},
+		"Art 4 mit beidem": {func(q *QuantenWAngaben) {
+			q.ProbeArt, q.Proben, q.Annahme = 4, []string{fremd, fremd}, []string{w.stelle[0], w.stelle[1]}
+		}, "quanten_w_form"},
+		"ohne Aenderung":         {func(q *QuantenWAngaben) {}, ""},
+		"genau die Pruefgroesse": {func(q *QuantenWAngaben) { q.N = 64 }, ""},
+		"genau die Obergrenze":   {func(q *QuantenWAngaben) { q.N = quantenSZahlungStellen }, ""},
 	} {
 		if r := w.regel(w.zahlungTx(f.aendern), qwT0+1); r != f.regel {
 			t.Errorf("%s: %q, erwartet %q", name, r, f.regel)
@@ -152,7 +160,7 @@ func TestQuantenSZahlung_UnterschriftNenntDieArt(t *testing.T) {
 	for _, art := range []int{0, 2} {
 		tx := w.zahlungTx(nil)
 		for x := range w.val {
-			tx.QuantenW.Bestaetigungen[x] = personalSign(t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(w.p.K, w.p.wurzel, w.p.n, w.p.t, w.val, x+1, [2][32]byte{}, qwT0, qsTol, art))
+			tx.QuantenW.Bestaetigungen[x] = personalSign(t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(w.p.K, w.p.wurzel, w.p.n, w.p.t, w.val, x+1, [2][32]byte{}, qwT0, qsTol, art, w.praeger))
 		}
 		if r := w.regel(tx, qwT0+1); r != "quanten_w_bestaetigung" {
 			t.Errorf("Bestaetigungen fuer Art %d: %q", art, r)
@@ -178,10 +186,73 @@ func TestQuantenSZahlung_UnterschriftNenntDieArt(t *testing.T) {
 	// Die bisherigen Nachrichten bleiben, wie sie sind.
 	var p [2][32]byte
 	bisher := quantenWSBestaetigungNachricht(w.p.K, w.p.wurzel, w.p.n, w.p.t, w.val, 1, p, qwT0, qsTol)
-	for art, zusatz := range map[int]string{0: "", 2: "", 3: "|probe:3"} {
-		if m := quantenWSBestaetigungNachrichtArt(w.p.K, w.p.wurzel, w.p.n, w.p.t, w.val, 1, p, qwT0, qsTol, art); m != bisher+zusatz {
+	for art, zusatz := range map[int]string{0: "", 2: "", 3: "|probe:3|" + w.praeger} {
+		if m := quantenWSBestaetigungNachrichtArt(w.p.K, w.p.wurzel, w.p.n, w.p.t, w.val, 1, p, qwT0, qsTol, art, w.praeger); m != bisher+zusatz {
 			t.Errorf("Bestaetigung fuer Art %d: %q", art, m)
 		}
+	}
+}
+
+// MISSBRAUCH: Jemand sieht die Ausgabe vor dem Block und gibt dasselbe K mit den
+// Bestaetigungen der Validatoren zuerst selbst aus. Sie nennen den Ausgeber.
+func TestQuantenSZahlung_FremdeAusgabe(t *testing.T) {
+	w := zahlungWelt(t)
+	fremde := func(bestaetigtFuer string) Transaction {
+		tx := w.zahlungTx(nil)
+		q := tx.QuantenW
+		tx.Wallet, q.Inhaber = w.anna, w.anna
+		for x := range w.val {
+			q.Bestaetigungen[x] = personalSign(t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(q.K, w.p.wurzel, q.N, q.T, q.Validatoren, x+1, [2][32]byte{}, qwT0, q.Tol, q.ProbeArt, bestaetigtFuer))
+		}
+		q.WalletSig = personalSign(t, w.keys[w.anna], quantenWSAusgabeNachrichtArt(w.anna, q.K, q.N, q.T, q.Wurzel, q.Validatoren, nil, nil, w.anna, q.Deckung, qwT0, q.Tol, q.ProbeArt))
+		return tx
+	}
+	if r := w.regel(fremde(w.praeger), qwT0+1); r != "quanten_w_bestaetigung" {
+		t.Errorf("mit den Bestaetigungen fuer den Ausgeber: %q", r)
+	}
+	if r := w.regel(fremde(w.anna), qwT0+1); r != "" {
+		t.Errorf("mit eigenen Bestaetigungen: %q", r)
+	}
+	if r := w.regel(w.zahlungTx(nil), qwT0+1); r != "" {
+		t.Errorf("die echte Ausgabe: %q", r)
+	}
+}
+
+// Mit Datenbank: Nach einem Neustart steht der Token unveraendert da, und sein Wert
+// geht am Ende der Laufzeit an die Wallet, in die der Mensch umgezogen ist.
+func TestQuantenSZahlung_NeustartUndUmzug_RealDB(t *testing.T) {
+	truncateDistTestTables(t)
+	w := zahlungWelt(t)
+	quantenWAbOverride.Store(1)
+	w.annehmen(w.zahlungTx(nil), qwT0+1)
+	K := w.p.K
+	w.fwSetzen(func(r *quantenWRegister) {
+		e := r.Token.hole(K).tiefeKopie()
+		e.Zeit = nowUnix() - quantenWLaufzeit - 10
+		r.Token.setze(K, e)
+	})
+	cs := testKnoten(t, "unused-quanten-s-zahlung-realdb-test.json")
+	if !cs.useDB {
+		t.Fatal("erwartet eine echte PostgreSQL-Verbindung")
+	}
+	neu := distTestAddr(0x5a12) // nach dem Umzug, steht nicht im Token
+	praegerZeile(t, cs, neu, 5, true)
+	praegerZeile(t, cs, quantenWTopfAddr, 10, false)
+	t.Cleanup(func() { cs.db.Exec(`DELETE FROM nullifiers WHERE nullifier = $1`, pfNBert) })
+	if _, err := cs.db.Exec(`INSERT INTO nullifiers (nullifier, wallet_address) VALUES ($1, $2)`, pfNBert, neu); err != nil {
+		t.Fatal(err)
+	}
+	if err := qwtSetzen(t, cs, context.Background(), w.cs.quantenWJetzt().kopie()); err != nil {
+		t.Fatal(err)
+	}
+
+	wieder := testKnoten(t, "unused-quanten-s-zahlung-realdb-test-2.json")
+	if e := wieder.quantenWJetzt().Token.hole(K); e == nil || !e.token.zahlung() || !reflect.DeepEqual(e, w.cs.quantenWJetzt().Token.hole(K)) || wieder.quantenWWurzel() != cs.quantenWWurzel() {
+		t.Fatalf("nach dem Neustart: %+v", e)
+	}
+	fertig, err := wieder.quantenWAnnehmen(ablaufTx(K))
+	if err != nil || fertig.QuantenW.WertAn != neu || fertig.QuantenW.Wert != 10_000_000 {
+		t.Fatalf("Ablauf: %v %+v", err, fertig.QuantenW)
 	}
 }
 
