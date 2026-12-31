@@ -152,7 +152,7 @@ en:{
   
   
   'x-active-validators':'Active Validators',
-  'x-add-aequitas-chain-to-metamask':'Add Aequitas Chain to MetaMask to view your AEQ balance, send transactions, and interact with the V8 contract directly from your browser or mobile wallet.',
+  'x-add-aequitas-chain-to-metamask':'Add Aequitas Chain to MetaMask to view your AEQ balance and interact with the V8 contract directly from your browser or mobile wallet.',
   'x-admin-keys-or-governance-votes':'admin keys or governance votes',
   'x-aeq-activity':'AEQ ACTIVITY',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -512,7 +512,7 @@ de:{
   
   
   'x-active-validators':'Aktive Validatoren',
-  'x-add-aequitas-chain-to-metamask':'Fügen Sie die Aequitas-Chain zu MetaMask hinzu, um Ihr AEQ-Guthaben zu sehen, Überweisungen zu senden und direkt aus Browser oder Handy-Wallet mit dem V8-Vertrag zu arbeiten.',
+  'x-add-aequitas-chain-to-metamask':'Fügen Sie die Aequitas-Chain zu MetaMask hinzu, um Ihr AEQ-Guthaben zu sehen und direkt aus Browser oder Handy-Wallet mit dem V8-Vertrag zu arbeiten.',
   'x-admin-keys-or-governance-votes':'Admin-Schlüssel oder Abstimmungen',
   'x-aeq-activity':'AEQ-AKTIVITÄT',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -885,7 +885,7 @@ es:{
   
   
   'x-active-validators':'Validadores activos',
-  'x-add-aequitas-chain-to-metamask':'Añada la cadena Aequitas a MetaMask para ver su saldo AEQ, enviar transacciones e interactuar con el contrato V8 desde el navegador o el monedero móvil.',
+  'x-add-aequitas-chain-to-metamask':'Añada la cadena Aequitas a MetaMask para ver su saldo AEQ e interactuar con el contrato V8 desde el navegador o el monedero móvil.',
   'x-admin-keys-or-governance-votes':'claves de administración o votaciones de gobernanza',
   'x-aeq-activity':'ACTIVIDAD AEQ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -1247,7 +1247,7 @@ ru:{
   
   
   'x-active-validators':'Активные валидаторы',
-  'x-add-aequitas-chain-to-metamask':'Добавьте сеть Aequitas в MetaMask, чтобы видеть баланс AEQ, отправлять переводы и работать с контрактом V8 прямо из браузера или мобильного кошелька.',
+  'x-add-aequitas-chain-to-metamask':'Добавьте сеть Aequitas в MetaMask, чтобы видеть баланс AEQ и работать с контрактом V8 прямо из браузера или мобильного кошелька.',
   'x-admin-keys-or-governance-votes':'административные ключи или голосования',
   'x-aeq-activity':'АКТИВНОСТЬ AEQ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -1606,7 +1606,7 @@ zh:{
   
   
   'x-active-validators':'活跃验证者',
-  'x-add-aequitas-chain-to-metamask':'把 Aequitas 链添加到 MetaMask，即可查看 AEQ 余额、发送交易，并直接从浏览器或手机钱包与 V8 合约交互。',
+  'x-add-aequitas-chain-to-metamask':'把 Aequitas 链添加到 MetaMask，即可查看 AEQ 余额，并直接从浏览器或手机钱包与 V8 合约交互。',
   'x-admin-keys-or-governance-votes':'管理员密钥或治理投票',
   'x-aeq-activity':'AEQ 活动',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -1966,7 +1966,7 @@ id:{
   
   
   'x-active-validators':'Validator aktif',
-  'x-add-aequitas-chain-to-metamask':'Tambahkan rantai Aequitas ke MetaMask untuk melihat saldo AEQ, mengirim transaksi, dan berinteraksi dengan kontrak V8 langsung dari peramban atau dompet ponsel Anda.',
+  'x-add-aequitas-chain-to-metamask':'Tambahkan rantai Aequitas ke MetaMask untuk melihat saldo AEQ dan berinteraksi dengan kontrak V8 langsung dari peramban atau dompet ponsel Anda.',
   'x-admin-keys-or-governance-votes':'kunci admin atau pemungutan suara tata kelola',
   'x-aeq-activity':'AKTIVITAS AEQ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -2321,7 +2321,7 @@ it:{
   
   
   'x-active-validators':'Validatori attivi',
-  'x-add-aequitas-chain-to-metamask':'Aggiunga la catena Aequitas a MetaMask per vedere il saldo AEQ, inviare transazioni e interagire con il contratto V8 dal browser o dal portafoglio mobile.',
+  'x-add-aequitas-chain-to-metamask':'Aggiunga la catena Aequitas a MetaMask per vedere il saldo AEQ e interagire con il contratto V8 dal browser o dal portafoglio mobile.',
   'x-admin-keys-or-governance-votes':'chiavi di amministrazione o voti di governance',
   'x-aeq-activity':'ATTIVITÀ AEQ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -2677,7 +2677,7 @@ tr:{
   
   
   'x-active-validators':'Etkin doğrulayıcılar',
-  'x-add-aequitas-chain-to-metamask':'AEQ bakiyenizi görmek, işlem göndermek ve V8 sözleşmesiyle tarayıcınızdan ya da mobil cüzdanınızdan doğrudan çalışmak için Aequitas zincirini MetaMask’e ekleyin.',
+  'x-add-aequitas-chain-to-metamask':'AEQ bakiyenizi görmek ve V8 sözleşmesiyle tarayıcınızdan ya da mobil cüzdanınızdan doğrudan çalışmak için Aequitas zincirini MetaMask’e ekleyin.',
   'x-admin-keys-or-governance-votes':'yönetici anahtarları ya da yönetişim oyları',
   'x-aeq-activity':'AEQ HAREKETLERİ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -3039,7 +3039,7 @@ fr:{
   
   
   'x-active-validators':'Validateurs actifs',
-  'x-add-aequitas-chain-to-metamask':'Ajoutez la chaîne Aequitas à MetaMask pour voir votre solde AEQ, envoyer des transactions et interagir avec le contrat V8 depuis votre navigateur ou votre portefeuille mobile.',
+  'x-add-aequitas-chain-to-metamask':'Ajoutez la chaîne Aequitas à MetaMask pour voir votre solde AEQ et interagir avec le contrat V8 depuis votre navigateur ou votre portefeuille mobile.',
   'x-admin-keys-or-governance-votes':'clés d’administration ou votes de gouvernance',
   'x-aeq-activity':'ACTIVITÉ AEQ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -3400,7 +3400,7 @@ pt:{
   
   
   'x-active-validators':'Validadores ativos',
-  'x-add-aequitas-chain-to-metamask':'Adicione a cadeia Aequitas ao MetaMask para ver o seu saldo AEQ, enviar transações e interagir com o contrato V8 a partir do navegador ou da carteira no telemóvel.',
+  'x-add-aequitas-chain-to-metamask':'Adicione a cadeia Aequitas ao MetaMask para ver o seu saldo AEQ e interagir com o contrato V8 a partir do navegador ou da carteira no telemóvel.',
   'x-admin-keys-or-governance-votes':'chaves de administração ou votações de governação',
   'x-aeq-activity':'ATIVIDADE AEQ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -3761,7 +3761,7 @@ ar:{
   
   
   'x-active-validators':'المُحقِّقون النشطون',
-  'x-add-aequitas-chain-to-metamask':'أضِف سلسلة Aequitas إلى MetaMask لترى رصيدك من AEQ، وترسل المعاملات، وتتعامل مع عقد V8 مباشرةً من متصفحك أو محفظتك على الهاتف.',
+  'x-add-aequitas-chain-to-metamask':'أضِف سلسلة Aequitas إلى MetaMask لترى رصيدك من AEQ وتتعامل مع عقد V8 مباشرةً من متصفحك أو محفظتك على الهاتف.',
   'x-admin-keys-or-governance-votes':'مفاتيح إدارية أو تصويتات حوكمة',
   'x-aeq-activity':'حركة AEQ',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',
@@ -4120,7 +4120,7 @@ hi:{
   
   
   'x-active-validators':'सक्रिय सत्यापक',
-  'x-add-aequitas-chain-to-metamask':'अपना AEQ शेष देखने, लेन-देन भेजने और ब्राउज़र या मोबाइल बटुए से सीधे V8 अनुबंध के साथ काम करने के लिए Aequitas शृंखला को MetaMask में जोड़ें।',
+  'x-add-aequitas-chain-to-metamask':'अपना AEQ शेष देखने और ब्राउज़र या मोबाइल बटुए से सीधे V8 अनुबंध के साथ काम करने के लिए Aequitas शृंखला को MetaMask में जोड़ें।',
   'x-admin-keys-or-governance-votes':'प्रशासनिक कुंजियाँ या शासन-मतदान',
   'x-aeq-activity':'AEQ गतिविधि',
   'x-aeq-reserve-tusd-reserve-k':'AEQ_reserve × tUSD_reserve = k (constant)',

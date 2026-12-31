@@ -15,9 +15,8 @@ const API          = '/api';
 // Chain-ID: NICHT fest. Die Kette wechselt zu einem Stichtag von 1926 auf
 // 19260930 (docs/CHAIN_ID_WECHSEL.md). Die Seite nimmt die ID, die dieser
 // Knoten live meldet (/api/status chain_evm_id und /rpc eth_chainId, beide
-// gleich) -- und nur 1926 oder 19260930. Alles andere: nichts senden.
+// gleich) -- und nur 1926 oder 19260930. Alles andere: kein Netz eintragen.
 const AEQ_CHAIN_IDS = [1926, 19260930];
-const AEQ_WECHSEL_PAUSE_S = 600; // wie chainIDWechselPause am Knoten
 const AEQ_UHR_TOLERANZ_S = 300;  // Spielraum der Geraeteuhr gegen den Stichtag
 const AEQ_FRIST_MS = 15000;      // Zeitgrenze je Abfrage, samt Lesen der Antwort
 
@@ -68,17 +67,14 @@ async function connectWallet() {
   try {
     const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
     wallet = accounts[0];
-    // Netz anbieten; scheitert es, bleibt die Wallet verbunden -- jede
-    // Ueberweisung prueft die Kette ohnehin erneut (doSend).
-    try { await ensureChain(false); } catch (e) { console.error(e); }
+    // Netz anbieten; scheitert es, bleibt die Wallet verbunden.
+    try { await ensureChain(); } catch (e) { console.error(e); }
     onWalletConnected();
   } catch(e) { console.error(e); }
 }
 
 // Die Chain-ID, die der Knoten jetzt meldet -- geprueft, sonst Fehler.
-// ueberweisung: in der Pause vor dem Stichtag nimmt der Knoten keine
-// Ueberweisung an; dann gar nicht erst unterschreiben lassen.
-async function aeqChainId(ueberweisung) {
+async function aeqChainId() {
   const rpcAnfrage = { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }) };
   let st, rpc;
@@ -100,19 +96,15 @@ async function aeqChainId(ueberweisung) {
   if ((id === 1926 && ab > 0 && jetzt >= ab + AEQ_UHR_TOLERANZ_S) || (id === 19260930 && jetzt < ab - AEQ_UHR_TOLERANZ_S)) {
     throw new Error('Aequitas network not confirmed (chain ID does not match the switch date) — nothing was signed. Please check the device clock and try again.');
   }
-  if (ueberweisung && id === 1926 && ab > 0 && Date.now() / 1000 >= ab - AEQ_WECHSEL_PAUSE_S) {
-    throw new Error('The Aequitas network is switching its chain ID. Transfers are paused for a few minutes — please try again afterwards.');
-  }
   return id;
 }
 
 function aeqChainHex(id) { return '0x' + id.toString(16); }
 
 // Bringt MetaMask auf die Kette, die der Knoten jetzt meldet, und prueft
-// danach nach. Gibt die Chain-ID zurueck; wirft, wenn die Wallet woanders
-// steht (fail-closed).
-async function ensureChain(ueberweisung) {
-  const id = await aeqChainId(ueberweisung);
+// danach nach. Wirft, wenn die Wallet woanders steht.
+async function ensureChain() {
+  const id = await aeqChainId();
   const ziel = aeqChainHex(id);
   const ist = await window.ethereum.request({ method: 'eth_chainId' });
   if (String(ist).toLowerCase() !== ziel) {
@@ -120,13 +112,12 @@ async function ensureChain(ueberweisung) {
     const danach = await window.ethereum.request({ method: 'eth_chainId' });
     if (String(danach).toLowerCase() !== ziel) throw new Error('Please switch MetaMask to Aequitas Chain (chain ID ' + id + ').');
   }
-  return id;
 }
 
 async function addToMetaMask(bekannt) {
   let id = bekannt;
   try {
-    if (!AEQ_CHAIN_IDS.includes(id)) id = await aeqChainId(false);
+    if (!AEQ_CHAIN_IDS.includes(id)) id = await aeqChainId();
   } catch (e) { alert(e.message); return; }
   try {
     await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{
@@ -477,46 +468,6 @@ async function doSwap() {
   btn.disabled = false;
 }
 
-// parseAEQToWei converts a decimal AEQ amount STRING directly to a wei
-// BigInt, entirely in string/BigInt arithmetic — no floating-point step at
-// any point. FIX (P2-9, beta-launch audit 2026-07-05): the previous
-// `BigInt(Math.round(amt * 1e18))` ran the multiplication in JS `Number`
-// (53-bit mantissa) BEFORE the BigInt conversion — sub-wei precision was
-// already lost above roughly 0.009 AEQ, and even whole-AEQ integer
-// precision broke down past ~9,007,199 AEQ. The transaction still went
-// through, just for a silently rounded amount instead of the exact one the
-// user typed. Returns null for anything that isn't a plain, non-negative
-// decimal number string.
-function parseAEQToWei(str) {
-  str = String(str).trim();
-  if (!/^\d+(\.\d*)?$/.test(str)) return null; // accepts a trailing bare "." (e.g. "5.") same as parseFloat did
-  const parts = str.split('.');
-  const intPart = parts[0];
-  const fracPart = (parts[1] || '').padEnd(18, '0').slice(0, 18);
-  return BigInt(intPart) * (10n ** 18n) + BigInt(fracPart || '0');
-}
-
-// ── SEND AEQ ─────────────────────────────────────────────────────────────────
-async function doSend() {
-  if (!wallet) { connectWallet(); return; }
-  const to = document.getElementById('send-to').value.trim();
-  const amtWei = parseAEQToWei(document.getElementById('send-amount').value);
-  if (!/^0x[0-9a-fA-F]{40}$/.test(to)) { setStatus('send-status', 'Invalid recipient address', 'err'); return; }
-  if (amtWei === null || amtWei <= 0n) { setStatus('send-status', 'Enter an amount', 'err'); return; }
-  setStatus('send-status', 'Confirm in MetaMask…', 'info');
-  try {
-    // Chain-ID live vom Knoten, Wallet darauf geschaltet, und ausdruecklich
-    // im Auftrag: steht MetaMask doch woanders, lehnt sie ab statt dort zu senden.
-    const cid = await ensureChain(true);
-    const value = '0x' + amtWei.toString(16);
-    const txHash = await window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: wallet, to, value, chainId: aeqChainHex(cid) }] });
-    setStatus('send-status', '✓ Sent! Tx: ' + txHash.slice(0, 12) + '…', 'ok');
-    document.getElementById('send-to').value = '';
-    document.getElementById('send-amount').value = '';
-    setTimeout(loadBalance, 3000);
-  } catch(e) { setStatus('send-status', '✗ ' + e.message, 'err'); }
-}
-
 // ── FAUCET ────────────────────────────────────────────────────────────────────
 async function doFaucet() {
   if (!wallet) { connectWallet(); return; }
@@ -574,7 +525,6 @@ function wireEvents() {
   document.getElementById('swap-amount').addEventListener('input', calcSwapPreview);
   document.getElementById('swap-btn').addEventListener('click', doSwap);
 
-  document.getElementById('send-btn').addEventListener('click', doSend);
   document.getElementById('add-network-btn').addEventListener('click', () => addToMetaMask());
   document.getElementById('faucet-btn').addEventListener('click', doFaucet);
 
