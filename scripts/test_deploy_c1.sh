@@ -14,10 +14,11 @@ mkdir -p "$T/bin" "$ZUSTAND"
 # Unabhaengig von der git-Einstellung der Maschine (Signieren, push.negotiate).
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid
-unset SOLL OHNE_RUECKSCHRITT_SCHUTZ
+unset SOLL OHNE_RUECKSCHRITT_SCHUTZ DEPLOY_LAUF
 
 cat > "$T/bin/ssh" <<'SH'
 #!/usr/bin/env bash
+[ ! -f "$ZUSTAND/kein-ssh" ] || { echo "ssh: connect to host: Connection timed out" >&2; exit 255; }
 eval "${@: -1}"
 SH
 # docker: der Container (Image, laeuft?) steht in $ZUSTAND, jeder Aufruf in
@@ -154,6 +155,57 @@ done
 # Rolle fehlt (schon vorher)
 zustand "$B" laeuft "$(st "${B:0:7}")"; echo 'ANNAHME_ROLLE=folgend' > "$ENVF"
 fall "Rolle fehlt"                        "SOLL=$C" "abbruch ANNAHME_ROLLE=annehmend fehlt"
+
+# Ruecknahme (deploy/rueckrollen-c1.sh): nur auf ein :vorher aus diesem Lauf.
+# zurueck NAME UMGEBUNG ERWARTET: ERWARTET ist "startet" oder "abbruch TEXT".
+MARKE="$AEQUITAS_WURZEL-vorher-lauf"
+zurueck() {
+  : > "$ZUSTAND/aufrufe"
+  if bash "$QUELLE/.github/neustart/fern.sh" host.invalid "$2" "$QUELLE/deploy/rueckrollen-c1.sh" > "$T/aus" 2>&1; then rc=0; else rc=1; fi
+  local ok=1
+  if [ "$3" = startet ]; then
+    [ "$rc" = 0 ] || ok=0
+    grep -qx "docker tag aequitas-node:vorher aequitas-node:local" "$ZUSTAND/aufrufe" || ok=0
+    grep -qx "docker compose up -d --no-build node" "$ZUSTAND/aufrufe" || ok=0
+  else
+    [ "$rc" = 1 ] || ok=0
+    ! grep -qE "docker (tag|compose)" "$ZUSTAND/aufrufe" || ok=0
+    grep -qF "${3#* }" "$T/aus" || ok=0
+  fi
+  if [ "$ok" = 1 ]; then echo "ok   $1"; else echo "FEHL $1 (rc=$rc, erwartet $3)"; cat "$T/aus" "$ZUSTAND/aufrufe"; FEHLER=1; fi
+}
+L="SOLL=$C DEPLOY_LAUF"
+zustand "$B" laeuft "$(st "${B:0:7}")";  fall "Deploy mit Nummer des Laufs"  "$L=100-1" "baut $C"
+zurueck "Ruecknahme im selben Lauf"      "DEPLOY_LAUF=100-1" startet
+zurueck "Ruecknahme ohne Nummer"         ""                  "abbruch DEPLOY_LAUF fehlt"
+zurueck "Ruecknahme mit leerer Nummer"   "DEPLOY_LAUF="      "abbruch DEPLOY_LAUF fehlt"
+zurueck "Ruecknahme mit falscher Form"   "DEPLOY_LAUF=100"   "abbruch DEPLOY_LAUF fehlt"
+zurueck "Ruecknahme, anderer Versuch"    "DEPLOY_LAUF=100-2" "abbruch stammt nicht aus dem Lauf 100-2"
+# Der naechste Lauf erreicht C1 nicht: :vorher ist noch das Image von vor dem
+# Lauf 100. Es darf nicht starten.
+zustand "$C" laeuft "$(st "${C:0:7}")"; touch "$ZUSTAND/kein-ssh"
+fall "Verbindung scheitert"              "$L=200-1" "abbruch host.invalid endete mit 255"
+rm "$ZUSTAND/kein-ssh"
+zurueck "Ruecknahme nach gescheiterter Verbindung" "DEPLOY_LAUF=200-1" "abbruch stammt nicht aus dem Lauf 200-1"
+# Bricht deploy-c1.sh vor dem Bau ab, ist :vorher das laufende Image.
+zustand "$B" laeuft "$(st "${C:0:7}")";  fall "Abbruch vor dem Bau, mit Nummer" "SOLL=$B DEPLOY_LAUF=300-1" "abbruch Rueckschritt"
+grep -qx "docker tag sha256:lauf aequitas-node:vorher" "$ZUSTAND/aufrufe" || { echo "FEHL :vorher ist nicht das laufende Image"; FEHLER=1; }
+zurueck "Ruecknahme nach Abbruch vor dem Bau" "DEPLOY_LAUF=300-1" startet
+# Ohne Nummer, mit falscher Nummer oder ohne Container bleibt keine alte stehen.
+for w in "" " DEPLOY_LAUF=x" " DEPLOY_LAUF=\$'300-1\n'"; do
+  zustand "$B" laeuft "$(st "${B:0:7}")"; echo 300-1 > "$MARKE"
+  fall "Deploy ohne gueltige Nummer ($w)" "SOLL=$C$w" "baut $C"
+  zurueck "danach keine Ruecknahme ($w)" "DEPLOY_LAUF=300-1" "abbruch stammt nicht aus dem Lauf 300-1"
+done
+zustand "$B" keiner; echo 300-1 > "$MARKE"; fall "kein Knoten, mit Nummer" "$L=300-1" "baut $C"
+[ ! -e "$MARKE" ] || { echo "FEHL ohne laufenden Knoten steht eine Nummer da"; FEHLER=1; }
+
+# server-starten.sh setzt nur einen neuen Server auf: Laeuft dort schon ein
+# Knoten, baut und startet es nichts.
+zustand "$B" laeuft; : > "$ZUSTAND/aufrufe"
+if bash deploy/server-starten.sh 0x01 > "$T/aus" 2>&1; then echo "FEHL server-starten.sh laeuft auf einem Server mit Knoten"; FEHLER=1; fi
+grep -q "ABBRUCH: Auf diesem Server gibt es schon einen Knoten" "$T/aus" && ! grep -q "compose" "$ZUSTAND/aufrufe" && [ ! -s "$ZUSTAND/bau" ] \
+  && echo "ok   server-starten.sh laesst einen vorhandenen Knoten in Ruhe" || { echo "FEHL server-starten.sh"; cat "$T/aus"; FEHLER=1; }
 
 # .github/neustart/erkunden.sh zaehlt diese Zeilen im Skript auf C1.
 [ "$(grep -cE 'git (fetch|reset|pull)' deploy/deploy-c1.sh)" = 2 ] || { echo "FEHL git fetch/reset nicht mehr je einmal"; FEHLER=1; }

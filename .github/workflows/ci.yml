@@ -246,6 +246,7 @@ jobs:
       - run: bash scripts/test_knoten_pruefen.sh
       - run: bash scripts/test_quanten_urteil_nicht_verpasst.sh
       - run: bash scripts/test_quanten_leitung_nicht_verpasst.sh
+      - run: bash scripts/test_quanten_w_je_eintrag_nicht_verpasst.sh
       - run: bash scripts/test_genesis_passt.sh
       - run: bash scripts/test_db_tests_pruefen.sh
       - run: python3 scripts/test_db_tests_teile.py

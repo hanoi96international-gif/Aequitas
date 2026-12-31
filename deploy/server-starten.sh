@@ -6,10 +6,16 @@
 # auf der Box erzeugt, nur in die .env (600 root) geschrieben und NIE
 # ausgegeben. Knoten-Logs gehen nur gefiltert nach draussen.
 #
-# Mehrfach ausfuehrbar: eine vorhandene .env bleibt, wie sie ist.
+# Nur fuer einen Server OHNE Knoten: Gibt es dort schon den Container
+# aequitas-node, bricht das Skript ab, bevor es etwas aendert. Auf C1 rollt
+# allein deploy-c1.yml aus, mit den Waechtern fuer die Stichtage.
+# Solange es keinen gibt, mehrfach ausfuehrbar: eine vorhandene .env bleibt.
 
 set -euo pipefail
 WALLET="${1:?Betreiber-Wallet fehlt}"
+if docker inspect aequitas-node >/dev/null 2>&1; then
+  echo "ABBRUCH: Auf diesem Server gibt es schon einen Knoten (aequitas-node) -- ausrollen nur ueber deploy-c1.yml"; exit 1
+fi
 ENVF=/root/Aequitas/deploy/validator/.env
 IP="$(curl -fsS4 https://api.ipify.org)"
 

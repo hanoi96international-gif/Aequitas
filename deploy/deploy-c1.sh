@@ -34,9 +34,21 @@ grep -qx 'ANNAHME_ROLLE=annehmend' "$ENVF" || { echo "ABBRUCH: ANNAHME_ROLLE=ann
 # Das geschieht vor jeder Pruefung unten: Bricht eine ab, startet die
 # Ruecknahme in deploy-c1.yml dasselbe Image, das schon laeuft, und kein
 # aelteres aus einem frueheren Lauf.
+# Daneben steht, aus welchem Lauf :vorher stammt (DEPLOY_LAUF, "Lauf-Versuch").
+# Kommt dieses Skript gar nicht erst an (die SSH-Verbindung scheitert), zeigt
+# :vorher noch auf das Image von vor einem frueheren Deploy; die Ruecknahme
+# erkennt das an der Nummer und laesst den Knoten, wie er ist. Ohne DEPLOY_LAUF
+# (neustart-bei-null.yml) steht keine Nummer da.
+MARKE="$WURZEL-vorher-lauf"
+rm -f "$MARKE"
 if LAUFEND=$(docker inspect aequitas-node --format '{{.Image}}' 2>/dev/null) && [ -n "$LAUFEND" ]; then
   docker tag "$LAUFEND" aequitas-node:vorher
-  echo "Ruecknahme moeglich auf: $LAUFEND"
+  if [[ "${DEPLOY_LAUF:-}" =~ ^[0-9]{1,20}-[0-9]{1,5}$ ]]; then
+    printf '%s\n' "$DEPLOY_LAUF" > "$MARKE"
+    echo "Ruecknahme moeglich auf: $LAUFEND (Lauf $DEPLOY_LAUF)"
+  else
+    echo "Ohne Nummer des Laufs -- keine Ruecknahme moeglich"
+  fi
 else
   docker image rm aequitas-node:vorher >/dev/null 2>&1 || true
   echo "Kein laufender Knoten -- keine Ruecknahme moeglich"
