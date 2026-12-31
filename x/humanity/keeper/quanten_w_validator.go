@@ -1091,7 +1091,8 @@ func quantenWDienstAuftrag(q QuantenWBestaetigenAnfrage) string {
 }
 
 // bestaetigungSUnterschreiben: die Bestaetigung einer S-Ausgabe (kein Anker).
-// probeArt kommt aus dem eigenen Tresor, nicht aus der Anfrage; der Ausgeber hat den
+// probeArt kommt nie aus der Anfrage: bei einer Ausgabe in Abschnitten aus dem
+// eigenen Tresor, bei einem einzelnen Auftrag ist sie immer 0. Der Ausgeber hat den
 // Auftrag unterschrieben.
 func (d *quantenWDienst) bestaetigungSUnterschreiben(q QuantenWBestaetigenAnfrage, wurzel [32]byte, proben [2][32]byte, probeArt int) (string, string, error) {
 	msg := quantenWSBestaetigungNachrichtArt(q.K, wurzel, q.N, q.T, q.Validatoren, q.X, proben, q.Zeit, q.Tol, probeArt, q.Praeger)

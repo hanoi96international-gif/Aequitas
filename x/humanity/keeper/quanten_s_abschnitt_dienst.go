@@ -11,10 +11,12 @@ package keeper
 //     API), zieht Salz und Stellen-Bit, teilt jede Stelle t-von-v und
 //     antwortet mit den Blaettern, x verschluesselt fuer die Inhaberin und je
 //     anderem Validator einem verschluesselten, unterschriebenen Buendel. Er
-//     legt den Eintrag WARTEND ab (gilt als offener Auftrag).
+//     legt den Eintrag WARTEND ab (gilt als offener Auftrag). Bei Stichprobe v2
+//     und bei einem Token fuer Zahlungen nennt er auch die Zaehlung.
 //  2. OEFFNUNG (GET /api/quanten-w/validator/oeffnung?k=&b=): die Werte
 //     seines Abschnitts mit Stellen-Bit b, verschluesselt fuer die
-//     Annahmestelle b aus dem Auftrag -- nur sie kann sie lesen.
+//     Annahmestelle b aus dem Auftrag -- nur sie kann sie lesen. Ein Token fuer
+//     Zahlungen hat keine Annahmestellen: Der Schritt entfaellt.
 //  3. BESTAETIGEN (wie bisher, mit Buendeln statt Anteilen): Buendel der
 //     anderen pruefen und oeffnen, Anteile aller Stellen zusammensetzen,
 //     Blaetter gegen die Wurzel, dann dieselbe Bestaetigung wie immer.
@@ -75,7 +77,8 @@ type quantenSAbschnittStand struct {
 	AuftragHash       string     `json:"auftrag_hash"`
 	// Stichprobe v2 (quanten_s_probe_v2.go, DEZENTRAL.md 16): je Annahmestelle
 	// b das Salz (geheim bis zur Oeffnung), der Teil-Hash und die Zaehlung
-	// (Treffer, Fehler) dieses Abschnitts -- bei der Praeparation fest, damit
+	// (Treffer, Fehler) dieses Abschnitts. Token fuer Zahlungen: nur die
+	// Zaehlung, eine fuer den ganzen Abschnitt. Bei der Praeparation fest, damit
 	// eine Wiederholung dasselbe liefert.
 	ProbeArt int      `json:"probe_art,omitempty"`
 	Salze    []string `json:"salze,omitempty"`
@@ -434,8 +437,9 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		klein += (b - a) / 2
 	}
 	if zahlung {
-		// Wie die Kette bei der Ausgabe (quantenSZahlungAusgabe): Was sie abwiese,
-		// verbraucht hier keine Messung.
+		// Wie die Kette bei der Ausgabe: Was sie aus diesen Gruenden abwiese,
+		// verbraucht hier keine Messung. Die Bindung der Validatoren, den Platz im
+		// Register und die Hoehe der Deckung prueft erst die Kette.
 		if !quantenSZahlungAktiv(d.jetzt()) {
 			return 0, 0, "", quantenWFehler("Token fuer Zahlungen sind noch nicht aktiv")
 		}
@@ -444,6 +448,9 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		}
 		if reg.Best[q.K] != nil || reg.S3[q.K] != nil {
 			return 0, 0, "", quantenWFehler("K ist bestellt oder vorgemerkt")
+		}
+		if _, da := reg.IPfand.lies(q.K); da {
+			return 0, 0, "", quantenWFehler("zu K liegt noch das Pfand einer Inhaberin")
 		}
 	} else if kn <= 0 || klein < kn {
 		return 0, 0, "", quantenWFehler("zu wenige Stellen je Annahmestelle (%d, verlangt %d)", klein, kn)
@@ -883,8 +890,9 @@ func (d *quantenWDienst) oeffnungFuerStelle(K string, b int) (string, error) {
 // Antwort, die Buendel fuer die anderen Validatoren nur als Hashes. x steht
 // nur fuer die Inhaberin verschluesselt darin; Blaetter, Teil-Hashes und
 // Zaehlungen sind Bindungen ohne Geheimnis. Erst, wenn der Token auf der
-// Kette steht, und nur bei Stichprobe v2 (sonst kennen die Stellen ihre
-// Stichprobe schon aus der Ausgabe).
+// Kette steht, und nur bei Stichprobe v2: Bei der bisherigen Art kennen die
+// Stellen ihre Stichprobe schon aus der Ausgabe, ein Token fuer Zahlungen hat
+// keine Stellen.
 func (d *quantenWDienst) abschnittFuerInhaberin(K string) (QuantenSPaketAbschnitt, error) {
 	// Zuerst die Kette: vor der Ausgabe dieselbe Antwort, ob ein Abschnitt im
 	// Tresor liegt oder nicht -- der Endpunkt verraet nicht, was vorbereitet ist.

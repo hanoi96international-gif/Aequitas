@@ -257,12 +257,15 @@ func TestQuantenSAbschnittDienst_AuftragMissbrauch(t *testing.T) {
 		"fremde Unterschrift": func(q *QuantenSAbschnittAnfrage) {
 			q.PraegerSig = personalSign(w.t, k2, quantenSAbschnittAuftragNachricht(*q))
 		},
-		"Unterschrift alt":     func(q *QuantenSAbschnittAnfrage) { q.Basen = strings.Repeat("0", len(q.Basen)) }, // ohne neu zu unterschreiben
-		"Schluessel fremd":     func(q *QuantenSAbschnittAnfrage) { q.Schluessel[2] = pubHex(k2); *q = unterschreiben(*q) },
-		"falsche Nummer":       func(q *QuantenSAbschnittAnfrage) { q.X = 3; *q = unterschreiben(*q) },
-		"Basen zu kurz":        func(q *QuantenSAbschnittAnfrage) { q.Basen = q.Basen[1:]; *q = unterschreiben(*q) },
-		"Basen keine Bits":     func(q *QuantenSAbschnittAnfrage) { q.Basen = "2" + q.Basen[1:]; *q = unterschreiben(*q) },
-		"Stellen gleich":       func(q *QuantenSAbschnittAnfrage) { q.Stellen[1] = q.Stellen[0]; *q = unterschreiben(*q) },
+		"Unterschrift alt": func(q *QuantenSAbschnittAnfrage) { q.Basen = strings.Repeat("0", len(q.Basen)) }, // ohne neu zu unterschreiben
+		"Schluessel fremd": func(q *QuantenSAbschnittAnfrage) { q.Schluessel[2] = pubHex(k2); *q = unterschreiben(*q) },
+		"falsche Nummer":   func(q *QuantenSAbschnittAnfrage) { q.X = 3; *q = unterschreiben(*q) },
+		"Basen zu kurz":    func(q *QuantenSAbschnittAnfrage) { q.Basen = q.Basen[1:]; *q = unterschreiben(*q) },
+		"Basen keine Bits": func(q *QuantenSAbschnittAnfrage) { q.Basen = "2" + q.Basen[1:]; *q = unterschreiben(*q) },
+		"Stellen gleich": func(q *QuantenSAbschnittAnfrage) {
+			q.Stellen[1], q.StellenSchluessel[1] = q.Stellen[0], q.StellenSchluessel[0]
+			*q = unterschreiben(*q)
+		},
 		"Stelle = Inhaberin":   func(q *QuantenSAbschnittAnfrage) { q.Stellen[0] = q.Inhaberin; *q = unterschreiben(*q) },
 		"Stellen-Schluessel":   func(q *QuantenSAbschnittAnfrage) { q.StellenSchluessel[1] = pubHex(k2); *q = unterschreiben(*q) },
 		"Inhaberin-Schluessel": func(q *QuantenSAbschnittAnfrage) { q.InhaberinSchluessel = pubHex(k2); *q = unterschreiben(*q) },

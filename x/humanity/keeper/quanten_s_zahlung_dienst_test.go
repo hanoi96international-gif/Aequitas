@@ -191,20 +191,23 @@ func TestQuantenSZahlungDienst_AuftragMissbrauch(t *testing.T) {
 		von, bis, _ := quantenSAbschnitt(n, len(w.val), q.X)
 		q.N, q.Basen = n, strings.Repeat("01", n)[:bis-von]
 	}
+	stellen := []string{a.s.stelle[0], a.s.stelle[1]}
+	schluessel := []string{pubHex(w.keys[a.s.stelle[0]]), pubHex(w.keys[a.s.stelle[1]])}
 	for name, f := range map[string]func(q *QuantenSAbschnittAnfrage){
 		"mit Annahmestellen": func(q *QuantenSAbschnittAnfrage) {
-			q.Stellen = []string{a.s.stelle[0], a.s.stelle[1]}
-			q.StellenSchluessel = []string{pubHex(w.keys[a.s.stelle[0]]), pubHex(w.keys[a.s.stelle[1]])}
+			q.Stellen, q.StellenSchluessel = stellen, schluessel
 		},
-		"nur Schluessel von Annahmestellen": func(q *QuantenSAbschnittAnfrage) {
-			q.StellenSchluessel = []string{pubHex(w.keys[a.s.stelle[0]]), pubHex(w.keys[a.s.stelle[1]])}
-		},
+		"nur Annahmestellen":                func(q *QuantenSAbschnittAnfrage) { q.Stellen = stellen },
+		"nur Schluessel von Annahmestellen": func(q *QuantenSAbschnittAnfrage) { q.StellenSchluessel = schluessel },
 		"fuer jemand anderen": func(q *QuantenSAbschnittAnfrage) {
 			q.Inhaberin, q.InhaberinSchluessel = w.anna, pubHex(w.keys[w.anna])
 		},
 		"zu wenige Stellen": func(q *QuantenSAbschnittAnfrage) { n(q, 63) },
 		"zu viele Stellen":  func(q *QuantenSAbschnittAnfrage) { n(q, quantenSZahlungStellen+1) },
 		"Art 4":             func(q *QuantenSAbschnittAnfrage) { q.ProbeArt = 4 },
+		"Art 4 mit Annahmestellen": func(q *QuantenSAbschnittAnfrage) {
+			q.ProbeArt, q.Stellen, q.StellenSchluessel = 4, stellen, schluessel
+		},
 		// Die bisherigen Arten brauchen weiter Annahmestellen.
 		"bisherige Art ohne Annahmestellen": func(q *QuantenSAbschnittAnfrage) { q.ProbeArt = 0 },
 		"Stichprobe v2 ohne Annahmestellen": func(q *QuantenSAbschnittAnfrage) { q.ProbeArt = 2 },
@@ -223,11 +226,13 @@ func TestQuantenSZahlungDienst_AuftragMissbrauch(t *testing.T) {
 			t.Errorf("%d Stellen: %v", z, err)
 		}
 	}
-	// Ein bestelltes oder vorgemerktes K gehoert zu Weg B.
+	// Ein bestelltes oder vorgemerktes K gehoert zu Weg B. Liegt zu K noch das
+	// Pfand einer frueheren Inhaberin, gibt die Kette es nicht noch einmal aus.
 	vorher := w.cs.quantenWReg.Load()
-	mitBest, mitS3 := w.cs.quantenWJetzt().kopie(), w.cs.quantenWJetzt().kopie()
+	mitBest, mitS3, mitPfand := w.cs.quantenWJetzt().kopie(), w.cs.quantenWJetzt().kopie(), w.cs.quantenWJetzt().kopie()
 	mitBest.Best[a.K], mitS3.S3[a.K] = &quantenSBestellung{}, &quantenS3Vormerkung{}
-	for name, r := range map[string]*quantenWRegister{"bestellt": mitBest, "vorgemerkt": mitS3} {
+	mitPfand.IPfand.setze(a.K, quantenSIPfand{Ende: a.zeit + 60})
+	for name, r := range map[string]*quantenWRegister{"bestellt": mitBest, "vorgemerkt": mitS3, "Pfand": mitPfand} {
 		w.cs.quantenWReg.Store(neuerQuantenWStand(r, ""))
 		if _, err := a.d[1].abschnittPraeparieren(a.zahlAuftrag(2, nil)); err == nil {
 			t.Errorf("%s: angenommen", name)

@@ -255,9 +255,11 @@ bisherige Art Token bleibt daneben bestehen.
   aus, und die Messung wäre verloren (H1 der Prüfung von #907; bei den bisherigen Token Nr. 249).
 - **Zählung vor der Ausgabe:** Jeder Validator nennt dem Ausgeber, an wie vielen Stellen seines Abschnitts
   die Basis passt und wie viele Ergebnisse davon falsch sind, und unterschreibt es. Die App zählt vor der
-  Ausgabe zusammen. Bestünde die Messung nicht, gibt sie den Token nicht aus: Bis dahin ist nichts
-  gebunden, danach läge der Wert bis zum Ende der Laufzeit fest. Mehr als diese zwei Zahlen erfährt sie
-  über die Werte nicht. Gegen einen Validator, der lügt, hilft das nicht.
+  Ausgabe zusammen. Bestünde die Messung nicht, gibt sie den Token nicht aus: Bis dahin ist kein
+  Guthaben gebunden, danach läge der Wert bis zum Ende der Laufzeit fest. Der Auftrag belegt aber bei
+  jedem Validator einen von vier offenen Plätzen dieses Menschen, bis die Kette dieselbe Ausgabe nicht
+  mehr annähme (gut acht Tage). Mehr als diese zwei Zahlen erfährt die App über die Werte nicht. Gegen
+  einen Validator, der lügt, hilft das nicht.
 - **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
   Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim
   Ausgeber.
