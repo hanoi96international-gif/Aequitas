@@ -1035,7 +1035,7 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 			return "", "", quantenWFehler("schon bestaetigt (anderer Auftrag)")
 		}
 		if q.Art == "s" {
-			return d.bestaetigungSUnterschreiben(q, wurzel, proben)
+			return d.bestaetigungSUnterschreiben(q, wurzel, proben, 0)
 		}
 		g, ok := quantenWHex32(vorher.Geheim)
 		if !ok {
@@ -1072,7 +1072,7 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 	}
 	d.eintraege[q.K] = quantenWKopfVon(e, roh)
 	if q.Art == "s" {
-		return d.bestaetigungSUnterschreiben(q, wurzel, proben)
+		return d.bestaetigungSUnterschreiben(q, wurzel, proben, 0)
 	}
 	return d.bestaetigungUnterschreiben(q, wurzel, a)
 }
@@ -1091,8 +1091,10 @@ func quantenWDienstAuftrag(q QuantenWBestaetigenAnfrage) string {
 }
 
 // bestaetigungSUnterschreiben: die Bestaetigung einer S-Ausgabe (kein Anker).
-func (d *quantenWDienst) bestaetigungSUnterschreiben(q QuantenWBestaetigenAnfrage, wurzel [32]byte, proben [2][32]byte) (string, string, error) {
-	msg := quantenWSBestaetigungNachricht(q.K, wurzel, q.N, q.T, q.Validatoren, q.X, proben, q.Zeit, q.Tol)
+// probeArt kommt aus dem eigenen Tresor, nicht aus der Anfrage; der Ausgeber hat den
+// Auftrag unterschrieben.
+func (d *quantenWDienst) bestaetigungSUnterschreiben(q QuantenWBestaetigenAnfrage, wurzel [32]byte, proben [2][32]byte, probeArt int) (string, string, error) {
+	msg := quantenWSBestaetigungNachrichtArt(q.K, wurzel, q.N, q.T, q.Validatoren, q.X, proben, q.Zeit, q.Tol, probeArt, q.Praeger)
 	s, err := crypto.Sign(accounts.TextHash([]byte(msg)), d.key)
 	if err != nil {
 		return "", "", err
