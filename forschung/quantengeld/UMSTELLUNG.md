@@ -375,6 +375,12 @@ den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die 
   „nicht gesendet“, Prüfung vor dem Senden); **QA1b** Fach Konto im Wallet-Tab; **QA1c** Fach Token
   und ein Kontostand; **QA1d** Tresor für jede Wallet der App, danach kein klassisches Senden mehr.
 - **QA2:** viele Token je App; Schlüssel und Basen aus der Seed-Phrase; Wiederherstellen.
+  **Wiederfinden nach dem Verlust des Geräts:** y, x und Salz liegen nur im Gerät. Ein verlorener
+  Token kann nicht mehr bezahlen, sein Wert kommt am Ende der Laufzeit von allein zurück. Damit die
+  Person das sieht und ihre Pfänder holen kann, sagt der Knoten je Wallet, welche Einträge auf ihren
+  Menschen zählen und welche Pfänder ihm zustehen (`GET /api/quanten-w/meine`, nur Lesen,
+  `quanten_w_meine.go`). Das gilt auch nach einem Umzug in eine andere Wallet. Wem Einträge aus der
+  Zeit vor dem Stichtag „Wurzel je Eintrag“ gehören, ist nicht gemerkt; sie fehlen dort.
 - **QA3:** Bezahlen und Empfangen mit Token (braucht QK3).
 - **QA4:** Umzug von WalletConnect in die Wallet der App.
 

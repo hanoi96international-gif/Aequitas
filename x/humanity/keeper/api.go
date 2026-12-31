@@ -1481,6 +1481,7 @@ func (a *APIServer) buildMux() *http.ServeMux {
 	mux.HandleFunc("/api/quanten-w/praeparatoren", a.lesenBegrenzt("/api/quanten-w/praeparatoren", a.handleQuantenSPraeparatoren))
 	mux.HandleFunc("/api/quanten-w/note", a.lesenBegrenzt("/api/quanten-w/note", a.handleQuantenWNote))
 	mux.HandleFunc("/api/quanten-w/stand", a.lesenBegrenzt("/api/quanten-w/stand", a.handleQuantenWStand))
+	mux.HandleFunc("/api/quanten-w/meine", a.lesenBegrenzt("/api/quanten-w/meine", a.handleQuantenWMeine))
 	// quanten_w_validator.go: Dienst der Validatoren (W2d), vor dem Stichtag 409.
 	// NICHT zum Leiter: Tresor und Anteile liegen bei DIESEM Validator.
 	mux.HandleFunc("/api/quanten-w/validator/bestaetigen", a.handleQuantenWBestaetigen)
