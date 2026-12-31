@@ -18,12 +18,21 @@ import (
 //
 // nullifierInhaberSumme ist die Summe ueber alle Paare (Nullifier, Wallet).
 // Sie wird mit jeder Aenderung nachgefuehrt und beim Start, nach Import und
-// Resync aus der ganzen Tabelle gerechnet (rebuildStateAccumulators). In die
-// StateRoot geht ihr Hash ein, sobald die letzte Tagesrunde der Kette
-// (last_ubi_at) am oder nach dem Stichtag "Wurzel je Eintrag" liegt
-// (quantenWJeEintragAb). last_ubi_at steht selbst in der StateRoot und geht nur
-// vorwaerts: Jeder Knoten wechselt an derselben Stelle der Kette, und die Uhr
-// des Knotens zaehlt nicht. Bis dahin bleibt die StateRoot byte-gleich.
+// Resync aus der ganzen Tabelle gerechnet (rebuildStateAccumulators).
+//
+// WANN SIE GILT (nullifierInhaberAktivLocked): In die StateRoot geht ihr Hash
+// ein, solange das Register von W und S die Wurzel je Eintrag traegt
+// (JeEintrag, quanten_w_wurzel.go), also ab der ersten Transaktion des
+// Quantengelds nach dem Stichtag quantenWJeEintragAb. Ohne eine solche
+// Transaktion gilt sie ab der ersten Runde nach dem Stichtag, die
+// Grundeinkommen auszahlt (last_ubi_at; eine Tagesrunde mit leerem Topf laesst
+// den Wert stehen). Beides steht selbst in der StateRoot: Jeder Knoten wechselt
+// an derselben Stelle der Kette, und die Uhr des Knotens zaehlt nicht. Bis
+// dahin bleibt die StateRoot byte-gleich.
+//
+// WAS SIE LEISTET: Eine abweichende StateRoot wird gezaehlt und gemeldet, sie
+// weist keinen Block ab (replayTransactions). Ein Knoten mit falschen Wallets
+// oder mit Platzhaltern statt Wallets faellt also auf, angehalten wird er nicht.
 //
 // WARUM KEINE XOR-SUMME: Wer zu etwa 256 Eintraegen je zwei Inhalte zur Wahl
 // hat, bringt eine XOR-Summe durch Loesen eines Gleichungssystems auf jeden
@@ -78,9 +87,13 @@ func (s *nullifierInhaberSumme) hash() [32]byte {
 	return sha256.Sum256(roh[:])
 }
 
-// nullifierInhaberAktiv: geht die Summe in die StateRoot ein? Ein leerer oder
-// unlesbarer Wert heisst nein, auf jedem Knoten gleich.
-func nullifierInhaberAktiv(lastUBIAt string) bool {
+// nullifierInhaberAktivLocked: geht die Summe in die StateRoot ein (oben, "Wann
+// sie gilt")? Ein leerer oder unlesbarer Wert von last_ubi_at zaehlt nicht, auf
+// jedem Knoten gleich. Der Aufrufer haelt cs.mu.
+func (cs *ChainState) nullifierInhaberAktivLocked(lastUBIAt string) bool {
+	if cs.quantenWJetzt().JeEintrag {
+		return true
+	}
 	t, err := strconv.ParseInt(lastUBIAt, 10, 64)
 	return err == nil && quantenWJeEintragAktiv(t)
 }

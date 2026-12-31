@@ -86,8 +86,10 @@ func TestLetzterCheckpointLesen(t *testing.T) {
 	}
 }
 
-// Ohne Checkpoint bleibt die StateRoot byte-gleich zur bisherigen Formel.
+// Ohne Checkpoint bleibt die StateRoot byte-gleich zur bisherigen Formel, bis
+// zum Stichtag "Wurzel je Eintrag" (danach kommt nullifier_inhaber.go dazu).
 func TestStateRoot_OhneCheckpointUnveraendert(t *testing.T) {
+	wurzelJeEintragAb(t, quantenWJeEintragAbUnix)
 	cs := &ChainState{}
 	null := strings.Repeat("00", 32)
 	h := sha256.Sum256([]byte("acctXOR:" + null + "|nullXOR:" + null + "|ubi:123"))

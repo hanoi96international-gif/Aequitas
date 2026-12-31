@@ -117,6 +117,19 @@ func TestNullifierInhaber_VertauschteWalletsAendernDieStateRoot(t *testing.T) {
 			t.Errorf("letzte Runde %q: vertauschte Wallets faellt auf %v, erwartet %v", r, !aktiv, aktiv)
 		}
 	}
+	// Ohne eine Runde, die Grundeinkommen auszahlt, gilt sie, solange das
+	// Register des Quantengelds die Wurzel je Eintrag traegt.
+	for _, je := range []bool{false, true} {
+		for _, cs := range []*ChainState{echt, falsch} {
+			reg := neuesQuantenWRegister()
+			reg.JeEintrag = je
+			cs.quantenWReg.Store(neuerQuantenWStand(reg, ""))
+		}
+		wurzel := echt.stateRootLocked("", "")
+		if (wurzel != schlafend[""]) != je || (falsch.stateRootLocked("", "") != wurzel) != je {
+			t.Errorf("Register je Eintrag %v: StateRoot anders als bisher %v, vertauschte Wallets faellt auf %v", je, wurzel != schlafend[""], falsch.stateRootLocked("", "") != wurzel)
+		}
+	}
 	// Der Schnappschuss eines Blocks traegt die Summe: Ein zurueckgerollter
 	// Umzug laesst nichts zurueck.
 	snap, err := echt.snapshotForRollback(nil, false)

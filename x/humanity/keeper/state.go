@@ -8486,8 +8486,8 @@ func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte, inhaber 
 
 // stateRootAusSummenLocked ist der Rumpf von stateRootLocked, mit den
 // Summen, die der Aufrufer schon mit wurzelSummenLocked gelesen hat (inhaber
-// als Hash). So meldet StateRootComponentBreakdown dieselben Werte, aus denen die Wurzel
-// entsteht. Der Aufrufer haelt cs.mu.
+// als Hash). So meldet StateRootComponentBreakdown dieselben Werte, aus denen
+// die Wurzel entsteht. Der Aufrufer haelt cs.mu.
 func (cs *ChainState) stateRootAusSummenLocked(konten, nullifier, inhaber [32]byte, lastUBIAt, letzterCP string) string {
 	// O(1) in the account/nullifier count: both sets are summarized by their
 	// incremental XOR accumulators (see ChainState.accountSetXOR). The OLD
@@ -8519,9 +8519,9 @@ func (cs *ChainState) stateRootAusSummenLocked(konten, nullifier, inhaber [32]by
 	// Nullifier set commitment (keys only).
 	sb.WriteString("|nullXOR:")
 	sb.WriteString(hex.EncodeToString(nullifier[:]))
-	// Die Wallet je Nullifier (nullifier_inhaber.go): ab der ersten Tagesrunde
-	// nach dem Stichtag, davor bleibt die Wurzel byte-gleich.
-	if nullifierInhaberAktiv(lastUBIAt) {
+	// Die Wallet je Nullifier (nullifier_inhaber.go): erst nach dem Stichtag
+	// "Wurzel je Eintrag", davor bleibt die Wurzel byte-gleich.
+	if cs.nullifierInhaberAktivLocked(lastUBIAt) {
 		sb.WriteString(nullifierInhaberTeil)
 		sb.WriteString(hex.EncodeToString(inhaber[:]))
 	}
