@@ -123,8 +123,6 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .btn:disabled{opacity:.38;cursor:not-allowed}
 .btn-purple{background:linear-gradient(135deg,rgba(155,114,246,.9),rgba(34,211,238,.6));color:#fff}
 .btn-purple:hover:not(:disabled){background:linear-gradient(135deg,var(--purple),var(--teal));box-shadow:0 4px 20px rgba(155,114,246,.3)}
-.btn-neon{background:rgba(52,211,153,0.18);border:1px solid rgba(52,211,153,0.4);color:var(--neon)}
-.btn-neon:hover:not(:disabled){background:rgba(52,211,153,0.28)}
 .btn-outline{background:transparent;border:1px solid var(--border);color:var(--sub);margin-bottom:8px}
 .btn-outline:hover{border-color:rgba(155,114,246,0.4);color:var(--purple)}
 .status-line{min-height:18px;margin-top:8px;font-size:0.62rem;text-align:center;padding:2px 0}
@@ -337,7 +335,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 
     <div class="card">
       <div class="card-header"><span class="card-title">Pay with AEQ</span></div>
-      <div class="connect-text" id="pay-in-app">Payments are made with quantum money in the Aequitas app. Both people must be registered there. This page no longer sends classic transfers. Your balance stays at your address.</div>
+      <div class="connect-text" id="pay-in-app" style="margin-bottom:0">Payments are made with quantum money in the Aequitas app, from a wallet that lives in the app. A wallet from another app, such as MetaMask, cannot do this. Both people must be registered. This page no longer sends classic transfers. Your balance stays at your address.</div>
     </div>
 
     <div class="card">
@@ -440,6 +438,6 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 
 </div><!-- #app -->
 
-<script src="/dapp.js"></script>
+<script src="/dapp.js?v=04e30bfd"></script>
 </body>
 </html>

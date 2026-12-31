@@ -4469,6 +4469,9 @@ func (a *APIServer) handleDapp(w http.ResponseWriter, r *http.Request) {
 	setHSTS(w, r)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+	// Die Seite nennt ihr Skript mit einer Version aus dem Inhalt: Kommt sie immer
+	// frisch, passen beide auch gleich nach einem Deploy zusammen.
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeContent(w, r, "aequitas-dapp.html", fi.ModTime(), f)
 }
 

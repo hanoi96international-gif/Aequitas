@@ -8004,13 +8004,10 @@ const V8_TYPES = {
   ],
 };
 
-// "v7"/"v8" aus /api/status; fehlt das Feld: aelterer Knoten = v7. Alles
-// andere: null (nicht unterschreiben).
+// Nennt /api/status den Registervertrag V8? Nur dann unterschreibt die Seite:
+// V7 verlangte personal_sign ueber einen Hash, den niemand lesen kann.
 function v8RegisterVertrag(status) {
-  if (!status || typeof status !== 'object') return null;
-  const v = status.register_vertrag;
-  if (v === undefined || v === null) return 'v7';
-  return v === 'v7' || v === 'v8' ? v : null;
+  return !!status && typeof status === 'object' && status.register_vertrag === 'v8';
 }
 
 function v8Feldwert(name, s) {
@@ -8077,9 +8074,6 @@ async function doRegister() {
     addLog('Preparing signature...', 'info');
     document.getElementById('btn-reg').disabled = true;
 
-    // commitment is pubSignals[0] — must match exactly what the contract reads
-    const commitment = proofData.pubSignals[0];
-
     // Nullifier must be the ZK-circuit-derived value (pubSignals[1] from the
     // v2 circuit) — it is the only value cryptographically attested by the
     // proof. The chain contract (v7.6+) hard-rejects any registration whose
@@ -8107,11 +8101,10 @@ async function doRegister() {
     const nullifier = zkN.toString(16).padStart(64, '0');
     addLog('Using ZK-bound nullifier (circuit v3)', 'info');
 
-    // Welche Unterschrift verlangt dieser Knoten? Fail-closed: unbekannt
+    // Welche Unterschrift verlangt dieser Knoten? Fail-closed: nicht V8
     // oder V8 ohne Netzkennung -> nicht unterschreiben.
     const st = await (await fetch('/api/status')).json();
-    const vertrag = v8RegisterVertrag(st);
-    if (!vertrag) {
+    if (!v8RegisterVertrag(st)) {
       addLog('Error: this node expects an unknown registration format — reload the page', 'err');
       document.getElementById('btn-reg').disabled = false;
       return;
@@ -8132,36 +8125,17 @@ async function doRegister() {
       if (String(ist).toLowerCase() !== aeqChainHex(chainId)) await addToMetaMask(chainId);
     }
 
-    let signature;
-    let deadline;
-    if (vertrag === 'v8') {
-      // V8 nimmt den Nullifier nur aus pubSignals[1].
-      if (!proofData.pubSignals[1] || BigInt(proofData.pubSignals[1]) !== zkN) {
-        addLog('Error: the proof\'s nullifier does not match its public signals — generate the proof again', 'err');
-        document.getElementById('btn-reg').disabled = false;
-        return;
-      }
-      deadline = Math.floor(Date.now() / 1000) + V8_FRIST_S;
-      addLog('Please sign the registration in your wallet (EIP-712, valid 30 min, no gas, no cost)...', 'info');
-      signature = await v8Unterschreiben(activeProvider(), st.netz_kennung, waddr, proofData.pubSignals, deadline, chainId);
-    } else {
-      // Build the EXACT same hash the contract computes:
-      // keccak256(abi.encodePacked(block.chainid, address(this), "register", commitment, nullifier))
-      // block.chainid = die ID, die jetzt gilt (register.go, chainIDFuer(nowUnix())).
-      const messageHash = ethers.solidityPackedKeccak256(
-        ['uint256', 'address', 'string', 'uint256', 'bytes32'],
-        [chainId, V7_CONTRACT, 'register', commitment, '0x' + nullifier]
-      );
-
-      addLog('Please sign the message in your wallet to prove this wallet is yours (no gas, no cost)...', 'info');
-      // personal_sign automatically adds the "\x19Ethereum Signed Message:\n32" prefix
-      signature = await activeProvider().request({
-        method: 'personal_sign',
-        params: [messageHash, waddr]
-      });
+    // V8 nimmt den Nullifier nur aus pubSignals[1].
+    if (!proofData.pubSignals[1] || BigInt(proofData.pubSignals[1]) !== zkN) {
+      addLog('Error: the proof\'s nullifier does not match its public signals — generate the proof again', 'err');
+      document.getElementById('btn-reg').disabled = false;
+      return;
     }
+    const deadline = Math.floor(Date.now() / 1000) + V8_FRIST_S;
+    addLog('Please sign the registration in your wallet (EIP-712, valid 30 min, no gas, no cost)...', 'info');
+    const signature = await v8Unterschreiben(activeProvider(), st.netz_kennung, waddr, proofData.pubSignals, deadline, chainId);
 
-    addLog('Registering on Aequitas ' + vertrag.toUpperCase() + '...', 'info');
+    addLog('Registering on Aequitas V8...', 'info');
     const r = await fetch('/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -8174,7 +8148,7 @@ async function doRegister() {
         nullifier: nullifier,
         circuitVersion: proofData.circuitVersion,
         zkNullifier: proofData.zkNullifier || null,
-        ...(deadline !== undefined ? { deadline: deadline } : {})
+        deadline: deadline
       })
     });
     const d = await r.json();
