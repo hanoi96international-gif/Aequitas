@@ -308,6 +308,56 @@ func qsVierKnotenModus(t *testing.T, ausfall, abschnitte, rollen bool) {
 	qsVierKnotenModusPfand(t, ausfall, abschnitte, rollen, false)
 }
 
+// qsDiensteStarten: auf jedem Knoten der Dienst der Validatoren, mit dem Betreiber
+// aus netz.sender. Er endet mit dem Test.
+func qsDiensteStarten(t *testing.T, netz *vierKnotenNetz) []*quantenWDienst {
+	altBetreiber, altVorLesen := quantenWBetreiberVon, quantenWBetreiberVorLesen
+	t.Cleanup(func() { quantenWBetreiberVon, quantenWBetreiberVorLesen = altBetreiber, altVorLesen })
+	betreiber := map[string]string{}
+	for i, k := range netz.ks {
+		betreiber[k.addr] = netz.sender[i].addr
+	}
+	quantenWBetreiberVon = func(_ *ChainState, _ context.Context, signing string) (string, error) {
+		return betreiber[strings.ToLower(signing)], nil
+	}
+	// Der Dienst der Validatoren (quantenWPraegerTauglich) liest das Register
+	// ueber quantenWBetreiberVorLesen: dieselbe Tabelle.
+	quantenWBetreiberVorLesen = func(cs *ChainState, signing string) (string, error) {
+		return quantenWBetreiberVon(cs, context.Background(), signing)
+	}
+	var urls []string
+	for _, k := range netz.ks {
+		urls = append(urls, k.srv.URL)
+	}
+	t.Setenv("QUANTEN_W_PEERS", strings.Join(urls, ","))
+	ctx, halt := context.WithCancel(context.Background())
+	t.Cleanup(halt)
+	// Jeder Knoten fragt von SEINER Adresse aus ab (wie im Betrieb), nicht
+	// alle von 127.0.0.1 -- sonst teilen sich vier Dienste eine Burst-Grenze.
+	quantenWTestQuelle = func(apiBasis string) func(context.Context, string, string) (net.Conn, error) {
+		u, err := url.Parse(apiBasis)
+		if err != nil {
+			return nil
+		}
+		ip := net.ParseIP(u.Hostname())
+		if ip == nil {
+			return nil
+		}
+		d := &net.Dialer{LocalAddr: &net.TCPAddr{IP: ip}, Timeout: 5 * time.Second}
+		return d.DialContext
+	}
+	t.Cleanup(func() { quantenWTestQuelle = nil })
+	var dienste []*quantenWDienst
+	for _, k := range netz.ks {
+		cs, dag, _ := k.teile()
+		if err := cs.StarteQuantenWDienst(ctx, k.key, k.srv.URL, dag.Height, dag.QuantenWNachbarn); err != nil {
+			t.Fatalf("Knoten %d: Validator-Dienst: %v", k.i, err)
+		}
+		dienste = append(dienste, cs.quantenWDienstJetzt())
+	}
+	return dienste
+}
+
 func qsVierKnotenModusPfand(t *testing.T, ausfall, abschnitte, rollen, pfand bool) {
 	skipUnlessRealDBBenchEnv(t)
 	if testing.Short() {
@@ -354,61 +404,15 @@ func qsVierKnotenModusPfand(t *testing.T, ausfall, abschnitte, rollen, pfand boo
 	if pfand {
 		quantenSPfaenderAbOverride.Store(nowUnix() - 60)
 	}
-	altBetreiber, altVorLesen := quantenWBetreiberVon, quantenWBetreiberVorLesen
 	t.Cleanup(func() {
 		quantenWAbOverride.Store(0)
 		quantenWKNoteOverride.Store(0)
 		quantenSPfaenderAbOverride.Store(0)
-		quantenWBetreiberVon, quantenWBetreiberVorLesen = altBetreiber, altVorLesen
 	})
 
 	netz := neuesVierKnotenNetz(t)
-	betreiber := map[string]string{}
-	var validatoren []string
-	for i, k := range netz.ks {
-		betreiber[k.addr] = netz.sender[i].addr
-		validatoren = append(validatoren, k.addr)
-	}
-	quantenWBetreiberVon = func(_ *ChainState, _ context.Context, signing string) (string, error) {
-		return betreiber[strings.ToLower(signing)], nil
-	}
-	// Der Dienst der Validatoren (quantenWPraegerTauglich) liest das Register
-	// ueber quantenWBetreiberVorLesen: dieselbe Tabelle.
-	quantenWBetreiberVorLesen = func(cs *ChainState, signing string) (string, error) {
-		return quantenWBetreiberVon(cs, context.Background(), signing)
-	}
 	ausgeber := netz.sender[4]
-
-	var urls []string
-	for _, k := range netz.ks {
-		urls = append(urls, k.srv.URL)
-	}
-	t.Setenv("QUANTEN_W_PEERS", strings.Join(urls, ","))
-	ctx, halt := context.WithCancel(context.Background())
-	t.Cleanup(halt)
-	// Jeder Knoten fragt von SEINER Adresse aus ab (wie im Betrieb), nicht
-	// alle von 127.0.0.1 -- sonst teilen sich vier Dienste eine Burst-Grenze.
-	quantenWTestQuelle = func(apiBasis string) func(context.Context, string, string) (net.Conn, error) {
-		u, err := url.Parse(apiBasis)
-		if err != nil {
-			return nil
-		}
-		ip := net.ParseIP(u.Hostname())
-		if ip == nil {
-			return nil
-		}
-		d := &net.Dialer{LocalAddr: &net.TCPAddr{IP: ip}, Timeout: 5 * time.Second}
-		return d.DialContext
-	}
-	t.Cleanup(func() { quantenWTestQuelle = nil })
-	var dienste []*quantenWDienst
-	for _, k := range netz.ks {
-		cs, dag, _ := k.teile()
-		if err := cs.StarteQuantenWDienst(ctx, k.key, k.srv.URL, dag.Height, dag.QuantenWNachbarn); err != nil {
-			t.Fatalf("Knoten %d: Validator-Dienst: %v", k.i, err)
-		}
-		dienste = append(dienste, cs.quantenWDienstJetzt())
-	}
+	dienste := qsDiensteStarten(t, netz)
 	// Abschnitte: jeder Dienst bekommt SEINE Messquelle (Validator x = Knoten
 	// x-1 in der Reihenfolge der Validatoren unten).
 	if abschnitte {

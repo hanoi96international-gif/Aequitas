@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -579,8 +580,29 @@ func TestQuantenWDienst_Auswahlen(t *testing.T) {
 	if got := quantenWAuswahlen(4, 3, 10); fmt.Sprint(got) != "[[0 1 2] [0 1 3] [0 2 3]]" {
 		t.Fatalf("Auswahlen %v", got)
 	}
-	if len(quantenWAuswahlen(64, 3, quantenWSammelVersuche)) != quantenWSammelVersuche || quantenWAuswahlen(2, 3, 10) != nil {
+	if len(quantenWAuswahlen(64, 3, quantenWSammelVersuche)) != quantenWSammelVersuche || len(quantenWAuswahlen(9, 8, 3)) != 3 || quantenWAuswahlen(2, 3, 10) != nil {
 		t.Fatal("Grenzen der Auswahl")
+	}
+	// Liefert einer falsche Anteile, fehlt er in einer der Auswahlen, auch wenn er
+	// als Erster antwortet und das Netz gross ist.
+	for _, f := range [][2]int{{2, 1}, {4, 3}, {5, 3}, {7, 5}, {22, 15}, {64, 43}, {64, 56}} {
+		m, tt := f[0], f[1]
+		wahlen := quantenWAuswahlen(m, tt, quantenWSammelVersuche)
+		for x := 1; x < m; x++ {
+			if !slices.ContainsFunc(wahlen, func(w []int) bool { return !slices.Contains(w, x) }) {
+				t.Errorf("m = %d, t = %d: %d steht in jeder Auswahl", m, tt, x)
+			}
+		}
+		gesehen := map[string]bool{}
+		for _, w := range wahlen {
+			if gesehen[fmt.Sprint(w)] || len(w) != tt || w[0] != 0 || !slices.IsSorted(w) || len(slices.Compact(slices.Clone(w))) != tt || w[tt-1] >= m {
+				t.Errorf("m = %d, t = %d: Auswahl %v", m, tt, w)
+			}
+			gesehen[fmt.Sprint(w)] = true
+		}
+	}
+	if len(quantenWAuswahlen(5, 5, 10)) != 1 || len(quantenWAuswahlen(5, 3, 10)) != 6 {
+		t.Error("nicht alle Auswahlen")
 	}
 	a := QuantenWAnteilAusgabe{X: 1, Stellen: []int{1}, Y: []string{"1"}, Pfade: [][]string{{}}}
 	b := QuantenWAnteilAusgabe{X: 1, Stellen: []int{1}, Y: []string{"2"}, Pfade: [][]string{{}}}

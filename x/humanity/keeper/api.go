@@ -1485,6 +1485,7 @@ func (a *APIServer) buildMux() *http.ServeMux {
 	// NICHT zum Leiter: Tresor und Anteile liegen bei DIESEM Validator.
 	mux.HandleFunc("/api/quanten-w/validator/bestaetigen", a.handleQuantenWBestaetigen)
 	mux.HandleFunc("/api/quanten-w/validator/anteile", a.handleQuantenWAnteile)
+	mux.HandleFunc("/api/quanten-w/validator/zahlung", a.handleQuantenSZahlung)
 	// Ausgabe in Abschnitten (quanten_s_abschnitt_dienst.go)
 	mux.HandleFunc("/api/quanten-w/validator/abschnitt", a.handleQuantenSAbschnitt)
 	mux.HandleFunc("/api/quanten-w/validator/oeffnung", a.handleQuantenSOeffnung)

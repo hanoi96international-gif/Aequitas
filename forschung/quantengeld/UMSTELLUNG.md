@@ -165,9 +165,9 @@ Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein ei
 
 Entwurf vom 31.12.2026. Regeln, Begründung, Selbsttest mit Angriffen und die Rechnung stehen in
 `s_zahlung.py`. Im Knoten stehen davon die Ausgabe (QK3b, `quanten_s_zahlung.go`), die Zahlung
-selbst (QK3c, `quanten_s_zahlung_buchen.go`) und im Dienst der Validatoren das Messen und Bestätigen
-(QK3d Teil 1, `quanten_s_abschnitt_dienst.go`), alles schlafend. Es fehlt das Zahlen über den Dienst
-(QK3d Teil 2).
+selbst (QK3c, `quanten_s_zahlung_buchen.go`) und der Dienst der Validatoren (QK3d: messen und bestätigen
+in `quanten_s_abschnitt_dienst.go`, zahlen in `quanten_s_zahlung_dienst.go`), alles schlafend. Es fehlt die
+App.
 
 **Neue Art Token** neben der bisherigen: ohne Annahmestellen und ohne geheime Stichproben. Darum
 passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist immer, wer ausgibt.
@@ -303,6 +303,22 @@ bisherige Art Token bleibt daneben bestehen.
   Dienst hat dafür `reif`). Die App prüft vorher, dass es ihre eigene Vorlage ist.
 - **Umlaufabgabe:** Sinkt der Wert zwischen Vorlage und Buchung unter den Betrag, bekommt der Empfänger
   etwas weniger. Die App lässt darum eine kleine Reserve (wie bei Nr. 221).
+
+**So zahlt die App über die Dienste (QK3d):** Eine Adresse, `/api/quanten-w/validator/zahlung`.
+
+1. Vorlage einreichen (`quanten_w_s_vorlegen`), dann bei den Validatoren nachfragen (GET, `?k=`), bis
+   genug `endgueltig` melden und `vorlage` die eigene Bindung ist. Genug sind v − t + 1, höchstens t: So
+   viele müssten zusammen lügen, damit y und x zu früh herauskommen, und solange die Schwelle t
+   antwortet, geht es weiter.
+2. K, y, x und das Salz an **alle** erreichbaren Validatoren schicken (POST). Sie wechseln sich in fester
+   Reihenfolge ab: Hat nur ein späterer die Offenlegung, wartet er, bis er an der Reihe ist. Haben sie
+   alle, reicht der erste gleich ein.
+3. Weiter nachfragen, bis die Kette gebucht hat. Meldet ein Dienst `offengelegt: false`, wurde er neu
+   gestartet; dann noch einmal schicken. Meldet er `durchgefallen`, hat die Messung nicht bestanden, und
+   der Wert kommt erst am Ende der Laufzeit zurück.
+
+Auf vier Knoten mit 1.760 Stellen war eine Vorlage nach 6 Sekunden endgültig und die Zahlung nach
+weiteren 15 bis 24 Sekunden gebucht, auch wenn ein Validator ausfiel.
 
 **Noch zu lösen, bevor es für alle läuft:** Je Mensch gibt es 32 Einträge, und beendete zählen gut acht
 Tage mit. Das sind im Schnitt etwa vier Zahlungen am Tag (OFFEN Nr. 247).
