@@ -163,8 +163,8 @@ Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein ei
 
 ### 3.4 Zahlung an irgendwen, mit Wechselgeld (QK3)
 
-Entwurf vom 31.12.2026, noch nicht im Knoten. Regeln, Begründung, Selbsttest mit Angriffen und
-die Rechnung stehen in `s_zahlung.py`.
+Entwurf vom 31.12.2026. Regeln, Begründung, Selbsttest mit Angriffen und die Rechnung stehen in
+`s_zahlung.py`. Im Knoten steht davon die Ausgabe (QK3b, `quanten_s_zahlung.go`), schlafend.
 
 **Neue Art Token** neben der bisherigen: ohne Annahmestellen und ohne geheime Stichproben. Darum
 passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist immer, wer ausgibt.
@@ -247,7 +247,9 @@ bisherige Art Token bleibt daneben bestehen.
 **Festlegungen für den Bau:**
 
 - **Art des Tokens:** Der Ausgeber und jeder Validator unterschreiben sie mit (`|probe:3`). Eine
-  Bestätigung für einen bisherigen Token gilt nicht für diesen, und umgekehrt.
+  Bestätigung für einen bisherigen Token gilt nicht für diesen, und umgekehrt. Die Bestätigung nennt
+  auch den Ausgeber: Sonst gäbe jemand, der die Ausgabe vor dem Block sieht, dasselbe K zuerst selbst
+  aus, und die Messung wäre verloren (H1 der Prüfung von #907; bei den bisherigen Token Nr. 249).
 - **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
   Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim
   Ausgeber.
@@ -267,9 +269,12 @@ bisherige Art Token bleibt daneben bestehen.
 - **Fremde Vorlage:** Steht zu einem eigenen Token eine Vorlage auf der Kette, die nicht von dieser App
   kommt, warnt die App vor einem gestohlenen Schlüssel. Die übrigen Token zahlt sie sofort an eine neue
   Wallet mit eigenem Schlüssel. Das kann nur, wer gemessen hat, und es geht schneller als der Umzug, zu
-  dem sie danach führt.
+  dem sie danach führt. Bis zum Umzug steht hinter der neuen Wallet kein Mensch: Sie hält das Guthaben,
+  kann aber noch keine Token ausgeben. Das sagt die Warnung dazu.
 - **Ende der Laufzeit:** Die App verbraucht die ältesten Token zuerst und erneuert, was vor dem Ende
-  übrig ist. Am Ende fiele der Wert sonst in die Wallet, und die schützt nur der Schlüssel.
+  übrig ist. Am Ende fiele der Wert sonst in die Wallet, und die schützt nur der Schlüssel. Beim
+  Erneuern (an die eigene Wallet zahlen, neu ausgeben) liegt er dort kurz auch; die App hält den Abstand
+  klein.
 - **Buchzeit:** Bei Vorlage und Offenlegung darf sie nur zwei Minuten vor dem Block liegen (sonst gut
   sieben Tage). Sonst könnte, wer den Block erzeugt, eine verspätete Offenlegung in die Frist legen.
 - **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
@@ -284,10 +289,12 @@ bisherige Art Token bleibt daneben bestehen.
 **Noch zu lösen, bevor es für alle läuft:** Je Mensch gibt es 32 Einträge, und beendete zählen gut acht
 Tage mit. Das sind im Schnitt etwa vier Zahlungen am Tag (OFFEN Nr. 247).
 
-**Bauschritte im Kern, alle schlafend:** **QK3b** die neue Art im Register und ihre Ausgabe (Weg A),
-frühestens mit dem Stichtag von QK1d, denn erst ab dort kennt ein Token den Menschen hinter dem
-Ausgeber; **QK3c** Vorlage, Offenlegung und Auszahlung; **QK3d** der Dienst der Validatoren mit
-dem Rest von OFFEN Nr. 233. Danach die App. Weg B (Präparatorin) folgt später.
+**Bauschritte im Kern, alle schlafend:** **QK3b** die neue Art im Register und ihre Ausgabe (Weg A,
+`probe_art` 3), frühestens mit dem Stichtag von QK1d, denn erst ab dort kennt ein Token den Menschen
+hinter dem Ausgeber. Sie hat einen eigenen Stichtag (`quantenSZahlungAbUnix`). Er wird erst nach
+QK3d gesetzt und braucht dann einen eigenen Wächter beim Deploy wie der von QK1d; **QK3c** Vorlage,
+Offenlegung und Auszahlung; **QK3d** der Dienst der Validatoren mit dem Rest von OFFEN Nr. 233.
+Danach die App. Weg B (Präparatorin) folgt später.
 
 ## 4. Schritte
 

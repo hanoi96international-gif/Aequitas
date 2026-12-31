@@ -77,7 +77,8 @@ type quantenSToken struct {
 	Fehl      int
 	Anmeldung *quantenSAnmeldung
 	// Stichprobe v2 (quanten_s_probe_v2.go): 2 = Proben sind Bindungen aus
-	// Teil-Hashes; 0 = wie bisher (Hash der ganzen Stichprobe).
+	// Teil-Hashes; 0 = wie bisher (Hash der ganzen Stichprobe); 3 = keine
+	// Stichprobe, Proben sind Nullen (quanten_s_zahlung.go).
 	ProbeArt int
 	// Weg C, Token ueber eine Leitung (quanten_s3_ausgabe.go; leer = nicht):
 	// Stelle i ist Puls i dieser Liste (quantenS3Kodieren) der Vormerkung, die

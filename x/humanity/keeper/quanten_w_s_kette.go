@@ -15,7 +15,8 @@ package keeper
 //   - quanten_w_s_ausgeben (Wallet = Ausgeber, unterschrieben): Deckung
 //     Wallet -> W-Topf (Anteile wie eine W-Note); Token mit n, t, Wurzel,
 //     Toleranz, Inhaberin, den ZWEI Annahmestellen und je Stelle der
-//     Bindung ihrer geheimen Stichprobe. ALLE Validatoren bestaetigen per
+//     Bindung ihrer geheimen Stichprobe; ein Token fuer Zahlungen hat beides
+//     nicht (quanten_s_zahlung.go). ALLE Validatoren bestaetigen per
 //     EIP-191 (Wurzel, Stichproben, Ausgabezeit), jeder im Validator-Register
 //     an einen Menschen gebunden, alle an verschiedene (wie Variante W).
 //   - quanten_w_s_binden / quanten_w_s_waehlen (Wallet = Inhaberin,
@@ -127,8 +128,9 @@ func quantenWSAusgabeNachricht(wallet, K string, n, t int, wurzel string, valida
 }
 
 // quantenWSAusgabeNachrichtArt: wie quantenWSAusgabeNachricht; bei der
-// Stichprobe v2 (probeArt 2) mit "|probe:2" -- der Ausgeber bindet die Art,
-// bisherige Ausgaben behalten ihren Wortlaut.
+// Stichprobe v2 (probeArt 2) mit "|probe:2", bei einem Token fuer Zahlungen mit
+// "|probe:3" -- der Ausgeber bindet die Art, bisherige Ausgaben behalten ihren
+// Wortlaut.
 func quantenWSAusgabeNachrichtArt(wallet, K string, n, t int, wurzel string, validatoren, proben, stellen []string, inhaber string, deckung, zeit int64, tol, probeArt int) string {
 	m := quantenWSAusgabeNachricht(wallet, K, n, t, wurzel, validatoren, proben, stellen, inhaber, deckung, zeit, tol)
 	if probeArt != 0 {
@@ -159,6 +161,19 @@ func quantenWSSalzeLesen(roh []string, v int) ([][32]byte, bool) {
 func quantenWSBestaetigungNachricht(K string, wurzel [32]byte, n, t int, validatoren []string, x int, proben [2][32]byte, zeit int64, tol int) string {
 	return fmt.Sprintf("%s|chain:%d|%s|%x|%d|%d|%s|%d|%x,%x|%d|%d", quantenWSDomBest, eingefroreneChainID, K, wurzel, n, t,
 		strings.Join(validatoren, ","), x, proben[0], proben[1], zeit, tol)
+}
+
+// quantenWSBestaetigungNachrichtArt: wie quantenWSBestaetigungNachricht; bei
+// einem Token fuer Zahlungen (seine Stichproben sind Nullen) mit "|probe:3" und dem
+// Ausgeber: Sonst uebernaehme, wer die Ausgabe vor dem Block sieht, ihre
+// Bestaetigungen und gaebe dasselbe K zuerst selbst aus. Die Stichprobe v2 nennt die
+// Bestaetigung nicht: So gilt sie seit ihrem Stichtag.
+func quantenWSBestaetigungNachrichtArt(K string, wurzel [32]byte, n, t int, validatoren []string, x int, proben [2][32]byte, zeit int64, tol, probeArt int, ausgeber string) string {
+	m := quantenWSBestaetigungNachricht(K, wurzel, n, t, validatoren, x, proben, zeit, tol)
+	if probeArt == quantenSProbeKeine {
+		m += fmt.Sprintf("|probe:%d|%s", probeArt, strings.ToLower(ausgeber))
+	}
+	return m
 }
 
 func quantenWSBindenNachricht(wallet, K, d string) string {
@@ -250,7 +265,7 @@ func quantenWBitsAusHex(s string, n int) (quantenWBits, bool) {
 // ------------------------------------------------------------ Register
 
 // quantenWSEintrag: ein lebender S-Token mit seinen Anteilen am W-Topf und
-// den Adressen seiner zwei Annahmestellen.
+// den Adressen seiner zwei Annahmestellen (leer bei einem Token fuer Zahlungen).
 type quantenWSEintrag struct {
 	token   *quantenSToken
 	Anteile int64
@@ -306,7 +321,7 @@ type quantenWSTokenForm struct {
 	Anteile   int64                   `json:"anteile"`
 	Zeit      int64                   `json:"zeit"`
 	Stellen   [2]string               `json:"stellen"`
-	ProbeArt  int                     `json:"probe_art,omitempty"` // 2 = Stichprobe v2; fehlt = wie bisher
+	ProbeArt  int                     `json:"probe_art,omitempty"` // 2 = Stichprobe v2, 3 = fuer Zahlungen (Proben und Stellen leer); fehlt = wie bisher
 	// Weg C (quanten_s3_ausgabe.go): ueber eine Leitung ausgegeben. Alle drei
 	// fehlen bei bisherigen Token (Register und StateRoot bleiben gleich).
 	Pulse string `json:"pulse,omitempty"` // quantenS3Kodieren der Liste der Pulse: Stelle i = ihr Eintrag i
@@ -322,6 +337,9 @@ func (e *quantenWSEintrag) form(K string) quantenWSTokenForm {
 		Proben: [2]string{hex.EncodeToString(t.Proben[0][:]), hex.EncodeToString(t.Proben[1][:])},
 		T:      t.T, NVal: t.NVal, Tol: t.Tol, C: t.C, Fehl: t.Fehl, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen, ProbeArt: t.ProbeArt, Mensch: e.Mensch}
 	f.Pulse, f.NPuls, f.KMin, f.D = t.Pulse, t.NPuls, t.KMin, t.D.hex()
+	if t.zahlung() {
+		f.Proben = [2]string{}
+	}
 	if a := t.Anmeldung; a != nil {
 		f.Anmeldung = &quantenWSAnmeldungForm{B: a.B, Stelle: a.Stelle, X: a.X.hex(), Probe: a.Probe,
 			Offen: a.Offen, Treffer: a.Treffer, Fehler: a.Fehler, Zeit: a.Zeit}
@@ -339,19 +357,27 @@ func quantenWSTokenLesen(f quantenWSTokenForm) (*quantenWSEintrag, error) {
 		return nil, fmt.Errorf("quanten_w: Token %s: %s", f.K[:12], was)
 	}
 	wurzel, ok1 := quantenWHex32(f.Wurzel)
-	p0, ok2 := quantenWHex32(f.Proben[0])
-	p1, ok3 := quantenWHex32(f.Proben[1])
+	var p0, p1 [32]byte
+	ok2, ok3 := true, true
+	zahlung := f.ProbeArt == quantenSProbeKeine
+	if !zahlung {
+		p0, ok2 = quantenWHex32(f.Proben[0])
+		p1, ok3 = quantenWHex32(f.Proben[1])
+	}
 	if !ok1 || !ok2 || !ok3 || f.Anteile <= 0 || f.Zeit <= 0 {
 		return falsch("Form")
 	}
-	if !quantenWSStellenGueltig(f.Stellen, f.Inhaber) {
+	if zahlung && !f.zahlungGueltig() {
+		return falsch("Token fuer Zahlungen")
+	}
+	if !zahlung && !quantenWSStellenGueltig(f.Stellen, f.Inhaber) {
 		return falsch("Stellen")
 	}
 	t, err := neuerQuantenSToken(f.N, f.Inhaber, wurzel, f.Deckung, [2][32]byte{p0, p1}, f.T, f.NVal, f.Tol)
 	if err != nil {
 		return falsch("Groessen")
 	}
-	if f.ProbeArt != 0 && f.ProbeArt != 2 {
+	if f.ProbeArt != 0 && f.ProbeArt != 2 && !zahlung {
 		return falsch("Art der Stichprobe")
 	}
 	t.ProbeArt = f.ProbeArt
@@ -425,6 +451,9 @@ func (cs *ChainState) quantenWSBescheidLocked(ctx context.Context, tx *Transacti
 	alt := reg.Token.hole(q.K)
 	if alt == nil {
 		return quantenWBefund("quanten_w_unbekannt", "Token %s ist nicht (mehr) da", q.K[:12]), nil
+	}
+	if alt.token.zahlung() {
+		return quantenWBefund("quanten_s_zahlung", "%s: nicht bei einem Token fuer Zahlungen", tx.Type), nil
 	}
 	neu := alt.tiefeKopie()
 	e := neu.token
@@ -591,20 +620,27 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	if !reg.neuesFormat(blockZeit) && reg.Token.zahl() >= quantenWTokenHoechstens {
 		return quantenWBefund("quanten_w_voll", "Register voll (%d Token)", reg.Token.zahl()), nil
 	}
+	zahlung := q.ProbeArt == quantenSProbeKeine
+	if zahlung {
+		if u := quantenSZahlungAusgabe(q, wallet, reg, blockZeit); u.regel != "" {
+			return u, nil
+		}
+	}
 	wurzel, ok := quantenWHex32(q.Wurzel)
-	if !ok || len(q.Proben) != 2 || len(q.Annahme) != 2 || len(q.Bestaetigungen) != len(q.Validatoren) ||
+	if !ok || (!zahlung && (len(q.Proben) != 2 || len(q.Annahme) != 2)) || len(q.Bestaetigungen) != len(q.Validatoren) ||
 		len(q.Validatoren) < q.T || len(q.Validatoren) > quantenWVMax {
 		return quantenWBefund("quanten_w_form", "Wurzel, Stichproben, Stellen oder Bestaetigungen"), nil
 	}
 	var proben [2][32]byte
-	for i := range proben {
+	for i := range q.Proben {
 		if proben[i], ok = quantenWHex32(q.Proben[i]); !ok {
 			return quantenWBefund("quanten_w_form", "Stichprobe %d", i), nil
 		}
 	}
 	inhaber := q.Inhaber
-	stellen := [2]string{q.Annahme[0], q.Annahme[1]}
-	if !kanonischeAdresse(inhaber) || istSystemAdresse(inhaber) || !quantenWSStellenGueltig(stellen, inhaber) {
+	var stellen [2]string
+	copy(stellen[:], q.Annahme)
+	if !kanonischeAdresse(inhaber) || istSystemAdresse(inhaber) || (!zahlung && !quantenWSStellenGueltig(stellen, inhaber)) {
 		return quantenWBefund("quanten_w_form", "Inhaberin oder Annahmestellen"), nil
 	}
 	gesehen := map[string]bool{}
@@ -614,7 +650,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 		}
 		gesehen[v] = true
 	}
-	if q.ProbeArt != 0 && q.ProbeArt != 2 {
+	if q.ProbeArt != 0 && q.ProbeArt != 2 && !zahlung {
 		return quantenWBefund("quanten_w_form", "Art der Stichprobe %d", q.ProbeArt), nil
 	}
 	tok, err := neuerQuantenSToken(q.N, inhaber, wurzel, q.Deckung, proben, q.T, len(q.Validatoren), q.Tol)
@@ -639,7 +675,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 		return quantenWBefund("quanten_w_unterschrift", "Ausgeber %s: %v", kurzAdresse(wallet), err), nil
 	}
 	bestaetigt := func(x int) string {
-		return quantenWSBestaetigungNachricht(q.K, wurzel, q.N, q.T, q.Validatoren, x+1, proben, zeit, q.Tol)
+		return quantenWSBestaetigungNachrichtArt(q.K, wurzel, q.N, q.T, q.Validatoren, x+1, proben, zeit, q.Tol, q.ProbeArt, wallet)
 	}
 	// Weg B (quanten_s_bestellung.go): ein bestelltes K nur durch die
 	// Gelosten, mit dem Schluessel ihrer Konten. Sonst Weg A: gebundene
@@ -720,10 +756,10 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(reg *quantenWRegister, k strin
 		// genau diesen Betrag (quantenSIPfandNachricht).
 		"pfand_bindung": quantenSIPfandFuer(t.Deckung),
 		"wert_mikro":    quantenWert(e.Anteile, topf, reg.summeAnteile())}
-	// Stichprobe v2 (quanten_s_probe_v2.go): nur gesetzt, wenn der Token so
-	// ausgegeben wurde -- dann kannte vor Bindung und Wahl keine Annahmestelle
-	// eine Stelle der Stichproben (Befund 5i greift nicht). Fehlt das Feld,
-	// ist es ein Token im bisherigen Weg.
+	// 2: Stichprobe v2 (quanten_s_probe_v2.go), vor Bindung und Wahl kannte keine
+	// Annahmestelle eine Stelle der Stichproben (Befund 5i greift nicht). 3: ein
+	// Token fuer Zahlungen (quanten_s_zahlung.go). Fehlt das Feld, ist es ein
+	// Token im bisherigen Weg.
 	if t.ProbeArt != 0 {
 		ansicht["probe_art"] = t.ProbeArt
 	}
@@ -763,5 +799,6 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(reg *quantenWRegister, k strin
 	quantenWAblaufAnsicht(e.Mensch, e.Zeit, ansicht)
 	quantenSLosAnsicht(reg, k, ansicht)
 	quantenSIPfandAnsicht(reg, k, ansicht)
+	quantenSZahlungAnsicht(t, ansicht)
 	return ansicht
 }
