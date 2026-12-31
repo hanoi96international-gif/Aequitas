@@ -8,12 +8,11 @@ package keeper
 // Ein solcher Token steht im selben Register und kommt mit derselben
 // Transaktion quanten_w_s_ausgeben wie die uebrigen S-Token, mit probe_art 3:
 // keine Stichprobe. Er nennt weder Annahmestellen noch Stichproben. Wen er
-// bezahlt und mit welchem Betrag, soll erst eine Vorlage der Inhaberin sagen
-// (QK3c); geprueft werden dann alle Stellen in einer Transaktion.
+// bezahlt und mit welchem Betrag, sagt erst eine Vorlage der Inhaberin; geprueft
+// werden dann alle Stellen in einer Transaktion (quanten_s_zahlung_buchen.go).
 //
-// Bis dahin kann die Kette ihn nur ausgeben, zeigen und ablaufen lassen. Binden,
-// Waehlen, Anmelden, Offenlegen und die Frist der bisherigen Token weist sie bei
-// ihm ab.
+// Binden, Waehlen, Anmelden, Offenlegen und die Frist der bisherigen Token weist
+// die Kette bei ihm ab.
 //
 // WAS BEI DER AUSGABE GILT
 //   - Alles, was fuer jeden S-Token gilt: Deckung, Unterschrift des Ausgebers,
@@ -99,14 +98,19 @@ func quantenSZahlungAusgabe(q *QuantenWAngaben, wallet string, reg *quantenWRegi
 // prueft quantenWSTokenLesen bei jedem Token.
 func (f *quantenWSTokenForm) zahlungGueltig() bool {
 	return quantenSZahlungAb() != math.MaxInt64 && f.Mensch != "" && f.Proben == [2]string{} && f.Stellen == [2]string{} &&
-		f.D == "" && f.Fehl == 0 && f.Pulse == "" && quantenSZahlungGroesse(f.N, f.Tol, f.T, f.NVal)
+		f.D == "" && f.Fehl == 0 && f.Pulse == "" && quantenSZahlungGroesse(f.N, f.Tol, f.T, f.NVal) &&
+		(f.Vorlage == nil || f.Vorlage.gueltig() && f.Vorlage.Zeit <= quantenWLaeuftAb(f.Mensch, f.Zeit))
 }
 
-// quantenSZahlungAnsicht nimmt aus der Ansicht, was es bei diesen Token nicht gibt.
+// quantenSZahlungAnsicht nimmt aus der Ansicht, was es bei diesen Token nicht gibt,
+// und nennt die Vorlage: Die App erkennt daran eine, die nicht von ihr kommt.
 func quantenSZahlungAnsicht(t *quantenSToken, ansicht map[string]interface{}) {
 	if t.zahlung() {
 		for _, feld := range []string{"stellen", "gebunden", "gewaehlt", "fehl", "pfand_bindung", "proben"} {
 			delete(ansicht, feld)
+		}
+		if t.Vorlage != nil {
+			ansicht["vorlage"], ansicht["vorlage_frist"] = *t.Vorlage, t.Vorlage.frist()
 		}
 	}
 }

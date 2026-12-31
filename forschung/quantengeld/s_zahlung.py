@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Variante S, Zahlung auf der Kette (QK3): Empfaenger, Betrag, Wechselgeld.
 
-Forschung und Spezifikation, noch nicht im Knoten. Keine Abhaengigkeiten.
+Spezifikation zu x/humanity/keeper/quanten_s_zahlung.go und
+quanten_s_zahlung_buchen.go (schlafend). Keine Abhaengigkeiten.
 Einordnung und Bauschritte: UMSTELLUNG.md, Abschnitt 3.4.
 
 WOZU
@@ -28,8 +29,8 @@ ABLAUF
      mit x_i != t_i (Fehler). Bestanden: Der Betrag geht an den Empfaenger, der
      Rest an die Adresse des Wechselgelds, und der Token ist weg.
   5. Bestanden, aber erst nach der Frist: Der ganze Wert geht an die Inhaberin
-     zurueck. Ist die Kette bis gut zwei Minuten nach der Frist endgueltig, weiss
-     der Empfaenger so, dass nichts mehr kommt.
+     zurueck. Was gilt, sagt nur die Buchung der Kette, nicht die Uhr: Wer Bloecke
+     erzeugt, kann die Zeit je Block um bis zu zwei Minuten zurueckstellen.
   6. Nicht bestanden oder nie offengelegt: Es geschieht nichts. Der Token bleibt
      verbraucht liegen, und sein Wert geht am Ende der Laufzeit an die Wallet, die
      der Mensch dann hat (Ablaufen, QK2, unveraendert).
@@ -99,7 +100,7 @@ WAS DIE PRUEFUNG LEISTET, UND WAS NICHT (ehrlich)
   - Nur mit Netz: Annehmen ohne Netz geht hiermit nicht; dafuer bleibt der
     bisherige Weg (s_kette.py).
 
-Aufruf:  python3 -I s_zahlung.py [--selbsttest | --tabelle]
+Aufruf:  python3 -I s_zahlung.py [--selbsttest | --tabelle | --vektor]
 """
 from __future__ import annotations
 
@@ -664,7 +665,40 @@ def selbsttest() -> bool:
     return not fehler
 
 
+def vektor() -> dict:
+    """Pruefvektor fuer Knoten und App (testdata/quanten_s_zahlung_vektor.json):
+    zwei Zahlungen mit je 64 Stellen, alle Werte aus SHA-256. In der zweiten sind so
+    viele Ergebnisse falsch, dass sie nicht besteht."""
+    def bits(name: str, n: int) -> list[int]:
+        return [wk.h(f"{name}-{i}".encode())[0] & 1 for i in range(n)]
+
+    n, faelle = 64, []
+    for j, jede_falsch in enumerate((0, 8)):
+        K = wk.h(f"zahlung-vektor-{j}".encode()).hex()
+        werte = [int.from_bytes(wk.h(f"wert-{j}-{i}".encode())[:16], "big") >> (128 - wk.SALZ_BITS - 2) for i in range(n)]
+        u, t = (list(s) for s in zip(*(wk.zerlegen(w) for w in werte)))
+        y, x = bits(f"basis-{j}", n), bits(f"zufall-{j}", n)
+        for i in range(n):
+            if y[i] == u[i]:
+                x[i] = t[i] ^ int(jede_falsch > 0 and i % jede_falsch == 0)
+        an, wechsel = ("0x" + wk.h(f"{name}-{j}".encode())[:20].hex() for name in ("an", "wechsel"))
+        betrag, beginn, salz = 2_500_000 + j, 1_900_000_000 + j, wk.h(f"salz-{j}".encode()).hex()
+        bind = bindung(K, an, betrag, wechsel, beginn, y, x, salz)
+        treffer, fehler = zaehlen(y, x, u, t)
+        faelle.append({
+            "K": K, "n": n, "wurzel": wk.merkle_wurzel([wk.pruefsumme(K, i, w) for i, w in enumerate(werte)]).hex(),
+            "an": an, "betrag": betrag, "wechsel": wechsel, "beginn": beginn, "salz": salz, "bindung": bind,
+            "nachricht": vorlage_text(K, an, betrag, wechsel, beginn, bind),
+            "werte": "".join(f"{w:032x}" for w in werte), "y": "".join(map(str, y)), "x": "".join(map(str, x)),
+            "treffer": treffer, "fehler": fehler, "besteht": besteht(treffer, fehler, TOL)})
+    return {"tol": TOL, "faelle": faelle}
+
+
 if __name__ == "__main__":
+    if "--vektor" in sys.argv:
+        import json
+        print(json.dumps(vektor(), indent=1))
+        sys.exit(0)
     if "--selbsttest" in sys.argv:
         sys.exit(0 if selbsttest() else 1)
     if "--tabelle" in sys.argv:

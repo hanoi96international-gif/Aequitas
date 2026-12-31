@@ -1469,7 +1469,7 @@ func (a *APIServer) buildMux() *http.ServeMux {
 		quantenWSAusgebenTxArt, quantenWSBindenTxArt, quantenWSWaehlenTxArt, quantenWSAnmeldenTxArt, quantenWSOffenlegenTxArt, quantenWSFristTxArt,
 		quantenSPraepMeldenTxArt, quantenSPraepAbmeldenTxArt, quantenSBestellenTxArt, quantenSLosenTxArt, quantenSBestellFristTxArt, quantenSPfandZurueckTxArt, quantenSIPfandZurueckTxArt,
 		quantenSFaelschungAnmeldenTxArt, quantenSFaelschungOffenlegenTxArt,
-		quantenS3VormerkenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt, quantenWAblaufTxArt} {
+		quantenS3VormerkenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt, quantenWAblaufTxArt, quantenSVorlegenTxArt, quantenSBezahlenTxArt} {
 		mux.HandleFunc("/api/quanten-w/"+strings.TrimPrefix(art, "quanten_w_"), a.zumLeiter(a.handleQuantenW(art)))
 	}
 	// Weg B, Briefkasten (briefkasten.go): Dienst dieses Knotens, nicht ueber

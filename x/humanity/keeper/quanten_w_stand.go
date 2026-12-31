@@ -38,6 +38,7 @@ type quantenWStandAntwort struct {
 	Eingeloest  int                 `json:"eingeloest"`
 	Tot         int                 `json:"tot"`
 	Abgelaufen  int                 `json:"abgelaufen"`
+	Zurueck     int                 `json:"zurueck,omitempty"` // verspaetete Zahlungen (quanten_s_zahlung_buchen.go)
 	UrteilOffen int                 `json:"urteil_offen"`
 	TopfMikro   int64               `json:"topf_mikro"`
 	Zuletzt     []quantenWStandEnde `json:"zuletzt"`
@@ -85,6 +86,8 @@ func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostand
 			a.Tot++
 		case en.Urteil == quantenWUrteilAbgelaufen:
 			a.Abgelaufen++
+		case en.Urteil == quantenWUrteilZurueck:
+			a.Zurueck++
 		default:
 			// Unbekanntes Urteil: nicht als Erfolg zaehlen und nicht zeigen.
 			a.UrteilOffen++

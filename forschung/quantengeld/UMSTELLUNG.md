@@ -164,7 +164,8 @@ Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein ei
 ### 3.4 Zahlung an irgendwen, mit Wechselgeld (QK3)
 
 Entwurf vom 31.12.2026. Regeln, Begründung, Selbsttest mit Angriffen und die Rechnung stehen in
-`s_zahlung.py`. Im Knoten steht davon die Ausgabe (QK3b, `quanten_s_zahlung.go`), schlafend.
+`s_zahlung.py`. Im Knoten stehen davon die Ausgabe (QK3b, `quanten_s_zahlung.go`) und die Zahlung
+selbst (QK3c, `quanten_s_zahlung_buchen.go`), beide schlafend. Es fehlt der Dienst der Validatoren (QK3d).
 
 **Neue Art Token** neben der bisherigen: ohne Annahmestellen und ohne geheime Stichproben. Darum
 passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist immer, wer ausgibt.
@@ -179,8 +180,8 @@ passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist
    Bindung und die Wurzel der Ausgabe neu.
 3. **Urteil.** Bestanden: Betrag an den Empfänger, Rest als Wechselgeld.
 4. **Frist.** Kommt die Offenlegung später als 30 Minuten nach der Vorlage und besteht sie, geht der
-   ganze Wert an die Inhaberin zurück. Ist die Kette bis gut zwei Minuten nach der Frist endgültig,
-   weiß der Empfänger so, dass nichts mehr kommt (siehe „Buchzeit“ unten).
+   ganze Wert an die Inhaberin zurück. Dass nichts mehr kommt, ist erst sicher, wenn der Token auf der
+   Kette beendet ist, nicht schon, wenn die Frist auf der Uhr vorbei ist (siehe „Buchzeit“ unten).
 5. **Nicht bestanden oder nie offengelegt:** Es geschieht nichts. Der Token ist verbraucht, und sein Wert
    geht am Ende der Laufzeit an die Wallet, die der Mensch dann hat (Ablaufen, QK2, unverändert).
 
@@ -276,7 +277,15 @@ bisherige Art Token bleibt daneben bestehen.
   Erneuern (an die eigene Wallet zahlen, neu ausgeben) liegt er dort kurz auch; die App hält den Abstand
   klein.
 - **Buchzeit:** Bei Vorlage und Offenlegung darf sie nur zwei Minuten vor dem Block liegen (sonst gut
-  sieben Tage). Sonst könnte, wer den Block erzeugt, eine verspätete Offenlegung in die Frist legen.
+  sieben Tage). Sonst könnte, wer den Block erzeugt, jede verspätete Offenlegung in die Frist legen.
+  Ganz verhindert es die Regel nicht: Je Block geht es bis zu zwei Minuten vor den jüngsten Elternblock
+  zurück, mit mehreren eigenen Blöcken hintereinander also auch weiter, und die Buchzeit darf bis eine
+  Minute nach dem Block liegen. So kann er eine Zahlung nach der Frist noch als pünktlich buchen und eine
+  in der letzten Minute als verspätet. Mehr als den unterschriebenen Betrag bekommt niemand. App und
+  Dienst richten sich darum nach dem Urteil der Kette und legen früh offen. Noch einmal zahlt nur, wer
+  sieht, dass der Token beendet ist („zurueck“ oder „abgelaufen“), oder wessen vollständige Offenlegung
+  nicht besteht: Bindung und Wurzel legen sie fest, was einmal durchfällt, fällt immer durch. Diese
+  Abweisung (`quanten_s_nicht_bestanden`) steht in keinem Block; App und Dienst rechnen sie selbst nach.
 - **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
   Bestätigungen, die höchstens einen Tag gelten.
 - **Form der Offenlegung:** die Werte als ein Text, 32 Hex-Zeichen je Stelle ohne Trennzeichen; y und x

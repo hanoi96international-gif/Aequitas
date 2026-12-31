@@ -329,13 +329,15 @@ type quantenWSTokenForm struct {
 	KMin  int    `json:"k_min,omitempty"`
 	// Mensch hinter dem Ausgeber (quanten_w_mensch.go); fehlt vor dem Stichtag.
 	Mensch string `json:"mensch,omitempty"`
+	// Vorlage eines Tokens fuer Zahlungen (quanten_s_zahlung_buchen.go).
+	Vorlage *quantenSVorlage `json:"vorlage,omitempty"`
 }
 
 func (e *quantenWSEintrag) form(K string) quantenWSTokenForm {
 	t := e.token
 	f := quantenWSTokenForm{K: K, N: t.N, Inhaber: t.Inhaber, Wurzel: hex.EncodeToString(t.Wurzel[:]), Deckung: t.Deckung,
 		Proben: [2]string{hex.EncodeToString(t.Proben[0][:]), hex.EncodeToString(t.Proben[1][:])},
-		T:      t.T, NVal: t.NVal, Tol: t.Tol, C: t.C, Fehl: t.Fehl, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen, ProbeArt: t.ProbeArt, Mensch: e.Mensch}
+		T:      t.T, NVal: t.NVal, Tol: t.Tol, C: t.C, Fehl: t.Fehl, Anteile: e.Anteile, Zeit: e.Zeit, Stellen: e.Stellen, ProbeArt: t.ProbeArt, Mensch: e.Mensch, Vorlage: t.Vorlage}
 	f.Pulse, f.NPuls, f.KMin, f.D = t.Pulse, t.NPuls, t.KMin, t.D.hex()
 	if t.zahlung() {
 		f.Proben = [2]string{}
@@ -370,6 +372,9 @@ func quantenWSTokenLesen(f quantenWSTokenForm) (*quantenWSEintrag, error) {
 	if zahlung && !f.zahlungGueltig() {
 		return falsch("Token fuer Zahlungen")
 	}
+	if !zahlung && f.Vorlage != nil {
+		return falsch("Vorlage")
+	}
 	if !zahlung && !quantenWSStellenGueltig(f.Stellen, f.Inhaber) {
 		return falsch("Stellen")
 	}
@@ -380,7 +385,7 @@ func quantenWSTokenLesen(f quantenWSTokenForm) (*quantenWSEintrag, error) {
 	if f.ProbeArt != 0 && f.ProbeArt != 2 && !zahlung {
 		return falsch("Art der Stichprobe")
 	}
-	t.ProbeArt = f.ProbeArt
+	t.ProbeArt, t.Vorlage = f.ProbeArt, f.Vorlage
 	if f.Pulse != "" || f.NPuls != 0 || f.KMin != 0 {
 		pulse, err := quantenS3Dekodieren(f.Pulse)
 		if err != nil || len(pulse) != f.N || f.NPuls < 1 || f.NPuls > quantenS3PulsMax || pulse[len(pulse)-1] >= f.NPuls ||
