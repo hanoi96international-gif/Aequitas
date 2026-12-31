@@ -167,6 +167,11 @@ cd ~/Aequitas && git pull && cd deploy/validator && docker compose up -d --build
 Der Knoten kommt nach einem Neustart von allein zurück und holt auf, was er
 verpasst hat.
 
+Startest du `einrichten.sh` in einem alten Ordner noch einmal, vergleicht das
+Skript vor dem Bauen den Stichtag des Quantengelds mit dem des Netzes
+(`stichtag-pruefen.sh`). Passt er nicht, hält es an, denn ein solcher Knoten
+bliebe am Stichtag stehen. Dann erst den Befehl oben ausführen.
+
 ## Was wo liegt
 
 | | Wo | Wofür |
@@ -190,6 +195,7 @@ wie es war. Ohne sie ist es ein neuer Knoten: neu binden, neu aufnehmen lassen.
 |---|---|---|
 | `NODE_OPERATOR_WALLET is not a registered human` | die Wallet ist nicht registriert | erst in der App registrieren |
 | `operator_binding_signature missing or invalid` | die Bindung fehlt oder passt nicht | `bash einrichten.sh` erneut starten und den QR-Code scannen |
+| `einrichten.sh`: „Dieser Ordner passt nicht zum Netz“ | der Ordner ist älter als das Netz | `cd ~/Aequitas && git pull`, dann noch einmal starten |
 | `einrichten.sh`: „Keine Bestätigung aus der App angekommen“ | Anfrage in der App nicht bestätigt | `bash einrichten.sh` noch einmal starten und in der App unter „Knoten“ bestätigen |
 | App: „Dieser Code wurde für eine andere Wallet erzeugt“ | beim Einrichten eine andere Adresse eingegeben | in `.env` `NODE_OPERATOR_WALLET` korrigieren oder neu einrichten |
 | `AUTHORIZED_VALIDATORS ist leer` (Knoten startet nicht) | die Produzentenliste fehlt; ohne sie glaubte der Knoten jedem registrierten Menschen Blöcke | `bash einrichten.sh` erneut starten (liest die Liste vom Netz und fragt nach), oder `produzenten` und `validator_liste_hash` aus `/api/status` eines bestehenden Validators von Hand in `.env` eintragen |
