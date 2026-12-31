@@ -19,7 +19,7 @@ package keeper
 // quanten_w_laufzeit.go, oder "zurueck", quanten_s_zahlung_buchen.go) und Zeit
 // des Endes, im Eintrag unter Tote --
 // immer, auch nach langer Laufzeit. Aufgeraeumt wird
-// er quantenWToteBehalten nach dem spaeteren von Ausgabe und Ende. Vor dem
+// er quantenWBehaltenFuer nach dem spaeteren von Ausgabe und Ende. Vor dem
 // Stichtag bleibt alles byte-gleich (die Felder fehlen, die StateRoot ist
 // dieselbe). Konsensaenderung: ein aelterer Knoten rechnete nach dem
 // Stichtag eine andere StateRoot -- darum der Stichtag und der Deploy-Waechter
@@ -75,7 +75,7 @@ type quantenWTot struct {
 	Mensch string
 }
 
-// zuletzt: ab hier zaehlt, wie lange der Eintrag bleibt (quantenWToteBehalten).
+// zuletzt: ab hier zaehlt, wie lange der Eintrag bleibt (quantenWBehaltenFuer).
 func (t quantenWTot) zuletzt() int64 { return max(t.Zeit, t.Ende) }
 
 // toteMerken: K endet im Block mit blockZeit (zeit = Praege- bzw.

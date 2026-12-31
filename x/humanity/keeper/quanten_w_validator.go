@@ -1709,7 +1709,7 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 			// so lange, wie die Kette den toten Eintrag behaelt: ab dem Ende,
 			// denn ein Token kann lange nach der Ausgabe enden.
 			t, tot := reg.Tote.lies(K)
-			vorbei := max(e.Zeit, t.zuletzt()) < jetzt-quantenWToteBehalten
+			vorbei := max(e.Zeit, t.zuletzt()) < jetzt-quantenWBehaltenFuer(K, e.Zeit)
 			if tot && e.ProbeArt == quantenSProbeKeine && !vorbei {
 				// Faellt der Block mit der Zahlung noch aus der Kette, braucht sie
 				// die Anteile noch einmal.

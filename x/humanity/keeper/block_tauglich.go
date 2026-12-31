@@ -150,9 +150,9 @@ func auftragsFenster(tx *Transaction, jetzt int64) zeitFenster {
 			return zeitFenster{1, 0}
 		}
 		f.eng(quantenWAb(), math.MaxInt64)
-		// Jeder Knoten rechnet mit BuchAt (quantenWBuchZeit): nur in Bloecke,
+		// Jeder Knoten rechnet mit BuchAt (quantenWBuchZeitTx): nur in Bloecke,
 		// zu denen es passt.
-		f.eng(sattAdd(tx.BuchAt, -60), sattAdd(tx.BuchAt, quantenWBuchSpielFuer(tx.Type)))
+		f.eng(sattAdd(tx.BuchAt, -60), sattAdd(tx.BuchAt, quantenWBuchSpielTx(tx)))
 		// Buchzeit vor dem Stichtag der Pfaender oder der Wurzel je Eintrag: Block davor
 		// (quanten_s_pfaender_grenze.go).
 		quantenWStichtagFenster(tx, &f)
@@ -392,7 +392,7 @@ func blockTauglich(tx *Transaction, blockZeit int64) error {
 		return err
 	}
 	if istQuantenWTxArt(tx.Type) {
-		zeit, ok := quantenWBuchZeit(tx.Type, tx.BuchAt, blockZeit)
+		zeit, ok := quantenWBuchZeitTx(tx, blockZeit)
 		if !ok {
 			return fmt.Errorf("%s: gebucht um %d passt nicht zu Block %d", tx.Type, tx.BuchAt, blockZeit)
 		}

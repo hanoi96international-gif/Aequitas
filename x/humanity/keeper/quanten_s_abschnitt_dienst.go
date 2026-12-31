@@ -115,6 +115,8 @@ type QuantenSAbschnittAnfrage struct {
 	// Ausgabe zu oeffnen. 3: Token fuer Zahlungen, ohne Annahmestellen und
 	// Stichproben (quanten_s_zahlung.go), nur mit Zaehlung. 0 = wie bisher.
 	ProbeArt int `json:"probe_art,omitempty"`
+	// KZufall: nur bei ProbeArt 3, daraus kommt K (quantenSZahlungK).
+	KZufall string `json:"k_zufall,omitempty"`
 	// mensch: hinter dem Ausgeber; setzt quantenSAbschnittPruefen, nie der Auftrag.
 	mensch string
 }
@@ -473,8 +475,15 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		return 0, 0, "", quantenWFehler("Art der Stichprobe %d", q.ProbeArt)
 	}
 	q.Praeger = strings.ToLower(strings.TrimSpace(q.Praeger))
-	if zahlung && q.Inhaberin != q.Praeger {
-		return 0, 0, "", quantenWFehler("Inhaberin ist nicht der Ausgeber")
+	alt := quantenWAlt
+	if zahlung {
+		if q.Inhaberin != q.Praeger {
+			return 0, 0, "", quantenWFehler("Inhaberin ist nicht der Ausgeber")
+		}
+		if !istHash64(q.KZufall) || q.K != quantenSZahlungK(q.Praeger, q.KZufall) {
+			return 0, 0, "", quantenWFehler("K kommt nicht aus der Wallet des Ausgebers und k_zufall")
+		}
+		alt = quantenSZahlungAlt
 	}
 	if !kanonischeAdresse(q.Praeger) || !kanonischeSignatur(q.PraegerSig) ||
 		verifyPersonalSign(quantenSAbschnittAuftragNachricht(*q), q.PraegerSig, q.Praeger) != nil {
@@ -484,7 +493,7 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		return 0, 0, "", err
 	}
 	jetzt := d.jetzt()
-	if q.Zeit < jetzt-quantenWAlt || q.Zeit > jetzt+quantenWVoraus {
+	if q.Zeit < jetzt-alt || q.Zeit > jetzt+quantenWVoraus {
 		return 0, 0, "", quantenWFehler("Ausgabezeit ausserhalb des Fensters")
 	}
 	if q.BasenVerschluesselt == "" {

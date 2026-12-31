@@ -18,6 +18,8 @@ func zahlDienste(t *testing.T, n int) *qsaWelt {
 	wurzelJeEintragAb(t, 1)
 	a := neueQsaWelt(t, n)
 	a.s.nullifier(pfNBert, a.w.praeger)
+	a.K = quantenSZahlungK(a.w.praeger, zahlKZufall)
+	a.w.p.K = a.K
 	return a
 }
 
@@ -25,7 +27,7 @@ func zahlDienste(t *testing.T, n int) *qsaWelt {
 func (a *qsaWelt) zahlAuftrag(x int, aendern func(q *QuantenSAbschnittAnfrage)) QuantenSAbschnittAnfrage {
 	w := a.w
 	q := a.auftragAbschnitt(x)
-	q.ProbeArt, q.Stellen, q.StellenSchluessel = quantenSProbeKeine, nil, nil
+	q.ProbeArt, q.Stellen, q.StellenSchluessel, q.KZufall = quantenSProbeKeine, nil, nil, zahlKZufall
 	q.Inhaberin, q.InhaberinSchluessel = w.praeger, pubHex(w.keys[w.praeger])
 	if aendern != nil {
 		aendern(&q)

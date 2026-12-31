@@ -657,8 +657,9 @@ func alleBis(n int) []int {
 	return out
 }
 
-// Ein Register an allen Grenzen zugleich hat eine Zeile mehr als Eintraege: die
-// des Stands. Auch sie passt unter die Zeilengrenze des Ladens. Nach dem Stichtag
+// Ein Register an allen Grenzen zugleich hat zwei Zeilen mehr als Eintraege: die
+// des Stands und die der vergessenen Zeiten (quanten_w_vergessen.go). Auch sie
+// passen unter die Zeilengrenze des Ladens. Nach dem Stichtag
 // ist keine Grenze kleiner als vorher, sonst waere ein Register nach dem
 // Umstellen nicht mehr lesbar.
 func TestQuantenWGrenzen_ZeilenUndUmstellen(t *testing.T) {
@@ -670,7 +671,7 @@ func TestQuantenWGrenzen_ZeilenUndUmstellen(t *testing.T) {
 		}
 		pfaender := g.token + tote
 		lose := g.token + tote + pfaender // je Token, je totem K, je Nachweis
-		if soll := quantenWNotenHoechstens + g.token + tote + quantenSPraepHoechstens + g.best + lose + 2*pfaender + quantenS3VormerkungenHoechstens + 1; g.zeilen() != soll {
+		if soll := quantenWNotenHoechstens + g.token + tote + quantenSPraepHoechstens + g.best + lose + 2*pfaender + quantenS3VormerkungenHoechstens + 2; g.zeilen() != soll {
 			t.Errorf("Zeilengrenze %d, noetig %d", g.zeilen(), soll)
 		}
 	}

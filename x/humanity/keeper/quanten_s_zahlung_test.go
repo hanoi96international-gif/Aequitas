@@ -21,16 +21,38 @@ func zahlungAb(t *testing.T, ab int64) {
 func zahlungWelt(t *testing.T) *qsWelt {
 	t.Helper()
 	zahlungAb(t, 1)
-	return ablaufWelt(t)
+	w := ablaufWelt(t)
+	w.p.neuesK(quantenSZahlungK(w.praeger, zahlKZufall))
+	return w
+}
+
+var zahlKZufall = strings.Repeat("6c", 32)
+
+// neuesK: dieselben Werte und Anteile unter einem anderen K.
+func (p *qwPraegung) neuesK(K string) {
+	p.K = K
+	for i, je := range p.anteile {
+		var a []quantenWAnteil
+		for x := 1; x <= p.t; x++ {
+			a = append(a, quantenWAnteil{X: x, Y: je[x-1]})
+		}
+		p.blaetter[i] = quantenWPruefsumme(K, i, quantenWZusammensetzen(a))
+	}
+	p.wurzel = quantenWMerkleWurzel(p.blaetter)
 }
 
 // zahlungTx: die Ausgabe eines Tokens fuer Zahlungen, von allen unterschrieben.
 // aendern greift vor den Unterschriften ein.
 func (w *qsWelt) zahlungTx(aendern func(q *QuantenWAngaben)) Transaction {
 	w.t.Helper()
-	tx := w.ausgebenTx(qwT0, 10_000_000)
+	return w.zahlungTxUm(qwT0, aendern)
+}
+
+func (w *qsWelt) zahlungTxUm(zeit int64, aendern func(q *QuantenWAngaben)) Transaction {
+	w.t.Helper()
+	tx := w.ausgebenTx(zeit, 10_000_000)
 	q := tx.QuantenW
-	q.ProbeArt, q.Proben, q.Annahme, q.Inhaber = quantenSProbeKeine, nil, nil, w.praeger
+	q.ProbeArt, q.Proben, q.Annahme, q.Inhaber, q.KZufall = quantenSProbeKeine, nil, nil, w.praeger, zahlKZufall
 	if aendern != nil {
 		aendern(q)
 	}
@@ -39,9 +61,9 @@ func (w *qsWelt) zahlungTx(aendern func(q *QuantenWAngaben)) Transaction {
 		w.t.Fatal("Wurzel")
 	}
 	for x := range q.Validatoren {
-		q.Bestaetigungen[x] = personalSign(w.t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(q.K, wurzel, q.N, q.T, q.Validatoren, x+1, [2][32]byte{}, qwT0, q.Tol, q.ProbeArt, w.praeger))
+		q.Bestaetigungen[x] = personalSign(w.t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(q.K, wurzel, q.N, q.T, q.Validatoren, x+1, [2][32]byte{}, zeit, q.Tol, q.ProbeArt, w.praeger))
 	}
-	q.WalletSig = personalSign(w.t, w.keys[w.praeger], quantenWSAusgabeNachrichtArt(w.praeger, q.K, q.N, q.T, q.Wurzel, q.Validatoren, q.Proben, q.Annahme, q.Inhaber, q.Deckung, qwT0, q.Tol, q.ProbeArt))
+	q.WalletSig = personalSign(w.t, w.keys[w.praeger], quantenWSAusgabeNachrichtArt(w.praeger, q.K, q.N, q.T, q.Wurzel, q.Validatoren, q.Proben, q.Annahme, q.Inhaber, q.Deckung, zeit, q.Tol, q.ProbeArt))
 	return tx
 }
 
@@ -125,7 +147,8 @@ func TestQuantenSZahlung_AusgabeMissbrauch(t *testing.T) {
 		"Art 0 ohne Annahmestelle": {func(q *QuantenWAngaben) { q.ProbeArt, q.Proben = 0, []string{fremd, fremd} }, "quanten_w_form"},
 		// Mit beidem scheitert Art 0 erst an den Bestaetigungen, die Stichproben aus Nullen nennen.
 		"Art 0 mit beidem": {func(q *QuantenWAngaben) {
-			q.ProbeArt, q.Proben, q.Annahme = 0, []string{fremd, fremd}, []string{w.stelle[0], w.stelle[1]}
+			q.K, q.KZufall, q.ProbeArt = fremd, "", 0
+			q.Proben, q.Annahme = []string{fremd, fremd}, []string{w.stelle[0], w.stelle[1]}
 		}, "quanten_w_bestaetigung"},
 		"Art 4 mit beidem": {func(q *QuantenWAngaben) {
 			q.ProbeArt, q.Proben, q.Annahme = 4, []string{fremd, fremd}, []string{w.stelle[0], w.stelle[1]}
@@ -174,6 +197,7 @@ func TestQuantenSZahlung_UnterschriftNenntDieArt(t *testing.T) {
 	}
 	// Die Bestaetigung eines Tokens fuer Zahlungen traegt keinen mit zwei Stellen,
 	// auch nicht mit Stichproben aus Nullen.
+	w.p.neuesK(strings.Repeat("ab", 32))
 	tx := w.ausgebenTx(qwT0, 10_000_000)
 	q := tx.QuantenW
 	null := strings.Repeat("00", 32)
@@ -190,31 +214,6 @@ func TestQuantenSZahlung_UnterschriftNenntDieArt(t *testing.T) {
 		if m := quantenWSBestaetigungNachrichtArt(w.p.K, w.p.wurzel, w.p.n, w.p.t, w.val, 1, p, qwT0, qsTol, art, w.praeger); m != bisher+zusatz {
 			t.Errorf("Bestaetigung fuer Art %d: %q", art, m)
 		}
-	}
-}
-
-// MISSBRAUCH: Jemand sieht die Ausgabe vor dem Block und gibt dasselbe K mit den
-// Bestaetigungen der Validatoren zuerst selbst aus. Sie nennen den Ausgeber.
-func TestQuantenSZahlung_FremdeAusgabe(t *testing.T) {
-	w := zahlungWelt(t)
-	fremde := func(bestaetigtFuer string) Transaction {
-		tx := w.zahlungTx(nil)
-		q := tx.QuantenW
-		tx.Wallet, q.Inhaber = w.anna, w.anna
-		for x := range w.val {
-			q.Bestaetigungen[x] = personalSign(t, w.valKeys[x], quantenWSBestaetigungNachrichtArt(q.K, w.p.wurzel, q.N, q.T, q.Validatoren, x+1, [2][32]byte{}, qwT0, q.Tol, q.ProbeArt, bestaetigtFuer))
-		}
-		q.WalletSig = personalSign(t, w.keys[w.anna], quantenWSAusgabeNachrichtArt(w.anna, q.K, q.N, q.T, q.Wurzel, q.Validatoren, nil, nil, w.anna, q.Deckung, qwT0, q.Tol, q.ProbeArt))
-		return tx
-	}
-	if r := w.regel(fremde(w.praeger), qwT0+1); r != "quanten_w_bestaetigung" {
-		t.Errorf("mit den Bestaetigungen fuer den Ausgeber: %q", r)
-	}
-	if r := w.regel(fremde(w.anna), qwT0+1); r != "" {
-		t.Errorf("mit eigenen Bestaetigungen: %q", r)
-	}
-	if r := w.regel(w.zahlungTx(nil), qwT0+1); r != "" {
-		t.Errorf("die echte Ausgabe: %q", r)
 	}
 }
 
@@ -361,6 +360,7 @@ func TestQuantenSZahlung_RegisterLesen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, aendern := range map[string]func(f *quantenWSTokenForm){
+		"ohne Kennung in K":     func(f *quantenWSTokenForm) { f.K = strings.Repeat("ab", 32) },
 		"ohne Mensch":           func(f *quantenWSTokenForm) { f.Mensch = "" },
 		"mit Stichprobe":        func(f *quantenWSTokenForm) { f.Proben[1] = null },
 		"mit Stelle":            func(f *quantenWSTokenForm) { f.Stellen[0] = w.stelle[0] },

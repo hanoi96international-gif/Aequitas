@@ -31,7 +31,7 @@ import "fmt"
 const (
 	quantenWPlaetzeKlein = 2048
 	quantenWPlaetzeGross = 32
-	// Beendete Noten und Token im Fenster (quantenWToteBehalten); sind es so
+	// Beendete Noten und Token im Fenster (quantenWBehaltenFuer); sind es so
 	// viele, gibt es keine neue Ausgabe ausser fuer Bestelltes und Vorgemerktes.
 	quantenWToteJeEintrag    = 4096
 	quantenSBestellJeEintrag = 512
@@ -74,11 +74,11 @@ func (g quantenWGrenzen) ipfand() int { return g.token + g.toteMax() }
 func (g quantenWGrenzen) lose() int { return g.token + g.toteMax() + g.ipfand() }
 
 // zeilen: so viele Zeilen kann die Tabelle haben, mit der des Stands
-// (quanten_w_wurzel.go).
+// (quanten_w_wurzel.go) und der vergessenen Zeiten (quanten_w_vergessen.go).
 func (g quantenWGrenzen) zeilen() int {
 	return quantenWNotenHoechstens + g.token + g.toteMax() + quantenSPraepHoechstens + g.best + g.lose() +
 		g.ipfand() + g.ipfand() + // Nachweise wie Pfaender
-		quantenS3VormerkungenHoechstens + 1
+		quantenS3VormerkungenHoechstens + 2
 }
 
 // grenzen: die des Registers, wie es steht.
