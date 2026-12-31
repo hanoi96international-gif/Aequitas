@@ -67,16 +67,29 @@ const quantenWJeEintragAbUnix int64 = $T"; do
 done
 rm "$WURZEL"; lauf "$SCHLAFEND" halt "in diesem Ordner"
 
+echo "== ohne URL fragt es das echte Netz"
+printf '#!/bin/sh\necho "$@" > "%s"\nexit 7\n' "$D/curl-aufruf" > "$D/curl"; chmod +x "$D/curl"
+hier math.MaxInt64
+if PATH="$D:$PATH" bash "$D/repo/deploy/validator/stichtag-pruefen.sh" 2>"$D/meldung"; then echo "FEHLER: ohne Antwort erlaubt"; exit 1; fi
+grep -q ' https://aequitas.digital/api/status$' "$D/curl-aufruf" || { echo "FEHLER: ohne URL nicht das Netz gefragt: $(cat "$D/curl-aufruf")"; exit 1; }
+echo "ok: voreingestellt ist https://aequitas.digital"
+
 echo "== einrichten.sh prueft vor dem Bauen"
 P=$(grep -n '^bash ./stichtag-pruefen.sh "${AEQUITAS_NETZ:-https://aequitas.digital}"$' deploy/validator/einrichten.sh | cut -d: -f1 || true)
 B=$(grep -n 'docker compose build$' deploy/validator/einrichten.sh | head -1 | cut -d: -f1 || true)
 [ -n "$P" ] && [ -n "$B" ] && [ "$P" -lt "$B" ] || { echo "FEHLER: einrichten.sh baut, ohne vorher zu pruefen"; exit 1; }
 grep -q '^set -euo pipefail$' deploy/validator/einrichten.sh || { echo "FEHLER: einrichten.sh liefe nach einem Halt weiter"; exit 1; }
 echo "ok: Pruefung in Zeile $P, Bauen in Zeile $B"
-# Jeder Befehl der Anleitung und der Skripte, der einen Validator baut, prueft
-# vorher.
-BAUT=$(grep -rnE 'docker compose .*up -d --build' deploy/validator docs/VALIDATOR_EINRICHTEN.md || true)
-[ "$(wc -l <<<"$BAUT")" -ge 5 ] || { echo "FEHLER: Befehle zum Bauen nicht gefunden: $BAUT"; exit 1; }
+# Jeder Befehl der Anleitungen und der Skripte, mit dem jemand einen weiteren
+# Validator baut, prueft vorher.
+P=$(grep -n '^bash ./stichtag-pruefen.sh$' deploy/neuer-server.sh | cut -d: -f1 || true)
+B=$(grep -n 'docker compose build$' deploy/neuer-server.sh | cut -d: -f1 || true)
+[ -n "$P" ] && [ -n "$B" ] && [ "$P" -lt "$B" ] && grep -q '^set -euo pipefail$' deploy/neuer-server.sh || { echo "FEHLER: neuer-server.sh baut, ohne vorher zu pruefen"; exit 1; }
+BAUT=$(grep -rlE 'docker compose .*up -d --build' deploy build/node_guide.py docs/VALIDATOR_EINRICHTEN.md | sort | while read -r f; do
+  # Endet eine Zeile mit &&, gehoert die naechste dazu.
+  sed -e ':a' -e '/&&$/{N;s/\n/ /;ba' -e '}' "$f" | grep -E 'docker compose .*up -d --build' | sed "s|^|$f: |"
+done)
+[ "$(wc -l <<<"$BAUT")" -ge 7 ] || { echo "FEHLER: Befehle zum Bauen nicht gefunden: $BAUT"; exit 1; }
 OHNE=$(grep -v 'bash stichtag-pruefen.sh && docker compose' <<<"$BAUT" || true)
 [ -z "$OHNE" ] || { echo "FEHLER: baut ohne Pruefung: $OHNE"; exit 1; }
 echo "ok: alle $(wc -l <<<"$BAUT") Befehle zum Bauen pruefen vorher"
