@@ -26,10 +26,12 @@ ABLAUF
      Merkle-Pfade und keine Anteile.
   4. Urteil: Gezaehlt werden alle Stellen mit u_i == y_i (Treffer) und davon die
      mit x_i != t_i (Fehler). Bestanden: Der Betrag geht an den Empfaenger, der
-     Rest an die Adresse des Wechselgelds. Nicht bestanden: Der Wert geht an die
-     Inhaberin zurueck. Der Token ist in beiden Faellen weg.
-  5. Legt niemand in der Frist offen, laeuft der Token ab: Der Wert geht zurueck,
-     wie nach dem Ende der Laufzeit. Ausloesen darf es jeder.
+     Rest an die Adresse des Wechselgelds, und der Token ist weg.
+  5. Bestanden, aber erst nach der Frist: Der ganze Wert geht an die Inhaberin
+     zurueck. Der Empfaenger weiss so nach der Frist, dass nichts mehr kommt.
+  6. Nicht bestanden oder nie offengelegt: Es geschieht nichts. Der Token bleibt
+     verbraucht liegen, und sein Wert geht am Ende der Laufzeit an die Wallet, die
+     der Mensch dann hat (Ablaufen, QK2, unveraendert).
 
 WARUM KEINE STICHPROBE
   Der Plan sah eine Stichprobe aus einem Zufall vor, der erst nach der Vorlage
@@ -51,6 +53,13 @@ WARUM NUR EINE VORLAGE JE TOKEN
   in der Schlange, waehrend die Frist ablaeuft. Dann kennt jeder u, t, y und x.
   Jede weitere Vorlage koennte sie benutzen.
 
+WARUM EIN FEHLSCHLAG NICHTS SOFORT ZURUECKZAHLT
+  Die Rueckgabe geht in die Wallet, und die oeffnet derselbe Schluessel. Kaeme sie
+  sofort, legte der Dieb lauter Nullen vor, fiele absichtlich durch und haette den
+  Wert als Guthaben. So bekommt nur sofort etwas heraus, wer gemessen hat. Der
+  fremde Versuch steht auf der Kette: Die Inhaberin sieht ihn und zieht auf eine
+  neue Wallet um, ehe die Laufzeit endet.
+
 WARUM INHABERIN IST, WER AUSGIBT
   Der Wert geht nach einem Fehlschlag an den Menschen zurueck, der ausgegeben hat.
   Gehoerte der Token jemand anderem, genuegte ein einziger Validator, der falsche
@@ -64,11 +73,17 @@ WARUM KEIN PFAND DER INHABERIN
 
 WAS DIE PRUEFUNG LEISTET, UND WAS NICHT (ehrlich)
   - Sie belegt: Wer vorlegt, hat diesen Token gemessen oder y und x von der
-    Inhaberin bekommen. Der Schluessel allein reicht nie, auch nicht, wenn ein
-    Quantenrechner ihre Unterschrift faelscht. Ohne Messung ist jede Stelle mit
+    Inhaberin bekommen. Der Schluessel allein oeffnet keinen Token, auch nicht, wenn
+    ein Quantenrechner ihre Unterschrift faelscht. Ohne Messung ist jede Stelle mit
     passender Basis geraten.
+  - Sie schuetzt den Token, nicht die Wallet. Wer den Schluessel hat, hat auch, was
+    in der Wallet liegt oder dort ankommt: Guthaben, Wechselgeld, eine verspaetete
+    Rueckgabe und am Ende der Laufzeit den Wert, wenn die Inhaberin bis dahin nicht
+    umgezogen ist. Der Umzug dauert mit Wiederherstellungscode einen Augenblick, ohne
+    ihn 14 Tage, nach einem Widerruf 30 (umzug.go).
   - Wer den Schluessel hat, kann einen Token verbrauchen, ehe die Inhaberin ihn
-    benutzt. Der Wert geht dann an sie zurueck; verloren ist die Messung.
+    benutzt. Dann liegt der Wert bis zum Ende der Laufzeit fest. Dasselbe geschieht,
+    wenn ein Validator falsche Ergebnisse liefert oder zu viele schweigen.
   - Vor doppeltem Ausgeben schuetzt die KETTE (K genau einmal), nicht die Physik.
     Das ist bei jedem Token so, den die Kette bucht.
   - Die Pruefgroessen sind fuer den Kloner gerechnet, der zwei Stellen beliefert
@@ -161,14 +176,14 @@ class KetteZ:
         self.tote: dict[str, str] = {}
         self.konto: dict[str, int] = {GRUNDEINKOMMEN: 0}
         self.schluessel: dict[str, bytes] = {}
-        self.ohne_wallet: set[str] = set()      # Menschen, die gerade keine Wallet haben
+        self.wallet: dict[str, str | None] = {} # wer umgezogen ist: die neue Wallet; None = gerade keine
 
     def summe(self) -> int:
         return sum(self.konto.values()) + sum(e["wert"] for e in self.token.values())
 
     def ausgeben(self, K: str, n: int, wurzel: bytes, deckung: int, von: str, zeit: int, t: int = 1, v: int = 1, tol: int = TOL):
-        """von: der Mensch, der ausgibt und die Vorlage unterschreibt. Er zahlt die
-        Deckung, und an ihn geht der Wert zurueck, wenn nichts daraus wird."""
+        """von: die Wallet, die ausgibt, die Deckung zahlt und die Vorlage
+        unterschreibt. Wird nichts daraus, geht der Wert an ihren Menschen zurueck."""
         if K in self.token or K in self.tote:
             raise Abgewiesen("K schon da")
         if not 1 <= t <= v:
@@ -207,14 +222,13 @@ class KetteZ:
         e["vorlage"] = {"an": an, "betrag": betrag, "wechsel": wechsel, "beginn": beginn, "bind": bind, "zeit": zeit, "endgueltig": False}
 
     def offenlegen(self, K: str, werte: list[int], y: list[int], x: list[int], salz: str, zeit: int) -> bool:
-        """Alles in einer Transaktion; einreichen darf sie jeder. Passt etwas
-        nicht, ist nichts geschehen, und die Vorlage bleibt offen."""
+        """Alles in einer Transaktion; einreichen darf sie jeder. True: bezahlt.
+        False: zu spaet, der ganze Wert ging zurueck. Passt etwas nicht oder besteht
+        die Messung nicht, ist nichts geschehen."""
         e = self._hole(K)
         vo = e["vorlage"]
         if vo is None:
             raise Abgewiesen("Offenlegung: keine Vorlage")
-        if zeit > vo["zeit"] + FRIST_OFFEN:
-            raise Abgewiesen("Offenlegung: Frist vorbei")
         if any(len(liste) != e["n"] or any(b not in (0, 1) for b in liste) for liste in (y, x)) or not ist_hex32(salz):
             raise Abgewiesen("Offenlegung: Form von y, x oder Salz")
         if bindung(K, vo["an"], vo["betrag"], vo["wechsel"], vo["beginn"], y, x, salz) != vo["bind"]:
@@ -226,9 +240,10 @@ class KetteZ:
         if wk.merkle_wurzel([wk.pruefsumme(K, i, w) for i, w in enumerate(werte)]) != e["wurzel"]:
             raise Abgewiesen("Offenlegung: Wurzel passt nicht")
         u, t = zip(*(wk.zerlegen(w) for w in werte))
-        gut = besteht(*zaehlen(y, x, list(u), list(t)), e["tol"])
-        if not gut:
-            self._zurueck(K, "nicht bestanden")
+        if not besteht(*zaehlen(y, x, list(u), list(t)), e["tol"]):
+            raise Abgewiesen("Offenlegung: nicht bestanden")
+        if zeit > vo["zeit"] + FRIST_OFFEN:
+            self._zurueck(K, "zurueck")
             return False
         # Die Umlaufabgabe kann den Wert seit der Vorlage gesenkt haben: Dann
         # bekommt der Empfaenger alles, was noch da ist.
@@ -239,19 +254,21 @@ class KetteZ:
         return True
 
     def ablaufen(self, K: str, zeit: int):
-        """Von jedem auszuloesen: ohne Vorlage nach der Laufzeit (QK2), mit
-        Vorlage nach der Frist fuer die Offenlegung."""
+        """Nach dem Ende der Laufzeit, von jedem auszuloesen (QK2). Eine Zahlung,
+        die vorher begonnen hat, behaelt ihre Frist."""
         e = self._hole(K)
-        if zeit <= (e["zeit"] + LAUFZEIT if e["vorlage"] is None else e["vorlage"]["zeit"] + FRIST_OFFEN):
+        if zeit <= e["zeit"] + LAUFZEIT or (e["vorlage"] is not None and zeit <= e["vorlage"]["zeit"] + FRIST_OFFEN):
             raise Abgewiesen("Ablaufen: zu frueh")
         self._zurueck(K, "abgelaufen")
 
     def _zurueck(self, K: str, urteil: str):
-        """Hat der Mensch gerade keine Wallet, wartet der Token auf ihn (wie QK2)."""
+        """An die Wallet, die der Mensch jetzt hat. Hat er gerade keine, wartet der
+        Token auf ihn (wie QK2)."""
         e = self.token[K]
-        if e["von"] in self.ohne_wallet:
+        an = self.wallet.get(e["von"], e["von"])
+        if an is None:
             raise Abgewiesen("Rueckgabe: der Mensch hat gerade keine Wallet")
-        self.konto[e["von"]] += e["wert"]
+        self.konto[an] += e["wert"]
         self._ende(K, urteil)
 
     def _ende(self, K: str, urteil: str):
@@ -349,7 +366,7 @@ ANNA, SALZ = b"schluessel von anna", "5a" * 32
 def welt(rng: random.Random, n: int = 552, t: int = 1, v: int = 1, e: float = 0.002, tol: int = TOL):
     """Kette mit einem Token: anna gibt aus und haelt, laden und kiosk empfangen."""
     kette = KetteZ()
-    for name, geld in (("anna", 2 * WERT), ("anna-konto", 0), ("laden", 0), ("kiosk", 0), ("dieb", 0)):
+    for name, geld in (("anna", 2 * WERT), ("anna-neu", 0), ("anna-konto", 0), ("laden", 0), ("kiosk", 0), ("dieb", 0)):
         kette.konto[name] = geld
     kette.schluessel["anna"] = ANNA
     K = rng.randbytes(32).hex()
@@ -383,8 +400,19 @@ def selbsttest() -> bool:
             if grund not in str(g):
                 fehler.append(f"{text}: abgewiesen wegen {g}")
 
-    def nichts_verloren(kette, text):
-        soll(kette.konto["dieb"] == 0 and kette.konto["anna"] == 2 * WERT, f"{text}: {kette.konto}")
+    def nichts_verloren(kette, text, wo="anna-neu", urteil="abgelaufen"):
+        """Der ganze Wert liegt bei anna, und unter dem alten Schluessel nur, was
+        schon vorher in der Wallet lag."""
+        soll(kette.konto["dieb"] == 0 and kette.konto[wo] - (WERT if wo == "anna" else 0) == WERT and kette.konto["anna"] >= WERT
+             and K not in kette.token and kette.tote[K] == urteil, f"{text}: {kette.konto}, {kette.tote}")
+
+    def umziehen_und_warten(kette, text):
+        """anna bemerkt die fremde Vorlage, zieht um und wartet auf das Ende."""
+        soll(kette.konto["anna"] == WERT, f"{text}: der alte Schluessel hat schon vor dem Ende etwas bekommen: {kette.konto}")
+        kette.wallet["anna"] = "anna-neu"
+        abgewiesen(lambda: kette.ablaufen(K, T0 + LAUFZEIT), f"{text}: Ablaufen vor dem Ende", "zu frueh")
+        kette.ablaufen(K, T0 + LAUFZEIT + 1)
+        nichts_verloren(kette, text)
 
     rng = random.Random(311226)
 
@@ -427,36 +455,38 @@ def selbsttest() -> bool:
         abgewiesen(lambda: vorlegen(kette, K, y, x, zeit, an="kiosk"), "zweite Vorlage", "schon eine")
 
     # 3. Der Schluessel allein reicht nicht, auch wenn die Inhaberin gerade zahlt.
-    # a) Vordraengeln mit ihrer Bindung: Sie oeffnet nur ihre eigene Zahlung.
-    offen = globals()["bindung"]
-    for regel in (True, False):
-        if not regel:       # Gegenprobe: eine Bindung nur ueber y und x
-            globals()["bindung"] = lambda K, an, betrag, wechsel, beginn, y, x, salz: offen(K, "", 0, "", 0, y, x, salz)
+    # a) Vordraengeln mit ihrer Bindung: Sie oeffnet nur ihre eigene Zahlung. Jedes
+    # Feld einzeln: Schon eins, das die Bindung nicht nennt, genuegte dem Dieb.
+    ihre = {"an": "laden", "betrag": WERT // 4, "wechsel": "anna-konto", "beginn": T0 + 10}
+    for feld, wert in (("an", "dieb"), ("betrag", WERT), ("wechsel", "dieb"), ("beginn", T0 + 9)):
         kette, K, pr, y, x = welt(rng)
-        bind = bindung(K, "laden", WERT // 4, "anna-konto", T0 + 10, y, x, SALZ)
-        soll("".join(map(str, y)) not in vorlage_text(K, "laden", WERT // 4, "anna-konto", T0 + 10, bind), "die Vorlage nennt y")
-        vorlegen(kette, K, y, x, T0 + 10, an="dieb", betrag=WERT, wechsel="dieb", bind=bind)
+        bind = bindung(K, *ihre.values(), y, x, SALZ)
+        soll("".join(map(str, y)) not in vorlage_text(K, *ihre.values(), bind), "die Vorlage nennt y")
+        vorlegen(kette, K, y, x, T0 + 10, bind=bind, **(ihre | {feld: wert}))
         abgewiesen(lambda: vorlegen(kette, K, y, x, T0 + 11), "die Vorlage der Inhaberin nach der des Diebs", "schon eine")
         w = freigeben(kette, K, pr)
-        if regel:
-            abgewiesen(lambda: kette.offenlegen(K, w, y, x, SALZ, T0 + 20), "kopierte Bindung", "Bindung passt nicht")
-            kette.ablaufen(K, T0 + 11 + FRIST_OFFEN)
-            nichts_verloren(kette, "Vordraengeln")
-        else:
-            soll(kette.offenlegen(K, w, y, x, SALZ, T0 + 20) and kette.konto["dieb"] == WERT, "Gegenprobe: ohne die Felder muesste das Vordraengeln gelingen")
-            globals()["bindung"] = offen
-    # b) Die Offenlegung ist bekannt, aber nicht gebucht, und die Frist ist vorbei.
+        abgewiesen(lambda: kette.offenlegen(K, w, y, x, SALZ, T0 + 20), f"kopierte Bindung, anderes Feld {feld}", "Bindung passt nicht")
+        umziehen_und_warten(kette, f"Vordraengeln ({feld})")
+    offen = globals()["bindung"]    # Gegenprobe: eine Bindung nur ueber y und x
+    globals()["bindung"] = lambda K, an, betrag, wechsel, beginn, y, x, salz: offen(K, "", 0, "", 0, y, x, salz)
+    kette, K, pr, y, x = welt(rng)
+    vorlegen(kette, K, y, x, T0 + 10, an="dieb", betrag=WERT, wechsel="dieb", bind=bindung(K, *ihre.values(), y, x, SALZ))
+    soll(kette.offenlegen(K, freigeben(kette, K, pr), y, x, SALZ, T0 + 20) and kette.konto["dieb"] == WERT,
+         "Gegenprobe: ohne die Felder muesste das Vordraengeln gelingen")
+    globals()["bindung"] = offen
+    # b) Die Offenlegung ist bekannt, aber nicht gebucht, und die Frist ist vorbei:
+    # Sie zahlt nur noch an anna, und mit den abgelesenen Werten beginnt nichts Neues.
     for regel in (True, False):
         kette, K, pr, y, x = welt(rng)
+        s0 = kette.summe()
         vorlegen(kette, K, y, x, T0 + 10)
         w = freigeben(kette, K, pr)
         spaet = T0 + 11 + FRIST_OFFEN
-        abgewiesen(lambda: kette.offenlegen(K, w, y, x, SALZ, spaet), "Offenlegung nach der Frist", "Frist vorbei")
         if regel:
             abgewiesen(lambda: vorlegen(kette, K, y, x, spaet, an="dieb", betrag=WERT), "abgelesene Werte nach der Frist", "schon eine")
-            kette.ablaufen(K, spaet)
-            nichts_verloren(kette, "nach der Frist")
-            soll(kette.tote[K] == "abgelaufen", "Urteil nach der Frist")
+            soll(not kette.offenlegen(K, w, y, x, SALZ, spaet) and kette.konto["laden"] == 0 and kette.konto["anna-konto"] == 0 and kette.summe() == s0,
+                 f"verspaetete Offenlegung: {kette.konto}")
+            nichts_verloren(kette, "verspaetet", "anna", "zurueck")
         else:
             kette.token[K]["vorlage"] = None
             vorlegen(kette, K, y, x, spaet, an="dieb", betrag=WERT)
@@ -471,21 +501,28 @@ def selbsttest() -> bool:
     vorlegen(vorher, K, list(u), list(t), T0 + 12, an="dieb", betrag=WERT)
     soll(vorher.offenlegen(K, freigeben(vorher, K, pr), list(u), list(t), SALZ, T0 + 13), "Gegenprobe: zu frueh freigegeben muesste der Angriff gelingen")
 
-    # 4. Ohne Messung, nur mit dem Schluessel: Niemand bekommt etwas, die
-    # Inhaberin verliert nichts.
+    # 4. Ohne Messung, nur mit dem Schluessel: Der Dieb bekommt nichts, auch nicht
+    # auf dem Weg ueber einen absichtlichen Fehlschlag und annas Wallet.
     for lauf in range(40):
         kette, K, pr, y, x = welt(rng)
         s0 = kette.summe()
-        yb, xb = [rng.randrange(2) for _ in y], [rng.randrange(2) for _ in x]
+        yb, xb = ([0] * 552, [0] * 552) if lauf == 0 else ([rng.randrange(2) for _ in y], [rng.randrange(2) for _ in x])
         vorlegen(kette, K, yb, xb, T0 + 10, an="dieb", betrag=WERT, wechsel="dieb")
         w = freigeben(kette, K, pr)
         # Was die Offenlegung zeigt, passt nicht mehr zur Bindung.
         u, t = (list(s) for s in zip(*(wk.zerlegen(v) for v in w)))
         for y2, x2, salz in ((u, t, SALZ), (u, xb, SALZ), (yb, t, SALZ), (yb, xb, "5b" * 32)):
             abgewiesen(lambda: kette.offenlegen(K, w, y2, x2, salz, T0 + 20), "andere Werte als in der Bindung", "Bindung passt nicht")
-        soll(not kette.offenlegen(K, w, yb, xb, SALZ, T0 + 20), f"geraten und bestanden ({lauf})")
-        nichts_verloren(kette, "geraten")
-        soll(kette.summe() == s0 and kette.tote[K] == "nicht bestanden", "Fehlschlag: Geld oder Urteil")
+        for zeit in (T0 + 20, T0 + 11 + FRIST_OFFEN):
+            abgewiesen(lambda: kette.offenlegen(K, w, yb, xb, SALZ, zeit), f"geraten ({lauf})", "nicht bestanden")
+        umziehen_und_warten(kette, "geraten")
+        soll(kette.summe() == s0, "Fehlschlag: Geld nicht erhalten")
+    # Gegenprobe: Zahlte der Fehlschlag sofort zurueck, laege der Wert unter dem
+    # gestohlenen Schluessel.
+    kette, K, pr, y, x = welt(rng)
+    vorlegen(kette, K, [0] * 552, [0] * 552, T0 + 10, an="dieb")
+    kette._zurueck(K, "nicht bestanden")
+    soll(kette.konto["anna"] == 2 * WERT, "Gegenprobe: eine sofortige Rueckgabe muesste in die Wallet des Diebs gehen")
 
     # 5. Falsche Offenlegung: nichts geschieht, die Vorlage bleibt offen.
     kette, K, pr, y, x = welt(rng)
@@ -524,7 +561,11 @@ def selbsttest() -> bool:
         for i in treffer[:round(e * len(treffer))]:
             x[i] ^= 1
         vorlegen(kette, K, y, x, T0 + 10)
-        soll(kette.offenlegen(K, freigeben(kette, K, pr), y, x, SALZ, T0 + 20) == besteht_, f"3 % Fehler bei Toleranz {tol} %")
+        w = freigeben(kette, K, pr)
+        if besteht_:
+            soll(kette.offenlegen(K, w, y, x, SALZ, T0 + 20), f"3 % Fehler bei Toleranz {tol} % bestehen nicht")
+        else:
+            abgewiesen(lambda: kette.offenlegen(K, w, y, x, SALZ, T0 + 20), f"3 % Fehler bei Toleranz {tol} %", "nicht bestanden")
 
     # 8. Umlaufabgabe zwischen Vorlage und Buchung: nie mehr, als da ist.
     kette, K, pr, y, x = welt(rng)
@@ -536,39 +577,32 @@ def selbsttest() -> bool:
 
     # 9. Laufzeit: Danach beginnt nichts Neues; was begonnen hat, laeuft zu Ende.
     ende = T0 + LAUFZEIT
-    for fall in ("bezahlt", "nicht offengelegt", "nie vorgelegt", "gerade ohne Wallet", "geraten, gerade ohne Wallet"):
+    for fall in ("bezahlt", "verspaetet", "nicht offengelegt", "nie vorgelegt", "gerade ohne Wallet"):
         kette, K, pr, y, x = welt(rng)
         s0 = kette.summe()
         abgewiesen(lambda: kette.ablaufen(K, ende), "Ablaufen zu frueh", "zu frueh")
         if fall == "nie vorgelegt":
             abgewiesen(lambda: vorlegen(kette, K, y, x, ende + 1), "Vorlage nach der Laufzeit", "Laufzeit vorbei")
             kette.ablaufen(K, ende + 1)
-        elif fall == "geraten, gerade ohne Wallet":
-            vorlegen(kette, K, [1 - b for b in y], x, ende)
-            kette.ohne_wallet.add("anna")
-            abgewiesen(lambda: kette.offenlegen(K, freigeben(kette, K, pr), [1 - b for b in y], x, SALZ, ende + 5), "Rueckgabe ohne Wallet", "keine Wallet")
-            kette.ohne_wallet.clear()
-            soll(not kette.offenlegen(K, freigeben(kette, K, pr), [1 - b for b in y], x, SALZ, ende + 5), "falsche Basen bestehen")
         else:
             vorlegen(kette, K, y, x, ende)
             abgewiesen(lambda: kette.ablaufen(K, ende + FRIST_OFFEN), "Ablaufen in der Frist", "zu frueh")
             if fall == "bezahlt":
-                soll(kette.offenlegen(K, freigeben(kette, K, pr), y, x, SALZ, ende + 5) and kette.konto["laden"] == WERT // 4, "begonnene Zahlung am Ende")
+                soll(kette.offenlegen(K, freigeben(kette, K, pr), y, x, SALZ, ende + FRIST_OFFEN) and kette.konto["laden"] == WERT // 4, "begonnene Zahlung am Ende")
+            elif fall == "verspaetet":
+                soll(not kette.offenlegen(K, freigeben(kette, K, pr), y, x, SALZ, ende + 1 + FRIST_OFFEN), "verspaetet am Ende")
             else:
-                if fall != "nicht offengelegt":
-                    kette.ohne_wallet.add("anna")
+                if fall == "gerade ohne Wallet":
+                    kette.wallet["anna"] = None
+                    w = freigeben(kette, K, pr)
                     abgewiesen(lambda: kette.ablaufen(K, ende + 1 + FRIST_OFFEN), "Ablaufen ohne Wallet", "keine Wallet")
+                    abgewiesen(lambda: kette.offenlegen(K, w, y, x, SALZ, ende + 1 + FRIST_OFFEN), "verspaetet ohne Wallet", "keine Wallet")
                     soll(K in kette.token, "Token weg, obwohl niemand den Wert bekam")
-                    kette.ohne_wallet.clear()
+                    kette.wallet["anna"] = "anna-neu"
                 kette.ablaufen(K, ende + 1 + FRIST_OFFEN)
         if fall != "bezahlt":
-            nichts_verloren(kette, fall)
+            nichts_verloren(kette, fall, "anna-neu" if fall == "gerade ohne Wallet" else "anna", "zurueck" if fall == "verspaetet" else "abgelaufen")
         soll(kette.summe() == s0, f"Geld nicht erhalten ({fall})")
-    # Schweigen die Validatoren, wartet niemand bis zum Ende der Laufzeit.
-    kette, K, pr, y, x = welt(rng)
-    vorlegen(kette, K, y, x, T0 + 10)
-    kette.ablaufen(K, T0 + 11 + FRIST_OFFEN)
-    nichts_verloren(kette, "Schweigen")
 
     # 10. Ausgabe: Zahl der Stellen, Schwelle, Deckung.
     kette, K, pr, y, x = welt(rng)
@@ -617,7 +651,8 @@ def selbsttest() -> bool:
         yb = [wissen[i][0] if i in wissen else rng.randrange(2) for i in range(n)]
         xb = [wissen[i][1] if i in wissen else rng.randrange(2) for i in range(n)]
         vorlegen(kette, K, yb, xb, T0 + 10, an="dieb", betrag=WERT)
-        soll(not kette.offenlegen(K, freigeben(kette, K, pr), yb, xb, SALZ, T0 + 20), f"Absprache von zwei bei Schwelle drei ({lauf})")
+        w = freigeben(kette, K, pr)
+        abgewiesen(lambda: kette.offenlegen(K, w, yb, xb, SALZ, T0 + 20), f"Absprache von zwei bei Schwelle drei ({lauf})", "nicht bestanden")
 
     for f in fehler:
         print("FEHLER:", f)
