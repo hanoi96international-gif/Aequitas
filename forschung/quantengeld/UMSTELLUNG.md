@@ -167,40 +167,52 @@ Entwurf vom 31.12.2026, noch nicht im Knoten. Regeln, Begründung, Selbsttest mi
 die Rechnung stehen in `s_zahlung.py`.
 
 **Neue Art Token** neben der bisherigen: ohne Annahmestellen und ohne geheime Stichproben. Darum
-passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen.
+passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist immer, wer ausgibt.
 
-1. **Vorlage.** Die Inhaberin unterschreibt K, eine laufende Nummer, Empfänger, Betrag, Adresse des
-   Wechselgelds, ein Ende (höchstens eine Stunde voraus) und die Hashes ihrer Basen y und Ergebnisse
-   x. Einreichen darf sie jeder: Eine Kopie zahlt nur dasselbe an denselben Empfänger. Je Token ist
-   eine Vorlage zur Zeit offen, und mit der ersten liegen y und x für immer fest.
-2. **Offenlegung.** Ist die Vorlage endgültig, geben die Validatoren ihre Anteile heraus. Alle
-   gesalzenen Werte gehen in einer Transaktion ein, und die Kette rechnet daraus die Wurzel der
-   Ausgabe neu.
+1. **Vorlage.** Die Inhaberin unterschreibt K, Empfänger, Betrag, Adresse des Wechselgelds, Beginn
+   (die Kette nimmt sie ab da eine Stunde lang an) und eine **Bindung**: den gesalzenen Hash über all
+   das und über ihre Basen y und Ergebnisse x. y und x selbst nennt sie nicht. Einreichen darf die
+   Vorlage jeder: Eine Kopie zahlt nur dasselbe an denselben Empfänger. Je Token gibt es genau eine
+   Vorlage, für immer.
+2. **Offenlegung.** Ist die Vorlage endgültig, geben die Validatoren ihre Anteile heraus und die
+   Inhaberin y, x und das Salz. Alles geht in einer Transaktion ein, und die Kette rechnet daraus die
+   Bindung und die Wurzel der Ausgabe neu.
 3. **Urteil.** Bestanden: Betrag an den Empfänger, Rest als Wechselgeld. Nicht bestanden: Der Wert geht
-   an den Menschen hinter dem Ausgeber zurück, wie nach dem Ende der Laufzeit. Wer nur den Schlüssel
-   stiehlt, bekommt also nichts und kann nichts verbrennen.
-4. **Frist.** Legt 30 Minuten lang niemand offen, endet die Vorlage ohne Urteil. Die nächste braucht
-   die nächste Nummer und dieselben y und x.
+   an die Inhaberin zurück.
+4. **Frist.** Legt 30 Minuten lang niemand offen, läuft der Token ab, und der Wert geht ebenso zurück.
+   Das ist dieselbe Transaktion wie das Ablaufen nach der Laufzeit (QK2), jeder darf sie auslösen.
 
-**Zwei Abweichungen vom Plan:**
+**Der Schlüssel allein reicht nie.** Wer ihn stiehlt oder die Unterschrift mit einem Quantenrechner
+fälscht, kennt y und x nicht und fällt durch; der Wert geht an die Inhaberin zurück. Auch während einer
+ehrlichen Zahlung hilft er nicht: y und x werden erst bekannt, wenn die eine Vorlage des Tokens
+endgültig feststeht, und eine kopierte Bindung öffnet nur die Zahlung, für die sie gemacht ist. Was der
+Dieb kann: einen Token verbrauchen, ehe sie ihn benutzt. Dann muss sie neu messen lassen.
+
+**Abweichungen vom Plan:**
 
 - **Alle Stellen statt einer Stichprobe.** Der Plan sah eine Stichprobe aus einem Zufall vor, der erst
   nach der Vorlage feststeht. Sie sollte verhindern, dass jemand die geprüften Stellen vorher kennt.
-  Werden alle geprüft, gibt es nichts vorher zu kennen. Das spart den Zufall und das Warten darauf.
+  Werden alle geprüft, gibt es nichts vorher zu kennen. Das spart den Zufall und das Warten darauf. Der
+  Preis: Jeder Token hat nur einen Versuch.
 - **Kein Pfand der Inhaberin.** Es entschädigt eine zweite Annahmestelle, die in gutem Glauben
-  angenommen hat. Hier gibt es keine, und bezahlt ist erst, wer die Buchung auf der Kette sieht. Das
-  beantwortet die Pfandfrage von QK5.
+  angenommen hat. Hier gibt es keine, und bezahlt ist erst, wer die Buchung endgültig auf der Kette
+  sieht. Das beantwortet die Pfandfrage von QK5.
 
 **Zahlen** (2 % Toleranz, `s_zahlung.py --tabelle`):
 
 | | bisher | QK3 |
 |---|---|---|
 | Stellen je Token | 1.104 bis 3.520 | 552 bis 1.760 |
-| Transaktionen für die Offenlegung | 9 bis 28 | 1 (18 bis 56 KiB) |
+| Transaktionen für die Offenlegung | 9 bis 28 | 1 (19 bis 59 KiB) |
 
-Mehr als 1.760 Stellen passen nicht in eine Transaktion. Mit fünf Validatoren und der Schwelle drei
-geht es darum nur bei 2 % Toleranz (ab 1.408 Stellen); bei 4 % bräuchte es 3.472. Gemessen wurden
-0,18 % Fehler (Nr. 112 in `docs/OFFEN.md`).
+Die Weiterleitung an den Leiter nimmt 64 KiB. Dafür sind 1.760 Stellen die Grenze: der größte Eintrag
+der Tabelle bei 2 % Toleranz. Bei 3 % wären bis zu 2.144 nötig, bei 4 % bis zu 3.472; das passt nicht.
+Mit fünf Validatoren und der Schwelle drei geht es darum nur bei 2 % (ab 1.408 Stellen).
+
+**Wie oft eine ehrliche Zahlung durchfällt**, hängt am Fehler der Messung. Bei 552 Stellen und 0,18 %
+Fehlern (gemessen als Mehrheit aus fünf Schüssen, Nr. 112 in `docs/OFFEN.md`) ist es etwa eine von
+70.000. Mit einem einzigen Schuss (1,2 bis 1,8 %) wären es 12 bis 38 %. Die Mehrheit aus fünf Schüssen
+ist darum Bedingung.
 
 Es bleibt bei den Prüfgrößen der Kette (`quantenWKTabelle`). Sie sind für einen anderen Angriff
 gerechnet: Jemand kopiert einen Token und will damit zwei Stellen beliefern; das gelingt höchstens mit
@@ -214,9 +226,33 @@ statt etwa zwei (OFFEN Nr. 233).
 mit Netz. Wer genug Validatoren für die Schwelle hat, kennt die Werte und braucht keine Messung. Die
 bisherige Art Token bleibt daneben bestehen.
 
+**Festlegungen für den Bau:**
+
+- **Art des Tokens:** Der Ausgeber und jeder Validator unterschreiben sie mit (`|probe:3`). Eine
+  Bestätigung für einen bisherigen Token gilt nicht für diesen, und umgekehrt.
+- **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
+  Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim
+  Ausgeber.
+- **Unterschrift der Vorlage:** dieselbe wie bei jeder Transaktion der Wallet (`quantenWUnterschrift`:
+  EIP-191, bei einer PQ-Adresse ML-DSA). Vor Diebstahl schützt nicht sie, sondern die Messung.
+- **Rückgabe:** an die Wallet, die der Mensch hinter dem Ausgeber gerade hat. Hat er keine, weist die
+  Kette die Buchung ab, und der Token wartet, wie beim Ablaufen (QK2).
+- **Frist:** eine eigene Buchung (das Ablaufen). Eine abgewiesene Transaktion ändert nichts.
+- **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
+  Bestätigungen, die höchstens einen Tag gelten.
+- **Form der Offenlegung:** die Werte als ein Text, 32 Hex-Zeichen je Stelle ohne Trennzeichen; y und x
+  als „0101…“; das Salz mit 64 Zeichen. Als JSON-Liste wäre der größte Token zu lang.
+- **Endgültigkeit:** Validatoren und App geben erst etwas heraus, wenn die Vorlage endgültig ist (der
+  Dienst hat dafür `reif`). Die App prüft vorher, dass es ihre eigene Vorlage ist.
+- **Umlaufabgabe:** Sinkt der Wert zwischen Vorlage und Buchung unter den Betrag, bekommt der Empfänger
+  etwas weniger. Die App lässt darum eine kleine Reserve (wie bei Nr. 221).
+
+**Noch zu lösen, bevor es für alle läuft:** Je Mensch gibt es 32 Einträge, und beendete zählen gut acht
+Tage mit. Das sind im Schnitt etwa vier Zahlungen am Tag (OFFEN Nr. 247).
+
 **Bauschritte im Kern, alle schlafend:** **QK3b** die neue Art im Register und ihre Ausgabe (Weg A),
 frühestens mit dem Stichtag von QK1d, denn erst ab dort kennt ein Token den Menschen hinter dem
-Ausgeber; **QK3c** Vorlage, Offenlegung, Frist und Auszahlung; **QK3d** der Dienst der Validatoren mit
+Ausgeber; **QK3c** Vorlage, Offenlegung, Ablaufen und Auszahlung; **QK3d** der Dienst der Validatoren mit
 dem Rest von OFFEN Nr. 233. Danach die App. Weg B (Präparatorin) folgt später.
 
 ## 4. Schritte
