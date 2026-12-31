@@ -102,10 +102,10 @@ func istQuantenSZahlungAusgabe(tx *Transaction) bool {
 }
 
 // quantenSZahlungKFremd: Will etwas anderes als ein Token fuer Zahlungen ein K mit
-// deren Kennung belegen? Gemessen an der unterschriebenen Zeit, denn an ihr haengt
-// auch, wie lange die Kette K behaelt.
-func quantenSZahlungKFremd(tx *Transaction) bool {
-	return quantenWBelegtK(tx.Type) && quantenSZahlungKKurz(tx.QuantenW.K, tx.DistributionAt) && !istQuantenSZahlungAusgabe(tx)
+// deren Kennung belegen? Das geht ab dem Stichtag nicht mehr, auch nicht mit einer
+// frueher unterschriebenen Zeit.
+func quantenSZahlungKFremd(tx *Transaction, blockZeit int64) bool {
+	return quantenWBelegtK(tx.Type) && quantenSZahlungKKurz(tx.QuantenW.K, max(tx.DistributionAt, blockZeit)) && !istQuantenSZahlungAusgabe(tx)
 }
 
 // quantenSZahlungKKurz: Gehoert K, ausgegeben um zeit, sicher zu einem Token fuer
@@ -128,7 +128,9 @@ func quantenSZahlungGroesse(n, tol, t, v int) bool {
 	return k > 0 && n >= k && n <= quantenSZahlungStellen
 }
 
-// quantenSZahlungAusgabe: was bei der Ausgabe nur fuer diese Token gilt.
+// quantenSZahlungAusgabe: was bei der Ausgabe nur fuer diese Token gilt. zeit: die
+// fruehere von Blockzeit und unterschriebener Zeit. Beide liegen ab dem Stichtag,
+// sonst gehoerte K nicht sicher zu diesen Token (quantenSZahlungKKurz).
 func quantenSZahlungAusgabe(q *QuantenWAngaben, wallet string, reg *quantenWRegister, zeit int64) quantenWBescheid {
 	switch {
 	case !quantenSZahlungAktiv(zeit):
@@ -147,12 +149,10 @@ func quantenSZahlungAusgabe(q *QuantenWAngaben, wallet string, reg *quantenWRegi
 	return quantenWBescheid{}
 }
 
-// zahlungGueltig: So kann ein solcher Token im Register stehen. Nicht am Stichtag
-// gemessen: Die Zeit der Ausgabe darf vor der Annahme liegen, also auch davor.
-// Ohne Bindung gibt es weder Wahl noch Anmeldung, ohne Pulse keine Leitung; das
+// zahlungGueltig: So kann ein solcher Token im Register stehen. Ohne Bindung gibt es weder Wahl noch Anmeldung, ohne Pulse keine Leitung; das
 // prueft quantenWSTokenLesen bei jedem Token.
 func (f *quantenWSTokenForm) zahlungGueltig() bool {
-	return quantenSZahlungAb() != math.MaxInt64 && strings.HasPrefix(f.K, quantenSZahlungKVorn) && f.Mensch != "" && f.Proben == [2]string{} && f.Stellen == [2]string{} &&
+	return quantenSZahlungKKurz(f.K, f.Zeit) && f.Mensch != "" && f.Proben == [2]string{} && f.Stellen == [2]string{} &&
 		f.D == "" && f.Fehl == 0 && f.Pulse == "" && quantenSZahlungGroesse(f.N, f.Tol, f.T, f.NVal) &&
 		(f.Vorlage == nil || f.Vorlage.gueltig() && f.Vorlage.Zeit <= quantenWLaeuftAb(f.Mensch, f.Zeit))
 }

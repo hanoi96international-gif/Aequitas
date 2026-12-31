@@ -429,7 +429,8 @@ func TestQuantenWDienst_LangsameNachbarn(t *testing.T) {
 }
 
 // StarteQuantenWDienst (wie in main.go) gibt die Nachbarn des Knotens an
-// den Dienst weiter -- gefiltert, die Adressen des Betreibers vorn.
+// den Dienst weiter -- gefiltert, die Adressen des Betreibers vorn -- und die Zeit
+// seines neuesten Blocks.
 func TestQuantenWDienst_StartMitNachbarn(t *testing.T) {
 	cs := newTestState()
 	key, _ := neuerSchluessel(t)
@@ -437,12 +438,22 @@ func TestQuantenWDienst_StartMitNachbarn(t *testing.T) {
 	ctx, halt := context.WithCancel(context.Background())
 	t.Cleanup(halt)
 	nachbarn := func() []string { return []string{"http://127.0.0.1:9", "https://5.6.7.8:8443"} }
-	if err := cs.StarteQuantenWDienst(ctx, key, "http://127.0.0.1:1", nil, nachbarn); err != nil {
+	dag := &BlockDAG{blocks: map[string]*Block{}, tips: map[string]bool{}}
+	if err := cs.StarteQuantenWDienst(ctx, key, "http://127.0.0.1:1", nil, dag.QuantenWBlockZeit, nachbarn); err != nil {
 		t.Fatal(err)
 	}
 	d := cs.quantenWDienstJetzt()
 	if d == nil {
 		t.Fatal("kein Dienst")
+	}
+	if z := d.blockZeit(); z != 0 {
+		t.Fatalf("ohne Block: Zeit %d", z)
+	}
+	dag.mu.Lock()
+	dag.blocks["a"], dag.tips["a"] = &Block{Hash: "a", Timestamp: qwT0}, true
+	dag.mu.Unlock()
+	if z := d.blockZeit(); z != qwT0 {
+		t.Fatalf("Zeit des neuesten Blocks: %d", z)
 	}
 	if d.jeFenster != burstQuantenWJeIP {
 		t.Fatalf("der Dienst rechnet mit %d Einreichungen je Fenster, der Knoten nimmt %d an", d.jeFenster, burstQuantenWJeIP)

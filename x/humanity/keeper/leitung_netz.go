@@ -1152,6 +1152,14 @@ func (dag *BlockDAG) QuantenWNachbarn() []string {
 	return dag.leitungPeers()
 }
 
+// QuantenWBlockZeit: Zeit des neuesten Blocks fuer denselben Dienst, 0 ohne Block.
+func (dag *BlockDAG) QuantenWBlockZeit() int64 {
+	if b := dag.LatestBlock(); b != nil {
+		return b.Timestamp
+	}
+	return 0
+}
+
 // validatorIPsFrei: weitergeleitete Anfragen kommen von den Validatoren
 // selbst; die Ratenbegrenzung eines einzelnen Menschen darf sie nicht
 // treffen (der weiterleitende Knoten hat seine eigene schon angewandt).

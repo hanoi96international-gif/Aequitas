@@ -308,13 +308,21 @@ func TestQuantenSZahlung_Stichtag(t *testing.T) {
 	}
 	w := zahlungWelt(t)
 	tx := w.zahlungTx(nil)
-	quantenSZahlungAbOverride.Store(qwT0 + 5)
-	if a, b := w.regel(tx, qwT0+4), w.regel(tx, qwT0+5); a != "quanten_s_zahlung_inaktiv" || b != "" {
+	quantenSZahlungAbOverride.Store(qwT0)
+	if a, b := w.regel(tx, qwT0-1), w.regel(tx, qwT0); a != "quanten_s_zahlung_inaktiv" || b != "" {
 		t.Errorf("vor dem Stichtag %q, am Stichtag %q", a, b)
 	}
-	if s := quantenWStatus()["zahlung_ab"]; s != qwT0+5 {
+	if s := quantenWStatus()["zahlung_ab"]; s != qwT0 {
 		t.Errorf("Status: %v", s)
 	}
+	// MISSBRAUCH: vor dem Stichtag unterschrieben, danach eingereicht. Vergessen merkte
+	// sich die Kette so eine Zeit bei den bisherigen Arten, und mit weit
+	// zurueckgestellter Blockzeit galte dieselbe Ausgabe noch einmal.
+	quantenSZahlungAbOverride.Store(qwT0 + 1)
+	if r := w.regel(tx, qwT0+5); r != "quanten_s_zahlung_inaktiv" {
+		t.Errorf("vor dem Stichtag unterschrieben: %q", r)
+	}
+	quantenSZahlungAbOverride.Store(qwT0)
 	wurzelJeEintragAb(t, math.MaxInt64)
 	if r := w.regel(tx, qwT0+5); r != "quanten_s_zahlung_inaktiv" {
 		t.Errorf("ohne Wurzel je Eintrag: %q", r)
@@ -323,9 +331,12 @@ func TestQuantenSZahlung_Stichtag(t *testing.T) {
 
 	w.annehmen(tx, qwT0+6)
 	kodiert := w.cs.quantenWJetzt().kodiert()
-	quantenSZahlungAbOverride.Store(qwT0 + 1000) // die Zeit der Ausgabe darf davor liegen
 	if _, err := quantenWRegisterLesen(kodiert); err != nil {
-		t.Errorf("Register mit frueher Ausgabe: %v", err)
+		t.Errorf("Register: %v", err)
+	}
+	quantenSZahlungAbOverride.Store(qwT0 + 1)
+	if _, err := quantenWRegisterLesen(kodiert); err == nil {
+		t.Error("Register mit einer Ausgabe vor dem Stichtag angenommen")
 	}
 	quantenSZahlungAbOverride.Store(0)
 	if _, err := quantenWRegisterLesen(kodiert); err == nil {

@@ -630,7 +630,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	}
 	zahlung := q.ProbeArt == quantenSProbeKeine
 	if zahlung {
-		if u := quantenSZahlungAusgabe(q, wallet, reg, blockZeit); u.regel != "" {
+		if u := quantenSZahlungAusgabe(q, wallet, reg, min(blockZeit, tx.DistributionAt)); u.regel != "" {
 			return u, nil
 		}
 	}

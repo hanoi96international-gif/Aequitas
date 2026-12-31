@@ -300,11 +300,15 @@ bisherige Art Token bleibt daneben bestehen.
 - **K gehört der Inhaberin:** K ist die Kennung `7a61686c` und die ersten 28 Bytes des Hashs über ihre
   Wallet und eine Zufallszahl (`k_zufall`, 32 Bytes; `s_zahlung.py`, `token_k`). Die Ausgabe nennt die
   Zufallszahl, und die Kette rechnet nach. Wer K vor dem Block sieht, kann es darum weder selbst ausgeben
-  noch bestellen, vormerken oder für eine andere Art nehmen (OFFEN Nr. 250).
+  noch bestellen, vormerken oder für eine andere Art nehmen (OFFEN Nr. 250). Auch die Dienste der
+  Validatoren nehmen unter so einem K nichts anderes an. Ab dem Stichtag gilt das für jede unterschriebene
+  Zeit, und die Ausgabe selbst darf nicht vor ihm unterschrieben sein.
 - **K genau einmal:** Eine Ausgabe gilt nur eine Stunde ab ihrer unterschriebenen Zeit, und ihre Buchzeit
   liegt höchstens zwei Minuten vor dem Block. Darum genügt es, einen beendeten Token gut zwei Stunden zu
   behalten (`quantenSZahlungBehalten`) statt gut acht Tage wie die bisherigen. So passen 32 Zahlungen in
-  gut zwei Stunden statt im Schnitt vier am Tag (OFFEN Nr. 247).
+  gut zwei Stunden statt im Schnitt vier am Tag (OFFEN Nr. 247). Ein Validator löscht Anteile, zu denen
+  er keine Ausgabe sieht, ebenso früh, aber nach der Zeit des neuesten Blocks, den sein Knoten hat: Nach
+  einem Ausfall fehlt ihm vielleicht nur der Block mit der Ausgabe.
 - **Auch mit zurückgestellter Zeit nicht zweimal:** Die Blockzeit allein trägt das nicht, denn wer viele
   Blöcke hintereinander erzeugt, stellt sie zurück (siehe „Buchzeit“). Das Register merkt sich deshalb die
   jüngste Ausgabezeit, die es vergessen hat, und weist ab, was nicht jünger ist
@@ -312,7 +316,8 @@ bisherige Art Token bleibt daneben bestehen.
   steht das nie im Weg.
 - **Folge für die App:** Das Ende eines Tokens steht nur gut zwei Stunden in der Ansicht der Kette. Danach
   sagt sie „nicht (mehr) da“. Die App merkt sich das Urteil, sobald sie es sieht, und schlägt sonst die
-  Transaktion nach.
+  Transaktion nach. Das Urteil steht im neuesten Block und kann noch zurückfallen: y, x und das Salz
+  behält sie, bis es einige Zeit steht.
 - **Form der Offenlegung:** die Werte als ein Text, 32 Hex-Zeichen je Stelle ohne Trennzeichen; y und x
   als „0101…“; das Salz mit 64 Zeichen. Als JSON-Liste wäre der größte Token zu lang.
 - **Endgültigkeit:** Validatoren und App geben erst etwas heraus, wenn die Vorlage endgültig ist (der
@@ -323,9 +328,9 @@ bisherige Art Token bleibt daneben bestehen.
 **So zahlt die App über die Dienste (QK3d):** Eine Adresse, `/api/quanten-w/validator/zahlung`.
 
 1. Vorlage einreichen (`quanten_w_s_vorlegen`), dann bei den Validatoren nachfragen (GET, `?k=`), bis
-   genug `endgueltig` melden und `vorlage` die eigene Bindung ist. Genug sind v − t + 1, höchstens t: So
-   viele müssten zusammen lügen, damit y und x zu früh herauskommen, und solange die Schwelle t
-   antwortet, geht es weiter.
+   t (die Schwelle des Tokens) `endgueltig` melden und `vorlage` die eigene Bindung ist. Weniger als t
+   lügende Validatoren bewirken so nichts; t zusammen kennen die Werte ohnehin. Antworten weniger als t,
+   käme auch die Zahlung nicht zustande.
 2. K, y, x und das Salz an **alle** erreichbaren Validatoren schicken (POST). Sie wechseln sich in fester
    Reihenfolge ab: Hat nur ein späterer die Offenlegung, wartet er, bis er an der Reihe ist. Haben sie
    alle, reicht der erste gleich ein.

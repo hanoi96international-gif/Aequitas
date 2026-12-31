@@ -20,6 +20,10 @@ import (
 // auch nennt. Token fuer Zahlungen haben eine eigene, denn sie gehen viel frueher
 // (quantenWBehaltenFuer).
 //
+// Gemerkt wird nur, was wirklich ausgegeben war und beendet ist. Eine Bestellung
+// oder Vormerkung, die ohne Ausgabe verfaellt, geht ohne diese Spur weg: Wer die
+// Blockzeit so zurueckstellt, reicht sie noch einmal ein (OFFEN Nr. 122).
+//
 // Einer ehrlichen Ausgabe steht das nie im Weg: Vergessen wird erst, was aelter
 // ist, als eine Ausgabe derselben Art sein darf.
 type quantenWVergessen struct {

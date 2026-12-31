@@ -390,6 +390,10 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 	zahlung, stellen := q.ProbeArt == quantenSProbeKeine, 2
 	if zahlung {
 		stellen = 0
+	} else if quantenSZahlungKKurz(q.K, max(q.Zeit, d.jetzt())) {
+		// Die Kette naehme so eine Ausgabe nie an (quantenSZahlungKFremd); hier
+		// belegte sie das K eines anderen.
+		return 0, 0, "", quantenWFehler("so beginnt nur K eines Tokens fuer Zahlungen")
 	}
 	if len(q.Schluessel) != v || len(q.Stellen) != stellen || len(q.StellenSchluessel) != stellen {
 		return 0, 0, "", quantenWFehler("Zahl der Schluessel oder Annahmestellen")
@@ -442,7 +446,7 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		// Wie die Kette bei der Ausgabe: Was sie aus diesen Gruenden abwiese,
 		// verbraucht hier keine Messung. Die Bindung der Validatoren, den Platz im
 		// Register und die Hoehe der Deckung prueft erst die Kette.
-		if !quantenSZahlungAktiv(d.jetzt()) {
+		if !quantenSZahlungAktiv(min(d.jetzt(), q.Zeit)) {
 			return 0, 0, "", quantenWFehler("Token fuer Zahlungen sind noch nicht aktiv")
 		}
 		if !quantenSZahlungGroesse(q.N, q.Tol, q.T, v) {

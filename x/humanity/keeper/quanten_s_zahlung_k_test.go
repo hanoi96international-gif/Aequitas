@@ -58,26 +58,32 @@ func TestQuantenSZahlungK_KennungNurDort(t *testing.T) {
 		arten[art] = Transaction{Type: art, Wallet: w.anna, DistributionAt: qwT0, QuantenW: &QuantenWAngaben{K: K}}
 	}
 	for name, tx := range arten {
-		if !quantenSZahlungKFremd(&tx) {
+		if !quantenSZahlungKFremd(&tx, qwT0) {
 			t.Errorf("%s mit Kennung: erlaubt", name)
+		}
+		if !quantenSZahlungKFremd(&tx, qwT0-1) {
+			t.Errorf("%s mit Kennung, im letzten Block vor dem Stichtag: erlaubt", name)
 		}
 		if r := w.regel(tx, qwT0+1); r != "quanten_w_form" {
 			t.Errorf("%s mit Kennung: %q", name, r)
 		}
-		// Vor dem Stichtag unterschrieben gilt die bisherige Regel, und die Kette
-		// behaelt das K dann so lange wie bisher.
+		// Vor dem Stichtag gilt die bisherige Regel, und die Kette behaelt das K dann
+		// so lange wie bisher. Danach hilft eine frueher unterschriebene Zeit nicht.
 		vor, q := tx, *tx.QuantenW
 		vor.DistributionAt, vor.QuantenW = qwT0-1, &q
-		if quantenSZahlungKFremd(&vor) || quantenWBehaltenFuer(K, qwT0-1) != quantenWToteBehalten {
+		if quantenSZahlungKFremd(&vor, qwT0-1) || quantenWBehaltenFuer(K, qwT0-1) != quantenWToteBehalten {
 			t.Errorf("%s vor dem Stichtag: abgewiesen oder zu kurz behalten", name)
 		}
+		if !quantenSZahlungKFremd(&vor, qwT0) || w.regel(vor, qwT0) != "quanten_w_form" {
+			t.Errorf("%s vor dem Stichtag unterschrieben, danach eingereicht: erlaubt", name)
+		}
 		q.K = strings.Repeat("ab", 32)
-		if tx.QuantenW = &q; quantenSZahlungKFremd(&tx) {
+		if tx.QuantenW = &q; quantenSZahlungKFremd(&tx, qwT0) {
 			t.Errorf("%s ohne Kennung: abgewiesen", name)
 		}
 	}
 	for name, tx := range map[string]Transaction{"Token fuer Zahlungen": w.zahlungTx(nil), "Ablaufen": ablaufTx(K)} {
-		if quantenSZahlungKFremd(&tx) {
+		if quantenSZahlungKFremd(&tx, qwT0) {
 			t.Errorf("%s: abgewiesen", name)
 		}
 	}
@@ -226,5 +232,91 @@ func TestQuantenSZahlungKDienst(t *testing.T) {
 	a.qsDienste.zeit++
 	if a.takt(); d.eintrag(a.K) != nil {
 		t.Error("eine Messung ohne Ausgabe bleibt liegen")
+	}
+}
+
+// Ein Dienst war weg, und sein Knoten hat den Block mit der Ausgabe noch nicht: Die
+// Anteile bleiben, bis die Kette weit genug ist, nicht bis die Uhr es ist.
+func TestQuantenSZahlungKDienst_KnotenLiegtZurueck(t *testing.T) {
+	a := zahlDienste(t, 140)
+	a.zahlPraeparieren(t)
+	d, tag := a.d[1], int64(86400)
+	a.qsDienste.zeit += 10 * tag
+	for _, rueck := range []int64{10 * tag, 10*tag - quantenSZahlungBehalten} {
+		a.rueckstand = rueck
+		if a.takt(); d.eintrag(a.K) == nil {
+			t.Fatalf("neuester Block %d s hinter der Uhr: Anteile geloescht", rueck)
+		}
+	}
+	// Ohne bekannten Block erst recht.
+	zeit := d.blockZeit
+	d.blockZeit = func() int64 { return 0 }
+	if a.takt(); d.eintrag(a.K) == nil {
+		t.Fatal("ohne Block: Anteile geloescht")
+	}
+	d.blockZeit = zeit
+	a.rueckstand--
+	if a.takt(); d.eintrag(a.K) != nil {
+		t.Error("die Kette ist weit genug, die Messung ohne Ausgabe bleibt liegen")
+	}
+	// Eine Blockzeit vor der Uhr beschleunigt nichts.
+	b := zahlDienste(t, 140)
+	b.zahlPraeparieren(t)
+	b.rueckstand = -10 * tag
+	if b.takt(); b.d[1].eintrag(b.K) == nil {
+		t.Error("Block aus der Zukunft: Anteile geloescht")
+	}
+}
+
+// MISSBRAUCH: Wer das K einer fremden Zahlung kennt, belegt es auch bei den
+// Validatoren nicht mit einem Auftrag fuer etwas anderes. Sonst wiese der Dienst
+// danach den echten ab.
+func TestQuantenSZahlungKDienst_FremdesK(t *testing.T) {
+	a := zahlDienste(t, 140)
+	d, w := a.d[1], a.w
+	stellen := []string{a.s.stelle[0], a.s.stelle[1]}
+	schluessel := []string{pubHex(w.keys[stellen[0]]), pubHex(w.keys[stellen[1]])}
+	fremd := func(K string, art int, zeit int64) error {
+		q := a.zahlAuftrag(2, func(q *QuantenSAbschnittAnfrage) {
+			q.K, q.ProbeArt, q.KZufall, q.Zeit, q.Stellen, q.StellenSchluessel = K, art, "", zeit, stellen, schluessel
+		})
+		_, _, _, err := d.quantenSAbschnittPruefen(&q)
+		return err
+	}
+	note := func(K, art string, zeit int64) error {
+		q := a.anfrageBestaetigen(2)
+		q.K, q.Zeit, q.Art = K, zeit, art
+		_, _, err := d.bestaetigen(a.auftrag(q, w.praeger))
+		return err
+	}
+	for _, zeit := range []int64{a.zeit, a.zeit - quantenWAlt + 1} { // auch vor dem Stichtag unterschrieben
+		quantenSZahlungAbOverride.Store(a.zeit)
+		for _, art := range []int{0, 2} {
+			if err := fremd(a.K, art, zeit); err == nil || !strings.Contains(err.Error(), "so beginnt nur K") {
+				t.Errorf("Art %d, Zeit %d: %v", art, zeit-a.zeit, err)
+			}
+			if err := fremd(strings.Repeat("ab", 32), art, zeit); err != nil {
+				t.Errorf("Art %d ohne Kennung, Zeit %d: %v", art, zeit-a.zeit, err)
+			}
+		}
+		if err := note(a.K, "", zeit); err == nil || d.eintrag(a.K) != nil {
+			t.Errorf("Note, Zeit %d: angenommen (%v)", zeit-a.zeit, err)
+		}
+	}
+	if err := note(strings.Repeat("cd", 32), "", a.zeit); err != nil {
+		t.Errorf("Note ohne Kennung: %v", err)
+	}
+	// Vor dem Stichtag aendert sich nichts.
+	quantenSZahlungAbOverride.Store(a.zeit + 1)
+	if err := fremd(a.K, 0, a.zeit); err != nil {
+		t.Errorf("vor dem Stichtag: %v", err)
+	}
+	quantenSZahlungAbOverride.Store(a.zeit)
+	if _, err := d.abschnittPraeparieren(a.zahlAuftrag(2, nil)); err != nil {
+		t.Errorf("der echte Auftrag danach: %v", err)
+	}
+	// Der Dienst nimmt auch keinen, dessen Zeit die Kette nicht annaehme.
+	if _, err := d.abschnittPraeparieren(a.zahlAuftrag(2, func(q *QuantenSAbschnittAnfrage) { q.Zeit = a.zeit - 1 })); err == nil || !strings.Contains(err.Error(), "noch nicht aktiv") {
+		t.Errorf("vor dem Stichtag unterschrieben: %v", err)
 	}
 }

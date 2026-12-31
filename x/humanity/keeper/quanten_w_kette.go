@@ -1231,7 +1231,7 @@ func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *T
 	if !quantenWZeitGueltig(tx, blockZeit) {
 		return quantenWBefund("quanten_w_zeit", "%s: Zeit %d passt nicht zu Block %d", tx.Type, tx.DistributionAt, blockZeit), nil
 	}
-	if quantenSZahlungKFremd(tx) {
+	if quantenSZahlungKFremd(tx, blockZeit) {
 		return quantenWBefund("quanten_w_form", "%s: so beginnt nur K eines Tokens fuer Zahlungen", q.K[:12]), nil
 	}
 	reg := cs.quantenWJetzt()

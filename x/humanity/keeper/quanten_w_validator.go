@@ -378,6 +378,9 @@ type quantenWDienst struct {
 	hoehe func() int64
 	final func() int64
 	sicht map[string]int64
+	// blockZeit: Zeit des neuesten Blocks dieses Knotens, 0 = unbekannt. Erst wenn
+	// sie weit genug ist, gilt etwas als nie ausgegeben (takt).
+	blockZeit func() int64
 	// faellig: je Versuch (K, index), den ein anderer zuerst einreichen soll,
 	// wo er stand, als die Wartezeit der Staffel begann, und wann das war
 	// (darfEinreichen); wie sicht begrenzt und aufgeraeumt.
@@ -843,7 +846,7 @@ func neuerQuantenWDienst(cs *ChainState, key *ecdsa.PrivateKey, ablage quantenWA
 		aead: aead, ablage: ablage, eintraege: map[string]*quantenWTresorKopf{}, plaetze: make(chan struct{}, quantenWGanzeZugleich), peers: peers,
 		client: quantenWPeerKlient(nil), erlaubt: isAllowedPeerURL, fremd: quantenWPeerKlient(pinningDialer),
 		peerZeit: quantenWPeerZeit, nachlauf: quantenWPeerNachlauf, taktZeit: quantenWTaktZeit, einreichen: einreichen, gescheitert: map[string]quantenWScheitern{}, voll: map[string]bool{}, stumm: map[string]int{}, jetzt: nowUnix,
-		hoehe: func() int64 { return 0 }, final: func() int64 { return -1 }, sicht: map[string]int64{}, faellig: map[string]quantenWMarke{}, gesendet: map[string]int64{}, eingesprungen: map[string]int{}}
+		hoehe: func() int64 { return 0 }, final: func() int64 { return -1 }, blockZeit: func() int64 { return 0 }, sicht: map[string]int64{}, faellig: map[string]quantenWMarke{}, gesendet: map[string]int64{}, eingesprungen: map[string]int{}}
 	// Jede Zeile einmal oeffnen, im Speicher bleibt nur ihr Kopf. Fail-closed:
 	// kein Start mit kaputtem Tresor.
 	err = ablage.jede(func(k string, b []byte) error {
@@ -955,8 +958,8 @@ func (d *quantenWDienst) bestaetigen(q QuantenWBestaetigenAnfrage) (anker string
 		return d.bestaetigenAbschnitt(q) // Ausgabe in Abschnitten (quanten_s_abschnitt_dienst.go)
 	}
 	q.K = strings.ToLower(strings.TrimSpace(q.K))
-	if !istHash64(q.K) {
-		return "", "", quantenWFehler("K")
+	if !istHash64(q.K) || quantenSZahlungKKurz(q.K, max(q.Zeit, d.jetzt())) {
+		return "", "", quantenWFehler("K") // Token fuer Zahlungen gibt es nur in Abschnitten
 	}
 	reg := d.cs.quantenWJetzt()
 	if reg.Noten.hole(q.K) != nil || reg.Token.hole(q.K) != nil {
@@ -1680,6 +1683,7 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 	if !quantenWAktiv(jetzt) {
 		return
 	}
+	kette := min(jetzt, d.blockZeit())
 	reg := d.cs.quantenWJetzt()
 	gesehen := map[string]bool{}
 	defer d.sichtRaeumen(gesehen)
@@ -1709,7 +1713,13 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 			// so lange, wie die Kette den toten Eintrag behaelt: ab dem Ende,
 			// denn ein Token kann lange nach der Ausgabe enden.
 			t, tot := reg.Tote.lies(K)
-			vorbei := max(e.Zeit, t.zuletzt()) < jetzt-quantenWBehaltenFuer(K, e.Zeit)
+			uhr := jetzt
+			if !tot {
+				// Liegt der Knoten zurueck (Neustart), fehlt ihm vielleicht nur der
+				// Block mit der Ausgabe. Darum zaehlt, wie weit die Kette ist.
+				uhr = kette
+			}
+			vorbei := max(e.Zeit, t.zuletzt()) < uhr-quantenWBehaltenFuer(K, e.Zeit)
 			if tot && e.ProbeArt == quantenSProbeKeine && !vorbei {
 				// Faellt der Block mit der Zahlung noch aus der Kette, braucht sie
 				// die Anteile noch einmal.
@@ -2150,8 +2160,9 @@ func (cs *ChainState) quantenWDienstJetzt() *quantenWDienst {
 // oeffentliche Adressen) und dazu QUANTEN_W_PEERS (vom Betreiber gesetzt,
 // kommagetrennt, nur http(s), auch private Netze); eingereicht wird ueber
 // die eigene API (apiBasis), die zum Leiter leitet. hoehe: die DAG-Hoehe
-// dieses Knotens (fuer reif); nil = nichts wird reif.
-func (cs *ChainState) StarteQuantenWDienst(ctx context.Context, key *ecdsa.PrivateKey, apiBasis string, hoehe func() int64, nachbarn func() []string) error {
+// dieses Knotens (fuer reif); nil = nichts wird reif. blockZeit: Zeit seines
+// neuesten Blocks; nil = was nicht im Register steht, bleibt im Tresor.
+func (cs *ChainState) StarteQuantenWDienst(ctx context.Context, key *ecdsa.PrivateKey, apiBasis string, hoehe, blockZeit func() int64, nachbarn func() []string) error {
 	if key == nil {
 		return nil
 	}
@@ -2189,6 +2200,9 @@ func (cs *ChainState) StarteQuantenWDienst(ctx context.Context, key *ecdsa.Priva
 			h, _ := cs.GetFinalizedCheckpoint()
 			return h
 		}
+	}
+	if blockZeit != nil {
+		d.blockZeit = blockZeit
 	}
 	cs.quantenWDienstZeiger.Store(d)
 	go d.laufen(ctx)
