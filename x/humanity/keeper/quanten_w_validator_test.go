@@ -31,6 +31,8 @@ type qwDienste struct {
 	// alles ist sofort final (die Tests ohne Finalitaet); der Test der
 	// Finalitaet stellt sie.
 	hoehe, final atomic.Int64
+	// So viele Sekunden liegt der neueste Block hinter der Uhr der Dienste.
+	rueckstand int64
 }
 
 // einreichen: wie die API -- Bescheid, anwenden, der zweite Knoten spielt nach.
@@ -64,6 +66,7 @@ func neueQwDienste(t *testing.T, n int) *qwDienste {
 		}
 		d.jetzt = func() int64 { return q.zeit }
 		d.hoehe, d.final = q.hoehe.Load, q.final.Load
+		d.blockZeit = func() int64 { return q.zeit - q.rueckstand }
 		q.d = append(q.d, d)
 		xx := x + 1
 		srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {

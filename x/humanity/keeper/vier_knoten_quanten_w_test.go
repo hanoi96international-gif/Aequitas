@@ -81,7 +81,7 @@ func TestVierKnotenQuantenW_RealDB(t *testing.T) {
 	t.Cleanup(halt) // vor dem Anhalten der Knoten (deren Cleanup laeuft danach)
 	for _, k := range netz.ks {
 		cs, dag, _ := k.teile()
-		if err := cs.StarteQuantenWDienst(ctx, k.key, k.srv.URL, dag.Height, dag.QuantenWNachbarn); err != nil {
+		if err := cs.StarteQuantenWDienst(ctx, k.key, k.srv.URL, dag.Height, dag.QuantenWBlockZeit, dag.QuantenWNachbarn); err != nil {
 			t.Fatalf("Knoten %d: Validator-Dienst: %v", k.i, err)
 		}
 		d := cs.quantenWDienstJetzt()

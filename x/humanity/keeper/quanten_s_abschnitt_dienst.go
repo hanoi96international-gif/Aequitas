@@ -115,6 +115,8 @@ type QuantenSAbschnittAnfrage struct {
 	// Ausgabe zu oeffnen. 3: Token fuer Zahlungen, ohne Annahmestellen und
 	// Stichproben (quanten_s_zahlung.go), nur mit Zaehlung. 0 = wie bisher.
 	ProbeArt int `json:"probe_art,omitempty"`
+	// KZufall: nur bei ProbeArt 3, daraus kommt K (quantenSZahlungK).
+	KZufall string `json:"k_zufall,omitempty"`
 	// mensch: hinter dem Ausgeber; setzt quantenSAbschnittPruefen, nie der Auftrag.
 	mensch string
 }
@@ -388,6 +390,10 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 	zahlung, stellen := q.ProbeArt == quantenSProbeKeine, 2
 	if zahlung {
 		stellen = 0
+	} else if quantenSZahlungKKurz(q.K, max(q.Zeit, d.jetzt())) {
+		// Die Kette naehme so eine Ausgabe nie an (quantenSZahlungKFremd); hier
+		// belegte sie das K eines anderen.
+		return 0, 0, "", quantenWFehler("so beginnt nur K eines Tokens fuer Zahlungen")
 	}
 	if len(q.Schluessel) != v || len(q.Stellen) != stellen || len(q.StellenSchluessel) != stellen {
 		return 0, 0, "", quantenWFehler("Zahl der Schluessel oder Annahmestellen")
@@ -440,7 +446,7 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		// Wie die Kette bei der Ausgabe: Was sie aus diesen Gruenden abwiese,
 		// verbraucht hier keine Messung. Die Bindung der Validatoren, den Platz im
 		// Register und die Hoehe der Deckung prueft erst die Kette.
-		if !quantenSZahlungAktiv(d.jetzt()) {
+		if !quantenSZahlungAktiv(min(d.jetzt(), q.Zeit)) {
 			return 0, 0, "", quantenWFehler("Token fuer Zahlungen sind noch nicht aktiv")
 		}
 		if !quantenSZahlungGroesse(q.N, q.Tol, q.T, v) {
@@ -473,8 +479,15 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		return 0, 0, "", quantenWFehler("Art der Stichprobe %d", q.ProbeArt)
 	}
 	q.Praeger = strings.ToLower(strings.TrimSpace(q.Praeger))
-	if zahlung && q.Inhaberin != q.Praeger {
-		return 0, 0, "", quantenWFehler("Inhaberin ist nicht der Ausgeber")
+	alt := quantenWAlt
+	if zahlung {
+		if q.Inhaberin != q.Praeger {
+			return 0, 0, "", quantenWFehler("Inhaberin ist nicht der Ausgeber")
+		}
+		if !istHash64(q.KZufall) || q.K != quantenSZahlungK(q.Praeger, q.KZufall) {
+			return 0, 0, "", quantenWFehler("K kommt nicht aus der Wallet des Ausgebers und k_zufall")
+		}
+		alt = quantenSZahlungAlt
 	}
 	if !kanonischeAdresse(q.Praeger) || !kanonischeSignatur(q.PraegerSig) ||
 		verifyPersonalSign(quantenSAbschnittAuftragNachricht(*q), q.PraegerSig, q.Praeger) != nil {
@@ -484,7 +497,7 @@ func (d *quantenWDienst) quantenSAbschnittPruefen(q *QuantenSAbschnittAnfrage) (
 		return 0, 0, "", err
 	}
 	jetzt := d.jetzt()
-	if q.Zeit < jetzt-quantenWAlt || q.Zeit > jetzt+quantenWVoraus {
+	if q.Zeit < jetzt-alt || q.Zeit > jetzt+quantenWVoraus {
 		return 0, 0, "", quantenWFehler("Ausgabezeit ausserhalb des Fensters")
 	}
 	if q.BasenVerschluesselt == "" {

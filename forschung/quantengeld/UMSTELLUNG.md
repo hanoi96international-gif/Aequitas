@@ -107,9 +107,11 @@ Grenze der Physik.
    je Tag. Jede mit Missbrauchstest.
    **Gebaut, schlafend** (`quanten_w_grenzen.go`, `quanten_w_mensch.go`), ab dem Stichtag aus 1.:
    - **2.048 Plätze** für Token bis 4.096 Stellen. Ein Platz ist belegt, solange der Token lebt, und
-     danach, solange ein Nachweis zu ihm möglich ist (gut 8 Tage). Offene Bestellungen halten ihren
+     danach, solange ein Nachweis zu ihm möglich ist (gut 8 Tage; bei Token für Zahlungen gibt es
+     keinen, siehe 3.4). Offene Bestellungen halten ihren
      Platz frei. Dazu 32 Plätze für Token über eine Leitung; W-Noten bleiben bei 16.
-   - **Je Mensch 32 Einträge,** lebend oder in den letzten gut 8 Tagen beendet, davon höchstens
+   - **Je Mensch 32 Einträge,** lebend oder in den letzten gut 8 Tagen beendet (Token für Zahlungen:
+     gut zwei Stunden, 3.4), davon höchstens
      4 W-Noten und Token über eine Leitung. Gemerkt wird der Mensch hinter dem Ausgeber (sein
      Nullifier; er bleibt beim Umzug auf eine neue Wallet gleich), auch wenn er über die
      Signieradresse seines Validators ausgibt. Eine offene Bestellung zählt nicht mit, hält aber
@@ -203,7 +205,7 @@ ohne. Legt der Dieb etwas vor, sieht die App es auf der Kette. Wartet er nur ab,
 lässt die App keinen Token bis zum Ende liegen.
 
 **Der Preis:** Fällt eine Zahlung durch, liegt der Wert bis zum Ende der Laufzeit fest, höchstens 90
-Tage. Der Token belegt so lange und gut acht Tage danach einen der 32 Einträge des Menschen; genug
+Tage. Der Token belegt so lange und gut zwei Stunden danach einen der 32 Einträge des Menschen; genug
 davon sperren neue Ausgaben. Das kann ein Dieb mit dem Schlüssel auslösen, ein Validator mit falschen
 Ergebnissen, oder es schweigen so viele, dass die Schwelle fehlt. Von selbst geschieht es etwa einmal in
 70.000 Zahlungen (siehe unten).
@@ -258,7 +260,7 @@ bisherige Art Token bleibt daneben bestehen.
   Ausgabe zusammen. Bestünde die Messung nicht, gibt sie den Token nicht aus: Bis dahin ist kein
   Guthaben gebunden, danach läge der Wert bis zum Ende der Laufzeit fest. Der Auftrag belegt aber bei
   jedem Validator einen von vier offenen Plätzen dieses Menschen, bis die Kette dieselbe Ausgabe nicht
-  mehr annähme (gut acht Tage). Mehr als diese zwei Zahlen erfährt die App über die Werte nicht. Gegen
+  mehr annähme (gut zwei Stunden). Mehr als diese zwei Zahlen erfährt die App über die Werte nicht. Gegen
   einen Validator, der lügt, hilft das nicht.
 - **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
   Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim
@@ -295,8 +297,28 @@ bisherige Art Token bleibt daneben bestehen.
   sieht, dass der Token beendet ist („zurueck“ oder „abgelaufen“), oder wessen vollständige Offenlegung
   nicht besteht: Bindung und Wurzel legen sie fest, was einmal durchfällt, fällt immer durch. Diese
   Abweisung (`quanten_s_nicht_bestanden`) steht in keinem Block; App und Dienst rechnen sie selbst nach.
-- **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
-  Bestätigungen, die höchstens einen Tag gelten.
+- **K gehört der Inhaberin:** K ist die Kennung `7a61686c` und die ersten 28 Bytes des Hashs über ihre
+  Wallet und eine Zufallszahl (`k_zufall`, 32 Bytes; `s_zahlung.py`, `token_k`). Die Ausgabe nennt die
+  Zufallszahl, und die Kette rechnet nach. Wer K vor dem Block sieht, kann es darum weder selbst ausgeben
+  noch bestellen, vormerken oder für eine andere Art nehmen (OFFEN Nr. 250). Auch die Dienste der
+  Validatoren nehmen unter so einem K nichts anderes an. Ab dem Stichtag gilt das für jede unterschriebene
+  Zeit, und die Ausgabe selbst darf nicht vor ihm unterschrieben sein. Über ihn hinweg zurückdatieren
+  lässt sich nichts (`quanten_s_pfaender_grenze.go`, mit der GRENZE dort für die ersten Minuten).
+- **K genau einmal:** Eine Ausgabe gilt nur eine Stunde ab ihrer unterschriebenen Zeit, und ihre Buchzeit
+  liegt höchstens zwei Minuten vor dem Block. Darum genügt es, einen beendeten Token gut zwei Stunden zu
+  behalten (`quantenSZahlungBehalten`) statt gut acht Tage wie die bisherigen. So passen 32 Zahlungen in
+  gut zwei Stunden statt im Schnitt vier am Tag (OFFEN Nr. 247). Ein Validator löscht Anteile, zu denen
+  er keine Ausgabe sieht, ebenso früh, aber nach der Zeit des neuesten Blocks, den sein Knoten hat: Nach
+  einem Ausfall fehlt ihm vielleicht nur der Block mit der Ausgabe.
+- **Auch mit zurückgestellter Zeit nicht zweimal:** Die Blockzeit allein trägt das nicht, denn wer viele
+  Blöcke hintereinander erzeugt, stellt sie zurück (siehe „Buchzeit“). Das Register merkt sich deshalb die
+  jüngste Ausgabezeit, die es vergessen hat, und weist ab, was nicht jünger ist
+  (`quanten_w_vergessen.go`; für die bisherigen Arten ebenso, mit eigenem Wert). Einer ehrlichen Ausgabe
+  steht das nie im Weg.
+- **Folge für die App:** Das Ende eines Tokens steht nur gut zwei Stunden in der Ansicht der Kette. Danach
+  sagt sie „nicht (mehr) da“. Die App merkt sich das Urteil, sobald sie es sieht, und schlägt sonst die
+  Transaktion nach. Das Urteil steht im neuesten Block und kann noch zurückfallen: y, x und das Salz
+  behält sie, bis es einige Zeit steht.
 - **Form der Offenlegung:** die Werte als ein Text, 32 Hex-Zeichen je Stelle ohne Trennzeichen; y und x
   als „0101…“; das Salz mit 64 Zeichen. Als JSON-Liste wäre der größte Token zu lang.
 - **Endgültigkeit:** Validatoren und App geben erst etwas heraus, wenn die Vorlage endgültig ist (der
@@ -307,9 +329,9 @@ bisherige Art Token bleibt daneben bestehen.
 **So zahlt die App über die Dienste (QK3d):** Eine Adresse, `/api/quanten-w/validator/zahlung`.
 
 1. Vorlage einreichen (`quanten_w_s_vorlegen`), dann bei den Validatoren nachfragen (GET, `?k=`), bis
-   genug `endgueltig` melden und `vorlage` die eigene Bindung ist. Genug sind v − t + 1, höchstens t: So
-   viele müssten zusammen lügen, damit y und x zu früh herauskommen, und solange die Schwelle t
-   antwortet, geht es weiter.
+   t (die Schwelle des Tokens) `endgueltig` melden und `vorlage` die eigene Bindung ist. Weniger als t
+   lügende Validatoren bewirken so nichts; t zusammen kennen die Werte ohnehin. Antworten weniger als t,
+   käme auch die Zahlung nicht zustande.
 2. K, y, x und das Salz an **alle** erreichbaren Validatoren schicken (POST). Sie wechseln sich in fester
    Reihenfolge ab: Hat nur ein späterer die Offenlegung, wartet er, bis er an der Reihe ist. Haben sie
    alle, reicht der erste gleich ein.
@@ -326,14 +348,17 @@ herausgibt (OFFEN Nr. 253). Im Testnetz mit vier Knoten und 1.760 Stellen entste
 war eine Vorlage nach 6 Sekunden endgültig und die Zahlung nach weiteren 15 bis 35 Sekunden gebucht, auch
 wenn ein Validator ausfiel (Messwerte, keine Obergrenze).
 
-**Noch zu lösen, bevor es für alle läuft:** Je Mensch gibt es 32 Einträge, und beendete zählen gut acht
-Tage mit. Das sind im Schnitt etwa vier Zahlungen am Tag (OFFEN Nr. 247).
+**Grenze je Mensch:** 32 Einträge, lebende und beendete der letzten gut zwei Stunden zusammen. Ein
+Vorrat und die Zahlungen daraus teilen sie sich also. Eine Zahlung, die nicht besteht, belegt ihren
+Eintrag bis zum Ende der Laufzeit; das bleibt so, denn sonst ließe sich die Grenze mit absichtlichen
+Fehlschlägen umgehen.
 
 **Bauschritte im Kern, alle schlafend:** **QK3b** die neue Art im Register und ihre Ausgabe (Weg A,
 `probe_art` 3), frühestens mit dem Stichtag von QK1d, denn erst ab dort kennt ein Token den Menschen
 hinter dem Ausgeber. Sie hat einen eigenen Stichtag (`quantenSZahlungAbUnix`). Er wird erst nach
 QK3d gesetzt und braucht dann einen eigenen Wächter beim Deploy wie der von QK1d; **QK3c** Vorlage,
-Offenlegung und Auszahlung; **QK3d** der Dienst der Validatoren mit dem Rest von OFFEN Nr. 233.
+Offenlegung und Auszahlung; **QK3d** der Dienst der Validatoren mit dem Rest von OFFEN Nr. 233;
+**QK3e** K aus der Wallet und kürzer gemerkt (OFFEN Nr. 247 und 250).
 Danach die App. Weg B (Präparatorin) folgt später.
 
 ## 4. Schritte

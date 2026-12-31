@@ -116,7 +116,8 @@ const (
 	// Knoten rechnet) hoechstens vor dem Block liegen darf -- dieselbe Regel
 	// wie buchZeitBeimNachspielen (7 Tage, 60 s Uhrenspiel nach vorn).
 	quantenWBuchSpiel int64 = 7*86400 + 60
-	// quantenWToteBehalten: so lange bleibt eine tote Note gemerkt. Eine alte
+	// quantenWToteBehalten: so lange bleibt eine tote Note gemerkt (ein Token fuer
+	// Zahlungen kuerzer: quantenWBehaltenFuer). Eine alte
 	// Bestaetigung gilt bis Praegezeit + quantenWAlt, und ein Erzeuger darf
 	// BuchAt um quantenWBuchSpiel zurueckdatieren: kuerzer gemerkt, liesse
 	// sich eine tote Note mit zurueckdatiertem BuchAt neu praegen.
@@ -130,7 +131,7 @@ const (
 // (Anfrage-, Zufall-, Antwortzeit) und damit die StateRoot sind gleich.
 func quantenWBuchZeit(art string, buchAt, blockZeit int64) (int64, bool) {
 	ok := buchAt > 0 && buchAt <= sattAdd(blockZeit, 60) && buchAt >= blockZeit-quantenWBuchSpielFuer(art)
-	// Nie ueber den Stichtag der Pfaender oder der Wurzel je Eintrag hinweg zurueckdatiert
+	// Nie ueber einen der Stichtage aus quantenWStichtage hinweg zurueckdatiert
 	// (quanten_s_pfaender_grenze.go).
 	ok = ok && quantenWStichtagGrenzeOk(buchAt, blockZeit)
 	return buchAt, ok
@@ -155,6 +156,21 @@ func quantenWBuchSpielFuer(art string) int64 {
 		return quantenSFaelschungBuchSpiel
 	}
 	return quantenWBuchSpiel
+}
+
+// quantenWBuchSpielTx, quantenWBuchZeitTx: dasselbe fuer eine Transaktion. Auch die
+// Ausgabe eines Tokens fuer Zahlungen darf nur kurz zurueckdatiert sein
+// (quanten_s_zahlung.go).
+func quantenWBuchSpielTx(tx *Transaction) int64 {
+	if istQuantenSZahlungAusgabe(tx) {
+		return quantenSBestellBuchSpiel
+	}
+	return quantenWBuchSpielFuer(tx.Type)
+}
+
+func quantenWBuchZeitTx(tx *Transaction, blockZeit int64) (int64, bool) {
+	zeit, ok := quantenWBuchZeit(tx.Type, tx.BuchAt, blockZeit)
+	return zeit, ok && zeit >= blockZeit-quantenWBuchSpielTx(tx)
 }
 
 func quantenWAdresse(domaene string) string {
@@ -265,6 +281,7 @@ type QuantenWAngaben struct {
 	// ProbeArt 2 bei der Ausgabe; beim Anmelden je Abschnitt das Salz (hex).
 	// ProbeArt 3: Token fuer Zahlungen (quanten_s_zahlung.go), ohne Annahme und Proben.
 	ProbeArt int      `json:"probe_art,omitempty"`
+	KZufall  string   `json:"k_zufall,omitempty"` // nur ProbeArt 3: daraus und aus der Wallet kommt K
 	Salze    []string `json:"salze,omitempty"`
 	// Weg B (quanten_s_bestellung.go, aktiv seit quantenSWegBAbUnix): Bestellen mit v
 	// Praeparatoren (praep_zahl), Losen mit drand-Runde und ihrer Signatur.
@@ -484,6 +501,8 @@ type quantenWRegister struct {
 	// S3: Weg C, Vormerkungen ueber eine Leitung (quanten_s3_vormerkung.go),
 	// je K. Leer bis zum Stichtag. Eintraege werden nie geaendert, nur ersetzt.
 	S3 map[string]*quantenS3Vormerkung
+	// Vergessen: quanten_w_vergessen.go. Leer bis zum Stichtag der Wurzel je Eintrag.
+	Vergessen quantenWVergessen
 	// JeEintrag: Wurzel je Eintrag, ab der ersten Transaktion nach dem
 	// Stichtag (quanten_w_wurzel.go).
 	JeEintrag bool
@@ -491,7 +510,7 @@ type quantenWRegister struct {
 
 // leer: kein Eintrag im Register (kodiert als "", StateRoot ohne W-Teil).
 func (r *quantenWRegister) leer() bool {
-	return r.Noten.zahl() == 0 && r.Token.zahl() == 0 && r.Tote.zahl() == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && r.Lose.zahl() == 0 && r.IPfand.zahl() == 0 && r.Nachweis.zahl() == 0 && len(r.S3) == 0
+	return r.Noten.zahl() == 0 && r.Token.zahl() == 0 && r.Tote.zahl() == 0 && len(r.Praep) == 0 && len(r.Best) == 0 && r.Lose.zahl() == 0 && r.IPfand.zahl() == 0 && r.Nachweis.zahl() == 0 && len(r.S3) == 0 && r.Vergessen == (quantenWVergessen{})
 }
 
 func neuesQuantenWRegister() *quantenWRegister {
@@ -505,7 +524,7 @@ func neuesQuantenWRegister() *quantenWRegister {
 func (r *quantenWRegister) kopie() *quantenWRegister {
 	n := &quantenWRegister{Praep: make(map[string]quantenSPraep, len(r.Praep)),
 		Best: make(map[string]*quantenSBestellung, len(r.Best)),
-		S3:   make(map[string]*quantenS3Vormerkung, len(r.S3)), JeEintrag: r.JeEintrag}
+		S3:   make(map[string]*quantenS3Vormerkung, len(r.S3)), Vergessen: r.Vergessen, JeEintrag: r.JeEintrag}
 	r.Noten.kopieIn(&n.Noten)
 	r.Token.kopieIn(&n.Token)
 	r.Tote.kopieIn(&n.Tote)
@@ -652,6 +671,8 @@ type quantenWRegisterForm struct {
 	// S3, Vormerkungen ueber eine Leitung (quanten_s3_vormerkung.go); fehlt,
 	// solange leer.
 	S3 []quantenS3VormerkungForm `json:"s3,omitempty"`
+	// Vergessene Zeiten (quanten_w_vergessen.go); fehlt, solange nichts vergessen ist.
+	Vergessen []quantenWVergessenForm `json:"vergessen,omitempty"`
 }
 
 func (r *quantenWRegister) kodiert() string {
@@ -691,6 +712,7 @@ func (r *quantenWRegister) form() quantenWRegisterForm {
 	f.IPfand = quantenSIPfandFormen(&r.IPfand)
 	f.Nachweis = quantenSNachweiseFormen(&r.Nachweis)
 	f.S3 = quantenS3VormerkungenFormen(r.S3)
+	f.Vergessen = r.Vergessen.form()
 	if r.JeEintrag {
 		for i := range f.Token {
 			f.Token[i].Anmeldung = f.Token[i].Anmeldung.kompakt(f.Token[i].N)
@@ -773,7 +795,7 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 	if err := dec.Decode(&f); err != nil {
 		return nil, fmt.Errorf("quanten_w: Register: %w", err)
 	}
-	if len(f.Noten) == 0 && len(f.Token) == 0 && len(f.Tote) == 0 && len(f.Praep) == 0 && len(f.Best) == 0 && len(f.Lose) == 0 && len(f.IPfand) == 0 && len(f.Nachweis) == 0 && len(f.S3) == 0 {
+	if len(f.Noten) == 0 && len(f.Token) == 0 && len(f.Tote) == 0 && len(f.Praep) == 0 && len(f.Best) == 0 && len(f.Lose) == 0 && len(f.IPfand) == 0 && len(f.Nachweis) == 0 && len(f.S3) == 0 && len(f.Vergessen) == 0 {
 		return nil, errors.New("quanten_w: leeres Register muss leer kodiert sein")
 	}
 	switch {
@@ -782,6 +804,10 @@ func quantenWRegisterLesen(s string) (*quantenWRegister, error) {
 		r.JeEintrag = true
 	default:
 		return nil, fmt.Errorf("quanten_w: Register im Format %.20s", f.Format)
+	}
+	var err error
+	if r.Vergessen, err = quantenWVergessenLesen(f.Vergessen, r.JeEintrag); err != nil {
+		return nil, err
 	}
 	if g := r.grenzen(); len(f.Noten) > quantenWNotenHoechstens || len(f.Token) > g.token || len(f.Tote) > g.toteMax() {
 		return nil, errors.New("quanten_w: Register ueber der Grenze")
@@ -1138,8 +1164,11 @@ func quantenWFeldErlaubt(tx *Transaction, blockZeit int64) error {
 func quantenWZeitGueltig(tx *Transaction, blockZeit int64) bool {
 	switch tx.Type {
 	case quantenWPraegenTxArt, quantenWAnfrageTxArt, quantenWSAusgebenTxArt:
-		z := tx.DistributionAt
-		return z > 0 && z <= sattAdd(blockZeit, quantenWVoraus) && blockZeit-z <= quantenWAlt
+		z, alt := tx.DistributionAt, quantenWAlt
+		if istQuantenSZahlungAusgabe(tx) {
+			alt = quantenSZahlungAlt
+		}
+		return z > 0 && z <= sattAdd(blockZeit, quantenWVoraus) && blockZeit-z <= alt
 	case quantenSBestellenTxArt, quantenS3VormerkenTxArt:
 		z := tx.DistributionAt
 		return z > 0 && z <= sattAdd(blockZeit, quantenWVoraus) && blockZeit-z <= quantenWAlt
@@ -1202,7 +1231,13 @@ func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *T
 	if !quantenWZeitGueltig(tx, blockZeit) {
 		return quantenWBefund("quanten_w_zeit", "%s: Zeit %d passt nicht zu Block %d", tx.Type, tx.DistributionAt, blockZeit), nil
 	}
+	if quantenSZahlungKFremd(tx, blockZeit) {
+		return quantenWBefund("quanten_w_form", "%s: so beginnt nur K eines Tokens fuer Zahlungen", q.K[:12]), nil
+	}
 	reg := cs.quantenWJetzt()
+	if reg.Vergessen.zuAlt(tx) {
+		return quantenWBefund("quanten_w_zeit", "%s: Zeit %d ist schon vergessen", tx.Type, tx.DistributionAt), nil
+	}
 	wallet := strings.ToLower(strings.TrimSpace(tx.Wallet))
 	if u := reg.abgelaufenBefund(tx.Type, q.K, blockZeit); u.regel != "" {
 		return u, nil
@@ -1480,7 +1515,7 @@ func (cs *ChainState) quantenWValidatorenLocked(ctx context.Context, validatoren
 }
 
 // quantenWToteAufraeumen: Tote, deren Bestaetigungen nicht mehr gelten
-// koennen, vergessen. false = so viele bleiben, dass es keine neue Ausgabe gibt
+// koennen, vergessen (quantenWBehaltenFuer). false = so viele bleiben, dass es keine neue Ausgabe gibt
 // (fail-closed); ab dem Stichtag entscheidet das fensterFrei, denn Bestelltes und
 // Vorgemerktes darf dann noch ausgegeben werden.
 //
@@ -1490,14 +1525,17 @@ func (cs *ChainState) quantenWValidatorenLocked(ctx context.Context, validatoren
 // Pfand der Inhaberin bleibt, bis es jemand zurueckgibt. Vor dem Stichtag
 // bleibt der Nachweis so lange wie das Pfand, und das Los mit ihm.
 func quantenWToteAufraeumen(neu *quantenWRegister, blockZeit int64) bool {
-	grenze := blockZeit - quantenWToteBehalten
+	spaeteste := blockZeit - quantenWToteBehalten // so jung kann ein faelliger Eintrag sein
+	if quantenSZahlungAktiv(blockZeit) {
+		spaeteste = blockZeit - quantenSZahlungBehalten
+	}
 	jeEintrag := neu.neuesFormat(blockZeit)
 	for m, a := range neu.Tote.auszuege(quantenWToteAuszug) {
-		if a.aeltestes >= grenze {
+		if a.aeltestes >= spaeteste {
 			continue // in diesem Fach ist nichts faellig
 		}
 		for k, t := range m {
-			if t.zuletzt() >= grenze {
+			if t.zuletzt() >= blockZeit-quantenWBehaltenFuer(k, t.Zeit) {
 				continue
 			}
 			n := neu.Nachweis.hole(k)
@@ -1509,6 +1547,9 @@ func quantenWToteAufraeumen(neu *quantenWRegister, blockZeit int64) bool {
 				n = nil
 			}
 			neu.Tote.loesche(k)
+			if jeEintrag {
+				neu.Vergessen.merken(k, t.Zeit)
+			}
 			// P2a: das Los geht mit dem toten Eintrag -- ausser es steht
 			// noch fuer einen Nachweis.
 			if n == nil {
@@ -1602,7 +1643,7 @@ func (cs *ChainState) quantenWAnwendenLocked(ctx context.Context, u quantenWBesc
 // muessen genau die gerechneten sein. Fehler: der Block ist falsch (oder
 // der Zustand nicht lesbar) -- nichts angewandt.
 func (cs *ChainState) applyQuantenWLocked(ctx context.Context, tx *Transaction, blockZeit int64) error {
-	zeit, ok := quantenWBuchZeit(tx.Type, tx.BuchAt, blockZeit)
+	zeit, ok := quantenWBuchZeitTx(tx, blockZeit)
 	if !ok {
 		return fmt.Errorf("%s: gebucht um %d passt nicht zu Block %d", tx.Type, tx.BuchAt, blockZeit)
 	}

@@ -350,7 +350,7 @@ func qsDiensteStarten(t *testing.T, netz *vierKnotenNetz) []*quantenWDienst {
 	var dienste []*quantenWDienst
 	for _, k := range netz.ks {
 		cs, dag, _ := k.teile()
-		if err := cs.StarteQuantenWDienst(ctx, k.key, k.srv.URL, dag.Height, dag.QuantenWNachbarn); err != nil {
+		if err := cs.StarteQuantenWDienst(ctx, k.key, k.srv.URL, dag.Height, dag.QuantenWBlockZeit, dag.QuantenWNachbarn); err != nil {
 			t.Fatalf("Knoten %d: Validator-Dienst: %v", k.i, err)
 		}
 		dienste = append(dienste, cs.quantenWDienstJetzt())

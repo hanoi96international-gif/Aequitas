@@ -82,16 +82,19 @@ func TestQuantenSZahlen_Vektor(t *testing.T) {
 	var v struct {
 		Tol    int
 		Faelle []struct {
-			K, Wurzel, An, Wechsel, Salz, Bindung, Nachricht, Werte, Y, X string
-			N, Treffer, Fehler                                            int
-			Betrag, Beginn                                                int64
-			Besteht                                                       bool
+			Wallet, Zufall, K, Wurzel, An, Wechsel, Salz, Bindung, Nachricht, Werte, Y, X string
+			N, Treffer, Fehler                                                            int
+			Betrag, Beginn                                                                int64
+			Besteht                                                                       bool
 		}
 	}
 	if err := json.Unmarshal(roh, &v); err != nil || len(v.Faelle) != 2 || !v.Faelle[0].Besteht || v.Faelle[1].Besteht {
 		t.Fatalf("Vektor: %v", err)
 	}
 	for i, f := range v.Faelle {
+		if K := quantenSZahlungK(f.Wallet, f.Zufall); K != f.K {
+			t.Errorf("%d: K %s", i, K)
+		}
 		vo := &quantenSVorlage{An: f.An, Betrag: f.Betrag, Wechsel: f.Wechsel, Beginn: f.Beginn, Bindung: f.Bindung, Zeit: f.Beginn}
 		if b := quantenSBindung(f.K, vo, f.Y, f.X, f.Salz); b != f.Bindung {
 			t.Errorf("%d: Bindung %s", i, b)

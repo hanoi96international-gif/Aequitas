@@ -15,6 +15,8 @@ ABLAUF
   1. Ausgabe: wie bisher Deckung, Wurzel ueber alle Stellen, t von v
      Validatoren, Toleranz. KEINE Annahmestellen, keine geheimen Stichproben.
      Inhaberin ist, wer ausgibt. Sie hat ihre Basen y und die Ergebnisse x.
+     K ist nicht frei gewaehlt, sondern der Hash ihrer Wallet und einer
+     Zufallszahl, mit einer Kennung davor (token_k).
   2. Vorlage: Sie unterschreibt K, Empfaenger, Betrag, Adresse des Wechselgelds,
      Beginn und eine Bindung: den gesalzenen Hash ueber all das und ueber y und
      x. y und x selbst bleiben bei ihr. Einreichen darf die Vorlage jeder, denn
@@ -61,6 +63,23 @@ WARUM EIN FEHLSCHLAG NICHTS SOFORT ZURUECKZAHLT
   Wert als Guthaben. So bekommt nur sofort etwas heraus, wer gemessen hat. Der
   fremde Versuch steht auf der Kette: Die Inhaberin sieht ihn, zahlt ihre uebrigen
   Token an eine neue Wallet und zieht um, ehe die Laufzeit endet.
+
+WARUM K AUS DER WALLET KOMMT
+  K steht in den Bestaetigungen der Validatoren und in der Schlange, bevor der
+  Token gebucht ist. Waere es frei, koennte ein anderer unter demselben K selbst
+  etwas ausgeben oder bestellen, und die Inhaberin haette umsonst gemessen. Die
+  Kennung haelt andere Arten fern und sagt der Kette, dass sie dieses K frueher
+  vergessen darf.
+
+WARUM DIE KETTE EIN BEENDETES K NACH GUT ZWEI STUNDEN VERGISST
+  Je Mensch sind 32 Eintraege frei, und beendete zaehlen mit, solange die Kette
+  sie sich merkt. Merken muss sie sich ein K, solange dieselbe Ausgabe noch
+  gelten koennte. Bei bisherigen Token sind das gut acht Tage. Hier gilt eine
+  Ausgabe nur eine Stunde (AUSGABE_GILT); darum genuegt BEHALTEN. Aus im Schnitt
+  vier Zahlungen am Tag werden so 32 in gut zwei Stunden.
+  Die Blockzeit misst das nicht sicher: Wer viele Bloecke hintereinander erzeugt,
+  stellt sie zurueck. Darum merkt sich die Kette zusaetzlich die juengste
+  Ausgabezeit, die sie vergessen hat; was nicht juenger ist, wird abgewiesen.
 
 WARUM INHABERIN IST, WER AUSGIBT
   Der Wert geht nach einem Fehlschlag an den Menschen zurueck, der ausgegeben hat.
@@ -137,10 +156,19 @@ VORAUS = 300                    # so weit darf der Beginn in der Zukunft liegen 
 VORLAGE_GILT = 3600             # Sekunden ab dem Beginn, in denen die Kette die Vorlage annimmt
 FRIST_OFFEN = 1800              # Sekunden von der Vorlage bis zur Offenlegung
 LAUFZEIT = 90 * 86400           # quantenWLaufzeit
+AUSGABE_GILT = 3600             # so alt darf die unterschriebene Zeit der Ausgabe sein (quantenSZahlungAlt)
+BUCHSPIEL = 120                 # so weit darf eine Buchzeit vor dem Block liegen (quantenSBestellBuchSpiel)
+BEHALTEN = AUSGABE_GILT + VORAUS + BUCHSPIEL + 3600  # so lange bleibt ein beendetes K gemerkt (quantenSZahlungBehalten)
+K_VORN = "7a61686c"             # Kennung in K ("zahl")
 
 ZIEL = 2.0 ** -40               # hoechstens so oft besteht, wer nicht gemessen hat
 GRUNDEINKOMMEN = "grundeinkommen"
 SYSTEM = frozenset({GRUNDEINKOMMEN, "topf"})
+
+
+def token_k(wallet: str, zufall: str) -> str:
+    """K eines Tokens fuer Zahlungen: Kennung und 28 Bytes des Hashs."""
+    return K_VORN + wk.h(f"aequitas-quanten-s-zahlung-k-v1|{wallet}|{zufall}".encode()).hex()[:56]
 
 
 def bindung(K: str, an: str, betrag: int, wechsel: str, beginn: int, y: list[int], x: list[int], salz: str) -> str:
@@ -179,6 +207,8 @@ class KetteZ:
     def __init__(self):
         self.token: dict[str, dict] = {}
         self.tote: dict[str, str] = {}
+        self.tote_zeit: dict[str, tuple[int, int]] = {}     # Ausgabe, Ende
+        self.vergessen = 0                                  # juengste Ausgabezeit, die vergessen ist
         self.konto: dict[str, int] = {GRUNDEINKOMMEN: 0}
         self.schluessel: dict[str, bytes] = {}
         self.wallet: dict[str, str | None] = {} # wer umgezogen ist: die neue Wallet; None = gerade keine
@@ -186,9 +216,27 @@ class KetteZ:
     def summe(self) -> int:
         return sum(self.konto.values()) + sum(e["wert"] for e in self.token.values())
 
-    def ausgeben(self, K: str, n: int, wurzel: bytes, deckung: int, von: str, zeit: int, t: int = 1, v: int = 1, tol: int = TOL):
+    def aufraeumen(self, zeit: int):
+        """Vor jeder Ausgabe: Beendete vergessen, die lange genug her sind."""
+        for K, (ausgabe, ende) in list(self.tote_zeit.items()):
+            if max(ausgabe, ende) < zeit - BEHALTEN:
+                del self.tote[K], self.tote_zeit[K]
+                self.vergessen = max(self.vergessen, ausgabe)
+
+    def ausgeben(self, zufall: str, n: int, wurzel: bytes, deckung: int, von: str, zeit: int, t: int = 1, v: int = 1, tol: int = TOL,
+                 K: str | None = None, jetzt: int | None = None):
         """von: die Wallet, die ausgibt, die Deckung zahlt und die Vorlage
-        unterschreibt. Wird nichts daraus, geht der Wert an ihren Menschen zurueck."""
+        unterschreibt. Wird nichts daraus, geht der Wert an ihren Menschen zurueck.
+        zeit: von ihr unterschrieben. jetzt: die Buchzeit im Block."""
+        jetzt = zeit if jetzt is None else jetzt
+        if not ist_hex32(zufall) or K not in (None, token_k(von, zufall)):
+            raise Abgewiesen("Ausgabe: K kommt nicht aus dieser Wallet")
+        K = token_k(von, zufall)
+        if zeit <= self.vergessen:
+            raise Abgewiesen("Ausgabe: Zeit ist schon vergessen")
+        if zeit > jetzt + VORAUS or jetzt > zeit + AUSGABE_GILT:
+            raise Abgewiesen("Ausgabe: Zeit")
+        self.aufraeumen(jetzt)
         if K in self.token or K in self.tote:
             raise Abgewiesen("K schon da")
         if not 1 <= t <= v:
@@ -248,14 +296,14 @@ class KetteZ:
         if not besteht(*zaehlen(y, x, list(u), list(t)), e["tol"]):
             raise Abgewiesen("Offenlegung: nicht bestanden")
         if zeit > vo["zeit"] + FRIST_OFFEN:
-            self._zurueck(K, "zurueck")
+            self._zurueck(K, "zurueck", zeit)
             return False
         # Die Umlaufabgabe kann den Wert seit der Vorlage gesenkt haben: Dann
         # bekommt der Empfaenger alles, was noch da ist.
         an_empfaenger = min(vo["betrag"], e["wert"])
         self.konto[vo["an"]] += an_empfaenger
         self.konto[vo["wechsel"]] += e["wert"] - an_empfaenger
-        self._ende(K, "eingeloest")
+        self._ende(K, "eingeloest", zeit)
         return True
 
     def ablaufen(self, K: str, zeit: int):
@@ -264,9 +312,9 @@ class KetteZ:
         e = self._hole(K)
         if zeit <= e["zeit"] + LAUFZEIT or (e["vorlage"] is not None and zeit <= e["vorlage"]["zeit"] + FRIST_OFFEN):
             raise Abgewiesen("Ablaufen: zu frueh")
-        self._zurueck(K, "abgelaufen")
+        self._zurueck(K, "abgelaufen", zeit)
 
-    def _zurueck(self, K: str, urteil: str):
+    def _zurueck(self, K: str, urteil: str, zeit: int):
         """An die Wallet, die der Mensch jetzt hat. Hat er gerade keine, wartet der
         Token auf ihn (wie QK2)."""
         e = self.token[K]
@@ -274,10 +322,10 @@ class KetteZ:
         if an is None:
             raise Abgewiesen("Rueckgabe: der Mensch hat gerade keine Wallet")
         self.konto[an] += e["wert"]
-        self._ende(K, urteil)
+        self._ende(K, urteil, zeit)
 
-    def _ende(self, K: str, urteil: str):
-        del self.token[K]
+    def _ende(self, K: str, urteil: str, zeit: int):
+        self.tote_zeit[K] = (self.token.pop(K)["zeit"], zeit)
         self.tote[K] = urteil
 
     def umlaufabgabe(self, promille: int):
@@ -374,11 +422,13 @@ def welt(rng: random.Random, n: int = 552, t: int = 1, v: int = 1, e: float = 0.
     for name, geld in (("anna", 2 * WERT), ("anna-neu", 0), ("anna-konto", 0), ("laden", 0), ("kiosk", 0), ("dieb", 0)):
         kette.konto[name] = geld
     kette.schluessel["anna"] = ANNA
-    K = rng.randbytes(32).hex()
+    zufall = rng.randbytes(32).hex()
+    K = token_k("anna", zufall)
     praegung = sk.AusgabeAbschnitte(K, n, t, v, [random.Random(rng.random()) for _ in range(v)])
     y = [rng.randrange(2) for _ in range(n)]
     x = praegung.messen(y, e, rng)
-    kette.ausgeben(K, n, praegung.wurzel, WERT, "anna", T0, t, v, tol)
+    kette.ausgeben(zufall, n, praegung.wurzel, WERT, "anna", T0, t, v, tol, K)
+    kette.zufall = zufall               # nur fuer den Selbsttest
     return kette, K, praegung, y, x
 
 
@@ -433,7 +483,7 @@ def selbsttest() -> bool:
     abgewiesen(lambda: kette.offenlegen(K, w, y, x, SALZ, T0 + 21), "zweite Offenlegung", "nicht (mehr) da")
     abgewiesen(lambda: vorlegen(kette, K, y, x, T0 + 22, an="kiosk"), "Vorlage zu einem verbrauchten Token", "nicht (mehr) da")
     abgewiesen(lambda: kette.ablaufen(K, T0 + 2 * LAUFZEIT), "Ablaufen eines verbrauchten Tokens", "nicht (mehr) da")
-    abgewiesen(lambda: kette.ausgeben(K, 552, pr.wurzel, WERT, "anna", T0 + 30), "K zweimal ausgegeben", "K schon da")
+    abgewiesen(lambda: kette.ausgeben(kette.zufall, 552, pr.wurzel, WERT, "anna", T0 + 30), "K zweimal ausgegeben", "K schon da")
     # Der ganze Wert, und drei von fuenf Validatoren.
     kette, K, pr, y, x = welt(rng, n=wk.k_note(TOL, 3, 5), t=3, v=5)
     vorlegen(kette, K, y, x, T0 + 10, betrag=WERT)
@@ -452,7 +502,7 @@ def selbsttest() -> bool:
     abgewiesen(lambda: vorlegen(kette, K, y, x, T0 + 10, schluessel=b"dieb"), "fremder Schluessel", "nicht von der Inhaberin")
     # Die Unterschrift gilt fuer keinen anderen Token derselben Inhaberin und auf keiner anderen Kette.
     kette.ausgeben("ab" * 32, 552, pr.wurzel, WERT, "anna", T0)
-    abgewiesen(lambda: kette.vorlegen("ab" * 32, *gut, unterschrift, T0 + 12), "Unterschrift eines anderen Tokens", "nicht von der Inhaberin")
+    abgewiesen(lambda: kette.vorlegen(token_k("anna", "ab" * 32), *gut, unterschrift, T0 + 12), "Unterschrift eines anderen Tokens", "nicht von der Inhaberin")
     abgewiesen(lambda: kette.vorlegen(K, *gut, sk.sig(ANNA, vorlage_text(K, *gut).replace("chain:1926", "chain:1")), T0 + 12), "andere Kette", "nicht von der Inhaberin")
     kette.vorlegen(K, *gut, unterschrift, T0 + 10)      # unveraendert darf sie jeder einreichen
     # Zwei Zahlungen aus einem Token: Nur die erste gilt, auch nach der Frist.
@@ -526,7 +576,7 @@ def selbsttest() -> bool:
     # gestohlenen Schluessel.
     kette, K, pr, y, x = welt(rng)
     vorlegen(kette, K, [0] * 552, [0] * 552, T0 + 10, an="dieb")
-    kette._zurueck(K, "nicht bestanden")
+    kette._zurueck(K, "nicht bestanden", T0 + 20)
     soll(kette.konto["anna"] == 2 * WERT, "Gegenprobe: eine sofortige Rueckgabe muesste in die Wallet des Diebs gehen")
 
     # 5. Falsche Offenlegung: nichts geschieht, die Vorlage bleibt offen.
@@ -616,7 +666,38 @@ def selbsttest() -> bool:
                     ("keine Deckung", {"deckung": WERT + 1}), ("Deckung 0", {"deckung": 0}), ("ohne Schluessel", {"von": "laden"})):
         kette.konto["laden"] = WERT
         a = {"n": 552, "von": "anna", "deckung": WERT, "t": 1, "v": 1, "tol": TOL} | kw
-        abgewiesen(lambda: kette.ausgeben("neu", a["n"], pr.wurzel, a["deckung"], a["von"], T0, a["t"], a["v"], a["tol"]), was, "Ausgabe")
+        abgewiesen(lambda: kette.ausgeben("cd" * 32, a["n"], pr.wurzel, a["deckung"], a["von"], T0, a["t"], a["v"], a["tol"]), was, "Ausgabe")
+
+    # K gehoert der Wallet: Niemand gibt unter dem K eines anderen aus.
+    kette, K, pr, y, x = welt(rng)
+    kette.konto["dieb"], kette.schluessel["dieb"] = WERT, b"dieb"
+    for was, von, zufall, k in (("fremdes K", "dieb", kette.zufall, K), ("freies K", "anna", "cd" * 32, "ab" * 32),
+                                ("andere Zufallszahl", "anna", "cd" * 32, K), ("ohne Zufallszahl", "anna", "", None)):
+        abgewiesen(lambda: kette.ausgeben(zufall, 552, pr.wurzel, WERT, von, T0, K=k), was, "nicht aus dieser Wallet")
+    kette.ausgeben(kette.zufall, 552, pr.wurzel, WERT, "dieb", T0)     # sein eigenes K stoert niemanden
+    soll(token_k("dieb", kette.zufall) != K and ist_hex32(K) and K.startswith(K_VORN), "K nicht an die Wallet gebunden")
+
+    # Vergessen: dieselbe Ausgabe gilt nie ein zweites Mal, auch nicht, wenn jemand
+    # die Blockzeit zurueckstellt. Neue sind davon nicht betroffen.
+    for regel in (True, False):
+        kette, K, pr, y, x = welt(rng)
+        noch_einmal = lambda jetzt: kette.ausgeben(kette.zufall, 552, pr.wurzel, WERT, "anna", T0, jetzt=jetzt)
+        vorlegen(kette, K, y, x, T0 + 10)
+        kette.offenlegen(K, freigeben(kette, K, pr), y, x, SALZ, T0 + 20)
+        kette.aufraeumen(T0 + 20 + BEHALTEN)
+        abgewiesen(lambda: noch_einmal(T0 + 21), "noch gemerkt", "K schon da")
+        kette.aufraeumen(T0 + 21 + BEHALTEN)
+        soll(not kette.tote and kette.vergessen == T0, "nicht vergessen")
+        if regel:
+            for jetzt in (T0 + 21, T0 + AUSGABE_GILT, T0 + 21 + BEHALTEN):
+                abgewiesen(lambda: noch_einmal(jetzt), "vergessene Ausgabe noch einmal", "schon vergessen")
+            spaet = T0 + 21 + BEHALTEN
+            kette.ausgeben("ab" * 32, 552, pr.wurzel, WERT, "anna", spaet - AUSGABE_GILT, jetzt=spaet)
+        else:
+            kette.vergessen = 0
+            abgewiesen(lambda: noch_einmal(T0 + 21 + BEHALTEN), "zu alt", "Zeit")
+            noch_einmal(T0 + 21)
+            soll(K in kette.token, "Gegenprobe: mit zurueckgestellter Zeit muesste es gelingen")
 
     # 11. Zahlen: Ohne Messung besteht bei jedem Eintrag der Tabelle, der in eine
     # Transaktion passt, hoechstens 2^-40, auch bei einer anderen Toleranz.
@@ -674,7 +755,8 @@ def vektor() -> dict:
 
     n, faelle = 64, []
     for j, jede_falsch in enumerate((0, 8)):
-        K = wk.h(f"zahlung-vektor-{j}".encode()).hex()
+        wallet, zufall = "0x" + wk.h(f"wallet-{j}".encode())[:20].hex(), wk.h(f"zahlung-vektor-{j}".encode()).hex()
+        K = token_k(wallet, zufall)
         werte = [int.from_bytes(wk.h(f"wert-{j}-{i}".encode())[:16], "big") >> (128 - wk.SALZ_BITS - 2) for i in range(n)]
         u, t = (list(s) for s in zip(*(wk.zerlegen(w) for w in werte)))
         y, x = bits(f"basis-{j}", n), bits(f"zufall-{j}", n)
@@ -686,7 +768,7 @@ def vektor() -> dict:
         bind = bindung(K, an, betrag, wechsel, beginn, y, x, salz)
         treffer, fehler = zaehlen(y, x, u, t)
         faelle.append({
-            "K": K, "n": n, "wurzel": wk.merkle_wurzel([wk.pruefsumme(K, i, w) for i, w in enumerate(werte)]).hex(),
+            "wallet": wallet, "zufall": zufall, "K": K, "n": n, "wurzel": wk.merkle_wurzel([wk.pruefsumme(K, i, w) for i, w in enumerate(werte)]).hex(),
             "an": an, "betrag": betrag, "wechsel": wechsel, "beginn": beginn, "salz": salz, "bindung": bind,
             "nachricht": vorlage_text(K, an, betrag, wechsel, beginn, bind),
             "werte": "".join(f"{w:032x}" for w in werte), "y": "".join(map(str, y)), "x": "".join(map(str, x)),

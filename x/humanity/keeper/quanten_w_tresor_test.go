@@ -295,6 +295,7 @@ func TestQuantenWTresor_TaktWartetAufDieAblage(t *testing.T) {
 	st.stoeren(tresorKaputt)
 	spaet := w.q.w.cs.quantenWJetzt().Tote.hole(p.K).Ende + quantenWToteBehalten + 1
 	d.jetzt = func() int64 { return spaet }
+	d.blockZeit = d.jetzt
 	d.takt(context.Background())
 	if d.eintrag(p.K) != nil {
 		t.Fatal("unlesbarer Eintrag bleibt fuer immer")

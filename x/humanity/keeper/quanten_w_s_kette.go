@@ -95,6 +95,9 @@ func quantenWSNurEigeneFelder(tx *Transaction, q QuantenWAngaben) bool {
 		q.N, q.T, q.Wurzel, q.Validatoren, q.Bestaetigungen, q.Deckung, q.Tol = 0, 0, "", nil, nil, 0, 0
 		q.Inhaber, q.Annahme, q.Proben, q.WalletSig, q.PQ, q.Anteile, q.ProbeArt = "", nil, nil, "", nil, 0, 0
 		q.Pfand, q.PfandAn = 0, "" // gerechnet: Weg B gibt das Pfand der Bestellung zurueck
+		if istQuantenSZahlungAusgabe(tx) {
+			q.KZufall = ""
+		}
 		return reflect.DeepEqual(q, QuantenWAngaben{})
 	case quantenWSBindenTxArt:
 		q.D, q.WalletSig, q.PQ, q.Pfand, q.PfandVon, q.PfandSig = "", "", nil, 0, "", "" // Pfand: gerechnet; Pfandgeber (P3)
@@ -627,7 +630,7 @@ func (cs *ChainState) quantenWSAusgebenBescheidLocked(ctx context.Context, tx *T
 	}
 	zahlung := q.ProbeArt == quantenSProbeKeine
 	if zahlung {
-		if u := quantenSZahlungAusgabe(q, wallet, reg, blockZeit); u.regel != "" {
+		if u := quantenSZahlungAusgabe(q, wallet, reg, min(blockZeit, tx.DistributionAt)); u.regel != "" {
 			return u, nil
 		}
 	}

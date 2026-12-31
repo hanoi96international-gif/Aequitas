@@ -312,6 +312,7 @@ func quantenWUnterschied(alt, neu *quantenWRegister) []quantenWAenderung {
 	quantenWNurAndersKarte(&alt.IPfand, &neu.IPfand, &a.IPfand, &n.IPfand, func(x, y quantenSIPfand) bool { return x == y })
 	quantenWNurAndersKarte(&alt.Nachweis, &neu.Nachweis, &a.Nachweis, &n.Nachweis, func(x, y *quantenSNachweis) bool { return x == y })
 	quantenWNurAnders(alt.S3, neu.S3, a.S3, n.S3, func(x, y *quantenS3Vormerkung) bool { return x == y })
+	a.Vergessen, n.Vergessen = alt.Vergessen, neu.Vergessen
 	vorher, nachher := a.form().zeilen(), n.form().zeilen()
 	var out []quantenWAenderung
 	for z, d := range vorher {

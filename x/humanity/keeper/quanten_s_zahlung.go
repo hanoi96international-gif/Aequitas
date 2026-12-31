@@ -28,9 +28,22 @@ package keeper
 //   - Inhaberin ist der Ausgeber selbst. Gehoerte der Token jemand anderem,
 //     genuegte ein Validator mit falschen Ergebnissen, damit die Zahlung
 //     durchfaellt und der Wert beim Ausgeber landet.
+//   - K gehoert dem Ausgeber: Es kommt aus seiner Wallet und einer Zufallszahl,
+//     die er bei der Ausgabe nennt (quantenSZahlungK). Wer K vorher sieht, kann es
+//     weder ausgeben noch bestellen. K beginnt mit einer Kennung, die ab dem
+//     Stichtag nichts anderes haben darf.
+//   - Die Ausgabe folgt hoechstens eine Stunde nach der unterschriebenen Zeit, und
+//     die Buchzeit liegt hoechstens zwei Minuten vor dem Block. Darum vergisst die
+//     Kette einen beendeten Token nach gut zwei Stunden statt nach gut acht Tagen
+//     (quantenWBehaltenFuer), und der Mensch hat den Platz fuer die naechste
+//     Zahlung frueher wieder frei. Dass K auch mit zurueckgestellter Blockzeit nicht
+//     wiederkommt, haelt quanten_w_vergessen.go fest.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"math"
+	"strings"
 	"sync/atomic"
 )
 
@@ -46,6 +59,14 @@ const (
 	// Toleranz geht es nur, wenn wenige Validatoren luegen duerfen: bei 3 aus 5
 	// hoechstens 2 %.
 	quantenSZahlungStellen = 1760
+
+	quantenSZahlungKVorn = "7a61686c" // Kennung in K ("zahl")
+
+	// quantenSZahlungAlt: so alt darf die unterschriebene Zeit der Ausgabe sein.
+	// quantenSZahlungBehalten: danach nimmt kein Block dieselbe Ausgabe mehr an,
+	// mit einer Stunde Abstand.
+	quantenSZahlungAlt      int64 = 3600
+	quantenSZahlungBehalten       = quantenSZahlungAlt + quantenWVoraus + quantenSBestellBuchSpiel + 3600
 )
 
 // quantenSZahlungAbOverride: nur fuer Tests (0 = Konstante gilt).
@@ -70,12 +91,46 @@ func quantenSZahlungStatus(m map[string]interface{}) {
 
 func (e *quantenSToken) zahlung() bool { return e.ProbeArt == quantenSProbeKeine }
 
+// quantenSZahlungK: das K eines Tokens fuer Zahlungen. zufall: 64 Hex-Zeichen.
+func quantenSZahlungK(wallet, zufall string) string {
+	h := sha256.Sum256([]byte("aequitas-quanten-s-zahlung-k-v1|" + wallet + "|" + zufall))
+	return quantenSZahlungKVorn + hex.EncodeToString(h[:28])
+}
+
+func istQuantenSZahlungAusgabe(tx *Transaction) bool {
+	return tx.Type == quantenWSAusgebenTxArt && tx.QuantenW != nil && tx.QuantenW.ProbeArt == quantenSProbeKeine
+}
+
+// quantenSZahlungKFremd: Will etwas anderes als ein Token fuer Zahlungen ein K mit
+// deren Kennung belegen? Das geht ab dem Stichtag nicht mehr, auch nicht mit einer
+// frueher unterschriebenen Zeit.
+func quantenSZahlungKFremd(tx *Transaction, blockZeit int64) bool {
+	return quantenWBelegtK(tx.Type) && quantenSZahlungKKurz(tx.QuantenW.K, max(tx.DistributionAt, blockZeit)) && !istQuantenSZahlungAusgabe(tx)
+}
+
+// quantenSZahlungKKurz: Gehoert K, ausgegeben um zeit, sicher zu einem Token fuer
+// Zahlungen?
+func quantenSZahlungKKurz(K string, zeit int64) bool {
+	return strings.HasPrefix(K, quantenSZahlungKVorn) && zeit >= quantenSZahlungAb()
+}
+
+// quantenWBehaltenFuer: so lange merkt sich die Kette, dass K beendet ist, und so
+// lange haelt ein Validator hoechstens etwas dazu.
+func quantenWBehaltenFuer(K string, ausgegeben int64) int64 {
+	if quantenSZahlungKKurz(K, ausgegeben) {
+		return quantenSZahlungBehalten
+	}
+	return quantenWToteBehalten
+}
+
 func quantenSZahlungGroesse(n, tol, t, v int) bool {
 	k := quantenWKNote(tol, t, v)
 	return k > 0 && n >= k && n <= quantenSZahlungStellen
 }
 
-// quantenSZahlungAusgabe: was bei der Ausgabe nur fuer diese Token gilt.
+// quantenSZahlungAusgabe: was bei der Ausgabe nur fuer diese Token gilt. zeit: die
+// fruehere von Blockzeit und unterschriebener Zeit. Beide liegen ab dem Stichtag,
+// sonst gehoerte K nicht sicher zu diesen Token (quantenSZahlungKKurz).
 func quantenSZahlungAusgabe(q *QuantenWAngaben, wallet string, reg *quantenWRegister, zeit int64) quantenWBescheid {
 	switch {
 	case !quantenSZahlungAktiv(zeit):
@@ -84,6 +139,8 @@ func quantenSZahlungAusgabe(q *QuantenWAngaben, wallet string, reg *quantenWRegi
 		return quantenWBefund("quanten_w_form", "Ein Token fuer Zahlungen hat keine Annahmestellen und keine Stichproben")
 	case q.Inhaber != wallet:
 		return quantenWBefund("quanten_w_form", "Inhaberin ist nicht der Ausgeber")
+	case !istHash64(q.KZufall) || q.K != quantenSZahlungK(wallet, q.KZufall):
+		return quantenWBefund("quanten_w_form", "%s kommt nicht aus der Wallet des Ausgebers und k_zufall", q.K[:12])
 	case reg.Best[q.K] != nil || reg.S3[q.K] != nil:
 		return quantenWBefund("quanten_w_form", "%s ist bestellt oder vorgemerkt", q.K[:12])
 	case !quantenSZahlungGroesse(q.N, q.Tol, q.T, len(q.Validatoren)):
@@ -92,12 +149,11 @@ func quantenSZahlungAusgabe(q *QuantenWAngaben, wallet string, reg *quantenWRegi
 	return quantenWBescheid{}
 }
 
-// zahlungGueltig: So kann ein solcher Token im Register stehen. Nicht am Stichtag
-// gemessen: Die Zeit der Ausgabe darf vor der Annahme liegen, also auch davor.
-// Ohne Bindung gibt es weder Wahl noch Anmeldung, ohne Pulse keine Leitung; das
-// prueft quantenWSTokenLesen bei jedem Token.
+// zahlungGueltig: So kann ein solcher Token im Register stehen. Ohne Bindung gibt es
+// weder Wahl noch Anmeldung, ohne Pulse keine Leitung; das prueft quantenWSTokenLesen
+// bei jedem Token.
 func (f *quantenWSTokenForm) zahlungGueltig() bool {
-	return quantenSZahlungAb() != math.MaxInt64 && f.Mensch != "" && f.Proben == [2]string{} && f.Stellen == [2]string{} &&
+	return quantenSZahlungKKurz(f.K, f.Zeit) && f.Mensch != "" && f.Proben == [2]string{} && f.Stellen == [2]string{} &&
 		f.D == "" && f.Fehl == 0 && f.Pulse == "" && quantenSZahlungGroesse(f.N, f.Tol, f.T, f.NVal) &&
 		(f.Vorlage == nil || f.Vorlage.gueltig() && f.Vorlage.Zeit <= quantenWLaeuftAb(f.Mensch, f.Zeit))
 }

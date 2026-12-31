@@ -82,6 +82,9 @@ func (f quantenWRegisterForm) zeilen() map[quantenWZeile]string {
 	for _, v := range f.S3 {
 		dazu(quantenWArtS3, v.K, v)
 	}
+	for _, v := range f.Vergessen {
+		dazu(quantenWArtVergessen, v.K, v)
+	}
 	return out
 }
 
@@ -253,6 +256,11 @@ func quantenWZeilenLesen(db sqlExecutor) (kodiert, wurzel string, zahl int, err 
 			err = quantenWZeileLesen(daten, &e)
 			kImEintrag = e.K
 			f.S3 = append(f.S3, e)
+		case quantenWArtVergessen:
+			var e quantenWVergessenForm
+			err = quantenWZeileLesen(daten, &e)
+			kImEintrag = e.K
+			f.Vergessen = append(f.Vergessen, e)
 		case quantenWArtStand:
 			var e quantenWStandForm
 			if err = quantenWZeileLesen(daten, &e); err == nil && e.Format != quantenWFormatEintrag {

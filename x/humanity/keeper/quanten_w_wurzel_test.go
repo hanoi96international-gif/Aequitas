@@ -245,6 +245,7 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 		{"IPfand", func(r *quantenWRegister, k string) { r.IPfand.setze(k, quantenSIPfand{Betrag: zahl()}) }, func(r *quantenWRegister, k string) { r.IPfand.loesche(k) }},
 		{"Nachweis", func(r *quantenWRegister, k string) { r.Nachweis.setze(k, &quantenSNachweis{Ende: zahl()}) }, func(r *quantenWRegister, k string) { r.Nachweis.loesche(k) }},
 		{"S3", func(r *quantenWRegister, k string) { r.S3[k] = &quantenS3Vormerkung{Zeit: zahl()} }, func(r *quantenWRegister, k string) { delete(r.S3, k) }},
+		{"Vergessen", func(r *quantenWRegister, k string) { r.Vergessen.Sonst = zahl() }, func(r *quantenWRegister, k string) { r.Vergessen.Zahlung = zahl() }},
 	}
 	// Alle Karten des Registers stehen oben: Eine neue muss auch in
 	// quantenWUnterschied.

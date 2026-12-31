@@ -15,7 +15,7 @@ import (
 // sich jede neue Note und jeder neue Token den Menschen hinter dem Ausgeber,
 // auch nach dem Ende. Je Mensch gibt es hoechstens quantenWJeMenschHoechstens
 // Eintraege, W und S zusammen: die lebenden und die beendeten im Fenster
-// (quantenWToteBehalten). Zaehlten nur die lebenden, fuellte ein Mensch mit
+// (quantenWBehaltenFuer). Zaehlten nur die lebenden, fuellte ein Mensch mit
 // Ausgeben und Einloesen die beendeten. Von den grossen (W-Noten, Token ueber
 // eine Leitung) hat er hoechstens quantenWGrosseJeMensch.
 //

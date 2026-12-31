@@ -26,6 +26,9 @@ package keeper
 // ist. Fuer solche Eintraege gibt es keine Grenze je Mensch und keine Laufzeit
 // (quanten_w_mensch.go, quanten_w_laufzeit.go); sie belegten ihren Platz fuer immer.
 //
+// Und fuer den Stichtag der Token fuer Zahlungen (quanten_s_zahlung.go): Zurueckdatiert
+// naehme sonst nach ihm noch eine andere Transaktion das K eines solchen Tokens.
+//
 // GRENZE: Verglichen wird mit der Zeit des Blocks. Die waehlt der Erzeuger, bis
 // zeitstempelRueckToleranz (120 s) vor dem juengsten Elternblock, und die Eltern
 // waehlt er auch. Kurz nach einem Stichtag kann er also noch einen Block mit einer
@@ -50,8 +53,8 @@ const quantenWStichtagPause int64 = 300
 
 // quantenWStichtage: die Stichtage, ueber die hinweg keine W-Transaktion
 // zurueckdatiert sein darf; math.MaxInt64 = schlaeft.
-func quantenWStichtage() [2]int64 {
-	return [2]int64{quantenSPfaenderAb(), quantenWJeEintragAb()}
+func quantenWStichtage() [3]int64 {
+	return [3]int64{quantenSPfaenderAb(), quantenWJeEintragAb(), quantenSZahlungAb()}
 }
 
 // quantenWStichtagGrenzeOk: liegen Buchzeit und Blockzeit auf derselben Seite
