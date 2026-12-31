@@ -9314,7 +9314,7 @@ func blockTouchedAddresses(block *Block) (addrs []string, needsFullSnapshot bool
 			quantenWSAusgebenTxArt, quantenWSBindenTxArt, quantenWSWaehlenTxArt, quantenWSAnmeldenTxArt, quantenWSOffenlegenTxArt, quantenWSFristTxArt,
 			quantenSPraepMeldenTxArt, quantenSPraepAbmeldenTxArt, quantenSBestellenTxArt, quantenSLosenTxArt, quantenSBestellFristTxArt,
 			quantenSPfandZurueckTxArt, quantenSIPfandZurueckTxArt, quantenSFaelschungAnmeldenTxArt, quantenSFaelschungOffenlegenTxArt,
-			quantenS3VormerkenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt, quantenWAblaufTxArt:
+			quantenS3VormerkenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt, quantenWAblaufTxArt, quantenSVorlegenTxArt, quantenSBezahlenTxArt:
 			for _, a := range quantenWKonten(&tx) {
 				add(a)
 			}

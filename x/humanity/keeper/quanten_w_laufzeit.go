@@ -23,8 +23,9 @@ import (
 // Ausgabezeit. Aeltere Eintraege kennen keinen Menschen und laufen nicht ab.
 //
 // NACH DEM ENDE DER LAUFZEIT beginnt nichts Neues mehr: keine Anfrage, Bindung,
-// Wahl oder Anmeldung (abgelaufenBefund). Eine Einloesung, die vorher begonnen
-// hat, laeuft zu Ende, mit ihren eigenen Fristen (Grenze: ZEIT). Nur die Anfrage an eine Note,
+// Wahl, Anmeldung oder Vorlage einer Zahlung (abgelaufenBefund). Eine Einloesung
+// oder Zahlung, die vorher begonnen hat, laeuft zu Ende, mit ihren eigenen
+// Fristen (Grenze: ZEIT). Nur die Anfrage an eine Note,
 // zu der die Validatoren den Zufall nicht liefern, hat keine: Sie haelt das
 // Ablaufen hoechstens quantenWAblaufNachlauf auf, und wer angefragt hat, bekommt
 // dann sein Pfand zurueck. Danach darf jeder das Ablaufen
@@ -89,12 +90,14 @@ type quantenWLebend struct {
 
 func (e quantenWLebend) ende() int64 { return quantenWLaeuftAb(e.mensch, e.zeit) }
 
-// lebend: der Eintrag K zur Zeit zeit. Eine Anmeldung, deren Frist vorbei ist,
-// zaehlt nicht mehr: Ihre Frist bucht nichts.
+// lebend: der Eintrag K zur Zeit zeit. Eine Anmeldung oder Vorlage, deren Frist
+// vorbei ist, zaehlt nicht mehr: Die Frist der einen bucht nichts, und die andere
+// zahlt dann nur noch an denselben Menschen wie das Ablaufen.
 func (r *quantenWRegister) lebend(K string, zeit int64) (quantenWLebend, bool) {
 	if e := r.Token.hole(K); e != nil {
-		a := e.token.Anmeldung
-		return quantenWLebend{anteile: e.Anteile, zeit: e.Zeit, mensch: e.Mensch, laeuft: a != nil && zeit <= sattAdd(a.Zeit, quantenWFristOffen)}, true
+		a, v := e.token.Anmeldung, e.token.Vorlage
+		laeuft := a != nil && zeit <= sattAdd(a.Zeit, quantenWFristOffen) || v != nil && zeit <= v.frist()
+		return quantenWLebend{anteile: e.Anteile, zeit: e.Zeit, mensch: e.Mensch, laeuft: laeuft}, true
 	}
 	e := r.Noten.hole(K)
 	if e == nil {
@@ -114,7 +117,7 @@ func (r *quantenWRegister) lebend(K string, zeit int64) (quantenWLebend, bool) {
 // abgelaufenBefund: nach dem Ende der Laufzeit beginnt nichts Neues mehr.
 func (r *quantenWRegister) abgelaufenBefund(art, K string, zeit int64) quantenWBescheid {
 	switch art {
-	case quantenWAnfrageTxArt, quantenWSBindenTxArt, quantenWSWaehlenTxArt, quantenWSAnmeldenTxArt:
+	case quantenWAnfrageTxArt, quantenWSBindenTxArt, quantenWSWaehlenTxArt, quantenWSAnmeldenTxArt, quantenSVorlegenTxArt:
 		if e, da := r.lebend(K, zeit); da && zeit > e.ende() {
 			return quantenWBefund("quanten_w_abgelaufen", "%s ist am %d abgelaufen", K[:12], e.ende())
 		}

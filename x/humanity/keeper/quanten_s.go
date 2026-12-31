@@ -87,6 +87,8 @@ type quantenSToken struct {
 	Pulse string
 	NPuls int
 	KMin  int
+	// Vorlage: nur bei einem Token fuer Zahlungen (quanten_s_zahlung_buchen.go).
+	Vorlage *quantenSVorlage
 }
 
 // baum: Blaetter der Wurzel (N, ueber eine Leitung NPuls).

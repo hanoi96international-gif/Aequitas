@@ -164,7 +164,8 @@ Rechenzeit für 1000 Registrierungen; nach der Rechnung in 6. reicht auch ein ei
 ### 3.4 Zahlung an irgendwen, mit Wechselgeld (QK3)
 
 Entwurf vom 31.12.2026. Regeln, Begründung, Selbsttest mit Angriffen und die Rechnung stehen in
-`s_zahlung.py`. Im Knoten steht davon die Ausgabe (QK3b, `quanten_s_zahlung.go`), schlafend.
+`s_zahlung.py`. Im Knoten stehen davon die Ausgabe (QK3b, `quanten_s_zahlung.go`) und die Zahlung
+selbst (QK3c, `quanten_s_zahlung_buchen.go`), beide schlafend. Es fehlt der Dienst der Validatoren (QK3d).
 
 **Neue Art Token** neben der bisherigen: ohne Annahmestellen und ohne geheime Stichproben. Darum
 passt sie in einen Vorrat, und mit ihr lässt sich jeder bezahlen. Inhaberin ist immer, wer ausgibt.

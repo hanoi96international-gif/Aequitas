@@ -105,6 +105,8 @@ var replayArten = map[string]geldArt{
 	"quanten_w_offenlegen": geldNurGutschrift,
 	"quanten_w_frist":      geldNurGutschrift,
 	"quanten_w_ablauf":     geldNurGutschrift, // quanten_w_laufzeit.go: vom Topf an den Ausgeber
+	"quanten_w_s_vorlegen": geldNurGutschrift, // quanten_s_zahlung_buchen.go: bewegt kein Geld
+	"quanten_w_s_bezahlen": geldNurGutschrift, // ebenda: vom Topf an Empfaenger und Wechselgeld oder zurueck an den Ausgeber
 	// Variante S (quanten_w_s_kette.go): Geld verlaesst ein Menschenkonto nur
 	// mit seiner Unterschrift (Deckung bei der Ausgabe); Bindung, Wahl und
 	// Anmeldung bewegen kein Geld, Offenlegen und Frist zahlen nur aus dem W-Topf.
@@ -213,6 +215,8 @@ var ersetzbareKonstanten = map[string]string{
 	"quantenWOffenlegenTxArt": quantenWOffenlegenTxArt,
 	"quantenWFristTxArt":      quantenWFristTxArt,
 	"quantenWAblaufTxArt":     quantenWAblaufTxArt,
+	"quantenSVorlegenTxArt":   quantenSVorlegenTxArt,
+	"quantenSBezahlenTxArt":   quantenSBezahlenTxArt,
 	// quanten_w_s_kette.go
 	"quantenWSAusgebenTxArt":   quantenWSAusgebenTxArt,
 	"quantenWSBindenTxArt":     quantenWSBindenTxArt,

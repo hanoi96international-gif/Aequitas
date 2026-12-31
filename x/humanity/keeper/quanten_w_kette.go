@@ -141,7 +141,9 @@ func quantenWBuchZeit(art string, buchAt, blockZeit int64) (int64, bool) {
 func quantenWBuchSpielFuer(art string) int64 {
 	// S3: die Meldezeit bestimmt die Runde, die zieht
 	// (quanten_s3_vormerkung.go) -- wie beim Bestellen.
-	if art == quantenSBestellenTxArt || istQuantenS3TxArt(art) {
+	// Zahlungen: Zurueckdatiert laege eine verspaetete Offenlegung in der Frist
+	// (quanten_s_zahlung_buchen.go).
+	if art == quantenSBestellenTxArt || istQuantenS3TxArt(art) || istQuantenSZahlungTxArt(art) {
 		return quantenSBestellBuchSpiel
 	}
 	// P4: die Frist des Nachweises ist ein "spaetestens" -- eine weit
@@ -203,7 +205,7 @@ func quantenWStatus() map[string]interface{} {
 }
 
 func istQuantenWTxArt(t string) bool {
-	if istQuantenWSTxArt(t) || istQuantenSPraepTxArt(t) || istQuantenSBestellTxArt(t) || istQuantenSPfandTxArt(t) || istQuantenSIPfandTxArt(t) || istQuantenSFaelschungTxArt(t) || istQuantenS3TxArt(t) || t == quantenWAblaufTxArt {
+	if istQuantenWSTxArt(t) || istQuantenSPraepTxArt(t) || istQuantenSBestellTxArt(t) || istQuantenSPfandTxArt(t) || istQuantenSIPfandTxArt(t) || istQuantenSFaelschungTxArt(t) || istQuantenS3TxArt(t) || istQuantenSZahlungTxArt(t) || t == quantenWAblaufTxArt {
 		return true
 	}
 	switch t {
@@ -276,6 +278,15 @@ type QuantenWAngaben struct {
 	Leitung string `json:"leitung,omitempty"`
 	NPuls   int    `json:"n_puls,omitempty"`
 	Meldung string `json:"meldung,omitempty"`
+	// Token fuer Zahlungen (quanten_s_zahlung_buchen.go, schlafend): Vorlegen mit
+	// An (Empfaenger), Betrag, Wechselgeld und Bindung; Bezahlen mit allen Werten
+	// der Validatoren, y und x (X oben) als "0101..." und dem Salz.
+	Betrag  int64  `json:"betrag,omitempty"`
+	Wechsel string `json:"wechsel,omitempty"`
+	Bindung string `json:"bindung,omitempty"`
+	Werte   string `json:"werte,omitempty"`
+	Y       string `json:"y,omitempty"`
+	Salz    string `json:"salz,omitempty"`
 	// Unterschrift der Wallet (Praegen, Anfrage, Antwort): EIP-191 ODER ML-DSA.
 	WalletSig string   `json:"wallet_sig,omitempty"`
 	PQ        *PQKonto `json:"pq,omitempty"`
@@ -370,6 +381,9 @@ func quantenWNurEigeneFelder(tx *Transaction) bool {
 		}
 		if istQuantenS3TxArt(tx.Type) {
 			return quantenS3NurEigeneFelder(tx, q)
+		}
+		if istQuantenSZahlungTxArt(tx.Type) {
+			return quantenSZahlungNurEigeneFelder(tx, q)
 		}
 		if tx.Type == quantenWAblaufTxArt {
 			return quantenWAblaufNurEigeneFelder(tx, q)
@@ -1125,8 +1139,10 @@ func quantenWZeitGueltig(tx *Transaction, blockZeit int64) bool {
 		z := tx.DistributionAt
 		return z > 0 && z <= sattAdd(blockZeit, quantenWVoraus) && blockZeit-z <= quantenWAlt
 	case quantenSLosenTxArt, quantenSBestellFristTxArt, quantenSPfandZurueckTxArt, quantenSIPfandZurueckTxArt,
-		quantenSFaelschungAnmeldenTxArt, quantenSFaelschungOffenlegenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt, quantenWAblaufTxArt:
+		quantenSFaelschungAnmeldenTxArt, quantenSFaelschungOffenlegenTxArt, quantenS3MeldenTxArt, quantenS3ZiehenTxArt, quantenS3FristTxArt, quantenWAblaufTxArt, quantenSBezahlenTxArt:
 		return tx.DistributionAt == 0
+	case quantenSVorlegenTxArt:
+		return quantenSVorlageZeitOk(tx.DistributionAt, blockZeit)
 	case quantenSPraepMeldenTxArt, quantenSPraepAbmeldenTxArt:
 		// Abmelden ohne Wallet (Aufraeumen) traegt keine Zeit.
 		z := tx.DistributionAt
@@ -1188,6 +1204,9 @@ func (cs *ChainState) quantenWBescheidOhneMarkeLocked(ctx context.Context, tx *T
 	}
 	if tx.Type == quantenWAblaufTxArt {
 		return cs.quantenWAblaufBescheidLocked(ctx, q.K, reg, blockZeit)
+	}
+	if istQuantenSZahlungTxArt(tx.Type) {
+		return cs.quantenSZahlungBescheidLocked(ctx, tx, reg, blockZeit)
 	}
 	if tx.Type == quantenWPraegenTxArt {
 		return cs.quantenWPraegenBescheidLocked(ctx, tx, wallet, reg, blockZeit)
@@ -1637,6 +1656,8 @@ func (cs *ChainState) quantenWVorabKonten(tx *Transaction) []string {
 	// Variante S: die angemeldete Stelle bekommt beim Offenlegen den Wert.
 	if e := cs.quantenWJetzt().Token.hole(q.K); e != nil && e.token.Anmeldung != nil {
 		konten = append(konten, e.token.Anmeldung.Stelle)
+	} else if e != nil && e.token.Vorlage != nil { // Token fuer Zahlungen
+		konten = append(konten, e.token.Vorlage.An, e.token.Vorlage.Wechsel)
 	}
 	if e := cs.quantenWJetzt().Noten.hole(q.K); e != nil {
 		if a := e.note.Anfrage; a != nil {
@@ -1674,8 +1695,9 @@ func (cs *ChainState) quantenWVorabKonten(tx *Transaction) []string {
 			}
 		}
 	}
-	// QK2: das Ablaufen zahlt an die Wallet des Menschen, der ausgegeben hat.
-	if tx.Type == quantenWAblaufTxArt {
+	// QK2: das Ablaufen zahlt an die Wallet des Menschen, der ausgegeben hat; eine
+	// verspaetete Zahlung ebenso.
+	if tx.Type == quantenWAblaufTxArt || tx.Type == quantenSBezahlenTxArt {
 		if e, da := cs.quantenWJetzt().lebend(q.K, nowUnix()); da && e.mensch != "" {
 			konto, n := quantenWMenschKonto(e.mensch)
 			if n != "" {
@@ -1757,6 +1779,10 @@ func (a *APIServer) handleQuantenW(art string) http.HandlerFunc {
 		}
 		if (istQuantenSPraepTxArt(art) || istQuantenSBestellTxArt(art)) && !quantenSWegBAktiv(time.Now().Unix()) {
 			jsonError(w, "quantum money way B (preparators) not active", http.StatusConflict)
+			return
+		}
+		if istQuantenSZahlungTxArt(art) && !quantenSZahlungAktiv(time.Now().Unix()) {
+			jsonError(w, "quantum money payment tokens not active", http.StatusConflict)
 			return
 		}
 		if istQuantenS3TxArt(art) && !quantenS3Aktiv(time.Now().Unix()) {
