@@ -149,8 +149,9 @@ func quantenSZahlungAusgabe(q *QuantenWAngaben, wallet string, reg *quantenWRegi
 	return quantenWBescheid{}
 }
 
-// zahlungGueltig: So kann ein solcher Token im Register stehen. Ohne Bindung gibt es weder Wahl noch Anmeldung, ohne Pulse keine Leitung; das
-// prueft quantenWSTokenLesen bei jedem Token.
+// zahlungGueltig: So kann ein solcher Token im Register stehen. Ohne Bindung gibt es
+// weder Wahl noch Anmeldung, ohne Pulse keine Leitung; das prueft quantenWSTokenLesen
+// bei jedem Token.
 func (f *quantenWSTokenForm) zahlungGueltig() bool {
 	return quantenSZahlungKKurz(f.K, f.Zeit) && f.Mensch != "" && f.Proben == [2]string{} && f.Stellen == [2]string{} &&
 		f.D == "" && f.Fehl == 0 && f.Pulse == "" && quantenSZahlungGroesse(f.N, f.Tol, f.T, f.NVal) &&

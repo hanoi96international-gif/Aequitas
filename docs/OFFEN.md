@@ -1,6 +1,6 @@
 # Offen – das eine Dokument
 
-**Zuerst lesen.** Stand: 31.12.2026, 20:20 UTC. Weiter in Abschnitt 2, „Hier weitermachen“.
+**Zuerst lesen.** Stand: 31.12.2026, 20:45 UTC. Weiter in Abschnitt 2, „Hier weitermachen“.
 
 Das ist die **einzige** Datei mit allem, was offen ist, für alle vier Repos (Aequitas,
 Aequitas-App, aequitas-biometric-beta, aequitas-proof-server): die Aufträge des Betreibers, die

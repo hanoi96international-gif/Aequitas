@@ -258,8 +258,11 @@ func TestQuantenSZahlungKDienst_KnotenLiegtZurueck(t *testing.T) {
 	}
 	// Ohne bekannten Block erst recht; so beginnt jeder Dienst.
 	neu, err := neuerQuantenWDienst(a.w.cs, d.key, &quantenWSpeicherAblage{}, nil, nil)
-	if err != nil || neu.blockZeit() != 0 {
-		t.Fatalf("neuer Dienst: %v, Blockzeit %d", err, neu.blockZeit())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if z := neu.blockZeit(); z != 0 {
+		t.Fatalf("neuer Dienst: Blockzeit %d", z)
 	}
 	zeit := d.blockZeit
 	d.blockZeit = neu.blockZeit
