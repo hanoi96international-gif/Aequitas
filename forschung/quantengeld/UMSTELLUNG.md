@@ -260,7 +260,7 @@ bisherige Art Token bleibt daneben bestehen.
   Ausgabe zusammen. Bestünde die Messung nicht, gibt sie den Token nicht aus: Bis dahin ist kein
   Guthaben gebunden, danach läge der Wert bis zum Ende der Laufzeit fest. Der Auftrag belegt aber bei
   jedem Validator einen von vier offenen Plätzen dieses Menschen, bis die Kette dieselbe Ausgabe nicht
-  mehr annähme (gut acht Tage). Mehr als diese zwei Zahlen erfährt die App über die Werte nicht. Gegen
+  mehr annähme (gut zwei Stunden). Mehr als diese zwei Zahlen erfährt die App über die Werte nicht. Gegen
   einen Validator, der lügt, hilft das nicht.
 - **Inhaberin:** Die Kette nimmt die Ausgabe nur an, wenn die Inhaberin die Wallet des Ausgebers ist.
   Sonst genügte ein Validator mit falschen Ergebnissen, und das Geld einer Beschenkten wäre wieder beim

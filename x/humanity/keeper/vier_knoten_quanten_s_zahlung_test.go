@@ -74,11 +74,13 @@ func vierKnotenZahlen(t *testing.T, ausfall bool) {
 	if err := runde.schluesselHolen(ctx, mehr); err != nil {
 		t.Fatal(err)
 	}
+	zufall := fmt.Sprintf("%064x", r.Int63())
+	runde.K = quantenSZahlungK(inhaberin.addr, zufall)
 	K, x := runde.K, make([]int, n)
 	var buendel, buendelSig [][]string
 	for xi := 1; xi <= runde.v; xi++ {
 		q := QuantenSAbschnittAnfrage{K: K, N: n, T: 3, Tol: tol, X: xi, Validatoren: adressen, Schluessel: runde.schl, Inhaberin: inhaberin.addr,
-			InhaberinSchluessel: quantenSPubHex(inhaberin.key), Zeit: runde.zeit, Praeger: inhaberin.addr, Basen: basen.Basen[xi-1], ProbeArt: quantenSProbeKeine}
+			InhaberinSchluessel: quantenSPubHex(inhaberin.key), Zeit: runde.zeit, Praeger: inhaberin.addr, Basen: basen.Basen[xi-1], ProbeArt: quantenSProbeKeine, KZufall: zufall}
 		q.PraegerSig = unterschrieben(quantenSAbschnittAuftragNachricht(q))
 		a, err := mehr.abschnitt(ctx, xi, q)
 		if err != nil {
@@ -95,7 +97,7 @@ func vierKnotenZahlen(t *testing.T, ausfall bool) {
 		buendel, buendelSig = append(buendel, a.Buendel), append(buendelSig, a.BuendelSig)
 	}
 	runde.wurzel = quantenWMerkleWurzel(runde.blaetter)
-	aus := QuantenWAngaben{K: K, N: n, T: 3, Tol: tol, Wurzel: hex.EncodeToString(runde.wurzel[:]), Validatoren: adressen, Inhaber: inhaberin.addr, Deckung: wert, ProbeArt: quantenSProbeKeine}
+	aus := QuantenWAngaben{K: K, N: n, T: 3, Tol: tol, Wurzel: hex.EncodeToString(runde.wurzel[:]), Validatoren: adressen, Inhaber: inhaberin.addr, Deckung: wert, ProbeArt: quantenSProbeKeine, KZufall: zufall}
 	for xi := 1; xi <= runde.v; xi++ {
 		q := QuantenWBestaetigenAnfrage{K: K, N: n, T: 3, Tol: tol, X: xi, Wurzel: aus.Wurzel, Validatoren: adressen, Zeit: runde.zeit, Art: "s", Praeger: inhaberin.addr}
 		for _, bl := range runde.blaetter {
