@@ -211,6 +211,9 @@ func TestDappSeite_RueckfallAufAelteresImage(t *testing.T) {
 	if neu.Code != http.StatusOK || neu.Body.String() != "neu" || neu.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("erster Aufruf: %d, %q, %v", neu.Code, neu.Body, neu.Header())
 	}
+	if e := neu.Header().Get("ETag"); !strings.HasPrefix(e, `W/"`) {
+		t.Errorf("ETag %s: gepackt und ungepackt sind nicht Byte fuer Byte gleich", e)
+	}
 	if w := holen("neu", heute.Add(time.Hour), neu.Header()); w.Code != http.StatusNotModified {
 		t.Errorf("gleicher Inhalt: %d statt 304", w.Code)
 	}
