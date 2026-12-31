@@ -248,9 +248,13 @@ func TestQuantenSZahlungKDienst_KnotenLiegtZurueck(t *testing.T) {
 			t.Fatalf("neuester Block %d s hinter der Uhr: Anteile geloescht", rueck)
 		}
 	}
-	// Ohne bekannten Block erst recht.
+	// Ohne bekannten Block erst recht; so beginnt jeder Dienst.
+	neu, err := neuerQuantenWDienst(a.w.cs, d.key, &quantenWSpeicherAblage{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	zeit := d.blockZeit
-	d.blockZeit = func() int64 { return 0 }
+	d.blockZeit = neu.blockZeit
 	if a.takt(); d.eintrag(a.K) == nil {
 		t.Fatal("ohne Block: Anteile geloescht")
 	}

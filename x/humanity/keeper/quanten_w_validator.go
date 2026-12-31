@@ -379,7 +379,7 @@ type quantenWDienst struct {
 	final func() int64
 	sicht map[string]int64
 	// blockZeit: Zeit des neuesten Blocks dieses Knotens, 0 = unbekannt. Erst wenn
-	// sie weit genug ist, gilt etwas als nie ausgegeben (takt).
+	// sie weit genug ist, vergisst der Takt, was die Kette nicht (mehr) kennt.
 	blockZeit func() int64
 	// faellig: je Versuch (K, index), den ein anderer zuerst einreichen soll,
 	// wo er stand, als die Wartezeit der Staffel begann, und wann das war
@@ -1711,15 +1711,11 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 			// S-Abschnitt (Stichprobe v2) wird vorher offengelegt -- erst,
 			// wenn das Ende final ist (quanten_s_nachweis.go). Dafuer bleibt er
 			// so lange, wie die Kette den toten Eintrag behaelt: ab dem Ende,
-			// denn ein Token kann lange nach der Ausgabe enden.
+			// denn ein Token kann lange nach der Ausgabe enden. Es zaehlt, wie weit
+			// die Kette ist: Liegt der Knoten zurueck (Neustart), fehlt ihm
+			// vielleicht nur der Block mit der Ausgabe.
 			t, tot := reg.Tote.lies(K)
-			uhr := jetzt
-			if !tot {
-				// Liegt der Knoten zurueck (Neustart), fehlt ihm vielleicht nur der
-				// Block mit der Ausgabe. Darum zaehlt, wie weit die Kette ist.
-				uhr = kette
-			}
-			vorbei := max(e.Zeit, t.zuletzt()) < uhr-quantenWBehaltenFuer(K, e.Zeit)
+			vorbei := max(e.Zeit, t.zuletzt()) < kette-quantenWBehaltenFuer(K, e.Zeit)
 			if tot && e.ProbeArt == quantenSProbeKeine && !vorbei {
 				// Faellt der Block mit der Zahlung noch aus der Kette, braucht sie
 				// die Anteile noch einmal.
