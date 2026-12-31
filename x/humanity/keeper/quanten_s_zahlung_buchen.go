@@ -136,16 +136,25 @@ func quantenSZahlWerteLesen(s string, n int) ([]*big.Int, bool) {
 	return out, true
 }
 
-// messungPruefen: Oeffnen y, x und das Salz die Bindung der Vorlage, ergeben die
-// Werte die Wurzel der Ausgabe, und passt x an genug Stellen? Leer = bestanden.
-func (e *quantenSToken) messungPruefen(q *QuantenWAngaben) quantenWBescheid {
+// offenlegungPruefen: Oeffnen y, x und das Salz die Bindung der Vorlage?
+func (e *quantenSToken) offenlegungPruefen(q *QuantenWAngaben) (y, x []int, u quantenWBescheid) {
 	y, ok1 := quantenWSBitsLesen(q.Y, e.N)
 	x, ok2 := quantenWSBitsLesen(q.X, e.N)
 	if !ok1 || !ok2 || !istHash64(q.Salz) {
-		return quantenWBefund("quanten_w_form", "Bezahlen: y, x (je %d Bits) oder Salz", e.N)
+		return nil, nil, quantenWBefund("quanten_w_form", "Bezahlen: y, x (je %d Bits) oder Salz", e.N)
 	}
 	if quantenSBindung(q.K, e.Vorlage, q.Y, q.X, q.Salz) != e.Vorlage.Bindung {
-		return quantenWBefund("quanten_s_bindung", "y, x und Salz oeffnen die Bindung der Vorlage nicht")
+		return nil, nil, quantenWBefund("quanten_s_bindung", "y, x und Salz oeffnen die Bindung der Vorlage nicht")
+	}
+	return y, x, quantenWBescheid{}
+}
+
+// messungPruefen: Passt die Offenlegung, ergeben die Werte die Wurzel der Ausgabe,
+// und passt x an genug Stellen? Leer = bestanden.
+func (e *quantenSToken) messungPruefen(q *QuantenWAngaben) quantenWBescheid {
+	y, x, u := e.offenlegungPruefen(q)
+	if u.regel != "" {
+		return u
 	}
 	werte, ok := quantenSZahlWerteLesen(q.Werte, e.N)
 	if !ok {

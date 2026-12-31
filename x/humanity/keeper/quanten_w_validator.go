@@ -383,7 +383,8 @@ type quantenWDienst struct {
 	// (darfEinreichen); wie sicht begrenzt und aufgeraeumt.
 	faellig map[string]quantenWMarke
 	// gesendet: wann dieser Dienst einen Teil (K, Versuch, ab) zuletzt
-	// erfolgreich eingereicht hat; wie sicht begrenzt und aufgeraeumt.
+	// eingereicht hat; wie sicht begrenzt und aufgeraeumt. Bei Zahlungen zaehlt
+	// auch der Versuch, den der Knoten abwies oder dem Anteile fehlten.
 	gesendet map[string]int64
 	// eingesprungen: Versuche (K, index), fuer die dieser Dienst anstelle
 	// des Zustaendigen eingereicht hat -- er macht ohne Wartezeit weiter,
@@ -403,6 +404,9 @@ type quantenWDienst struct {
 	// hoechstens einer, unter mu; mit der Note vergessen). Spart den
 	// Nachbarn die zweite Abfrage derselben Seite (quantenWTeilKuerzen).
 	rest map[string]quantenWRest
+	// zahlungen: je Token fuer Zahlungen, was seine Inhaberin offengelegt hat
+	// (quanten_s_zahlung_dienst.go). Unter mu; mit dem Eintrag vergessen.
+	zahlungen map[string]*quantenSOffenlegung
 	// messquelle: woher dieser Validator die Messung SEINES Abschnitts holt
 	// (quanten_s_abschnitt_dienst.go); nil = er praepariert keine Abschnitte.
 	messquelle quantenSMessquelle
@@ -742,22 +746,32 @@ func quantenWEinreicher(client *http.Client, apiBasis string) func(string, Quant
 // Zeit die Folge der Versuche: So kommt jede wieder an die Reihe, bevor eine
 // andere ein zweites Mal scheitert.
 //
-// Ist eine Frist abgelaufen, bleibt nur, sie zu melden. Das rettet niemandem eine
-// Frist und belegt doch eine Einreichung; darum kommt es nach allen laufenden
-// Offenlegungen, spaetestens nach zweimal quantenWFristOffen aber davor.
+// Ist die Frist einer Anfrage oder Anmeldung abgelaufen, bleibt nur, sie zu melden.
+// Das rettet niemandem eine Frist und belegt doch eine Einreichung; darum kommt es
+// nach allen laufenden Offenlegungen, spaetestens nach zweimal quantenWFristOffen
+// aber davor.
 //
-// Ganz zuletzt kommt, worauf der Knoten zuletzt nicht antwortete (stumm), und
+// Eine Zahlung dagegen beendet auch nach ihrer Frist erst das Bezahlen (der Wert
+// geht zurueck). Fehlen dafuer die Anteile, bleibt sie bis zum Ende der Laufzeit.
+// Sie kommt darum nach allem anderen, sonst staenden solche Zahlungen allen neuen
+// im Weg, und untereinander gilt dieselbe Folge.
+//
+// In beiden Gruppen zuletzt kommt, worauf der Knoten zuletzt nicht antwortete (stumm), und
 // darunter zuerst, was am laengsten wartet. Laege es an diesen Eintraegen, hielten
 // sie sonst nach jeder Pause wieder alle auf.
 func (d *quantenWDienst) reihenfolge(reg *quantenWRegister, jetzt int64) []string {
 	ks := d.schluessel()
 	seit, laeuft, nr := make(map[string]int64, len(ks)), make(map[string]bool), make(map[string]int)
+	spaet := make(map[string]bool) // Zahlungen nach ihrer Frist
 	for _, K := range ks {
 		var beginn, frist int64
 		index := -1 // nichts offenzulegen
 		if tok := reg.Token.hole(K); tok != nil && tok.token.Anmeldung != nil {
 			a := tok.token.Anmeldung
 			beginn, frist, index = a.Zeit, quantenWFristOffen, tok.token.Fehl
+		} else if tok != nil && tok.token.Vorlage != nil && d.offengelegt(K, tok.token.Vorlage) != nil {
+			beginn, index = tok.token.Vorlage.Zeit, 0
+			spaet[K] = quantenSZahlungSpaet(tok.token.Vorlage, jetzt) > 0
 		} else if ein := reg.Noten.hole(K); ein != nil && ein.note.Anfrage != nil {
 			a := ein.note.Anfrage
 			if a.Antwort != nil {
@@ -766,7 +780,7 @@ func (d *quantenWDienst) reihenfolge(reg *quantenWRegister, jetzt int64) []strin
 				beginn, frist = a.Gezogen, quantenWFristAntwort
 			}
 		}
-		if beginn > 0 && jetzt > beginn+frist {
+		if frist > 0 && jetzt > beginn+frist {
 			seit[K] = beginn + frist + quantenWFristOffen
 		} else if e := d.eintrag(K); e != nil && index >= 0 {
 			rang, _ := quantenWRang(K, e, index)
@@ -785,6 +799,9 @@ func (d *quantenWDienst) reihenfolge(reg *quantenWRegister, jetzt int64) []strin
 	}
 	sort.SliceStable(ks, func(i, j int) bool {
 		a, b := ks[i], ks[j]
+		if spaet[a] != spaet[b] {
+			return spaet[b]
+		}
 		if d.stumm[a] != d.stumm[b] {
 			return d.stumm[a] < d.stumm[b]
 		}
@@ -1318,10 +1335,14 @@ func (d *quantenWDienst) anteile(K string, index, ab int) (QuantenWAnteilAusgabe
 // anteileS: eigene Anteile fuer die Stichprobe einer S-Anmeldung, Teil ab --
 // nur wenn die Anmeldung final ist (sonst laege die Stichprobe nach einem
 // Rueckroll offen, ohne dass eingeloest wurde). index = Zahl der bisherigen
-// Fehlversuche des Tokens (benennt den Versuch).
+// Fehlversuche des Tokens (benennt den Versuch). Ein Token fuer Zahlungen geht nach
+// anteileZahlung.
 func (d *quantenWDienst) anteileS(K string, e *quantenWTresorKopf, t *quantenSToken, index, ab int) (QuantenWAnteilAusgabe, error) {
 	if e.Art != "s" {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("kein S-Token im Tresor")
+	}
+	if t.zahlung() {
+		return d.anteileZahlung(K, t, index, ab)
 	}
 	if t.Anmeldung == nil || index != t.Fehl {
 		return QuantenWAnteilAusgabe{}, quantenWFehler("keine offene Anmeldung %d", index)
@@ -1437,16 +1458,35 @@ func quantenWSammeln(aus []QuantenWAnteilAusgabe, wahl []int, t int) []QuantenWO
 }
 
 // quantenWAuswahlen: alle t-Auswahlen aus m, die die eigene (Nummer 0)
-// enthalten, in fester Reihenfolge -- hoechstens grenze.
+// enthalten, in fester Reihenfolge -- hoechstens grenze. Zuerst kommen solche, in
+// denen jeder andere einmal fehlt: Sonst stuende, wer am schnellsten falsche
+// Anteile liefert, in jeder der ersten Auswahlen.
 func quantenWAuswahlen(m, t, grenze int) [][]int {
 	var out [][]int
+	dazu := func(w []int) {
+		if len(out) < grenze && !slices.ContainsFunc(out, func(o []int) bool { return slices.Equal(o, w) }) {
+			out = append(out, slices.Clone(w))
+		}
+	}
+	// m-t bleiben je Auswahl draussen: erst die letzten, dann die davor, bis jeder
+	// andere einmal fehlte.
+	andere, draussen := m-1, m-t
+	for ab := 0; t >= 1 && draussen > 0 && ab < andere; ab += draussen {
+		w := []int{0}
+		for i := 1; i < m; i++ {
+			if ((andere-i-ab)%andere+andere)%andere >= draussen {
+				w = append(w, i)
+			}
+		}
+		dazu(w)
+	}
 	var rek func(start int, cur []int)
 	rek = func(start int, cur []int) {
 		if len(out) >= grenze {
 			return
 		}
 		if len(cur) == t {
-			out = append(out, append([]int(nil), cur...))
+			dazu(cur)
 			return
 		}
 		for i := start; i < m; i++ {
@@ -1670,6 +1710,15 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 			// denn ein Token kann lange nach der Ausgabe enden.
 			t, tot := reg.Tote.lies(K)
 			vorbei := max(e.Zeit, t.zuletzt()) < jetzt-quantenWToteBehalten
+			if tot && e.ProbeArt == quantenSProbeKeine && !vorbei {
+				// Faellt der Block mit der Zahlung noch aus der Kette, braucht sie
+				// die Anteile noch einmal.
+				sicht := "s-ende|" + K
+				gesehen[sicht] = true
+				if !d.reif(sicht) {
+					continue
+				}
+			}
 			if tot && e.Art == "s" && e.Abschnitt && e.ProbeArt == 2 && !e.Wartend {
 				sicht := "s-ende|" + K
 				gesehen[sicht] = true
@@ -1740,8 +1789,13 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 }
 
 // taktS: ein S-Token mit offener Anmeldung -- nach der Finalitaet in Teilen
-// offenlegen; nach der Frist die Frist einreichen.
+// offenlegen; nach der Frist die Frist einreichen. Ein Token fuer Zahlungen geht
+// nach taktZahlung.
 func (d *quantenWDienst) taktS(ctx context.Context, K string, e *quantenWTresorKopf, t *quantenSToken, jetzt int64, gesehen map[string]bool) {
+	if t.zahlung() {
+		d.taktZahlung(ctx, K, e, t, jetzt, gesehen)
+		return
+	}
 	// Stichprobe v2: Bindung und Wahl sichten, sobald sie stehen -- ab dann
 	// laeuft die Finalitaet fuer die Oeffnung (oeffnungFuerStelle), und die
 	// Sichtung bleibt ueber die Takte erhalten (sichtRaeumen).
@@ -2006,6 +2060,7 @@ func (d *quantenWDienst) vergessen(K string) {
 		delete(d.eintraege, K)
 		delete(d.rest, K)
 		delete(d.ende, K)
+		delete(d.zahlungen, K)
 	}
 }
 
