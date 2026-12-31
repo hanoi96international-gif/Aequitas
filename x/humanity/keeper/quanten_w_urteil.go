@@ -15,8 +15,9 @@ package keeper
 // ausgegeben").
 //
 // AB DEM STICHTAG schreibt jeder Knoten beim Ende selbst, aus dem Block, den
-// er nachrechnet: Urteil ("eingeloest" oder "tot") und Zeit des Endes, im
-// Eintrag unter Tote -- immer, auch nach langer Laufzeit. Aufgeraeumt wird
+// er nachrechnet: Urteil ("eingeloest", "tot" oder "abgelaufen",
+// quanten_w_laufzeit.go) und Zeit des Endes, im Eintrag unter Tote --
+// immer, auch nach langer Laufzeit. Aufgeraeumt wird
 // er quantenWToteBehalten nach dem spaeteren von Ausgabe und Ende. Vor dem
 // Stichtag bleibt alles byte-gleich (die Felder fehlen, die StateRoot ist
 // dieselbe). Konsensaenderung: ein aelterer Knoten rechnete nach dem
@@ -58,6 +59,7 @@ func quantenWUrteilAktiv(t int64) bool { return t >= quantenWUrteilAb() }
 const (
 	quantenWUrteilEingeloest = "eingeloest"
 	quantenWUrteilTot        = "tot"
+	quantenWUrteilAbgelaufen = "abgelaufen" // quanten_w_laufzeit.go
 )
 
 // quantenWTot: ein beendeter Token oder eine beendete Note. Zeit ist die
@@ -88,12 +90,16 @@ func (r *quantenWRegister) toteMerken(k, mensch string, zeit, blockZeit int64, u
 }
 
 // quantenWUrteilGueltig: was im Register stehen darf (Lesen, fail-closed).
-func quantenWUrteilGueltig(ende int64, urteil string) bool {
+// "abgelaufen" gibt es nur mit Mensch, und den nur im Format ab dem Stichtag
+// der Wurzel je Eintrag (menschenGueltig).
+func quantenWUrteilGueltig(ende int64, urteil, mensch string) bool {
 	switch urteil {
 	case "":
 		return ende == 0
 	case quantenWUrteilEingeloest, quantenWUrteilTot:
 		return ende > 0 && ende < math.MaxInt64
+	case quantenWUrteilAbgelaufen:
+		return mensch != "" && ende > 0 && ende < math.MaxInt64
 	}
 	return false
 }

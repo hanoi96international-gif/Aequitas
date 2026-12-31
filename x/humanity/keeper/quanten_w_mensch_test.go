@@ -123,7 +123,8 @@ func TestQuantenWMensch_GrenzeUeberAlleAdressen(t *testing.T) {
 
 // Vor dem Stichtag bleibt alles, wie es war; was dann entstand, zaehlt fuer
 // niemanden. Einmal umgestellt, gilt die Grenze auch fuer eine frueher gebuchte
-// Transaktion.
+// Transaktion: Eine Buchzeit darf etwas nach ihrem Block liegen, also stellt schon
+// ein Block kurz vor dem Stichtag um.
 func TestQuantenWMensch_Stichtag(t *testing.T) {
 	w := neueQsWelt(t, 64, 24)
 	z := qwT0
@@ -134,9 +135,9 @@ func TestQuantenWMensch_Stichtag(t *testing.T) {
 	if s := w.cs.quantenWJetzt().kodiert(); strings.Contains(s, "mensch") {
 		t.Error("vor dem Stichtag steht ein Mensch im Register")
 	}
-	w.annehmen(w.menschToken(1), z+30)
+	w.annehmenIm(w.menschToken(1), z+30, z+28)
 	for i := 2; i <= quantenWJeMenschHoechstens; i++ {
-		w.annehmen(w.menschToken(i), z+29)
+		w.annehmenIm(w.menschToken(i), z+29, z+29)
 	}
 	if n, _ := w.cs.quantenWJetzt().zahlVon(w.praeger); n != quantenWJeMenschHoechstens {
 		t.Errorf("%d Eintraege des Menschen, erwartet %d", n, quantenWJeMenschHoechstens)

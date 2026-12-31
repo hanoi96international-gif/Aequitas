@@ -679,14 +679,14 @@ func TestQuantenSPfaender_Stichtag(t *testing.T) {
 		t.Fatal("praep_pfand_ab im Status")
 	}
 	// Missbrauch: Buchzeit vor dem Stichtag in einem Block danach ist falsch.
-	if quantenSPfaenderGrenzeOk(ab-1, ab) || !quantenSPfaenderGrenzeOk(ab-1, ab-1) || !quantenSPfaenderGrenzeOk(ab, ab) {
+	if quantenWStichtagGrenzeOk(ab-1, ab) || !quantenWStichtagGrenzeOk(ab-1, ab-1) || !quantenWStichtagGrenzeOk(ab, ab) {
 		t.Fatal("Grenze der Blockzeit greift nicht am echten Stichtag")
 	}
 	// Annahmepause genau die 5 Minuten davor.
-	if quantenSPfaenderPausePruefen(ab-quantenSPfaenderPause-1) != nil ||
-		!errors.Is(quantenSPfaenderPausePruefen(ab-quantenSPfaenderPause), ErrAnnahmePausiert) ||
-		!errors.Is(quantenSPfaenderPausePruefen(ab-1), ErrAnnahmePausiert) ||
-		quantenSPfaenderPausePruefen(ab) != nil {
+	if quantenWStichtagPausePruefen(ab-quantenWStichtagPause-1) != nil ||
+		!errors.Is(quantenWStichtagPausePruefen(ab-quantenWStichtagPause), ErrAnnahmePausiert) ||
+		!errors.Is(quantenWStichtagPausePruefen(ab-1), ErrAnnahmePausiert) ||
+		quantenWStichtagPausePruefen(ab) != nil {
 		t.Fatal("Annahmepause am echten Stichtag falsch")
 	}
 }

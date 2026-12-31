@@ -49,7 +49,10 @@ prüft die folgenden Punkte. Das Ergebnis wird veröffentlicht.
     `quantenWBuchSpiel` (7 Tage + 60 s) vor dem Block liegen. Ein Erzeuger kann so die Frist
     des Nachweises (P4) schließen, bevor die andere Stelle sie nutzen kann.
   - B2: Die kurzen Fristen von W und S (600 s für die Antwort, 30 min für die Offenlegung)
-    beginnen ebenfalls bei solchen Buchzeiten.
+    beginnen ebenfalls bei solchen Buchzeiten. Mit der Laufzeit (ab dem Stichtag „Wurzel je
+    Eintrag“) wiegt das bei S schwerer: Datiert ein Erzeuger eine Anmeldung kurz vor dem Ende der
+    90 Tage um 30 Minuten zurück, ist ihre Frist sofort vorbei, neu anmelden geht nicht mehr, und
+    der Wert geht an den Ausgeber statt an die Annahmestelle.
   - B3: Die 16 Plätze für lebende Noten und Token laufen nie ab.
   - **Bitte prüfen:** Gibt es weitere Stellen, an denen eine Frist bei einer Buchzeit
     beginnt oder endet? Reicht ein kurzes Buchspiel für diese Arten als Abhilfe?
@@ -110,6 +113,7 @@ diesem Gutachten und vor dem Partnerversuch W4 mit einem echten Speicher (siehe 
 | Regeln im Knoten | `quanten_w.go`, `quanten_w_register.go` | Prüfsummen und Merkle, Shamir über 2¹²⁷−1, Hash-Ketten-Zufall, Aufforderung, Urteil, Übergänge, Offenlegen in Teilen |
 | Einbindung | `quanten_w_kette.go` | 6 Transaktionsarten, Unterschriften, Buchungen (W-Topf, Pfand-Topf, Grundeinkommen), Register, StateRoot, Snapshot |
 | Register je Zeile | `quanten_w_tabelle.go` (#563) | je Note, Token und toter Note eine Zeile, nur Geändertes wird geschrieben; StateRoot byte-gleich zum Register als ein Wert, Snapshot unverändert |
+| Laufzeit (W und S, ab dem Stichtag „Wurzel je Eintrag“) | `quanten_w_laufzeit.go` | 90 Tage nach der Ausgabe beginnt nichts Neues mehr; danach darf jeder das Ablaufen auslösen, der Wert geht an die Wallet des Menschen, der ausgegeben hat, der Platz wird frei |
 | Dienst der Validatoren | `quanten_w_validator.go` | Tresor, Bestätigung, Herausgabe erst nach der Finalität, Hintergrund (Zufall, Offenlegen, Fristen); seit #573/#574/#578: Ersatz in fester Reihenfolge, kein doppeltes Einreichen vor dem Nachziehen des Stands, Teile genau auf das Größenbudget zugeschnitten, Zähler |
 | Prägen ohne Vertrauen | `wiesner_praegen.py`, `wiesner_hardware.py` (`note_fern`) | Validatoren messen verschränkte Hälften; niemand kennt die ganze Note |
 | Messungen | `HEUTE.md`, `hardware_ibm.py --wiesner` | IBM `ibm_marrakesh`: 0,7 % Fehler je Treffer ohne Wartezeit; mit 20 µs und Teleportation 39 %. Prägen ohne Vertrauen (`fern`) auf `ibm_fez`: 2,4 % ohne Warten, 12,5 % mit Teleportation (HEUTE.md 3.3) |
@@ -181,7 +185,9 @@ gegen einen optimalen Kloner gebrochen war:
    - Ist die Saat für einen Erzeuger, Anfragenden oder weniger als v Validatoren
      unvorhersagbar und unsteuerbar?
    - Schadet es, dass ein Validator den Zufall zurückhalten kann? Er verzögert dann nur:
-     Es gibt keine Frist, das Pfand bleibt gesperrt.
+     Es gibt keine Frist, das Pfand bleibt gesperrt. Für Noten ab dem Stichtag „Wurzel je
+     Eintrag“ endet das spätestens einen Tag nach ihrer Laufzeit von 90 Tagen: Dann bekommt der
+     Anfragende sein Pfand zurück und der Ausgeber den Wert (`quanten_w_laufzeit.go`).
    - Lebendigkeit: Fällt ein Validator für immer aus, steht die Note. Ist eine
      Schwellen-Signatur (t von v, eindeutig, z. B. BLS) als Ersatz geboten?
 4. **Offenlegen statt gemeinsam Rechnen.**
@@ -275,7 +281,13 @@ gegen einen optimalen Kloner gebrochen war:
        kann erneut anmelden (`anmelden`). Der Token bleibt erhalten. Die Inhaberin verliert
        Zeit und, solange es dauert, die Umlaufabgabe auf den Wert im W-Topf.
      - **Bei W:** Zum Zufall braucht es schon **alle** v Validatoren. Hält einer seinen Wert
-       zurück, wartet die Anfrage ohne Frist, und das Pfand bleibt gesperrt (Frage 3).
+       zurück, wartet die Anfrage ohne Frist, und das Pfand bleibt gesperrt (Frage 3; dort
+       auch das Ende mit der Laufzeit).
+     - **Mit der Laufzeit** (ab dem Stichtag „Wurzel je Eintrag“): Halten sie bis zum Ende der 90
+       Tage zurück, geht der Wert an den Ausgeber statt gesperrt zu bleiben. Ein Ausgeber, der mit
+       ihnen zusammenarbeitet, holt sich so eine Zahlung zurück. Darum gilt sie erst mit dem
+       Einlösen als erhalten, nicht schon mit der angenommenen Vorlage (so macht es die App).
+       **Bitte prüfen:** Reicht das, auch für die Annahme ohne Netz?
      - **Bei W nach der Antwort:**
        - Die gezogenen Stellen sind verbraucht, denn der Halter hat sie gemessen. Nach der
          Frist geht das Pfand zurück (`frist`).

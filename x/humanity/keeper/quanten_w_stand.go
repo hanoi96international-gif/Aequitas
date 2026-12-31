@@ -11,7 +11,7 @@ import (
 
 // GET /api/quanten-w/stand: der oeffentliche Ueberblick ueber Variante W/S
 // fuer Website und App -- wie viele Noten und Token leben, wie viele beendet
-// sind (eingeloest, tot, Urteil offen) und die zuletzt beendeten. Nur Lesen,
+// sind (eingeloest, tot, abgelaufen, Urteil offen) und die zuletzt beendeten. Nur Lesen,
 // nichts Geheimes (dasselbe steht einzeln in /api/quanten-w/note).
 //
 // Grenzen: lesenBegrenzt je Absender; die Antwort wird hoechstens alle
@@ -37,6 +37,7 @@ type quantenWStandAntwort struct {
 	Beendet     int                 `json:"beendet"`
 	Eingeloest  int                 `json:"eingeloest"`
 	Tot         int                 `json:"tot"`
+	Abgelaufen  int                 `json:"abgelaufen"`
 	UrteilOffen int                 `json:"urteil_offen"`
 	TopfMikro   int64               `json:"topf_mikro"`
 	Zuletzt     []quantenWStandEnde `json:"zuletzt"`
@@ -82,6 +83,8 @@ func (cs *ChainState) quantenWStandRechnen(jetzt time.Time, topfVorab kontostand
 			a.Eingeloest++
 		case en.Urteil == quantenWUrteilTot:
 			a.Tot++
+		case en.Urteil == quantenWUrteilAbgelaufen:
+			a.Abgelaufen++
 		default:
 			// Unbekanntes Urteil: nicht als Erfolg zaehlen und nicht zeigen.
 			a.UrteilOffen++

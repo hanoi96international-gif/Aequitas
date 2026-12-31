@@ -186,7 +186,7 @@ func TestQuantenSKompakt_Stellen(t *testing.T) {
 	if r := w.regel(tx, z+30); r != "quanten_w_form" {
 		t.Fatalf("ab dem Stichtag mit %d Stellen: %q", zuViele, r)
 	}
-	w.annehmen(tx, z+29)
+	w.annehmenIm(tx, z+29, z+29)
 	alt := w.p.K
 	w.annehmen(w.menschNote(1), z+30)
 	reg := w.cs.quantenWJetzt()

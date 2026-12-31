@@ -760,6 +760,7 @@ func (cs *ChainState) quantenWSTokenAnsichtLocked(reg *quantenWRegister, k strin
 	}
 	// P2a: wer gelost war (Weg B, ab dem Stichtag), aus der Kette statt aus
 	// dem Paket des Ausgebers.
+	quantenWAblaufAnsicht(e.Mensch, e.Zeit, ansicht)
 	quantenSLosAnsicht(reg, k, ansicht)
 	quantenSIPfandAnsicht(reg, k, ansicht)
 	return ansicht

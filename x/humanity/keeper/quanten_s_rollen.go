@@ -466,6 +466,8 @@ func quantenSStandWie(st map[string]interface{}, p QuantenSPaket, v int) error {
 	switch {
 	case st == nil:
 		return errors.New("der Token steht nicht auf der Kette")
+	case st["tot"] == true:
+		return quantenSBeendet(st)
 	case st["art"] != "s" || quantenSZahl(st["probe_art"]) != 2:
 		return errors.New("auf der Kette kein Token mit Stichprobe v2")
 	case qsText(st, "inhaber") != p.Inhaberin:
@@ -476,10 +478,23 @@ func quantenSStandWie(st map[string]interface{}, p QuantenSPaket, v int) error {
 		return errors.New("die Annahmestellen auf der Kette weichen vom Paket ab")
 	case qsText(st, "wurzel") != p.Wurzel || len(proben) != 2 || proben[0] != p.Proben[0] || proben[1] != p.Proben[1]:
 		return errors.New("Wurzel oder Proben auf der Kette weichen vom Paket ab")
-	case st["tot"] == true:
-		return errors.New("der Token ist tot")
 	}
 	return nil
+}
+
+// quantenSBeendet: die Meldung zu einem beendeten Token, mit dem Urteil der Kette.
+// Die Ansicht nennt dann weder Art noch Inhaber noch Stellen (quantenWNoteAnsicht):
+// Die Aufrufer fragen `tot` deshalb vor diesen Feldern ab.
+func quantenSBeendet(st map[string]interface{}) error {
+	switch qsText(st, "urteil") {
+	case quantenWUrteilEingeloest:
+		return errors.New("der Token ist schon eingeloest")
+	case quantenWUrteilAbgelaufen:
+		return errors.New("der Token ist abgelaufen; sein Wert ging an den Ausgeber zurueck")
+	case quantenWUrteilTot:
+		return errors.New("der Token ist tot; sein Wert ging an das Grundeinkommen")
+	}
+	return errors.New("der Token ist beendet")
 }
 
 // quantenSInhaberinAnnehmen: die Inhaberin prueft das Paket und liest x. Die
@@ -788,11 +803,11 @@ func quantenSInhaberinEinloesen(ctx context.Context, netz quantenSNetz, frist ti
 	stellen := qsTexte(st, "stellen")
 	switch {
 	case st == nil:
-		return nil, errors.New("der Token steht nicht (mehr) auf der Kette -- eingeloest oder tot")
+		return nil, errors.New("der Token steht nicht (mehr) auf der Kette -- eingeloest, tot oder abgelaufen")
+	case st["tot"] == true:
+		return nil, quantenSBeendet(st)
 	case qsText(st, "inhaber") != inhaber || len(stellen) != 2 || stellen[s] != dat.Bestellung.Stellen[s].Adresse:
 		return nil, errors.New("der Token auf der Kette passt nicht zur Datei")
-	case st["tot"] == true:
-		return nil, errors.New("der Token ist tot")
 	case st["anmeldung"] != nil:
 		return nil, errors.New("eine Annahmestelle hat schon angemeldet -- erst ihr Urteil abwarten")
 	}
@@ -875,13 +890,13 @@ func quantenSAnnahmeLauf(ctx context.Context, a QuantenSAusgabeAuftrag, vl Quant
 	stellen := qsTexte(st, "stellen")
 	switch {
 	case st == nil:
-		return nil, errors.New("der Token steht nicht (mehr) auf der Kette -- eingeloest, tot oder nie ausgegeben")
+		return nil, errors.New("der Token steht nicht (mehr) auf der Kette -- eingeloest, tot, abgelaufen oder nie ausgegeben")
+	case st["tot"] == true:
+		return nil, quantenSBeendet(st)
 	case st["art"] != "s" || quantenSZahl(st["probe_art"]) != 2:
 		return nil, errors.New("auf der Kette kein Token mit Stichprobe v2")
 	case st["gebunden"] != true || st["gewaehlt"] != true:
 		return nil, errors.New("erst nach Bindung und Wahl der Inhaberin")
-	case st["tot"] == true:
-		return nil, errors.New("der Token ist tot")
 	case st["anmeldung"] != nil:
 		return nil, errors.New("es gibt schon eine offene Anmeldung")
 	case len(stellen) != 2 || stellen[b] != stelle:

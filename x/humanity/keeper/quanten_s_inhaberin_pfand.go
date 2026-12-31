@@ -13,7 +13,7 @@ package keeper
 //     Token unterschrieben hat (quantenSIPfandBindenLocked). Ohne dieses
 //     Guthaben: keine Bindung. Der Eintrag merkt sich Konto und Nullifier
 //     dessen, der zahlt (wie P2).
-//   - Endet der Token (eingeloest oder tot), haelt der Eintrag die Zeit des
+//   - Endet der Token (eingeloest, tot oder abgelaufen), haelt der Eintrag die Zeit des
 //     Endes fest. Er bleibt, bis das Pfand zurueck ist -- auch nachdem der
 //     tote Eintrag aufgeraeumt ist.
 //   - Zurueck (neue Art quanten_w_s_ipfand_zurueck, ausloesen darf jeder,

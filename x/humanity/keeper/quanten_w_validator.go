@@ -35,7 +35,8 @@ package keeper
 //   - HINTERGRUND (quantenWDienst.takt): eigenen Zufall einreichen, sobald eine
 //     Anfrage auf ihn wartet; Teile der Offenlegung sammeln (eigene Anteile +
 //     die der anderen Validatoren von den Nachbarn des Knotens und aus
-//     QUANTEN_W_PEERS) und einreichen; abgelaufene Fristen einreichen; tote
+//     QUANTEN_W_PEERS) und einreichen; abgelaufene Fristen einreichen; Noten
+//     und Token nach ihrer Laufzeit beenden (quanten_w_laufzeit.go); tote
 //     Noten aus dem Tresor entfernen.
 //
 // Jeder Knoten prueft jede eingereichte Transaktion selbst (Pruefsummen,
@@ -366,7 +367,10 @@ type quantenWDienst struct {
 	// reihenfolge). gescheitertNr zaehlt mit. Unter mu.
 	gescheitert   map[string]quantenWScheitern
 	gescheitertNr int
-	jetzt         func() int64
+	// ablaufVersucht: je Art und K eines abgelaufenen Eintrags, wann dieser
+	// Dienst es zuletzt einreichte (ablaufEinreichen). Nur der Takt benutzt es.
+	ablaufVersucht map[string]int64
+	jetzt          func() int64
 	// hoehe: DAG-Hoehe dieses Knotens; final: Hoehe des finalisierten
 	// Checkpoints (StarteQuantenWDienst setzt beide). sicht: bei welcher
 	// Hoehe ein Stand zum ersten Mal gesehen wurde (reif); durch den Tresor
@@ -1626,7 +1630,8 @@ func (d *quantenWDienst) peerAnteile(ctx context.Context, c *http.Client, basis,
 
 // takt: eine Runde Hintergrundarbeit (begrenzt: je Note hoechstens ein Zufall,
 // quantenWTeileJeTakt Teile der Offenlegung oder eine Frist; nach taktZeit
-// beginnt nichts Neues mehr, nur eine laufende Einreichung endet noch).
+// beginnt nichts Neues mehr, nur eine laufende Einreichung endet noch). Zuletzt
+// ein Schritt fuer das Ablaufen (ablaufEinreichen).
 func (d *quantenWDienst) takt(ctx context.Context) {
 	jetzt := d.jetzt()
 	if !quantenWAktiv(jetzt) {
@@ -1728,6 +1733,7 @@ func (d *quantenWDienst) takt(ctx context.Context) {
 			_ = d.senden(ctx, quantenWFristTxArt, QuantenWAngaben{K: K, Index: a.Index})
 		}
 	}
+	d.ablaufEinreichen(ctx, d.cs.quantenWJetzt(), jetzt) // zuletzt: Einloesungen gehen vor
 }
 
 // taktS: ein S-Token mit offener Anmeldung -- nach der Finalitaet in Teilen

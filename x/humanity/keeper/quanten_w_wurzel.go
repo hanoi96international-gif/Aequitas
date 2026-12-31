@@ -50,7 +50,10 @@ import (
 // Format gilt das nicht: Dort laedt der Start, was in der Tabelle steht.
 
 // quantenWJeEintragAbUnix: Stichtag, math.MaxInt64 = schlafend. Er gilt auch
-// fuer die Wallet je Nullifier in der StateRoot (nullifier_inhaber.go).
+// fuer die Wallet je Nullifier in der StateRoot (nullifier_inhaber.go) und die
+// Laufzeit (quanten_w_laufzeit.go). Wer eine dieser Regeln noch aendert, nachdem
+// ein Datum gesetzt ist, aendert auch das Datum: Daran erkennt
+// deploy/validator/stichtag-pruefen.sh einen veralteten Stand.
 const quantenWJeEintragAbUnix int64 = math.MaxInt64
 
 const (
