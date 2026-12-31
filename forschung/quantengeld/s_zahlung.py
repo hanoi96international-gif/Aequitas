@@ -29,8 +29,8 @@ ABLAUF
      mit x_i != t_i (Fehler). Bestanden: Der Betrag geht an den Empfaenger, der
      Rest an die Adresse des Wechselgelds, und der Token ist weg.
   5. Bestanden, aber erst nach der Frist: Der ganze Wert geht an die Inhaberin
-     zurueck. Was gilt, sagt nur die Buchung der Kette, nicht die Uhr: Wer den
-     Block erzeugt, kann die Buchzeit am Ende der Frist um Minuten verschieben.
+     zurueck. Was gilt, sagt nur die Buchung der Kette, nicht die Uhr: Wer Bloecke
+     erzeugt, kann die Zeit je Block um bis zu zwei Minuten zurueckstellen.
   6. Nicht bestanden oder nie offengelegt: Es geschieht nichts. Der Token bleibt
      verbraucht liegen, und sein Wert geht am Ende der Laufzeit an die Wallet, die
      der Mensch dann hat (Ablaufen, QK2, unveraendert).

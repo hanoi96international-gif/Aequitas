@@ -278,12 +278,14 @@ bisherige Art Token bleibt daneben bestehen.
   klein.
 - **Buchzeit:** Bei Vorlage und Offenlegung darf sie nur zwei Minuten vor dem Block liegen (sonst gut
   sieben Tage). Sonst könnte, wer den Block erzeugt, jede verspätete Offenlegung in die Frist legen.
-  Um Minuten kann er es weiter: Ein Block darf selbst bis zwei Minuten vor seinem jüngsten Elternblock
-  liegen, auch mehrmals hintereinander, und die Buchzeit bis eine Minute nach dem Block. So kann er eine
-  Zahlung kurz nach der Frist noch als pünktlich buchen und eine in der letzten Minute als verspätet.
-  Mehr als den unterschriebenen Betrag bekommt niemand. App und Dienst richten sich darum nach dem Urteil
-  der Kette und legen früh offen. Noch einmal zahlt nur, wer sieht, dass der Token beendet ist
-  („zurueck“ oder „abgelaufen“).
+  Ganz verhindert es die Regel nicht: Je Block geht es bis zu zwei Minuten vor den jüngsten Elternblock
+  zurück, mit mehreren eigenen Blöcken hintereinander also auch weiter, und die Buchzeit darf bis eine
+  Minute nach dem Block liegen. So kann er eine Zahlung nach der Frist noch als pünktlich buchen und eine
+  in der letzten Minute als verspätet. Mehr als den unterschriebenen Betrag bekommt niemand. App und
+  Dienst richten sich darum nach dem Urteil der Kette und legen früh offen. Noch einmal zahlt nur, wer
+  sieht, dass der Token beendet ist („zurueck“ oder „abgelaufen“), oder wessen vollständige Offenlegung
+  nicht besteht: Bindung und Wurzel legen sie fest, was einmal durchfällt, fällt immer durch. Diese
+  Abweisung (`quanten_s_nicht_bestanden`) steht in keinem Block; App und Dienst rechnen sie selbst nach.
 - **K genau einmal:** Beendete Einträge merkt sich die Kette gut acht Tage. Danach schützt das Alter der
   Bestätigungen, die höchstens einen Tag gelten.
 - **Form der Offenlegung:** die Werte als ein Text, 32 Hex-Zeichen je Stelle ohne Trennzeichen; y und x

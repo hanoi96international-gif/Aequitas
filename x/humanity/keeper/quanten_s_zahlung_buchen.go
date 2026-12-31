@@ -20,9 +20,10 @@ package keeper
 //     Empfaenger, der Rest an die Adresse des Wechselgelds.
 //   - Bestanden, aber spaeter: der ganze Wert zurueck an die Wallet, die der
 //     Mensch hinter dem Ausgeber jetzt hat.
-//     Am Ende der Frist verschiebt der Erzeuger des Blocks die Buchzeit um Minuten
-//     (quantenWBuchZeit, zeitstempelRueckdatiert): Es gilt das Urteil der Kette,
-//     nicht die Uhr. App und Dienst legen darum frueh offen.
+//     Wer Bloecke erzeugt, kann die Zeit je Block um bis zu zwei Minuten
+//     zurueckstellen und die Buchzeit bis eine Minute nach vorn (quantenWBuchZeit,
+//     zeitstempelRueckdatiert): Es gilt das Urteil der Kette, nicht die Uhr. App
+//     und Dienst legen darum frueh offen.
 //   - Nicht bestanden: Die Transaktion ist abgewiesen, nichts geschieht. Der
 //     Token bleibt liegen, und sein Wert geht am Ende der Laufzeit zurueck
 //     (quanten_w_laufzeit.go).
