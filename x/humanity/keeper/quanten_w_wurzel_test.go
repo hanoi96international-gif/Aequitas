@@ -310,7 +310,8 @@ func TestQuantenWWurzel_SchrittweiseWieGanz(t *testing.T) {
 
 // Die Umstellung: vor dem Stichtag unveraendert, mit der ersten Transaktion
 // ab dem Stichtag neu, danach nie zurueck. Es zaehlt die Buchzeit im Block,
-// nicht die Zeit des Blocks (annehmen spielt sieben Sekunden spaeter nach).
+// nicht die Zeit des Blocks: Um den Stichtag gebucht, stellt schon ein Block kurz
+// davor um. Umgekehrt geht es nicht (quanten_s_pfaender_grenze.go).
 func TestQuantenWWurzel_Umstellung(t *testing.T) {
 	w := neueQwWelt(t, 200)
 	z := qwT0
@@ -332,12 +333,12 @@ func TestQuantenWWurzel_Umstellung(t *testing.T) {
 		}
 	}
 	w.annehmen(w.praegenTx(z, 10_000_000), z+1)
-	w.annehmen(w.anfrageTx(w.anna, 0, 16, "", z+10), z+29) // nachgespielt um z+36
+	w.annehmenIm(w.anfrageTx(w.anna, 0, 16, "", z+10), z+20, z+27)
 	pruefe("vor dem Stichtag", false)
-	w.annehmen(w.zufallTx(0, 0, 1, 2, 3, 4), z+30)
+	w.annehmenIm(w.zufallTx(0, 0, 1, 2, 3, 4), z+30, z+28)
 	pruefe("am Stichtag", true)
 	a := w.anfrage(w.cs)
-	w.annehmen(w.antwortTx(w.anna, 0, w.p.ehrlich(a.Stellen, a.Basen)), z+29)
+	w.annehmenIm(w.antwortTx(w.anna, 0, w.p.ehrlich(a.Stellen, a.Basen)), z+29, z+29)
 	pruefe("frueher gebucht", true)
 
 	// Ein Bescheid, der abweist, stellt nichts um; das geltende Register

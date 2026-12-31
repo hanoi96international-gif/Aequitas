@@ -17,8 +17,8 @@ import (
 //
 // WANN SIE GILT: fuer jeden Eintrag, der seinen Menschen kennt
 // (quanten_w_mensch.go), also fuer alles, was ab dem Stichtag der Wurzel je
-// Eintrag ausgegeben wird; ueber ihn hinweg zurueckdatieren laesst sich eine
-// Ausgabe nicht (quanten_s_pfaender_grenze.go). Einen eigenen Stichtag braucht die
+// Eintrag ausgegeben wird; zurueckdatieren laesst sich eine Ausgabe ueber ihn
+// hinweg nur in den ersten Minuten (quanten_s_pfaender_grenze.go). Einen eigenen Stichtag braucht die
 // Laufzeit nicht. Das Register speichert nichts dazu: Das Ende folgt aus der
 // Ausgabezeit. Aeltere Eintraege kennen keinen Menschen und laufen nicht ab.
 //

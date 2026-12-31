@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -541,14 +542,43 @@ func TestQuantenW_JedeArtEingetragen(t *testing.T) {
 	}
 }
 
-// Die Meldung der Werkzeuge nennt, was aus dem Wert wurde.
+// Die Werkzeuge nennen, was aus dem Wert wurde, an der echten Ansicht des Knotens:
+// Zu einem beendeten Token nennt sie weder Art noch Inhaber noch Stellen.
 func TestQuantenSBeendet(t *testing.T) {
+	defer qsv2Vorbereiten(t)()
+	wurzelJeEintragAb(t, 1) // "abgelaufen" gibt es nur in diesem Format
+	w := neueQsrWelt(t)
+	p := w.ausgeben(t)
+	neu := *w.dat
+	w.annehmen(t, p)
+	vl := QuantenSVorlage{K: p.K, X: w.dat.X}
+	ctx, cs := context.Background(), w.q.w.cs
+	mensch := w.q.w.cs.quantenWJetzt().Token.hole(p.K).Mensch
 	for urteil, teil := range map[string]string{
 		quantenWUrteilEingeloest: "schon eingeloest", quantenWUrteilAbgelaufen: "an den Ausgeber zurueck",
 		quantenWUrteilTot: "an das Grundeinkommen", "": "ist beendet",
 	} {
-		if err := quantenSBeendet(map[string]interface{}{"tot": true, "urteil": urteil}); err == nil || !strings.Contains(err.Error(), teil) {
-			t.Errorf("%q: %v", urteil, err)
+		reg := cs.quantenWJetzt().kopie()
+		reg.Token.loesche(p.K)
+		tot := quantenWTot{Zeit: qwT0, Mensch: mensch}
+		if urteil != "" {
+			tot.Ende, tot.Urteil = qwT0+1, urteil
+		}
+		reg.Tote.setze(p.K, tot)
+		cs.mu.Lock()
+		err := cs.quantenWSetzenLocked(ctx, reg)
+		cs.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		frisch := neu
+		annehmen := quantenSInhaberinAnnehmen(ctx, w.netz, &frisch, w.q.w.val, p, io.Discard)
+		_, einloesen := quantenSInhaberinEinloesen(ctx, w.netz, time.Minute, w.dat, func() error { return nil }, 0, nil, io.Discard)
+		_, stelle := quantenSAnnahmeLauf(ctx, w.stelle(0), vl, w.q.w.val, w.netz, io.Discard)
+		for name, err := range map[string]error{"Inhaberin nimmt an": annehmen, "Inhaberin loest ein": einloesen, "Annahmestelle": stelle} {
+			if err == nil || !strings.Contains(err.Error(), teil) {
+				t.Errorf("%s, Urteil %q: %v", name, urteil, err)
+			}
 		}
 	}
 }

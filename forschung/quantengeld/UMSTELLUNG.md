@@ -138,7 +138,8 @@ Grenze der Physik.
 5. **Laufzeit** (Abschnitt 2, QK2, `quanten_w_laufzeit.go`): Verlorene Token geben ihren Platz frei.
    - **90 Tage** ab der Ausgabe, für Noten und Token, ab demselben Stichtag wie Punkt 1. Älteres
      kennt den Menschen hinter dem Ausgeber nicht und läuft nicht ab. Über den Stichtag hinweg
-     zurückdatieren lässt sich eine Ausgabe nicht (`quanten_s_pfaender_grenze.go`).
+     zurückdatieren lässt sich eine Ausgabe nur in den ersten Minuten danach
+     (`quanten_s_pfaender_grenze.go`, GRENZE).
    - Danach beginnt nichts Neues mehr: keine Bindung, Wahl, Anmeldung oder Anfrage. Eine
      Einlösung, die vorher begonnen hat, läuft zu Ende. Grenze: Wer Blöcke erzeugt, kann eine
      Anmeldung kurz vor dem Ende zurückdatieren und so um den Wert bringen (OFFEN Nr. 64, E10).
@@ -189,10 +190,16 @@ den Schritten von Weg C oder K2 bis K6 der Kern-Sitzung verwechselt werden. Die 
   kennen; der Wächter prüft das. Vor dem Stichtag vergleicht er außerdem das Register mit einer
   zweiten Quelle (die StateRoot eines anderen Knotens oder ein Nachspielen der Blöcke): Fehlt im alten Format
   eine Zeile, lädt der Start still, was da ist, und Tabelle und Speicher sind dann beide falsch.
-  Unmittelbar vor dem Stichtag außerdem prüfen, dass keine Note und kein Token mehr lebt
-  (`/api/quanten-w/stand`: `noten_w` und `token_s` = 0): Was dann noch lebt, kennt keinen Menschen,
-  läuft nie ab und belegt seinen Platz, bis es eingelöst ist. Lebt noch etwas, den Stichtag mit
-  einer neuen Fassung verschieben.
+  Außerdem dreimal ansehen, ob noch eine Note oder ein Token lebt (`/api/quanten-w/stand`: `noten_w`
+  und `token_s`), denn was vor dem Stichtag entstand, kennt keinen Menschen, läuft nie ab und
+  belegt seinen Platz, bis es eingelöst ist:
+  - **Vor dem Setzen:** Beide sind 0, sonst wird kein Datum gesetzt.
+  - **24 Stunden vor dem Stichtag:** Lebt etwas, einlösen lassen oder den Stichtag mit einer neuen
+    Fassung verschieben. Später nicht mehr: Bau, Freigabe und die sechs Stunden Vorlauf des Wächters
+    brauchen die Zeit.
+  - **Eine Stunde nach dem Stichtag:** Was jetzt lebt, ohne dass seine Ansicht `laeuft_ab` nennt,
+    bleibt so. Es ist gültig und einlösbar wie zuvor. Es sind höchstens 16 Noten und 16 Token, denn
+    bis zum Umstellen gelten die alten Grenzen. Ihre Zahl kommt in `docs/OFFEN.md`.
 - **QK2:** Laufzeit von 90 Tagen; nach Ablauf geht der Wert an die Ausgeber-Wallet (3.3, Punkt 5).
   Gleicher Stichtag wie QK1d.
 - **QK3:** Die Vorlage nennt Empfänger und Betrag, mit Wechselgeld. Jeder darf sie einreichen. Die

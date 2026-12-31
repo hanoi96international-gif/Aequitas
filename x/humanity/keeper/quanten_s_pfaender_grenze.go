@@ -26,6 +26,13 @@ package keeper
 // ist. Fuer solche Eintraege gibt es keine Grenze je Mensch und keine Laufzeit
 // (quanten_w_mensch.go, quanten_w_laufzeit.go); sie belegten ihren Platz fuer immer.
 //
+// GRENZE: Verglichen wird mit der Zeit des Blocks. Die waehlt der Erzeuger, bis
+// zeitstempelRueckToleranz (120 s) vor dem juengsten Elternblock, und die Eltern
+// waehlt er auch. Kurz nach einem Stichtag kann er also noch einen Block mit einer
+// Zeit davor schreiben, bis die Finalitaet ueber solche Eltern hinweg ist
+// (isFinalityViolation). Beim Umstellen wird das Register darum auch danach
+// angesehen (UMSTELLUNG.md, QK1d).
+//
 // Solange ein Stichtag schlaeft (math.MaxInt64), aendert er nichts: kein
 // Block, keine StateRoot, keine Annahme. Fuer "Los behalten" (P2a, Stichtag
 // 27.11.2026 07:00 UTC, schon ausgerollt) gilt das bewusst NICHT: eine
