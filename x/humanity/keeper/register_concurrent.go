@@ -218,19 +218,19 @@ func (cs *ChainState) registerHumanConcurrent(address string, pendingTx Transact
 	saved := false
 	nullifierNeu := "" // kanonisch; nur gesetzt, wenn dieser Aufruf ihn neu eintrug
 	abortWithRollback := func() {
-		// Den neuen Nullifier vor dem Rollback aus nullifierSetXOR und
-		// cs.nullifiers nehmen: Solange die Transaktion offen ist, haelt ihre
-		// Zeile jede andere Registrierung mit demselben Nullifier in der
+		// Den neuen Nullifier vor dem Rollback aus den Summen der StateRoot
+		// (nullifierAusrechnen) und cs.nullifiers nehmen: Solange die
+		// Transaktion offen ist, haelt ihre Zeile jede andere Registrierung mit demselben Nullifier in der
 		// Datenbank auf, und niemand sonst aendert ihn im Speicher. Nach einem
 		// Commit, der sicher nichts festschrieb (errNichtFestgeschrieben), ist
 		// die Transaktion schon verworfen, und eine andere Registrierung kann
-		// den Nullifier inzwischen eingetragen haben. nullifierSetXOR stimmt
+		// den Nullifier inzwischen eingetragen haben. Die Summen stimmen
 		// dann trotzdem: Jedes Eintragen und jedes Herausnehmen rechnet ihn
 		// einmal ein. Der geloeschte Eintrag in cs.nullifiers fuehrt nur dazu,
 		// dass die naechste Abfrage die Tabelle liest.
 		if nullifierNeu != "" {
 			cs.nullifiersMu.Lock()
-			xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifierNeu))
+			cs.nullifierAusrechnen(nullifierNeu, address)
 			delete(cs.nullifiers, nullifierNeu)
 			cs.nullifiersMu.Unlock()
 		}

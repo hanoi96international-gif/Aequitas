@@ -1693,7 +1693,7 @@ func (cs *ChainState) tryClaimNullifierLocked(ctx context.Context, nullifier, wa
 			return false, nil
 		}
 		cs.nullifiers[nullifier] = walletAddress
-		xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier)) // fold new key into state-root accumulator
+		cs.nullifierEinrechnen(nullifier, walletAddress) // fold new key into the state-root accumulators
 		return true, nil
 	}
 	res, err := cs.dbExecCtx(ctx).Exec(
@@ -1706,11 +1706,11 @@ func (cs *ChainState) tryClaimNullifierLocked(ctx context.Context, nullifier, wa
 	if n, _ := res.RowsAffected(); n == 0 {
 		return false, nil // already existed
 	}
-	// Insert genuinely happened — fold the key into the nullifier accumulator
-	// (see ChainState.nullifierSetXOR). Done regardless of the in-memory cap
-	// below, because the accumulator commits to EVERY nullifier, not just the
-	// cached subset.
-	xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
+	// Insert genuinely happened — fold the key into the nullifier accumulators
+	// (see ChainState.nullifierSetXOR and nullifierInhaber). Done regardless of
+	// the in-memory cap below, because they commit to EVERY nullifier, not just
+	// the cached subset.
+	cs.nullifierEinrechnen(nullifier, walletAddress)
 	// Insert succeeded — update in-memory cache, under nullifiersMu like every
 	// write of the map (see that field's comment).
 	cs.nullifiersMu.Lock()
@@ -1781,7 +1781,7 @@ func (cs *ChainState) saveNullifierNeu(ctx context.Context, nullifier, walletAdd
 			return "", false, fmt.Errorf("nullifier already registered to %s", owner)
 		}
 		cs.nullifiers[nullifier] = walletAddress
-		xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
+		cs.nullifierEinrechnen(nullifier, walletAddress)
 		cs.nullifiersMu.Unlock()
 		return nullifier, true, nil
 	}
@@ -1803,7 +1803,7 @@ func (cs *ChainState) saveNullifierNeu(ctx context.Context, nullifier, walletAdd
 	// (register_concurrent.go), which only holds cs.mu.RLock().
 	if n, _ := res.RowsAffected(); n > 0 {
 		cs.nullifiersMu.Lock()
-		xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
+		cs.nullifierEinrechnen(nullifier, walletAddress)
 		cs.nullifiersMu.Unlock()
 		neu = true
 	} else {
@@ -1879,7 +1879,7 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 	// nullifiersMu auch unter cs.mu: nullifierBenutzt liest die Map ohne cs.mu
 	// (siehe das Feld nullifiersMu).
 	cs.nullifiersMu.Lock()
-	_, wasCached := cs.nullifiers[nullifier]
+	inhaber, wasCached := cs.nullifiers[nullifier]
 	delete(cs.nullifiers, nullifier)
 	cs.nullifiersMu.Unlock()
 	if cs.db == nil {
@@ -1887,7 +1887,7 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 		// if this key was actually present (XOR is self-inverse — XORing out a
 		// key that was never in would wrongly fold it IN).
 		if wasCached {
-			xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
+			cs.nullifierAusrechnen(nullifier, inhaber)
 		}
 		return
 	}
@@ -1898,16 +1898,18 @@ func (cs *ChainState) releaseNullifierLocked(ctx context.Context, nullifier stri
 	// would discard the claim anyway), and stays the real, separate
 	// compensating action for callers outside any active transaction
 	// (e.g. the mirror-path fallback in register.go).
-	res, err := cs.dbExecCtx(ctx).Exec(`DELETE FROM nullifiers WHERE nullifier = $1`, nullifier)
+	// Reverse the accumulators only when a row was actually deleted, so a
+	// release of an already-absent nullifier can't fold a phantom key in. The
+	// wallet comes from the deleted row: it is what was folded in.
+	err := cs.dbExecCtx(ctx).QueryRow(`DELETE FROM nullifiers WHERE nullifier = $1 RETURNING wallet_address`, nullifier).Scan(&inhaber)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
 	if err != nil {
 		fmt.Printf("[NULLIFIER] Warning: could not release nullifier %s: %v\n", nullifier, err)
 		return
 	}
-	// Reverse the accumulator only when a row was actually deleted, so a
-	// release of an already-absent nullifier can't fold a phantom key in.
-	if n, _ := res.RowsAffected(); n > 0 {
-		xorInto(&cs.nullifierSetXOR, nullifierLeaf(nullifier))
-	}
+	cs.nullifierAusrechnen(nullifier, inhaber)
 }
 
 // GetWalletByNullifier: der Inhaber eines Nullifiers, klein geschrieben, aus dem

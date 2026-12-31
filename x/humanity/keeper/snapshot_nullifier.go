@@ -119,9 +119,9 @@ func snapshotVollstaendig(snap *StateSnapshot) error {
 // keinen heraus: So steht der Grund in ihrem Protokoll, nicht nur bei jedem
 // neuen Knoten.
 //
-// GRENZE: Zwei vertauschte Wallets findet das nicht. Die StateRoot enthaelt nur
-// den Nullifier, nicht seine Wallet; dafuer steht allein die Unterschrift der
-// Quelle ein.
+// GRENZE: Zwei vertauschte Wallets findet das nicht. Ab dem Stichtag "Wurzel je
+// Eintrag" weicht dann die StateRoot ab (nullifier_inhaber.go); bis dahin steht
+// allein die Unterschrift der Quelle dafuer ein.
 //
 // Die Meldung nennt weder Nullifier noch Wallet.
 func snapshotWalletsPruefen(nullifiers map[string]string) error {

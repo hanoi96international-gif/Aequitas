@@ -31,8 +31,8 @@ func walletsPeer(t *testing.T, liefern func() *StateSnapshot) (url, signer strin
 }
 
 // Eine Quelle unterschreibt richtig, nennt hinter einem Nullifier aber eine
-// Wallet, die es dort nicht geben kann. Die StateRoot verraet das nicht, sie
-// enthaelt nur den Nullifier. Der Knoten lehnt den ganzen Snapshot ab, und die
+// Wallet, die es dort nicht geben kann. Die StateRoot verraet das erst ab dem
+// Stichtag (nullifier_inhaber.go). Der Knoten lehnt den ganzen Snapshot ab, und die
 // Meldung nennt weder Wallet noch Nullifier.
 func TestSnapshotAbruf_FalscheWallet(t *testing.T) {
 	t.Setenv("SNAPSHOT_TOKEN", "")
@@ -172,6 +172,13 @@ func TestOeffentlicherSnapshot_GanzerWeg_RealDB(t *testing.T) {
 			if err != nil || mehrere || n != exportNullifierNr(i) {
 				t.Errorf("%s: Mensch hinter Wallet %d: %q %v %v", weg.name, i, n, mehrere, err)
 			}
+		}
+		// Die Summe der StateRoot ueber (Nullifier, Wallet) wie an der Quelle.
+		var summe nullifierInhaberSumme
+		summe.dazu(exportNullifierNr(1), exportWallet(1))
+		summe.dazu(exportNullifierNr(2), exportWallet(2))
+		if neu.nullifierInhaber != summe {
+			t.Errorf("%s: nullifierInhaber ist eine andere als an der Quelle", weg.name)
 		}
 		if da, err := neu.nullifierOhneWalletDa(context.Background()); err != nil || da {
 			t.Errorf("%s: Zustandsabfrage meldet eine fehlende Wallet: %v %v", weg.name, da, err)

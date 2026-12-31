@@ -79,6 +79,7 @@ func TestUmzug_UeberDieEndpunkte_RealDB(t *testing.T) {
 	if got, err := cs.GetWalletByNullifier(uzN); err != nil || got != f.neu {
 		t.Fatalf("GetWalletByNullifier: %q %v", got, err)
 	}
+	inhaberWieNeuBerechnet(t, cs)
 	var altMensch, neuMensch, neuFaucet bool
 	cs.db.QueryRow(`SELECT is_human FROM chain_accounts WHERE address = $1`, f.alt).Scan(&altMensch)
 	cs.db.QueryRow(`SELECT is_human, faucet_claimed FROM chain_accounts WHERE address = $1`, f.neu).Scan(&neuMensch, &neuFaucet)

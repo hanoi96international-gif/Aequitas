@@ -757,6 +757,10 @@ func (cs *ChainState) umzugVollziehenLocked(ctx context.Context, n, alt, neu str
 		}
 	}
 	cs.nullifiersMu.Lock()
+	// Der Nullifier bleibt, seine Wallet wechselt (nullifier_inhaber.go). Geht
+	// der Block zurueck, stellt der Schnappschuss die Summe wieder her.
+	cs.nullifierInhaber.weg(n, alt)
+	cs.nullifierInhaber.dazu(n, neu)
 	if cs.db == nil {
 		cs.nullifiers[n] = neu
 	} else {

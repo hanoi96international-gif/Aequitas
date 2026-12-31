@@ -437,6 +437,7 @@ func nachspielAbbruch(t *testing.T, eingriff func(cs *ChainState, wartend int, f
 	if summeNachher != summeVorher {
 		t.Error("nullifierSetXOR steht nach dem abgewiesenen Block anders als vorher")
 	}
+	inhaberWieNeuBerechnet(t, cs)
 	if r := cs.StateRoot(); r != wurzelVorher {
 		t.Errorf("StateRoot nach dem abgewiesenen Block %q, vorher %q", r, wurzelVorher)
 	}

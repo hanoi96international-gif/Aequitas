@@ -73,7 +73,7 @@ func gesperrtInDB(t *testing.T, cs *ChainState, n string) (wallet string, ok boo
 func nullifierSumme(cs *ChainState) [32]byte {
 	cs.mu.RLock()
 	defer cs.mu.RUnlock()
-	_, n := cs.wurzelSummenLocked()
+	_, n, _ := cs.wurzelSummenLocked()
 	return n
 }
 
@@ -94,6 +94,7 @@ func nullifierZurueckgenommen(t *testing.T, cs *ChainState, n string, nullXOR [3
 	if nullifierSumme(cs) != nullXOR {
 		t.Fatal("nullifierSetXOR nicht zurueckgenommen")
 	}
+	inhaberWieNeuBerechnet(t, cs)
 }
 
 // Missbrauch: Die Registrierung nimmt den gesperrten Weg (gestaffelte Klasse),
@@ -138,6 +139,7 @@ func TestNullifier_ZurueckrollenImGesperrtenWeg_RealDB(t *testing.T) {
 	if nullifierSumme(cs) != erwartet {
 		t.Fatal("zweiter Versuch: nullifierSetXOR zaehlt den Nullifier nicht genau einmal")
 	}
+	inhaberWieNeuBerechnet(t, cs)
 	if got := cs.humanCountLocked(); got != menschen+1 {
 		t.Fatalf("zweiter Versuch: humanCount %d, erwartet %d", got, menschen+1)
 	}

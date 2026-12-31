@@ -419,6 +419,7 @@ func TestNachspielen_CommitOhneWirkungGibtNullifierFrei_RealDB(t *testing.T) {
 	if summeNachher != summeVorher {
 		t.Fatal("nullifierSetXOR steht nach dem abgewiesenen Block anders als vorher")
 	}
+	inhaberWieNeuBerechnet(t, cs)
 	if cs.IsHuman(wallet) {
 		t.Fatal("Wallet ist ein Mensch, obwohl der Block abgewiesen ist")
 	}

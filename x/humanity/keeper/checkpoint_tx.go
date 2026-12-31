@@ -62,6 +62,10 @@ import (
 //   3. (GELOEST) Erzeuger wendet an: der Leiter setzt den Wert nicht mehr
 //      beim Einreichen, sondern mit dem eigenen Block (gleiche DB-Transaktion) nach
 //      der Regel des Nachspielens (checkpointVorschau, checkpointMitSpeichern).
+//   4. (OFFEN, docs/OFFEN.md Nr. 242) Die StateRoot fasst Konten, Treuhand und
+//      Validator-Register als XOR-Summen zusammen. Die lassen sich mit einigen
+//      hundert frei gewaehlten Eintraegen faelschen: Ein Zertifikat ueber eine
+//      solche StateRoot beweist einen fremden Snapshot nicht.
 //
 // Der letzte Checkpoint steht in chain_config (letzterCheckpointSchluessel)
 // und geht -- nur wenn gesetzt -- in die StateRoot ein (stateRootLocked);

@@ -449,6 +449,9 @@ type ChainState struct {
 	// deshalb unter cs.mu und derselben Sperre: wurzelSummenLocked.
 	accountSetXOR   [32]byte
 	nullifierSetXOR [32]byte
+	// nullifierInhaber: die Summe ueber die Paare (Nullifier, Wallet), unter
+	// denselben Sperren wie nullifierSetXOR (nullifier_inhaber.go).
+	nullifierInhaber nullifierInhaberSumme
 	// escrowSetXOR: dieselbe Summe ueber die Treuhand-Zeilen (escrow_accounts),
 	// treuhand_stateroot.go. Unter cs.mu; null, solange es keine Treuhand gibt.
 	escrowSetXOR [32]byte
@@ -8456,14 +8459,14 @@ func (cs *ChainState) stateRootSchluesselDB() (lastUBIAt, letzterCP string, err 
 // letzterCP: der letzte Checkpoint der Kette (checkpoint_tx.go), "" ohne --
 // dann bleibt die Wurzel byte-gleich.
 //
-// Die beiden Summen liest wurzelSummenLocked, jede unter ihrer Sperre.
+// Die Summen liest wurzelSummenLocked, jede unter ihrer Sperre.
 func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
-	konten, nullifier := cs.wurzelSummenLocked()
-	return cs.stateRootAusSummenLocked(konten, nullifier, lastUBIAt, letzterCP)
+	konten, nullifier, inhaber := cs.wurzelSummenLocked()
+	return cs.stateRootAusSummenLocked(konten, nullifier, inhaber.hash(), lastUBIAt, letzterCP)
 }
 
-// wurzelSummenLocked liest accountSetXOR unter accountSetXORMu und
-// nullifierSetXOR unter nullifiersMu. Die Schnellpfade schreiben beide unter
+// wurzelSummenLocked liest accountSetXOR unter accountSetXORMu, nullifierSetXOR
+// und nullifierInhaber unter nullifiersMu. Die Schnellpfade schreiben sie unter
 // cs.mu.RLock, also gleichzeitig mit jedem anderen Halter von cs.mu.RLock;
 // ohne diese Sperren waere das ein Datenwettlauf, und eine Wurzel koennte aus
 // einem halb geschriebenen Wert entstehen. Der Aufrufer haelt cs.mu (lesend
@@ -8471,21 +8474,21 @@ func (cs *ChainState) stateRootLocked(lastUBIAt, letzterCP string) string {
 // schreibt niemand sonst; nullifiersMu haelt dann hoechstens nullifierBenutzt
 // (/api/check-nullifier, die Registrierung) fuer ein
 // Nachschlagen in der Map, ohne cs.mu anzufordern.
-func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte) {
+func (cs *ChainState) wurzelSummenLocked() (konten, nullifier [32]byte, inhaber nullifierInhaberSumme) {
 	cs.accountSetXORMu.Lock()
 	konten = cs.accountSetXOR
 	cs.accountSetXORMu.Unlock()
 	cs.nullifiersMu.Lock()
-	nullifier = cs.nullifierSetXOR
+	nullifier, inhaber = cs.nullifierSetXOR, cs.nullifierInhaber
 	cs.nullifiersMu.Unlock()
-	return konten, nullifier
+	return konten, nullifier, inhaber
 }
 
 // stateRootAusSummenLocked ist der Rumpf von stateRootLocked, mit den
-// beiden Summen, die der Aufrufer schon mit wurzelSummenLocked gelesen hat.
-// So meldet StateRootComponentBreakdown dieselben Werte, aus denen die Wurzel
+// Summen, die der Aufrufer schon mit wurzelSummenLocked gelesen hat (inhaber
+// als Hash). So meldet StateRootComponentBreakdown dieselben Werte, aus denen die Wurzel
 // entsteht. Der Aufrufer haelt cs.mu.
-func (cs *ChainState) stateRootAusSummenLocked(konten, nullifier [32]byte, lastUBIAt, letzterCP string) string {
+func (cs *ChainState) stateRootAusSummenLocked(konten, nullifier, inhaber [32]byte, lastUBIAt, letzterCP string) string {
 	// O(1) in the account/nullifier count: both sets are summarized by their
 	// incremental XOR accumulators (see ChainState.accountSetXOR). The OLD
 	// implementation iterated cs.accounts and cs.nullifiers here — correct
@@ -8513,9 +8516,15 @@ func (cs *ChainState) stateRootAusSummenLocked(konten, nullifier [32]byte, lastU
 			cs.pool.ReserveTUSD.Micro(),
 			cs.pool.TotalLPShares.Micro())
 	}
-	// Nullifier set commitment (keys only, never wallet addresses — privacy).
+	// Nullifier set commitment (keys only).
 	sb.WriteString("|nullXOR:")
 	sb.WriteString(hex.EncodeToString(nullifier[:]))
+	// Die Wallet je Nullifier (nullifier_inhaber.go): ab der ersten Tagesrunde
+	// nach dem Stichtag, davor bleibt die Wurzel byte-gleich.
+	if nullifierInhaberAktiv(lastUBIAt) {
+		sb.WriteString(nullifierInhaberTeil)
+		sb.WriteString(hex.EncodeToString(inhaber[:]))
+	}
 	// Treuhand (treuhand_stateroot.go): nur wenn es eine gibt -- ohne bleibt
 	// die Wurzel byte-gleich, also auch die StateRoot jedes bisherigen Blocks.
 	if cs.escrowSetXOR != ([32]byte{}) {
@@ -8593,6 +8602,9 @@ type StateRootComponents struct {
 	PoolReserveTUSD int64  `json:"pool_reserve_tusd_micro"`
 	PoolLPShares    int64  `json:"pool_lp_shares_micro"`
 	NullifierSetXOR string `json:"nullifier_set_xor"`
+	// Hash der Summe ueber (Nullifier, Wallet), nullifier_inhaber.go. Immer da,
+	// auch bevor sie in die Wurzel eingeht: So laesst sie sich vorher vergleichen.
+	NullifierInhaber string `json:"nullifier_inhaber"`
 	// Leer, solange es keine Treuhand gibt (dann ist sie nicht in der Wurzel).
 	// Immer im JSON, auch leer: der Divergenz-Waechter unterscheidet "leer"
 	// von "fehlt" (aelterer Seed, divergenz_waechter.go).
@@ -8620,13 +8632,15 @@ func (cs *ChainState) StateRootComponentBreakdown() (StateRootComponents, error)
 	defer cs.mu.RUnlock()
 	// Die Summen einmal lesen: Bestandteile und Wurzel kommen aus denselben
 	// Werten, auch wenn ein Schnellpfad gleichzeitig schreibt.
-	konten, nullifier := cs.wurzelSummenLocked()
+	konten, nullifier, inhaberSumme := cs.wurzelSummenLocked()
+	inhaber := inhaberSumme.hash()
 	out := StateRootComponents{
 		AccountSetXOR:     hex.EncodeToString(konten[:]),
 		NullifierSetXOR:   hex.EncodeToString(nullifier[:]),
+		NullifierInhaber:  hex.EncodeToString(inhaber[:]),
 		LastUBIAt:         lastUBIAt,
 		LetzterCheckpoint: letzterCP,
-		StateRoot:         cs.stateRootAusSummenLocked(konten, nullifier, lastUBIAt, letzterCP),
+		StateRoot:         cs.stateRootAusSummenLocked(konten, nullifier, inhaber, lastUBIAt, letzterCP),
 	}
 	if cs.pool != nil {
 		out.PoolReserveAEQ = cs.pool.ReserveAEQ.Micro()
@@ -8748,10 +8762,10 @@ func nullifierLeaf(key string) [32]byte {
 	return sha256.Sum256([]byte("null:" + key))
 }
 
-// rebuildStateAccumulators recomputes accountSetXOR and nullifierSetXOR from
-// scratch and refreshes the cached leafHash on every resident account. Call it
-// after any BULK change that bypasses the incremental hooks in saveAccountToDB
-// and the nullifier helpers: initial DB load, snapshot import, resync, or a
+// rebuildStateAccumulators recomputes accountSetXOR, nullifierSetXOR and
+// nullifierInhaber from scratch and refreshes the cached leafHash on every
+// resident account. Call it after any BULK change that bypasses the incremental
+// hooks in saveAccountToDB and the nullifier helpers: initial DB load, snapshot import, resync, or a
 // full reset. Caller must hold cs.mu (write).
 //
 // Accounts are summed from a full chain_accounts scan (NOT just the in-memory
@@ -8814,27 +8828,30 @@ func (cs *ChainState) rebuildStateAccumulators() {
 	// leave the accumulator (hence the root) short exactly at scale. Fall back
 	// to the in-memory map only when there is no DB (unit tests).
 	var nul [32]byte
+	var inhaber nullifierInhaberSumme
 	nscanned := false
 	if cs.db != nil {
-		nrows, nerr := cs.db.Query(`SELECT nullifier FROM nullifiers`)
+		nrows, nerr := cs.db.Query(`SELECT nullifier, wallet_address FROM nullifiers`)
 		if nerr == nil {
 			for nrows.Next() {
-				var k string
-				if err := nrows.Scan(&k); err != nil || k == "" {
+				var k, w string
+				if err := nrows.Scan(&k, &w); err != nil || k == "" {
 					continue
 				}
 				xorInto(&nul, nullifierLeaf(k))
+				inhaber.dazu(k, w)
 			}
 			nrows.Close()
 			nscanned = true
 		}
 	}
 	if !nscanned {
-		for k := range cs.nullifiers {
+		for k, w := range cs.nullifiers {
 			xorInto(&nul, nullifierLeaf(k))
+			inhaber.dazu(k, w)
 		}
 	}
-	cs.nullifierSetXOR = nul
+	cs.nullifierSetXOR, cs.nullifierInhaber = nul, inhaber
 
 	// Treuhand: ganze Tabelle. Scheitert das Lesen, bleibt die Summe null --
 	// laut gemeldet, denn dann stimmt die Wurzel nicht, solange es Treuhand
@@ -9190,8 +9207,9 @@ type blockRollbackSnapshot struct {
 	// accumulators live on ChainState, not on any account, so a rollback must
 	// restore them explicitly — otherwise a hard-failed block's XOR mutations
 	// would survive its own rejection and permanently skew every later root.
-	accountSetXOR   [32]byte
-	nullifierSetXOR [32]byte
+	accountSetXOR    [32]byte
+	nullifierSetXOR  [32]byte
+	nullifierInhaber nullifierInhaberSumme
 	// neueNullifier: die Nullifier, die ein Vorgang in runAtomicWithOutbox
 	// neu eingetragen hat (saveNullifierNeu, ueber mitZuruecknahme). Ihre
 	// Zeilen gehen mit der Transaktion zurueck, nullifierSetXOR mit dem Feld
@@ -9436,7 +9454,7 @@ func (cs *ChainState) snapshotForRollbackLocked(addrs []string, full bool, chain
 	// Die Summen liest wurzelSummenLocked, jede unter ihrer Sperre: Unter der
 	// Schreibsperre der Aufrufer schreibt sie niemand sonst, snapshotForRollback
 	// haelt aber nur cs.mu.RLock.
-	snap.accountSetXOR, snap.nullifierSetXOR = cs.wurzelSummenLocked()
+	snap.accountSetXOR, snap.nullifierSetXOR, snap.nullifierInhaber = cs.wurzelSummenLocked()
 	snap.escrowSetXOR = cs.escrowSetXOR
 	snap.validatorSetXOR = cs.validatorSetXOR
 	// humanCountMu wie ueberall bei diesem Feld. Der nebenlaeufige Pfad
@@ -9690,7 +9708,7 @@ func (cs *ChainState) restoreFromRollbackLockedCtx(ctx context.Context, snap *bl
 	// runAtomicWithOutbox operation added to cs.nullifiers are removed right
 	// below (neueNullifier).
 	cs.accountSetXOR = snap.accountSetXOR
-	cs.nullifierSetXOR = snap.nullifierSetXOR
+	cs.nullifierSetXOR, cs.nullifierInhaber = snap.nullifierSetXOR, snap.nullifierInhaber
 	if len(snap.neueNullifier) > 0 {
 		cs.nullifiersMu.Lock()
 		for _, n := range snap.neueNullifier {

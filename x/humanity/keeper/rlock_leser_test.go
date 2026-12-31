@@ -68,12 +68,13 @@ func wurzelLesen(t *testing.T, cs *ChainState, stop, ruhig <-chan struct{}) (run
 		}
 		konten, err1 := summeAusHex(b.AccountSetXOR)
 		nullifier, err2 := summeAusHex(b.NullifierSetXOR)
-		if err1 != nil || err2 != nil {
-			melden("Aufschluesselung nicht lesbar: %v, %v", err1, err2)
+		inhaber, err3 := summeAusHex(b.NullifierInhaber)
+		if err1 != nil || err2 != nil || err3 != nil {
+			melden("Aufschluesselung nicht lesbar: %v, %v, %v", err1, err2, err3)
 			return runden
 		}
 		cs.mu.RLock()
-		ausTeilen := cs.stateRootAusSummenLocked(konten, nullifier, b.LastUBIAt, b.LetzterCheckpoint)
+		ausTeilen := cs.stateRootAusSummenLocked(konten, nullifier, inhaber, b.LastUBIAt, b.LetzterCheckpoint)
 		cs.mu.RUnlock()
 		if ausTeilen != b.StateRoot {
 			melden("Aufschluesselung passt nicht zu ihrer Wurzel: aus den Bestandteilen %s, gemeldet %s", ausTeilen, b.StateRoot)
@@ -108,7 +109,7 @@ func TestGeschlossen_OhneDB(t *testing.T) {
 	}
 }
 
-// summenWieNeuBerechnet: nach allen Schreibern stimmen beide Summen mit einer
+// summenWieNeuBerechnet: nach allen Schreibern stimmen die Summen mit einer
 // vollen Neuberechnung ueberein (sonst ging ein Schreiben verloren).
 func summenWieNeuBerechnet(t *testing.T, cs *ChainState) {
 	t.Helper()
@@ -120,6 +121,7 @@ func summenWieNeuBerechnet(t *testing.T, cs *ChainState) {
 	if cs.nullifierSetXOR != referenceNullifierXOR(cs) {
 		t.Error("nullifierSetXOR weicht von der vollen Neuberechnung ab")
 	}
+	inhaberWieNeuBerechnet(t, cs)
 }
 
 // TestWurzel_SummenUnterIhrerSperre_OhneDB: Schreiber unter cs.mu.RLock wie
