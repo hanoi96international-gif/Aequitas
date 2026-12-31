@@ -59,6 +59,8 @@ const (
 	quantenWAblaufTxArt = "quanten_w_ablauf"
 
 	// quantenWLaufzeit: so lange gilt eine Note oder ein Token ab der Ausgabe.
+	// Deutlich mehr als 30 Tage: Vorher glaubt die App kein Ende durch die Laufzeit
+	// (LAUFZEIT_MIN in lib/quantenSZahlung.ts der App).
 	quantenWLaufzeit int64 = 90 * 86400
 
 	// So lange wartet das Ablaufen auf den Zufall zu einer Anfrage.
