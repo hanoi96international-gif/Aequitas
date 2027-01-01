@@ -194,6 +194,7 @@ func TestLadefensterHoehe_WaehrendEinerSicherung_RealDB(t *testing.T) {
 // Hoehe allein, und zwar begrenzt.
 func TestLadefensterHoehe_NichtLesbar_RealDB(t *testing.T) {
 	cs, _ := finalitaetTestAufbau(t, "5000", "", "")
+	cs.ensureReplayedColumn() // Als erster Test in einer neuen Datenbank faende er sie sonst nicht.
 	if err := cs.setConfigValueDB("max_block_height", "kaputt"); err != nil {
 		t.Fatal(err)
 	}
